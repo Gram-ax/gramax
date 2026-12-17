@@ -11,7 +11,7 @@ export const AdminSidebarMenuSubButton = (props: AdminSidebarMenuSubButtonProps)
 			href={asChild ? undefined : "#"}
 			{...props}
 			className={cn(
-				"h-8 [&>svg]:text-muted [&[data-active=true]>svg]:text-primary-fg [&>svg]:hover:text-primary-fg",
+				"h-8 !text-secondary-fg hover:!text-primary-fg data-[active=true]:!text-primary-accent [&>svg]:text-muted [&[data-active=true]>svg]:text-primary-fg hover:[&>svg]:text-primary-fg",
 				className,
 			)}
 		>

@@ -1,5 +1,4 @@
 import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
 import { errorWordLayout } from "@ext/wordExport/error";
 import type { WordBlockChild } from "@ext/wordExport/options/WordTypes";
@@ -15,7 +14,9 @@ export const fragmentWordLayout: WordBlockChild<JSONContent> = async (props) => 
 		const catalog = addOptions?.fragment?.owner ?? wordRenderContext.catalog;
 		const fragment = await ArticleProvider.resolve(catalog, "fragment", attrs.id, getFragmentScope(attrs.type));
 		const fragmentAddOptions = { ...addOptions, fragment };
-		return (await Promise.all(children.map((child) => state.renderBlock(child as Tag, fragmentAddOptions)))).flat();
+		return (
+			await Promise.all(children.map((child) => state.renderBlock(child as JSONContent, fragmentAddOptions)))
+		).flat();
 	}
 	return errorWordLayout(
 		fragmentString(wordRenderContext.parserContext.getLanguage()),

@@ -3,6 +3,7 @@ import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import GitIndexService from "@core-ui/ContextServices/GitIndexService";
+import { ClientCacheZone, clientCache } from "@core-ui/cache/ClientCache";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useItemLinksStore } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
@@ -65,7 +66,7 @@ export const useAgentSession = ({
 		if (state && !state.error) return state;
 		if (getExecutingEnvironment() !== "docportal") return state;
 		const stored = getSessions().find((session) => session.id === id);
-		return stored ? { ...stored, processing: false } : state;
+		return stored ? { ...stored, processing: false, queue: [] } : state;
 	}, []);
 
 	const flushSessionEvents = useCallback(
@@ -104,6 +105,7 @@ export const useAgentSession = ({
 					if ("refreshPage" in event && event.refreshPage) void refreshPage();
 				}
 				if (nextEvents.some((event) => event.type === "tool_result" && event.catalogMutated)) {
+					clientCache.clear(ClientCacheZone.ViewRenderData);
 					GitIndexService.refresh();
 					invalidateLiveDiff();
 				}

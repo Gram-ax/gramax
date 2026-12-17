@@ -1,8 +1,19 @@
 import type { AppConfig } from "@app/config/AppConfig";
 import resolveModule from "@app/resolveModule/backend";
 import type Cookie from "@ext/cookie/Cookie";
+import { normalizeSecretUrl } from "./secretUrl";
 
 const SECRETS_KEY = "agent_secrets";
+
+const normalizeSecretPayload = (secret: AgentSecret): AgentSecret => {
+	if (secret.url === undefined) return secret;
+	const url = normalizeSecretUrl(secret.url);
+	if (!url) {
+		const { url: _ignored, ...rest } = secret;
+		return rest;
+	}
+	return { ...secret, url };
+};
 
 export type AgentSecret = {
 	type: "token" | "login";
@@ -24,7 +35,10 @@ export class AgentSecretStore {
 	async load(): Promise<void> {
 		try {
 			const data = this._storage.get(SECRETS_KEY);
-			this._secrets = data ? JSON.parse(data) : {};
+			const parsed: Record<string, AgentSecret> = data ? JSON.parse(data) : {};
+			this._secrets = Object.fromEntries(
+				Object.entries(parsed).map(([key, secret]) => [key, normalizeSecretPayload(secret)]),
+			);
 		} catch {
 			this._secrets = {};
 		}
@@ -41,7 +55,10 @@ export class AgentSecretStore {
 			if (secret.login !== undefined) out[`${name}.login`] = includeValues ? secret.login : undefined;
 			if (secret.password !== undefined) out[`${name}.password`] = includeValues ? secret.password : undefined;
 			if (secret.token !== undefined) out[`${name}.token`] = includeValues ? secret.token : undefined;
-			if (includeUrl && secret.url !== undefined) out[`${name}.url`] = includeValues ? secret.url : undefined;
+			if (includeUrl && secret.url !== undefined) {
+				const url = normalizeSecretUrl(secret.url);
+				if (url) out[`${name}.url`] = includeValues ? url : undefined;
+			}
 		}
 		return out;
 	}
@@ -77,24 +94,30 @@ export class AgentSecretStore {
 	}
 
 	async set(key: string, secret: AgentSecret): Promise<void> {
-		this._secrets[key] = secret;
+		this._secrets[key] = normalizeSecretPayload(secret);
 		await this._save();
 	}
 
 	async delete(key: string): Promise<void> {
-		delete this._secrets[key];
+		await this.deleteMany([key]);
+	}
+
+	async deleteMany(keys: string[]): Promise<void> {
+		if (!keys.length) return;
+		for (const key of keys) delete this._secrets[key];
 		await this._save();
 	}
 
 	async update(oldKey: string, newKey: string, secret: AgentSecret): Promise<void> {
+		const normalized = normalizeSecretPayload(secret);
 		if (oldKey === newKey) {
-			this._secrets[newKey] = secret;
+			this._secrets[newKey] = normalized;
 		} else {
 			const rebuilt: Record<string, AgentSecret> = {};
 			for (const [key, value] of Object.entries(this._secrets)) {
-				rebuilt[key === oldKey ? newKey : key] = key === oldKey ? secret : value;
+				rebuilt[key === oldKey ? newKey : key] = key === oldKey ? normalized : value;
 			}
-			if (!(oldKey in this._secrets)) rebuilt[newKey] = secret;
+			if (!(oldKey in this._secrets)) rebuilt[newKey] = normalized;
 			this._secrets = rebuilt;
 		}
 		await this._save();

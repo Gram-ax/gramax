@@ -5,6 +5,7 @@ import FetchService from "@core-ui/ApiServices/FetchService";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import tryOpenMergeConflict from "@ext/git/actions/MergeConflictHandler/logic/tryOpenMergeConflict";
+import { PublishEmitter } from "@ext/git/actions/Publish/logic/PublishEmitter";
 import type { LfsMigrationDialogProps } from "@ext/git/actions/Sync/components/LfsMigrationDialog";
 import runLfsMigrationFlow from "./runLfsMigrationFlow";
 
@@ -13,12 +14,16 @@ jest.mock("@core-ui/ContextServices/ModalToOpenService/ModalToOpenService", () =
 	__esModule: true,
 	default: { hasValue: jest.fn(), setValue: jest.fn(), resetValue: jest.fn() },
 }));
+jest.mock("@ext/git/actions/Publish/logic/PublishEmitter", () => ({
+	PublishEmitter: { isPublishing: jest.fn() },
+}));
 jest.mock("@ext/git/actions/MergeConflictHandler/logic/tryOpenMergeConflict", () => ({
 	__esModule: true,
 	default: jest.fn(),
 }));
 
 const apiUrlCreator = {
+	catalogName: "docs",
 	checkWorkspaceLfsDivergence: () => "/check",
 	applyWorkspaceLfsMigration: () => "/apply",
 } as unknown as ApiUrlCreator;
@@ -53,14 +58,42 @@ test.each([
 
 test.each([false, undefined])("keeps the confirmation when autoMigrate=%s", async (autoMigrate) => {
 	jest.mocked(FetchService.fetch).mockResolvedValueOnce(response({ ...divergence, autoMigrate }));
-	jest.mocked(ModalToOpenService.setValue).mockImplementation((_modal, props: LfsMigrationDialogProps) => {
-		props.onSettled(false);
-	});
 
 	await runLfsMigrationFlow(apiUrlCreator);
 
 	expect(ModalToOpenService.setValue).toHaveBeenCalledWith(ModalToOpen.LfsMigration, expect.anything());
 	expect(FetchService.fetch).toHaveBeenCalledTimes(1);
+});
+
+test("the sync does not wait for the dialog: it publishes through a sync of its own", async () => {
+	jest.mocked(FetchService.fetch).mockResolvedValueOnce(response(divergence));
+
+	await runLfsMigrationFlow(apiUrlCreator);
+
+	expect(ModalToOpenService.setValue).toHaveBeenCalledWith(ModalToOpen.LfsMigration, expect.anything());
+	expect(ModalToOpenService.resetValue).not.toHaveBeenCalled();
+});
+
+test("conflicts the dialog's migration ran into open the usual conflict handler", async () => {
+	const mergeData = { ok: false, conflictsPaths: ["article.md"] };
+	jest.mocked(FetchService.fetch).mockResolvedValueOnce(response(divergence));
+	jest.mocked(ModalToOpenService.setValue).mockImplementation((_modal, props: LfsMigrationDialogProps) => {
+		props.onSettled(mergeData);
+	});
+
+	await runLfsMigrationFlow(apiUrlCreator);
+
+	expect(ModalToOpenService.resetValue).toHaveBeenCalled();
+	expect(tryOpenMergeConflict).toHaveBeenCalledWith({ mergeData });
+});
+
+test("checks nothing while the catalog is publishing: the publish carries what a migration staged", async () => {
+	jest.mocked(PublishEmitter.isPublishing).mockReturnValue(true);
+
+	await runLfsMigrationFlow(apiUrlCreator);
+
+	expect(PublishEmitter.isPublishing).toHaveBeenCalledWith("docs");
+	expect(FetchService.fetch).not.toHaveBeenCalled();
 });
 
 test("unchanged Cloud rules do not start migration", async () => {

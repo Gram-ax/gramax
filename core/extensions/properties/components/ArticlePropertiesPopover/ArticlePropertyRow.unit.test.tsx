@@ -44,7 +44,10 @@ describe("ArticlePropertyRow", () => {
 			),
 		);
 
-		fireEvent.click(screen.getByRole("button", { name: "Edit property" }));
+		const editButton = screen.getByRole("button", { name: "Edit property" });
+		expect(editButton.querySelector(".lucide-settings")).toBeTruthy();
+
+		fireEvent.click(editButton);
 
 		expect(onEdit).toHaveBeenCalledWith("owner");
 		expect(screen.getByRole("button", { name: "Move property" })).toBeTruthy();

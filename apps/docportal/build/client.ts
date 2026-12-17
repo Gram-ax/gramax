@@ -10,6 +10,7 @@ import { bundledWorkerPlugin, bundleWorkers } from "./plugins/client/bundledWork
 import { copyFaviconPlugin } from "./plugins/client/copyFaviconPlugin";
 import { externalizeFontsPlugin } from "./plugins/client/externalizeFonts";
 import { fixBrokenChunkExports } from "./plugins/client/fixBrokenChunkExports";
+import { fixShadowedDynamicImports } from "./plugins/client/fixShadowedDynamicImports";
 import { lucideNoTreeShakePlugin } from "./plugins/client/lucideNoTreeShakePlugin";
 import { otelBrowserEntryPlugin } from "./plugins/client/otelBrowserEntryPlugin";
 import { processStubPlugin } from "./plugins/client/processStubPlugin";
@@ -62,7 +63,7 @@ const result = await Bun.build({
 		...productionDefine,
 		process: JSON.stringify({
 			version: [],
-			builtIn: [],
+			builtIn: process.env.ISSUE_TRACKER_URL ? { ISSUE_TRACKER_URL: process.env.ISSUE_TRACKER_URL } : [],
 			env: { NODE_DEBUG: false, VITE_ENVIRONMENT: "docportal", ...productionEnv },
 		}),
 	},
@@ -84,6 +85,7 @@ if (!result.success) {
 }
 
 fixBrokenChunkExports(path.resolve(process.cwd(), "dist/assets"));
+fixShadowedDynamicImports(path.resolve(process.cwd(), "dist/assets"));
 
 if (uploadSourceMaps) {
 	await uploadSourceMapsToBugsnag({
@@ -104,18 +106,16 @@ if (!fs.existsSync(path.join(pluginRuntimeDir, "sdk.js"))) {
 }
 fs.cpSync(pluginRuntimeDir, path.resolve(dirname, "../dist/plugins"), { recursive: true });
 
-const { default: postcss } = await import("tailwindcss/node_modules/postcss/lib/postcss.js");
-const { default: tailwindcss } = await import("tailwindcss");
-const { default: autoprefixer } = await import("autoprefixer");
-const { default: tailwindConfig } = await import(path.join(root, "tailwind.config.js"));
+const { default: postcss } = await import("postcss");
+const { default: tailwindcss } = await import("@tailwindcss/postcss");
 
 const uiKitCss = path.join(root, "core/ui-kit/index.css");
-const themeCss = await Bun.file(path.join(root, "node_modules/ics-ui-kit/dist/theme.css")).text();
-const cssInput = `${themeCss}\n${await Bun.file(uiKitCss).text()}`;
-// biome-ignore lint/suspicious/noExplicitAny: postcss version conflict between tailwindcss bundled and root
-const postcssResult = await (postcss as any)([tailwindcss(tailwindConfig), autoprefixer]).process(cssInput, {
-	from: uiKitCss,
-	to: path.resolve(dirname, "../dist/assets/tailwind.css"),
-});
+const postcssResult = await postcss([tailwindcss({ base: root, optimize: isProduction() })]).process(
+	await Bun.file(uiKitCss).text(),
+	{
+		from: uiKitCss,
+		to: path.resolve(dirname, "../dist/assets/tailwind.css"),
+	},
+);
 
 await Bun.write(path.resolve(dirname, "../dist/assets/tailwind.css"), postcssResult.css);

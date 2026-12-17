@@ -40,7 +40,7 @@ const PptxRenderer = ({ file, onLoad, onError }: RendererProps) => {
 
 	return (
 		<div
-			className="h-full min-h-[420px] w-[min(100%,210mm)] justify-self-center overflow-hidden [&_.pptx-preview-wrapper]:!m-0 [&_.pptx-preview-wrapper]:overflow-auto [&_.pptx-preview-wrapper]:bg-transparent [&_.pptx-preview-wrapper]:[padding:unset]"
+			className="mx-auto h-full min-h-[420px] w-[min(100%,210mm)] overflow-hidden [&_.pptx-preview-wrapper]:!m-0 [&_.pptx-preview-wrapper]:overflow-auto [&_.pptx-preview-wrapper]:bg-transparent [&_.pptx-preview-wrapper]:[padding:unset]"
 			ref={ref}
 		/>
 	);

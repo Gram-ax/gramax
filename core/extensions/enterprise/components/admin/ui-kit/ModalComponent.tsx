@@ -43,11 +43,7 @@ export const ModalComponent = ({
 	return (
 		<Dialog onOpenChange={onOpenChange} open={isOpen}>
 			<DialogTrigger asChild>{trigger}</DialogTrigger>
-			<DialogContent
-				className={cn("font-sans font-normal", modalContentClassName)}
-				overlayType={"dimmed"}
-				size={size}
-			>
+			<DialogContent className={cn("font-sans font-normal", modalContentClassName)} size={size}>
 				{(title || description) && (
 					<DialogHeaderTemplate className="pb-0 lg:pb-0 border-b-0" description={description} title={title} />
 				)}

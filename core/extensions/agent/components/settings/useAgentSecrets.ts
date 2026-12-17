@@ -7,6 +7,7 @@ import {
 	renameAgentSecretNameInCache,
 } from "@ext/agent/components/utils/secret/useAgentSecretNames";
 import type { AgentSecret } from "@ext/agent/mcp/agentSecretStore";
+import { normalizeSecretUrl } from "@ext/agent/mcp/secretUrl";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -16,7 +17,7 @@ import { useAgentSecretDraftFocus } from "./useAgentSecretDraftFocus";
 type SecretsListResponse = { secrets: Record<string, AgentSecret> };
 
 const toAgentSecret = (row: Pick<SecretRow, "kind" | "login" | "value" | "url">): AgentSecret => {
-	const url = row.url.trim();
+	const url = normalizeSecretUrl(row.url);
 	return row.kind === "login"
 		? { type: "login", login: row.login, password: row.value, ...(url ? { url } : {}) }
 		: { type: "token", token: row.value, ...(url ? { url } : {}) };
@@ -24,7 +25,7 @@ const toAgentSecret = (row: Pick<SecretRow, "kind" | "login" | "value" | "url">)
 
 const areAgentSecretsEqual = (a: AgentSecret | undefined, b: AgentSecret): boolean => {
 	if (!a || a.type !== b.type) return false;
-	if ((a.url ?? "") !== (b.url ?? "")) return false;
+	if (normalizeSecretUrl(a.url ?? "") !== normalizeSecretUrl(b.url ?? "")) return false;
 	if (a.type === "login" && b.type === "login") return a.login === b.login && a.password === b.password;
 	if (a.type === "token" && b.type === "token") return a.token === b.token;
 	return false;
@@ -48,7 +49,7 @@ export const useAgentSecrets = () => {
 	// `keyName: "rhfKey"` keeps react-hook-form's own generated array key off of `SecretRow.id` — by
 	// default it overwrites a field's `id` with its own generated one, which broke matching a row by id
 	// (e.g. for autofocus) since the id callers set was silently replaced.
-	const { fields, prepend, remove } = useFieldArray({ control, name: "rows", keyName: "rhfKey" });
+	const { fields, append, remove } = useFieldArray({ control, name: "rows", keyName: "rhfKey" });
 	const secrets = useWatch({ control, name: "rows" });
 	const commitPromisesRef = useRef(new Map<string, Promise<boolean>>());
 	const [pendingDeleteKeys, setPendingDeleteKeys] = useState<string[]>([]);
@@ -58,18 +59,16 @@ export const useAgentSecrets = () => {
 		opts: { consumeError: true },
 		onDone: (data) =>
 			form.reset({
-				rows: Object.entries(data?.secrets ?? {})
-					.reverse()
-					.map(([key, secret]) => ({
-						id: crypto.randomUUID(),
-						key,
-						savedKey: key,
-						savedSecret: secret,
-						value: secret.token ?? secret.password ?? "",
-						kind: secret.type,
-						login: secret.login ?? "",
-						url: secret.url ?? "",
-					})),
+				rows: Object.entries(data?.secrets ?? {}).map(([key, secret]) => ({
+					id: crypto.randomUUID(),
+					key,
+					savedKey: key,
+					savedSecret: secret,
+					value: secret.token ?? secret.password ?? "",
+					kind: secret.type,
+					login: secret.login ?? "",
+					url: secret.url ?? "",
+				})),
 			}),
 	});
 	const isLoading = status === RequestStatus.Init || status === RequestStatus.Loading;
@@ -88,11 +87,14 @@ export const useAgentSecrets = () => {
 		opts: { method: Method.POST, mime: MimeTypes.json, consumeError: true },
 	});
 
-	const { call: callDelete } = useDeferApi<unknown>({ opts: { consumeError: true } });
+	const { call: callDelete } = useDeferApi<{ ok: true }>({
+		url: (api) => api.getAgentSecretsDeleteUrl(),
+		opts: { method: Method.POST, mime: MimeTypes.json, consumeError: true },
+	});
 
 	const { addDraftSecret, focusedDraftRowId, focusedDraftField, clearFocusedDraft } = useAgentSecretDraftFocus({
 		form,
-		prepend,
+		append,
 		isLoading,
 	});
 
@@ -116,7 +118,10 @@ export const useAgentSecrets = () => {
 				const oldKey = row.savedKey;
 				const secret = toAgentSecret(row);
 
-				if (key === oldKey && areAgentSecretsEqual(row.savedSecret, secret)) return true;
+				if (key === oldKey && areAgentSecretsEqual(row.savedSecret, secret)) {
+					if (row.url !== (secret.url ?? "")) form.setValue(`rows.${rowIndex}.url`, secret.url ?? "");
+					return true;
+				}
 
 				if (key !== oldKey) {
 					if (oldKey) {
@@ -134,6 +139,7 @@ export const useAgentSecrets = () => {
 					const currentIndex = form.getValues("rows").findIndex((r) => r.id === rowId);
 					if (currentIndex === -1) return true;
 					form.setValue(`rows.${currentIndex}.key`, key);
+					form.setValue(`rows.${currentIndex}.url`, secret.url ?? "");
 					form.setValue(`rows.${currentIndex}.savedKey`, key);
 					form.setValue(`rows.${currentIndex}.savedSecret`, secret);
 					return true;
@@ -142,7 +148,10 @@ export const useAgentSecrets = () => {
 				const result = await callSet({ opts: { body: JSON.stringify({ key, secret }) } });
 				if (result) {
 					const currentIndex = form.getValues("rows").findIndex((r) => r.id === rowId);
-					if (currentIndex !== -1) form.setValue(`rows.${currentIndex}.savedSecret`, secret);
+					if (currentIndex !== -1) {
+						form.setValue(`rows.${currentIndex}.url`, secret.url ?? "");
+						form.setValue(`rows.${currentIndex}.savedSecret`, secret);
+					}
 				}
 				return Boolean(result);
 			})();
@@ -157,10 +166,11 @@ export const useAgentSecrets = () => {
 		[form, callUpdate, callSet],
 	);
 
-	const validateRows = useCallback(
-		() => form.trigger(form.getValues("rows").map((_, index) => `rows.${index}.key` as const)),
-		[form],
-	);
+	const validateRows = useCallback(() => {
+		const rows = form.getValues("rows");
+		if (rows.length === 0) return Promise.resolve(true);
+		return form.trigger(rows.map((_, index) => `rows.${index}.key` as const));
+	}, [form]);
 
 	const moveRenamedSecretsAside = useCallback(async () => {
 		for (const row of form.getValues("rows")) {
@@ -197,16 +207,19 @@ export const useAgentSecrets = () => {
 	);
 
 	const deletePendingSecrets = useCallback(async () => {
-		for (const key of pendingDeleteKeys) {
-			await callDelete({ url: (api) => api.getAgentSecretsDeleteUrl(key) });
-			removeAgentSecretNameFromCache(key);
-		}
-		setPendingDeleteKeys([]);
+		const keysToDelete = pendingDeleteKeys;
+		if (!keysToDelete.length) return true;
+		const result = await callDelete({ opts: { body: JSON.stringify({ keys: keysToDelete }) } });
+		if (!result) return false;
+		const deleted = new Set(keysToDelete);
+		for (const key of deleted) removeAgentSecretNameFromCache(key);
+		setPendingDeleteKeys((prev) => prev.filter((k) => !deleted.has(k)));
+		return true;
 	}, [pendingDeleteKeys, callDelete]);
 
 	const save = useCallback(async () => {
 		if (!(await validateRows())) return false;
-		await deletePendingSecrets();
+		if (!(await deletePendingSecrets())) return false;
 		if (!(await moveRenamedSecretsAside())) return false;
 		return commitAllSecrets();
 	}, [validateRows, deletePendingSecrets, moveRenamedSecretsAside, commitAllSecrets]);

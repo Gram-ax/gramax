@@ -26,12 +26,18 @@ export type CatalogFilesUpdated = {
 	versions?: GitVersionRange;
 };
 
-type CatalogEvents = Event<"update", { catalog: Catalog }> &
+export type CatalogRename = { name: string; release?: () => Promise<Catalog | undefined>; registered?: Catalog };
+
+export type CatalogUpdate = { rename?: CatalogRename; filesChanged?: boolean };
+
+type CatalogEvents = Event<"update", { catalog: Catalog } & CatalogUpdate> &
 	Event<"catalog-read", { catalog: Catalog }> &
+	/** An item joined this catalog's tree: built for it, or taken over from the catalog it was rebuilt into. */
+	Event<"item-attached", { catalog: Catalog; item: Item }> &
 	Event<"item-order-updated", { catalog: Catalog; item: Item }> &
 	Event<"resolve-category", { catalog: Catalog; mutableCategory: { category: Category } }> &
 	Event<"files-changed", CatalogFilesUpdated> &
-	Event<"before-set-name", { catalog: Catalog; mutableName: { name: string } }> &
+	Event<"before-set-name", { catalog: Catalog; mutableName: CatalogRename }> &
 	Event<"set-name", { catalog: Catalog; prev: string }> &
 	Event<
 		"item-moved",

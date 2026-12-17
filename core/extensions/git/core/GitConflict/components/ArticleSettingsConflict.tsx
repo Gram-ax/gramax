@@ -8,17 +8,22 @@ import { useArticleConflict } from "@ext/git/core/GitConflict/components/article
 import { DisputeConflictPanel } from "@ext/git/core/GitConflict/components/DisputeConflictPanel";
 import useDisputeConflict from "@ext/git/core/GitConflict/components/useDisputeConflict";
 import useFrontmatterFields from "@ext/git/core/GitConflict/components/useFrontmatterFields";
-import { hasArticleSettingsDispute } from "@ext/git/core/GitConflict/logic/articleSettings";
+import { hasArticleSettingsDispute, isCatalogProperty } from "@ext/git/core/GitConflict/logic/articleSettings";
+import type { PropertyDispute } from "@ext/git/core/GitConflict/logic/mergeProperties";
 import t from "@ext/localization/locale/translate";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-kit/Popover";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { useState } from "react";
 
-/** The article's frontmatter in dispute — title, its own fields, catalog properties — answered over the heading. */
+const withoutCatalogProperty = (dispute: PropertyDispute) => !isCatalogProperty(dispute.key);
+
 const ArticleSettingsConflict = () => {
 	const { data } = useArticleConflict();
 	const shown = hasArticleSettingsDispute(data?.disputes ?? []);
-	const { author, chosen, date, pick, resolved, rows } = useDisputeConflict(useFrontmatterFields());
+	const { author, chosen, date, pick, resolved, rows } = useDisputeConflict(
+		useFrontmatterFields(),
+		withoutCatalogProperty,
+	);
 	const rect = useArticlePathRect(shown, "title");
 	const panel = usePanelOpen(ARTICLE_PANELS.settings);
 	const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);

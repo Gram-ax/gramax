@@ -142,8 +142,13 @@ export const cliCall = async <O>(
 	if (readsTheDisk && cmd === "write_file" && path.basename(String(args.path ?? "")) === WORKSPACE_CONFIG_FILENAME)
 		return undefined as O;
 
-	const viaNative = getConfig().versioning.enabled || command === "git.pull_lfs_objects";
-	if (nativeCall && viaNative && !(handler && readsTheDisk)) return nativeCall<O>(command, args);
+	// The CLI checks the source directory before loading gramax.config.yaml.
+	if (
+		nativeCall &&
+		!(handler && readsTheDisk) &&
+		(command === "git.pull_lfs_objects" || getConfig().versioning.enabled)
+	)
+		return nativeCall<O>(command, args);
 
 	if (namespace === "git") {
 		if (cmd === "is_init") return false as O;

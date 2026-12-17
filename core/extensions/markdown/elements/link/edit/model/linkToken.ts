@@ -7,8 +7,13 @@ function linkToken(context?: PrivateParserContext) {
 		getAttrs: async (tok) => {
 			const title = tok.attrGet("title") || null;
 			if (!context) return { href: tok.attrGet("href"), hash: "", resourcePath: "", title };
-			const { href, resourcePath, hash, isFile } = await linkCreator.getLink(tok.attrGet("href"), context);
+			const { href, resourcePath, hash, isFile, resolvedByTree, local } = await linkCreator.getLink(
+				tok.attrGet("href"),
+				context,
+			);
 
+			if (resolvedByTree)
+				context.getLinkManager().markResolvedByTree(tok.attrGet("href"), resourcePath, isFile, local);
 			if (resourcePath) {
 				if (isFile) context.getResourceManager().set(resourcePath);
 				else context.getLinkManager().set(resourcePath, hash);

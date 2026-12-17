@@ -1,5 +1,6 @@
 import type { RouterRule } from "@core/Api/Router";
 import Url from "@core-ui/ApiServices/Types/Url";
+import Localizer from "@ext/localization/core/Localizer";
 import WebRouter from "./WebRouter";
 
 jest.mock("@core/RouterPath/RouterPathProvider", () => ({
@@ -18,9 +19,9 @@ type WebRouterConstructor = new (
 	basePath: string,
 ) => WebRouter;
 
-const createRouter = () => {
+const createRouter = (rules: RouterRule[] = []) => {
 	const setPath = jest.fn();
-	const router = new (WebRouter as unknown as WebRouterConstructor)("/catalog/current", {}, setPath, [], "");
+	const router = new (WebRouter as unknown as WebRouterConstructor)("/catalog/current", {}, setPath, rules, "");
 	return { router, setPath };
 };
 
@@ -57,5 +58,22 @@ describe("WebRouter sticky params", () => {
 		await router.pushPath("/catalog/other", { diff: undefined }, { keepSticky: true });
 
 		expect(setPath).toHaveBeenCalledWith("/catalog/other?mode=markdown", { replace: undefined });
+	});
+
+	test.each(["?ref=a/b/../c&tag=first&tag=second#section", "#part//section", "?q=a?b#part//section"])(
+		"preserves the original URL suffix while normalizing the pathname: %s",
+		async (suffix) => {
+			const { router, setPath } = createRouter([(path) => Localizer.sanitize(path)]);
+			await router.pushPath(`/catalog//part/../other${suffix}`, undefined, { replace: true });
+			expect(setPath).toHaveBeenCalledWith(`/catalog/other${suffix}`, { replace: true });
+		},
+	);
+
+	test("places explicit params before the hash without rewriting the embedded query", async () => {
+		const { router, setPath } = createRouter();
+		await router.pushPath("/catalog/other?ref=a/b/../c#part//section", { diff: "1" }, { keepSticky: true });
+		expect(setPath).toHaveBeenCalledWith("/catalog/other?ref=a/b/../c&diff=1#part//section", {
+			replace: undefined,
+		});
 	});
 });

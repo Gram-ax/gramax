@@ -5,6 +5,7 @@ import type PageDataContext from "@core/Context/PageDataContext";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { OperationState } from "@core/Operations/Operation";
+import { AsyncNotifier } from "@core/utils/AsyncNotifier";
 import { watchedCloneSubject } from "@ext/git/actions/Clone/logic/useRemoteProgress";
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
@@ -38,8 +39,15 @@ let app: Application;
 let commands: ReturnType<typeof createCommands>;
 let git: { opts: GitCloneData; finish: () => void; fail: (error: Error) => void };
 let cancelGit: jest.SpyInstance;
+let gitStarted: Promise<void>;
+const gitStarts = new AsyncNotifier();
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+const settleClone = async (finish: () => void) => {
+	const subject = watchedCloneSubject(app.wm.current().path(), CATALOG);
+	const settled = new Promise<void>((resolve) => app.operations.onSettled("clone", subject, () => resolve()));
+	finish();
+	await settled;
+};
 
 const homePage = async () => {
 	const ctx = await app.contextFactory.fromWeb({ language: "ru" });
@@ -72,11 +80,13 @@ describe("storage/startClone", () => {
 		delete global.config;
 		app = await getApp();
 		commands = createCommands(app);
+		gitStarted = gitStarts.waitNext();
 
 		jest.spyOn(GitStorage, "clone").mockImplementation(
 			(opts) =>
 				new Promise<void>((finish, fail) => {
 					git = { opts, finish, fail };
+					gitStarts.notify();
 				}),
 		);
 		cancelGit = jest.spyOn(GitStorage, "cancel").mockResolvedValue(undefined);
@@ -94,7 +104,7 @@ describe("storage/startClone", () => {
 
 	test("answers at once, and the card of the catalog finds the clone by what the page gives it", async () => {
 		expect(await startClone()).toEqual({ alreadyExist: false });
-		await settled();
+		await gitStarted;
 
 		expect(await card()).toMatchObject({ status: "cloning" });
 		expect(await watchedByCard()).toMatchObject({ kind: "clone", status: "running", cancellable: true });
@@ -102,23 +112,19 @@ describe("storage/startClone", () => {
 		git.opts.onProgress(receiving);
 
 		expect((await watchedByCard()).progress).toEqual(receiving);
-		git.finish();
-		await settled();
+		await settleClone(git.finish);
 	});
 
 	test("the cancel of the operation stops git, and the cancelled catalog leaves the workspace", async () => {
 		await startClone();
-		await settled();
+		await gitStarted;
 		const { id, subject } = await watchedByCard();
 
 		await commands.operations.cancel.do({ id });
-		await settled();
 		expect(cancelGit).toHaveBeenCalledWith(git.opts.cancelToken, expect.anything(), p(CATALOG));
-		const cloneSettled = new Promise<void>((resolve) =>
-			app.operations.onSettled("clone", subject, () => resolve()),
+		await settleClone(() =>
+			git.fail(new GitError(GitErrorCode.CancelledOperation, null, { repositoryPath: CATALOG }, "clone")),
 		);
-		git.fail(new GitError(GitErrorCode.CancelledOperation, null, { repositoryPath: CATALOG }, "clone"));
-		await cloneSettled;
 
 		expect(app.wm.current().getAllCatalogs().has(CATALOG)).toBe(false);
 		expect(app.operations.find("clone", subject)).toMatchObject({ id, status: "cancelled" });
@@ -126,7 +132,7 @@ describe("storage/startClone", () => {
 
 	test("a clone the user cancelled that then broke off for another reason is still that cancel", async () => {
 		await startClone();
-		await settled();
+		await gitStarted;
 		const { id, subject } = await watchedByCard();
 		const workspace = app.wm.current();
 		const removeCatalog = workspace.removeCatalog.bind(workspace);
@@ -136,14 +142,16 @@ describe("storage/startClone", () => {
 		});
 
 		await commands.operations.cancel.do({ id });
-		await settled();
-		const cloneSettled = new Promise<void>((resolve) =>
-			app.operations.onSettled("clone", subject, () => resolve()),
+		await settleClone(() =>
+			git.fail(
+				new GitError(
+					GitErrorCode.CloneError,
+					new Error("connection reset"),
+					{ repositoryPath: CATALOG },
+					"clone",
+				),
+			),
 		);
-		git.fail(
-			new GitError(GitErrorCode.CloneError, new Error("connection reset"), { repositoryPath: CATALOG }, "clone"),
-		);
-		await cloneSettled;
 
 		expect(app.wm.current().getAllCatalogs().has(CATALOG)).toBe(false);
 		expect(app.operations.find("clone", subject)).toMatchObject({ id, status: "cancelled", error: null });
@@ -151,27 +159,28 @@ describe("storage/startClone", () => {
 
 	test("a request to clone a catalog that is being cloned joins the going clone and touches nothing", async () => {
 		await startClone();
-		await settled();
+		await gitStarted;
 		const { id } = await watchedByCard();
 		await dfp.write(p(`${CATALOG}/partial`), "half of the pack");
 
 		expect(await startClone({ deleteIfExists: true })).toEqual({ alreadyExist: false });
-		await settled();
 
 		expect(GitStorage.clone).toHaveBeenCalledTimes(1);
 		expect(await dfp.exists(p(`${CATALOG}/partial`))).toBe(true);
 		expect(await watchedByCard()).toMatchObject({ id, status: "running" });
 
 		await dfp.delete(p(CATALOG));
-		git.finish();
-		await settled();
+		await settleClone(git.finish);
 	});
 
 	test("a failed clone stays on the card as its error until the catalog is cloned again", async () => {
 		await startClone();
-		await settled();
-		git.fail(new GitError(GitErrorCode.CloneError, new Error("no network"), { repositoryPath: CATALOG }, "clone"));
-		await settled();
+		await gitStarted;
+		await settleClone(() =>
+			git.fail(
+				new GitError(GitErrorCode.CloneError, new Error("no network"), { repositoryPath: CATALOG }, "clone"),
+			),
+		);
 
 		expect(await card()).toMatchObject({ status: "cloning" });
 		expect(await watchedByCard()).toMatchObject({
@@ -181,28 +190,24 @@ describe("storage/startClone", () => {
 
 		const failed = await watchedByCard();
 		await commands.storage.removeCloneCatalog.do({ catalogName: CATALOG });
+		gitStarted = gitStarts.waitNext();
 		await startClone();
 
 		// The card reads the new clone, not what the last one ended with: the operation is there when the command answers.
 		const started = app.operations.find("clone", failed.subject);
 		expect(started.id).not.toBe(failed.id);
 		expect(started).toMatchObject({ status: "queued", error: null });
-		await settled();
+		await gitStarted;
 
 		expect(await watchedByCard()).toMatchObject({ status: "running", error: null });
-		git.finish();
-		await settled();
+		await settleClone(git.finish);
 	});
 
 	test("a cloned catalog is in the workspace as a catalog, and its card no longer clones", async () => {
 		await startClone();
-		await settled();
+		await gitStarted;
 		await dfp.write(p(`${CATALOG}/.doc-root.yaml`), "title: Docs\n");
-		git.finish();
-		await settled();
-
-		// The hand-over of the cloned folder to the workspace is an async read, not a fixed number of ticks.
-		for (let i = 0; i < 100 && (await card()).status === "cloning"; i++) await settled();
+		await settleClone(git.finish);
 
 		expect(await card()).not.toMatchObject({ status: "cloning" });
 		expect(await watchedByCard()).toMatchObject({ status: "done" });

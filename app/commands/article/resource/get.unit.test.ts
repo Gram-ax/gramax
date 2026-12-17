@@ -89,7 +89,7 @@ describe("article/resource/get command", () => {
 		};
 		const catalog = { name: "docs", basePath: new Path("docs"), findItemByItemPath: () => article };
 		Reflect.set(get, "_app", {
-			parser: { parse: async () => ({ editTree: {}, renderTree: {}, parsedContext }) },
+			parser: { parse: async () => ({ tree: {}, parsedContext }) },
 			parserContextFactory: { fromArticle: async () => parsedContext },
 			healthcheckRegistry: {},
 			wm: { current: () => ({ getCatalog: async () => catalog }) },

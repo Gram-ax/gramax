@@ -1,3 +1,4 @@
+import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
 import { FragmentLinkHoverTooltip } from "@ext/markdown/elements/fragment-link/edit/logic/FragmentLinkHoverTooltip";
 import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
 import type { Editor } from "@tiptap/core";
@@ -20,8 +21,10 @@ export function fragmentLinkHoverPlugin(editor: Editor): Plugin {
 					if (markEl?.closest(".ProseMirror")) {
 						const fragmentId = markEl.getAttribute("data-fragment-link");
 						if (!fragmentId) return;
+						const scope = getFragmentScope(markEl.getAttribute("data-fragment-type") ?? undefined);
 
-						if (tooltip?.element === markEl) return;
+						if (tooltip?.element === markEl && tooltip.fragmentId === fragmentId && tooltip.scope === scope)
+							return;
 
 						const { apiUrlCreator, pageDataContext } = getEditorContext(editor);
 						if (!apiUrlCreator) return;
@@ -33,7 +36,7 @@ export function fragmentLinkHoverPlugin(editor: Editor): Plugin {
 						tooltip.onDestroy = () => {
 							tooltip = null;
 						};
-						tooltip.setFragmentId(fragmentId, apiUrlCreator);
+						tooltip.setFragmentId(fragmentId, apiUrlCreator, scope);
 						tooltip.setComponent(markEl);
 					}
 				},

@@ -23,6 +23,7 @@ rayon = { workspace = true }
 notify-debouncer-full = { workspace = true }
 
 [dev-dependencies]
+gramax-fs = { path = "../fs", features = ["test-support"] }
 tempfile = { workspace = true }
 rstest = { workspace = true }
 test-utils = { path = "../test-utils" }

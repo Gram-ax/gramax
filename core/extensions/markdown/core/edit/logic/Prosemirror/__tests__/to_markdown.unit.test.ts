@@ -81,17 +81,17 @@ ${delim}| ячейка 4 | ячейка 5 \\\\ | ячейка 6 |`;
 
 describe("Экранирование символа '|' в простых таблицах", () => {
 	test("Простая таблица", async () => {
-		const editTree: JSONContent = data.table.simpleTable;
+		const tree: JSONContent = data.table.simpleTable;
 
-		const testParseMarkdown = await new MarkdownFormatter().render(editTree);
+		const testParseMarkdown = await new MarkdownFormatter().render(tree);
 		const parsedMarkdown = `| Заголовок 1 |  |\n|---|---|\n| ячейка 1-1 \\|\\| ячейка 1-2 | ячейка 2 |`;
 		expect(testParseMarkdown).toEqual(parsedMarkdown);
 	});
 
 	test("Нет ложного срабатывания в сложной таблице", async () => {
-		const editTree: JSONContent = data.table.complexTable;
+		const tree: JSONContent = data.table.complexTable;
 
-		const testParseMarkdown = await new MarkdownFormatter().render(editTree);
+		const testParseMarkdown = await new MarkdownFormatter().render(tree);
 		const parsedMarkdown = `{% table header="row" %}\n\n---\n\n*  {% colspan=2 %}\n\n   Заголовок 1\n\n---\n\n*  ячейка 1-1 || ячейка 1-2\n\n*  ячейка 2\n\n{% /table %}\n`;
 		expect(testParseMarkdown).toEqual(parsedMarkdown);
 	});
@@ -99,37 +99,23 @@ describe("Экранирование символа '|' в простых таб
 
 describe("Экранирование символа `$`", () => {
 	test("Парсинг формулы", async () => {
-		const editTree: JSONContent = {
+		const tree: JSONContent = {
 			type: "doc",
 			content: [
 				{
 					type: "paragraph",
-					content: [
-						{
-							type: "inlineMd_component",
-							attrs: {
-								text: "$a$",
-								tag: [
-									{
-										// biome-ignore lint/style/useNamingConvention: markdoc AST node type discriminator
-										$$mdtype: "Tag",
-										name: "Formula",
-									},
-								],
-							},
-						},
-					],
+					content: [{ type: "formula", attrs: { markupAttrs: { content: "$a$" } } }],
 				},
 			],
 		};
 
-		const testParseMarkdown = await new MarkdownFormatter().render(editTree);
+		const testParseMarkdown = await new MarkdownFormatter().render(tree);
 		const parsedMarkdown = "$a$";
 		expect(testParseMarkdown).toEqual(parsedMarkdown);
 	});
 
 	test("Парсинг текста с символом `$`", async () => {
-		const editTree: JSONContent = {
+		const tree: JSONContent = {
 			type: "doc",
 			content: [
 				{
@@ -144,14 +130,14 @@ describe("Экранирование символа `$`", () => {
 			],
 		};
 
-		const testParseMarkdown = await new MarkdownFormatter().render(editTree);
+		const testParseMarkdown = await new MarkdownFormatter().render(tree);
 		const parsedMarkdown = "\\$a\\$";
 		expect(testParseMarkdown).toEqual(parsedMarkdown);
 	});
 });
 describe("Парсинг ссылок с различными символами", () => {
 	test(`Парсинг ссылки с символом "$" внутри`, async () => {
-		const editTree: JSONContent = {
+		const tree: JSONContent = {
 			type: "doc",
 			content: [
 				{
@@ -177,13 +163,13 @@ describe("Парсинг ссылок с различными символами
 			],
 		};
 
-		const testParseMarkdown = await new MarkdownFormatter().render(editTree);
+		const testParseMarkdown = await new MarkdownFormatter().render(tree);
 		const parsedMarkdown = "[http://example.com/asdasd\\$](http://example.com/asdasd$)";
 		expect(testParseMarkdown).toEqual(parsedMarkdown);
 	});
 
 	test(`Парсинг простой ссылки`, async () => {
-		const editTree: JSONContent = {
+		const tree: JSONContent = {
 			type: "doc",
 			content: [
 				{
@@ -209,13 +195,13 @@ describe("Парсинг ссылок с различными символами
 			],
 		};
 
-		const testParseMarkdown = await new MarkdownFormatter().render(editTree);
+		const testParseMarkdown = await new MarkdownFormatter().render(tree);
 		const parsedMarkdown = "<http://example.com>";
 		expect(testParseMarkdown).toEqual(parsedMarkdown);
 	});
 
 	test(`Парсинг ссылки с различными символами`, async () => {
-		const editTree: JSONContent = {
+		const tree: JSONContent = {
 			type: "doc",
 			content: [
 				{
@@ -241,7 +227,7 @@ describe("Парсинг ссылок с различными символами
 			],
 		};
 
-		const testParseMarkdown = await new MarkdownFormatter().render(editTree);
+		const testParseMarkdown = await new MarkdownFormatter().render(tree);
 		const parsedMarkdown = "[https://regex101.com/\\*\\~\\[\\]\\_\\$%7B%3C](https://regex101.com/*~[]_$%7B%3C)";
 		expect(testParseMarkdown).toEqual(parsedMarkdown);
 	});
@@ -297,7 +283,7 @@ describe("Жирный, который заканчивается внутри �
 			type: "link",
 			attrs: { href: "https://example.com", resourcePath: "", hash: "", isFile: false },
 		};
-		const editTree: JSONContent = {
+		const tree: JSONContent = {
 			type: "doc",
 			content: [
 				{
@@ -311,19 +297,19 @@ describe("Жирный, который заканчивается внутри �
 			],
 		};
 
-		const testParseMarkdown = await new MarkdownFormatter().render(editTree);
+		const testParseMarkdown = await new MarkdownFormatter().render(tree);
 		expect(testParseMarkdown).toEqual("**a** [**b** c](https://example.com)");
 	});
 });
 
 describe("Буквальная стрелка в редакторе", () => {
 	test("Стрелка и дефисы, которые не стали типографикой, пишутся экранированными", async () => {
-		const editTree: JSONContent = {
+		const tree: JSONContent = {
 			type: "doc",
 			content: [{ type: "paragraph", content: [{ type: "text", text: "a -> b -- c --> d --- e" }] }],
 		};
 
-		const testParseMarkdown = await new MarkdownFormatter().render(editTree);
+		const testParseMarkdown = await new MarkdownFormatter().render(tree);
 		expect(testParseMarkdown).toEqual("a \\-> b \\-- c --> d --- e");
 	});
 });

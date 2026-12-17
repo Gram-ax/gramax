@@ -235,8 +235,18 @@ export default class GitVersionControl {
 	async discard(filePaths: Path[]): Promise<void> {
 		const storagesAndItsFiles = await this._getVersionControlsAndItsFiles(filePaths);
 		for (const [storage, paths] of Array.from(storagesAndItsFiles)) {
+			const conflicted = new Set(
+				(await storage.getChanges("index", false, true))
+					.filter((entry) => entry.status === FileStatus.conflict)
+					.map((entry) => entry.path.value),
+			);
+			const conflictedPaths = paths.filter((path) => conflicted.has(path.value));
 			await storage.restore(true, paths);
 			await storage.restore(false, paths);
+			if (conflictedPaths.length) {
+				await storage.add(conflictedPaths, true);
+				await storage.restore(true, conflictedPaths);
+			}
 		}
 		const items: GitStatus[] = filePaths.map((path) => ({ path, status: FileStatus.modified }));
 		this.resetCachedStatus();

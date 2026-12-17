@@ -3,7 +3,7 @@ import { arrayMove, SortableContext } from "@dnd-kit/sortable";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CARD_ID_PREFIX, cardId } from "../dnd/ids";
-import { cardDropAnimation, useHomeDndSensors } from "../dnd/sensors";
+import { cardDropAnimation, useHomeDndOptions } from "../dnd/sensors";
 import { CardOverlay } from "../overlays";
 import {
 	DraggableFolderCatalog,
@@ -32,7 +32,7 @@ const FolderCardsDnd = ({
 	const [activeCardName, setActiveCardName] = useState<string | null>(null);
 	const [dndItems, setDndItems] = useState(items);
 	const dndItemsRef = useRef(dndItems);
-	const sensors = useHomeDndSensors();
+	const dndOptions = useHomeDndOptions();
 
 	const applyDnd = useCallback((next: string[]) => {
 		if (next === dndItemsRef.current) return;
@@ -99,12 +99,12 @@ const FolderCardsDnd = ({
 
 	return (
 		<DndContext
+			{...dndOptions}
 			collisionDetection={folderDragCollisionDetection}
 			onDragCancel={handleDragCancel}
 			onDragEnd={handleDragEnd}
 			onDragOver={handleDragOver}
 			onDragStart={handleDragStart}
-			sensors={sensors}
 		>
 			<SortableContext items={sortableIds} strategy={folderSortingStrategy}>
 				<div className="grid group-content">

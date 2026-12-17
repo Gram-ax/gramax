@@ -10,6 +10,7 @@ import BranchUpdaterService, {
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
 import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import PublishChangesProvider from "@ext/git/core/GitPublish/PublishChangesProvider";
+import type { FileStatus } from "@ext/Watchers/model/FileStatus";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type UsePublishDiffEntries = {
@@ -25,6 +26,7 @@ const usePublishDiffEntries = ({ autoUpdate }: { autoUpdate?: boolean }): UsePub
 	const catalogName = useCatalogPropsStore((state) => state.data.name);
 
 	const [diffTree, setDiffTree] = useState<DiffTree>(null);
+	const [diffTreeStatus, setDiffTreeStatus] = useState<Map<string, FileStatus>>(null);
 	const [isEntriesLoading, setIsEntriesLoading] = useState(false);
 	const [isEntriesReady, setIsEntriesReady] = useState(false);
 
@@ -32,39 +34,73 @@ const usePublishDiffEntries = ({ autoUpdate }: { autoUpdate?: boolean }): UsePub
 	apiUrlCreatorRef.current = apiUrlCreator;
 
 	const gitStatus = GitIndexService.getStatus();
+	const gitStatusRef = useRef(gitStatus);
+	gitStatusRef.current = gitStatus;
+	const requestIdRef = useRef(0);
+	const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
 
-	// useWatch do react warning: bad state update
+	const clearLoadingTimeout = useCallback(() => {
+		if (!loadingTimeoutRef.current) return;
+		clearTimeout(loadingTimeoutRef.current);
+		loadingTimeoutRef.current = null;
+	}, []);
+
+	// Publish only the tree loaded for the current index while open so the toolbar badge never flashes stale data on reopen.
 	useEffect(() => {
-		if (!diffTree) return;
-		PublishChangesProvider.value = diffTree.data;
-	}, [diffTree]);
+		PublishChangesProvider.value =
+			autoUpdate && diffTree && diffTreeStatus === gitStatus ? diffTree.data : undefined;
+	}, [autoUpdate, diffTree, diffTreeStatus, gitStatus]);
+
+	useEffect(() => {
+		return () => {
+			requestIdRef.current++;
+			clearLoadingTimeout();
+			PublishChangesProvider.value = undefined;
+		};
+	}, [clearLoadingTimeout]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: It is recreated when changing the catalog - for example, when opening a link from a browser
 	const request = useCallback(async () => {
-		const timeout = setTimeout(() => setIsEntriesLoading(true), 150);
+		const requestId = ++requestIdRef.current;
+		const statusAtRequest = gitStatusRef.current;
+		clearLoadingTimeout();
+		loadingTimeoutRef.current = setTimeout(() => {
+			loadingTimeoutRef.current = null;
+			if (requestId === requestIdRef.current) setIsEntriesLoading(true);
+		}, 150);
 
 		const url = apiUrlCreatorRef.current.getVersionControlDiffTreeUrl("HEAD");
 		const res = await FetchService.fetch<DiffTree>(url);
 
-		clearTimeout(timeout);
+		if (requestId !== requestIdRef.current) return;
+		clearLoadingTimeout();
+
 		if (res.ok) {
-			setDiffTree(await res.json());
+			const data = await res.json();
+			if (requestId !== requestIdRef.current) return;
+			setDiffTree(data);
+			setDiffTreeStatus(statusAtRequest);
 			setIsEntriesReady(true);
 		} else {
 			setDiffTree(null);
+			setDiffTreeStatus(null);
 		}
 
 		setIsEntriesLoading(false);
-	}, [catalogName]);
+	}, [catalogName, clearLoadingTimeout]);
 
 	useWatch(() => {
 		if (!autoUpdate) return;
 		if (!gitStatus?.size) {
+			requestIdRef.current++;
+			clearLoadingTimeout();
+			setIsEntriesLoading(false);
 			setDiffTree(null);
+			setDiffTreeStatus(null);
 			return;
 		}
 		void request();
-	}, [gitStatus, request, autoUpdate]);
+	}, [gitStatus, request, autoUpdate, clearLoadingTimeout]);
 
 	useEffect(() => {
 		if (!autoUpdate) return;

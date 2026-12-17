@@ -9,6 +9,7 @@ import AgentResourcesProvider from "../../core/agentResourcesProvider";
 import { AgentArticleParser } from "../parser";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 import { CatalogItemLookup } from "../utils/catalogPaths";
+import { DocumentRevisionStore, documentRevision } from "../utils/documentRevision";
 
 function resolveItemPath(
 	catalog: ContextualCatalog,
@@ -137,6 +138,13 @@ export async function runCreateCatalogItem({
 			sessionId,
 		);
 		const content = await parser.getMarkdownForAgent();
+		const revisions = app.agentManager.sessions.documentRevisions?.(sessionId);
+		if (revisions) {
+			revisions.recordWrite(
+				DocumentRevisionStore.catalogItemKey(refreshedCatalog.name, refreshedItem.ref.path.value),
+				await documentRevision(content, parser.fileHandles),
+			);
+		}
 
 		return ok(
 			{

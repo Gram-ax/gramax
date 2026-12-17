@@ -1,7 +1,7 @@
 import type ResourceManager from "@core/Resource/ResourceManager";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import type { ExportParams } from "@ext/export/ExportParams";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
+import type { JSONContent } from "@tiptap/core";
 
 export type PrintMode = "pdf" | "paper";
 
@@ -38,13 +38,13 @@ export type ArticlePreview = {
 	title: string;
 	level: number;
 	apiUrlCreator: ApiUrlCreator;
-	content: RenderableTreeNodes;
+	content: JSONContent[];
 	logicPath: string;
 };
 export interface PrintablePage {
 	title: string;
 	level: number;
-	content: RenderableTreeNodes;
+	content: JSONContent;
 	resources: ResourceManager;
 	itemRefPath: string;
 	logicPath: string;

@@ -1,8 +1,10 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's osk */
+
 import resolveModule from "@app/resolveModule/frontend";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import type { SourceAPI, SourceUser } from "@ext/git/actions/Source/SourceAPI";
 import t from "@ext/localization/locale/translate";
+import { logError, logWarn } from "@ext/loggers/opentelemetry";
 import type NotionSourceData from "@ext/notion/model/NotionSourceData";
 import type { NotionBlock, NotionPage } from "@ext/notion/model/NotionTypes";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
@@ -23,7 +25,7 @@ export default class NotionAPI implements SourceAPI {
 	async getContent(pageId: string): Promise<NotionBlock[]> {
 		const res = await this._paginationApi(`blocks/${pageId}/children`);
 		if (res.status !== 200) {
-			console.log(`Failed to fetch content. Response: ${JSON.stringify(res)}`);
+			logWarn("notion-content-fetch-failed", undefined, { status: res.status });
 			return [];
 		}
 		return res.body;
@@ -146,7 +148,7 @@ export default class NotionAPI implements SourceAPI {
 					};
 				}
 			} catch (error) {
-				console.error(`Error on attempt ${attempt + 1}:`, error);
+				logError("notion-request-attempt-failed", error, { attempt: attempt + 1 });
 			}
 			await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
 		}

@@ -1,7 +1,7 @@
 import type { ArticleConflictState } from "@app/commands/versionControl/mergeConflict/getArticleConflictState";
 import { ARTICLE_PANELS } from "@ext/git/core/Diff/components/store/OpenConflictStore";
 import type { ProseMirrorDiffLine } from "@ext/git/core/Diff/logic/model/ProseMirrorDiffLine";
-import { hasArticleSettingsDispute } from "@ext/git/core/GitConflict/logic/articleSettings";
+import { hasArticleSettingsDispute, hasCatalogPropertyDispute } from "@ext/git/core/GitConflict/logic/articleSettings";
 import type { GitConflictRegion } from "@ext/markdown/elements/gitConflict/edit/logic/gitConflictDocument";
 import type { DiffChange } from "@gaurussel/tiptap-diff-utility";
 
@@ -27,7 +27,6 @@ const changeStops = (changes: DiffChange[], conflicts: GitConflictRegion[] = [])
 	changes.forEach((change) => {
 		if (insideConflict(change.posB ?? change.from)) return;
 		if (change.type === "deleted") {
-			if (change.nodeA?.type.name === "tab") return;
 			if (change.from === undefined || seams.has(change.from)) return;
 			seams.add(change.from);
 			stops.push({ pos: change.from, isDeleted: true, order: change.from });
@@ -63,6 +62,7 @@ export const articlePanelStops = (data: ArticleConflictState | null): ChangeStop
 	return [
 		data.placement ? ARTICLE_PANELS.placement : null,
 		hasArticleSettingsDispute(disputes) ? ARTICLE_PANELS.settings : null,
+		hasCatalogPropertyDispute(disputes) ? ARTICLE_PANELS.properties : null,
 	]
 		.filter((panel) => panel !== null)
 		.map((panel) => ({ isDeleted: false, order: -1, panel, pos: 0 }));

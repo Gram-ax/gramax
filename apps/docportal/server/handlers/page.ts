@@ -62,7 +62,12 @@ const page = async (serverContext: ServerContext) => {
 		req.headers[UI_LANGUAGE_HEADER] = getPageUiLanguage(req.headers);
 		const ctx = await app.contextFactory.fromNode({ req, res, query: nodeQuery });
 		const data: PageProps = await withContext(ctx, () =>
-			commands.page.getPageData.do({ path: fullPath, ctx, options: { mode: "read" } }),
+			commands.page.getPageData.do({
+				path: fullPath,
+				ctx,
+				options: { mode: "read" },
+				exactArticle: path.searchParams.get("exactArticle") === "true",
+			}),
 		);
 
 		const articleProps = data?.page === "article" ? data.data.articleProps : undefined;

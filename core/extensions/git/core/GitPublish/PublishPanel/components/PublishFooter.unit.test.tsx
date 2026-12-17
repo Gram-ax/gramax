@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/style/useNamingConvention: Jest ES module mock markers */
 
 let mockExtendedMode = false;
+const mockOpenPanel = jest.fn();
 
 jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
 	const creator = {};
@@ -28,7 +29,7 @@ jest.mock("@ext/storage/components/useIsSourceDataValid", () => ({
 	default: () => true,
 }));
 jest.mock("@ui-kit/FloatingPanel", () => ({
-	usePanelToggle: () => ({ open: jest.fn() }),
+	usePanelToggle: () => ({ open: mockOpenPanel }),
 }));
 jest.mock("@ui-kit/Textarea", () => ({
 	AutogrowTextarea: ({ placeholder, value }: { placeholder: string; value: string }) =>
@@ -36,7 +37,8 @@ jest.mock("@ui-kit/Textarea", () => ({
 }));
 jest.mock("./ConnectStorageButton", () => ({ ConnectStorageButton: () => null }));
 
-import { render, screen } from "@testing-library/react";
+import { useBranchCreationStore } from "@ext/git/actions/Branch/BranchPanel/logic/useBranchCreationStore";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 import { PublishFooter, type PublishFooterProps } from "./PublishFooter";
 
@@ -62,6 +64,8 @@ const view = () => (
 describe("PublishFooter", () => {
 	afterEach(() => {
 		mockExtendedMode = false;
+		mockOpenPanel.mockClear();
+		useBranchCreationStore.setState({ isCreating: false });
 	});
 
 	it("hides the commit message outside advanced mode", () => {
@@ -76,5 +80,18 @@ describe("PublishFooter", () => {
 		render(view());
 
 		expect(screen.getByPlaceholderText("commit-message...")).not.toBeNull();
+	});
+
+	it("opens the branches panel and starts branch creation on a protected branch", () => {
+		render(
+			<TooltipProvider>
+				<PublishFooter {...props} isProtectedBranch />
+			</TooltipProvider>,
+		);
+
+		fireEvent.click(screen.getByText("add-new-branch"));
+
+		expect(mockOpenPanel).toHaveBeenCalledTimes(1);
+		expect(useBranchCreationStore.getState().isCreating).toBe(true);
 	});
 });

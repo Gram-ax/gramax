@@ -71,7 +71,8 @@ abstract class ErrorConfirmService {
 	}
 
 	private static _withCommandFailedText(error: DefaultError): DefaultError {
-		const props = { ...error.props, html: true };
+		// Nothing is known about this error, so the details stay on even without a cause.
+		const props = { ...error.props, html: true, showCause: error.props?.showCause ?? true };
 		return new DefaultError(
 			t("app.error.command-failed.body"),
 			error.cause,

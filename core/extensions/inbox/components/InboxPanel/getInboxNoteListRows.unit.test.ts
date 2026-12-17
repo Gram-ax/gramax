@@ -5,7 +5,7 @@ const notes = ["first", "second"].map(
 	(id): InboxArticle => ({
 		id,
 		title: id,
-		editTree: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: id }] }] },
+		tree: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: id }] }] },
 		props: { author: "author", date: "2026-08-10" },
 	}),
 );

@@ -14,6 +14,7 @@ import type { Equal } from "@core-ui/utils/utilTypes";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
+import { logWarn } from "@ext/loggers/opentelemetry";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type ResponseParser = "json" | "text" | "blob" | (<T>(res: FetchResponse<unknown>) => Promise<T>);
@@ -124,7 +125,7 @@ const parseResponse = async <T>(res: FetchResponse<T>, mode: ResponseParser, thr
 		}
 	} catch (error) {
 		if (throwError) throw error;
-		console.warn(new Error("failed to parse response", error));
+		logWarn("api-response-parse-failed", error);
 		return null;
 	}
 };
@@ -230,10 +231,15 @@ export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiP
 	});
 
 	const [data, setData] = useState<O | null>();
-	const [status, setStatus] = useState(RequestStatus.Init);
+	const [status, setStatusState] = useState(RequestStatus.Init);
 	const [error, setError] = useState<Error | null>(null);
 
 	const statusRef = useRef(status);
+	// The end of a request is seen at once: a call made right after it, before React renders, is not one in flight.
+	const setStatus = useCallback((next: RequestStatus) => {
+		if (next !== RequestStatus.Loading) statusRef.current = next;
+		setStatusState(next);
+	}, []);
 
 	useWatch(() => {
 		endpoint.current = rawUrl;
@@ -277,12 +283,12 @@ export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiP
 			const url = await resolveEndpoint(endpoint.current, getApiUrlCreator());
 
 			if (statusRef.current === RequestStatus.Loading) {
-				console.warn(new Error(`request '${url}' already in progress`));
+				logWarn("api-request-in-progress", undefined, { url: String(url) });
 				return;
 			}
 
 			if (!url) {
-				console.warn(new Error(`request url isn't set`));
+				logWarn("api-request-url-missing");
 				return;
 			}
 
@@ -323,14 +329,14 @@ export const useApi = <T, O = T>({ url: rawUrl, opts, parse, ...props }: UseApiP
 				await cbs.onFinally?.(data, error);
 			}
 		},
-		[opts, parse, getApiUrlCreator],
+		[opts, parse, getApiUrlCreator, setStatus],
 	);
 
 	const reset = useCallback(() => {
 		setData(null);
 		setError(null);
 		setStatus(RequestStatus.Init);
-	}, []);
+	}, [setStatus]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: should be called only once
 	useEffect(() => {

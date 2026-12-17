@@ -23,7 +23,8 @@ const getMakeResourceUpdater = async () => {
 	const ctx = await app.contextFactory.fromWeb({
 		language: "ru",
 	});
-	return (catalog: Catalog) => new ResourceUpdater(ctx, catalog, app.parser, app.parserContextFactory, app.formatter);
+	return (catalog: Catalog) =>
+		new ResourceUpdater(ctx, catalog, app.parser, app.parserContextFactory, app.formatter, app.relations);
 };
 
 describe("Каталог", () => {

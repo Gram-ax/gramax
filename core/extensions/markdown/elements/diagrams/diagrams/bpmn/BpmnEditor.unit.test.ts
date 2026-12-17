@@ -36,12 +36,26 @@ jest.mock("@ext/errorHandlers/client/ErrorConfirmService", () => ({
 jest.mock("@ext/markdown/elements/diagrams/diagrams/bpmn/BpmnModelerCanvas", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: ({ onReady, xml }: { onReady: (modeler: unknown) => void; xml: string }) => {
+	default: ({
+		onReady,
+		onChange,
+		xml,
+	}: {
+		onReady: (modeler: unknown) => void;
+		onChange: () => void;
+		xml: string;
+	}) => {
 		onReady({
 			getDefinitions: () => ({ set: () => undefined }),
 			saveXML: async () => ({ xml }),
 		});
-		return require("react").createElement("div", { "data-testid": "canvas" }, xml);
+		const { createElement } = require("react");
+		return createElement(
+			"div",
+			null,
+			createElement("div", { "data-testid": "canvas" }, xml),
+			createElement("button", { onClick: onChange }, "draw"),
+		);
 	},
 }));
 
@@ -88,21 +102,18 @@ jest.mock("@ui-kit/Button", () => ({
 		require("react").createElement("button", props, children),
 }));
 
-jest.mock("@ui-kit/Form", () => ({
-	FormHeaderBase: ({ children }: { children: ReactNode }) => require("react").createElement("div", null, children),
-	FormTitle: ({ children }: { children: ReactNode }) => require("react").createElement("div", null, children),
-	FormDescription: ({ children }: { children: ReactNode }) => require("react").createElement("div", null, children),
-}));
-
-jest.mock("@ui-kit/Icon", () => ({
-	FeatureIcon: () => require("react").createElement("span"),
+jest.mock("@ui-kit/GlassModal", () => ({
+	GlassModal: ({ actions, onClose, children }: { actions: ReactNode; onClose: () => void; children: ReactNode }) => {
+		const { createElement } = require("react");
+		return createElement("div", null, actions, createElement("button", { onClick: onClose }, "close"), children);
+	},
 }));
 
 import BpmnEditor from "@ext/markdown/elements/diagrams/diagrams/bpmn/BpmnEditor";
 
-const editor = { commands: { updateAttributes: jest.fn() } } as never;
+const editor = { commands: { updateAttributes: jest.fn() } };
 
-const open = () => render(createElement(BpmnEditor, { editor, src: "./process.bpmn", onClose }));
+const open = () => render(createElement(BpmnEditor, { editor: editor as never, src: "./process.bpmn", onClose }));
 
 const arrive = async (xml = XML) => {
 	mockDeliverResource?.(Buffer.from(xml));
@@ -127,25 +138,44 @@ describe("The editor does not lose what was drawn", () => {
 		expect((await arrive()).textContent).toBe(XML);
 	});
 
-	test("a failed write is not a save: the editor stays open and says so", async () => {
+	test("a failed write is not a save: the editor says so", async () => {
 		mockSetResource.mockResolvedValue(undefined);
 		open();
 		await arrive();
+		fireEvent.click(screen.getByText("draw"));
 
-		fireEvent.click(screen.getByText("save-and-exit"));
-
+		fireEvent.click(screen.getByText("save"));
 		await waitFor(() => expect(mockNotify).toHaveBeenCalled());
+
+		fireEvent.click(screen.getByText("close"));
+		expect(screen.getByTestId("unsaved")).toBeTruthy();
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
-	test("a written file closes the editor", async () => {
+	test("a written file keeps the editor open and lets it close without asking", async () => {
 		mockSetResource.mockResolvedValue("./process.bpmn");
 		open();
 		await arrive();
+		fireEvent.click(screen.getByText("draw"));
 
-		fireEvent.click(screen.getByText("save-and-exit"));
+		fireEvent.click(screen.getByText("save"));
+		await waitFor(() => expect(editor.commands.updateAttributes).toHaveBeenCalled());
+		expect(onClose).not.toHaveBeenCalled();
 
-		await waitFor(() => expect(onClose).toHaveBeenCalled());
+		fireEvent.click(screen.getByText("close"));
+		expect(onClose).toHaveBeenCalled();
+		expect(screen.queryByTestId("unsaved")).toBeNull();
 		expect(mockNotify).not.toHaveBeenCalled();
+	});
+
+	test("closing with an unsaved change asks first", async () => {
+		open();
+		await arrive();
+		fireEvent.click(screen.getByText("draw"));
+
+		fireEvent.click(screen.getByText("close"));
+
+		expect(screen.getByTestId("unsaved")).toBeTruthy();
+		expect(onClose).not.toHaveBeenCalled();
 	});
 });

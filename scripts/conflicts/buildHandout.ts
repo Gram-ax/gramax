@@ -87,7 +87,7 @@ BRANCH="${FIXTURE_BRANCH}"
 BASE_TAG="${BASE_TAG}"
 INCOMING_TAG="${INCOMING_TAG}"
 ROUND2_TAG="${ROUND2_TAG}"
-HOST="gitlab.ics-it.ru"
+HOST=""
 PROJECT="gramax-conflict-fixture"
 CATALOG=""
 TOKEN="\${GX_FIXTURE_TOKEN:-\${GITLAB_TOKEN:-}}"
@@ -97,9 +97,10 @@ FRESH=""
 usage() {
 	cat <<'USAGE'
 Использование:
-  gramax-conflict-fixture.sh --catalog <папка> [--token <токен>] [--host <gitlab>] [--project <имя>] [--fresh]
+  gramax-conflict-fixture.sh --catalog <папка> --host <gitlab> [--token <токен>] [--project <имя>] [--fresh]
 
   --catalog   куда положить каталог; папка должна лежать внутри рабочего пространства Gramax
+  --host      хост GitLab (обязателен без --remote)
   --token     токен GitLab с правами api (или переменная GX_FIXTURE_TOKEN)
   --fresh     удалить папку каталога и склонировать заново
 USAGE
@@ -127,6 +128,7 @@ api() {
 }
 
 if [ -z "$REMOTE" ]; then
+	[ -n "$HOST" ] || { echo "Укажите --host (хост GitLab) или --remote" >&2; exit 1; }
 	command -v curl >/dev/null || { echo "Нужен curl" >&2; exit 1; }
 	[ -n "$TOKEN" ] || { echo "Нужен токен GitLab ($HOST) с правами api: --token или GX_FIXTURE_TOKEN" >&2; exit 1; }
 	USERNAME="$(api "https://$HOST/api/v4/user" | sed -n 's/.*"username":"\\([^"]*\\)".*/\\1/p')"

@@ -1,87 +1,80 @@
 import FileInput from "@components/Atoms/FileInput/FileInput";
 import { GRAMAX_MARKDOWN_LANGUAGE } from "@components/Atoms/FileInput/languageConfig/configs/markdown";
+import UnsavedChangesModal from "@components/UnsavedChangesModal";
 import useTrigger from "@core-ui/triggers/useTrigger";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
-import { Dialog, DialogBody, DialogContent, DialogTrigger } from "@ui-kit/Dialog";
-import { FormFooter, FormHeader } from "@ui-kit/Form";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { GlassModal, GlassModalBody } from "@ui-kit/GlassModal";
+import { useCallback, useEffect, useState } from "react";
 
 interface FileEditorProps {
-	trigger?: JSX.Element;
 	loadContent: () => Promise<string>;
 	saveContent: (content: string) => Promise<unknown>;
 	onClose?: () => void;
 }
 
-const EditMarkdown = ({ trigger, loadContent, saveContent, onClose }: FileEditorProps) => {
-	const [isOpen, setIsOpen] = useState(!trigger);
-	const [value, setValue] = useState(null);
-	const isLoadingRef = useRef(false);
+const EditMarkdown = ({ loadContent, saveContent, onClose }: FileEditorProps) => {
+	const [loaded, setLoaded] = useState<string>(null);
+	const [value, setValue] = useState<string>(null);
+	const [showWarning, setShowWarning] = useState(false);
 	const [key, emit] = useTrigger();
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
-	const loadArticleContent = useCallback(async () => {
-		if (isLoadingRef.current) return;
-
-		isLoadingRef.current = true;
-		try {
-			const content = await loadContent();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: loads once, on opening
+	useEffect(() => {
+		void loadContent().then((content) => {
 			emit();
+			setLoaded(content);
 			setValue(content);
-		} finally {
-			isLoadingRef.current = false;
-		}
-	}, [loadContent]);
+		});
+	}, []);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
-	const onOpenChange = useCallback(
-		(value) => {
-			setIsOpen(value);
-			if (value && !isLoadingRef.current) void loadArticleContent();
-			if (!value) onClose?.();
-		},
-		[loadArticleContent],
-	);
+	const close = useCallback(() => onClose?.(), [onClose]);
 
 	const save = useCallback(async () => {
 		await saveContent(value);
-		onOpenChange(false);
-	}, [value, saveContent, onOpenChange]);
+		close();
+	}, [value, saveContent, close]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
-	useEffect(() => {
-		if (trigger) return;
-		void loadArticleContent();
-	}, []);
+	const requestClose = useCallback(() => {
+		if (value !== loaded) return setShowWarning(true);
+		close();
+	}, [value, loaded, close]);
 
 	return (
-		<Dialog onOpenChange={onOpenChange} open={isOpen}>
-			{trigger && (
-				<DialogTrigger asChild onClick={() => void onOpenChange(true)}>
-					{trigger}
-				</DialogTrigger>
-			)}
-			<DialogContent data-modal-root size="L">
-				<FormHeader
-					description={t("article.markdown-edit.description")}
-					icon={"file-pen"}
-					title={t("article.markdown-edit.title")}
-				/>
-				<DialogBody className="space-y-4">
+		<>
+			<GlassModal
+				actions={
+					<Button className="mx-1" disabled={loaded === null} onClick={save} size="xs">
+						{t("save")}
+					</Button>
+				}
+				dismissible={false}
+				icon="file-pen"
+				kind={t("article.markdown-edit.title")}
+				onClose={requestClose}
+			>
+				<GlassModalBody>
 					<FileInput
-						height={"100%"}
+						height="100%"
 						key={key}
 						language={GRAMAX_MARKDOWN_LANGUAGE}
 						onChange={setValue}
+						options={{ minimap: { enabled: false } }}
 						style={{ padding: undefined }}
-						theme={{ dark: "new-vs-dark", light: "light" }}
+						theme={{ dark: "new-vs-dark", light: "new-vs-light" }}
 						value={value}
 					/>
-				</DialogBody>
-				<FormFooter primaryButton={<Button onClick={save}>{t("save")}</Button>} />
-			</DialogContent>
-		</Dialog>
+				</GlassModalBody>
+			</GlassModal>
+			{showWarning && (
+				<UnsavedChangesModal
+					isOpen={showWarning}
+					onDontSave={close}
+					onOpenChange={setShowWarning}
+					onSave={save}
+				/>
+			)}
+		</>
 	);
 };
 

@@ -152,4 +152,29 @@ describe("AgentSecretStore", () => {
 		await store.set("YANDEX", { type: "token", token: "tok", url: "yandex.ru" });
 		expect(store.unresolve("https://imap.yandex.ru/INBOX")).toBe("https://imap.yandex.ru/INBOX");
 	});
+
+	test("deleteMany removes multiple persisted keys in a single save", async () => {
+		await store.set("A", { type: "token", token: "1" });
+		await store.set("B", { type: "token", token: "2" });
+		await store.set("C", { type: "token", token: "3" });
+
+		const setSpy = jest.spyOn(storage, "set");
+		await store.deleteMany(["A", "C"]);
+		expect(setSpy).toHaveBeenCalledTimes(1);
+
+		const reloaded = new AgentSecretStore(config);
+		await reloaded.load();
+		expect(reloaded.list(true)).toEqual({ B: { type: "token", token: "2" } });
+	});
+
+	test("strips trailing slashes from secret url on set, update, and resolve", async () => {
+		await store.set("jira", { type: "token", token: "tok", url: "https://jira.example.com/" });
+		expect(store.list(true).jira.url).toBe("https://jira.example.com");
+		expect(JSON.parse(store.resolve(`{"url":"\${jira.url}/rest/api/2/issue"}`).text)).toEqual({
+			url: "https://jira.example.com/rest/api/2/issue",
+		});
+
+		await store.update("jira", "jira", { type: "token", token: "tok", url: "https://jira.example.com/app///" });
+		expect(store.list(true).jira.url).toBe("https://jira.example.com/app");
+	});
 });

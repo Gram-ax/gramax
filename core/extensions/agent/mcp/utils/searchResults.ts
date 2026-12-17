@@ -10,10 +10,17 @@ import type { SearchArticleResult, SearchResultItem } from "@ext/serach/Searcher
 import { agentConfig } from "../../core/agentConfig";
 import { AgentArticleParser } from "../parser";
 import type { AgentFileListing } from "../parser/agentFileHandler";
+import { AgentFragments } from "../parser/agentFragments";
 import { CatalogItemLookup } from "./catalogPaths";
 import { type ContentMatcher, type LineMatch, LineMatcher } from "./lines";
 
-export type SearchMatch = { line: number | null; text: string; endLine?: number; endText?: string };
+export type SearchMatch = {
+	line: number | null;
+	text: string;
+	endLine?: number;
+	endText?: string;
+	fragment?: string;
+};
 
 export type CatalogSearchResults = { hits: CatalogSearchHit[]; hasMore: boolean };
 
@@ -71,7 +78,10 @@ export class SearchResults {
 			const markdown = await parser.getMarkdownForAgent();
 			const fileHandles = parser.fileHandles;
 			const withFileNames = SearchResults._withFileNames(matcher, fileHandles?.listIn(markdown) ?? []);
-			const found = LineMatcher.findAll(markdown, withFileNames, maxMatchesPerHit + 1);
+			const found = SearchResults._withFragments(
+				markdown,
+				LineMatcher.findAll(markdown, withFileNames, maxMatchesPerHit + 1),
+			);
 			if (!found.length) return SearchResults.limitMatches(fallback, maxMatchesPerHit);
 			const limited = SearchResults.limitMatches(found, maxMatchesPerHit);
 			const files = fileHandles?.listIn(
@@ -81,6 +91,15 @@ export class SearchResults {
 		} catch {
 			return SearchResults.limitMatches(fallback, maxMatchesPerHit);
 		}
+	}
+
+	private static _withFragments(markdown: string, matches: LineMatch[]): SearchMatch[] {
+		const fragmentLines = AgentFragments.blockLines(markdown);
+		if (!fragmentLines.size) return matches;
+		return matches.map((match) => {
+			const fragment = fragmentLines.get(match.line);
+			return fragment ? { ...match, fragment } : match;
+		});
 	}
 
 	private static _withFileNames(matcher: ContentMatcher, files: AgentFileListing[]): ContentMatcher {

@@ -1,4 +1,4 @@
-import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/NotificationCenterStore";
+import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
 import type { NotificationsFilterOptions } from "@ext/enterprise/notifications/center/types";
 import type { ChecklistOption } from "@ext/review/components/Filters/ChecklistFilter";
 import { useEffect, useState } from "react";

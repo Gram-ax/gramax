@@ -90,8 +90,13 @@ export default abstract class ModalToOpenService {
 		return entry.id;
 	}
 
+	static get topModalId(): string | undefined {
+		return this._modalStackRef.at(-1)?.id;
+	}
+
 	static removeModal(id: string) {
 		SetModalStack?.((prev) => {
+			if (prev[0]?.id === id && prev[0].modalType === this._value) this._value = null;
 			const filtered = prev.filter((m) => m.id !== id);
 			this._modalStackRef = filtered;
 			return filtered;

@@ -1,22 +1,39 @@
+import {
+	type GlassPanelProps,
+	GlassPanel as UiKitGlassPanel,
+	glassPanelStyles as uiKitGlassPanelStyles,
+} from "ics-ui-kit/components/glass-panel";
 import { forwardRef } from "react";
-import { tv, type VariantProps } from "tailwind-variants";
+import { tv } from "tailwind-variants";
 
-const glassPanelStyles = tv({
-	base: "backdrop-glass-regular flex flex-col rounded-2xl bg-alpha-40",
+export type { GlassPanelProps };
+
+export const glassPanelStyles = tv({
+	extend: uiKitGlassPanelStyles,
 	variants: {
-		elevation: {
-			md: "shadow-glass-md",
-			lg: "shadow-glass-lg",
+		material: {
+			panel: "bg-alpha-20 [--glass-regular:var(--glass-thin)]",
+		},
+	},
+});
+
+const glassPanelMaterialStyles = tv({
+	variants: {
+		material: {
+			panel: "bg-alpha-20 [--glass-regular:var(--glass-thin)]",
+			window: "",
 		},
 	},
 	defaultVariants: {
-		elevation: "md",
+		material: "panel",
 	},
 });
 
-export interface GlassPanelProps extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof glassPanelStyles> {}
-
-export const GlassPanel = forwardRef<HTMLDivElement, GlassPanelProps>((props, ref) => {
-	const { className, elevation, ...otherProps } = props;
-	return <div className={glassPanelStyles({ className, elevation })} ref={ref} {...otherProps} />;
-});
+export const GlassPanel = forwardRef<HTMLDivElement, GlassPanelProps>(({ className, material, ...props }, ref) => (
+	<UiKitGlassPanel
+		className={glassPanelMaterialStyles({ material, className })}
+		material={material}
+		ref={ref}
+		{...props}
+	/>
+));

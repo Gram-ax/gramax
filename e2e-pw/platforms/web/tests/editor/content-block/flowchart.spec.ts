@@ -62,8 +62,30 @@ const themeColour = (page: Page, value: string) =>
 		return colour;
 	}, value);
 
+// The same where the diagram is: a glass panel gives the theme's grounds its own values.
+const themeColourAt = (svg: Locator, value: string) =>
+	svg.evaluate((svg, value) => {
+		const probe = document.createElement("div");
+		probe.style.color = value;
+		svg.parentElement.append(probe);
+		const colour = getComputedStyle(probe).color;
+		probe.remove();
+		return colour;
+	}, value);
+
+// The diagram has no sheet of its own: the first colour under it is the glass window's.
+const liesOnTheGlass = (svg: Locator) =>
+	svg.evaluate((svg) => {
+		let element = svg.parentElement;
+		while (element && getComputedStyle(element).backgroundColor === "rgba(0, 0, 0, 0)")
+			element = element.parentElement;
+		return element?.parentElement?.dataset.testid === "modal";
+	});
+
 const cardFill = (svg: Locator) =>
-	svg.evaluate((root) => getComputedStyle(root.querySelector('[data-flowchart-node="C"] rect')).fill);
+	svg.evaluate(
+		(root) => getComputedStyle((root.shadowRoot ?? root).querySelector('[data-flowchart-node="C"] rect')).fill,
+	);
 
 editorTest.describe("Flowchart diagram", () => {
 	editorTest.afterEach(async ({ sharedPage }) => {
@@ -104,47 +126,43 @@ editorTest.describe("Flowchart diagram", () => {
 		expect(await svg.evaluate((root) => !!root.closest(".diagram-background"))).toBe(false);
 	});
 
-	editorTest("opens the flowchart full screen on the article background", async ({ editor, sharedPage }) => {
+	editorTest("opens the flowchart full screen on the window's glass", async ({ editor, basePage, sharedPage }) => {
 		await editor.setMarkdown(COPY_ATTACHMENTS);
 		await setTheme(sharedPage, "dark");
 		await flowchart(sharedPage, "Вставить").dblclick();
 
-		await expect(flowchart(sharedPage, "Вставить")).toHaveCount(2);
-		const full = flowchart(sharedPage, "Вставить").last();
+		const full = flowchart(basePage.modal, "Вставить");
 		await expect(full.getByText("Взять с диска", { exact: true })).toBeVisible();
-		expect(await cardFill(full)).toBe(await themeColour(sharedPage, "hsl(var(--secondary-bg))"));
-		const background = await full.evaluate((svg) => {
-			let element = svg.parentElement;
-			while (element && getComputedStyle(element).backgroundColor === "rgba(0, 0, 0, 0)")
-				element = element.parentElement;
-			return getComputedStyle(element).backgroundColor;
-		});
-		expect(background).toBe(await themeColour(sharedPage, "var(--color-article-bg)"));
+		expect(await cardFill(full)).toBe(await themeColourAt(full, "hsl(var(--secondary-bg))"));
+		expect(await liesOnTheGlass(full)).toBe(true);
 	});
 
-	editorTest("previews a flowchart larger than in the article", async ({ editor, sharedPage }) => {
+	editorTest("previews a flowchart larger than in the article", async ({ editor, basePage, sharedPage }) => {
 		await editor.setMarkdown(SHORT);
 		const inArticle = await flowchart(sharedPage, "Начало").boundingBox();
 
 		await flowchart(sharedPage, "Начало").dblclick();
-		await expect(flowchart(sharedPage, "Начало")).toHaveCount(2);
+		await expect(flowchart(basePage.modal, "Начало")).toBeVisible();
 
-		const inPreview = await flowchart(sharedPage, "Начало").last().boundingBox();
-		expect(inPreview.width).toBeCloseTo(inArticle.width * 1.5, 0);
+		// The window zooms in as it opens: the size settles once it is fully open.
+		const inPreview = flowchart(basePage.modal, "Начало");
+		await expect.poll(async () => (await inPreview.boundingBox()).width).toBeCloseTo(inArticle.width * 1.5, 0);
 	});
 
 	editorTest(
 		"keeps a flowchart taller than the window no narrower in the preview",
-		async ({ editor, sharedPage }) => {
+		async ({ editor, basePage, sharedPage }) => {
 			await editor.setMarkdown(TALLER_THAN_THE_WINDOW);
 			const inArticle = await flowchart(sharedPage, "Шаг 12").boundingBox();
 			expect(inArticle.height).toBeGreaterThan(sharedPage.viewportSize().height);
 
 			await flowchart(sharedPage, "Шаг 12").dblclick();
-			await expect(flowchart(sharedPage, "Шаг 12")).toHaveCount(2);
+			await expect(flowchart(basePage.modal, "Шаг 12")).toBeVisible();
 
-			const inPreview = await flowchart(sharedPage, "Шаг 12").last().boundingBox();
-			expect(inPreview.width).toBeGreaterThanOrEqual(inArticle.width);
+			const inPreview = flowchart(basePage.modal, "Шаг 12");
+			await expect
+				.poll(async () => (await inPreview.boundingBox()).width)
+				.toBeGreaterThanOrEqual(inArticle.width);
 		},
 	);
 
@@ -156,16 +174,10 @@ editorTest.describe("Flowchart diagram", () => {
 
 		const preview = flowchart(sharedPage.getByRole("dialog"), "Конец");
 		await expect(preview.getByText("Конец", { exact: true })).toBeVisible();
-		const background = await preview.evaluate((svg) => {
-			let element = svg.parentElement;
-			while (element && getComputedStyle(element).backgroundColor === "rgba(0, 0, 0, 0)")
-				element = element.parentElement;
-			return getComputedStyle(element).backgroundColor;
-		});
-		expect(background).toBe(await themeColour(sharedPage, "var(--color-article-bg)"));
+		expect(await liesOnTheGlass(preview)).toBe(true);
 		expect(
 			await preview.evaluate((svg) => getComputedStyle(svg.querySelector("[data-flowchart-node] rect")).fill),
-		).toBe(await themeColour(sharedPage, "hsl(var(--secondary-bg))"));
+		).toBe(await themeColourAt(preview, "hsl(var(--secondary-bg))"));
 
 		await sharedPage.getByRole("dialog").getByText("B[Конец]").click();
 		await sharedPage.keyboard.press("End");
@@ -178,10 +190,12 @@ editorTest.describe("Flowchart diagram", () => {
 		await expect(flowchart(sharedPage, "Вставить")).toBeVisible();
 		await setTheme(sharedPage, "dark");
 
-		await sharedPage.getByTestId("catalog-actions").click();
-		await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
-		await sharedPage.getByRole("menuitem", { name: /Catalog to PDF/i }).click();
-		await sharedPage.getByRole("button", { name: /Open print dialog/i }).click();
+		await sharedPage.getByRole("button", { name: "Share", exact: true }).click();
+		const exportPopover = sharedPage.getByRole("dialog");
+		await exportPopover.getByRole("radio", { name: "Export", exact: true }).click();
+		await exportPopover.getByRole("tab", { name: "Catalog", exact: true }).click();
+		await exportPopover.getByRole("radio", { name: "PDF", exact: true }).click();
+		await sharedPage.getByRole("button", { name: /^Download PDF$/ }).click();
 		await expect(printPreview(sharedPage)).toBeVisible({ timeout: PRINT_PREVIEW });
 
 		const printed = flowchart(printPreview(sharedPage), "Вставить");
@@ -196,8 +210,6 @@ editorTest.describe("Flowchart diagram", () => {
 		await editor.setMarkdown(SHORT);
 		await expect(flowchart(sharedPage, "Начало")).toBeVisible();
 
-		await sharedPage.getByTestId("article-actions").click();
-		await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
 		const docx = await exportArticleToDocx(sharedPage);
 		const [picture] = Object.keys(docx.files).filter((path) => /^word\/media\/.*\.png$/.test(path));
 		const png = await docx.file(picture).async("base64");

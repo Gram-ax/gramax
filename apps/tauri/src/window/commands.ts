@@ -1,3 +1,4 @@
+import { DESKTOP_CALLBACK_URL } from "@core/Api/desktopCallbackUrl";
 import { span } from "@ext/loggers/opentelemetry";
 import type { PdfDestination } from "@ext/print/types";
 import type { UpdateCheckSchedule } from "@ext/settings/logic/updateCheckPolicy";
@@ -29,6 +30,9 @@ export const invoke = <T>(cmd: string, args?: InvokeArgs, options?: InvokeOption
 	});
 };
 
+/** The machine's memory in bytes. */
+export const totalMemory = () => invoke<number>("total_memory");
+
 export const httpListenOnce = async ({ action, callbackName, url }: HttpListenOnceOptions) => {
 	await invoke("http_listen_once", {
 		url,
@@ -43,7 +47,7 @@ export const openChildWindow = async (opts: { url: string; redirect?: string }):
 
 	if (opts.redirect) {
 		void httpListenOnce({
-			url: opts.url.replace(/redirect=.*$/, `redirect=${encodeURIComponent("http://localhost:52054")}`),
+			url: opts.url.replace(/redirect=.*$/, `redirect=${encodeURIComponent(DESKTOP_CALLBACK_URL)}`),
 			action: { type: "redirect", value: opts.redirect },
 			callbackName: "on_done",
 		});
@@ -61,36 +65,86 @@ export type HttpFetchOptions = {
 };
 
 // WKWebView has AbortSignal.any only since Safari 17.4 (macOS 14.4)
-const anySignal = (signals: AbortSignal[]): AbortSignal => {
-	const controller = new AbortController();
+const onAnyAbort = (signals: AbortSignal[], onAbort: (reason: unknown) => void): (() => void) => {
+	const listeners = new AbortController();
 	for (const signal of signals) {
 		if (signal.aborted) {
-			controller.abort(signal.reason);
+			onAbort(signal.reason);
 			break;
 		}
-		signal.addEventListener("abort", () => controller.abort(signal.reason), { signal: controller.signal });
+		signal.addEventListener("abort", () => onAbort(signal.reason), { signal: listeners.signal });
 	}
-	return controller.signal;
+	return () => listeners.abort();
 };
 
-export const httpFetch = (
+const keepPluginFields = (response: Response, source: Response): Response => {
+	const clone = response.clone.bind(response);
+	Object.defineProperties(response, {
+		url: { value: source.url },
+		headers: { value: source.headers },
+		clone: { value: () => keepPluginFields(clone(), source) },
+	});
+	return response;
+};
+
+const abortableBody = (response: Response, signals: AbortSignal[]): Response => {
+	if (!response.body || !signals.length) return response;
+
+	const reader = response.body.getReader();
+	let stopListening = () => {};
+	const body = new ReadableStream<Uint8Array>({
+		start: (controller) => {
+			stopListening = onAnyAbort(signals, (reason) => {
+				stopListening();
+				controller.error(reason);
+				reader.cancel(reason).catch(() => {});
+			});
+		},
+		pull: async (controller) => {
+			try {
+				const chunk = await reader.read();
+				if (!chunk.done) return controller.enqueue(chunk.value);
+				stopListening();
+				controller.close();
+			} catch (error) {
+				stopListening();
+				controller.error(error);
+			}
+		},
+		cancel: (reason) => {
+			stopListening();
+			return reader.cancel(reason);
+		},
+	});
+
+	const abortable = new Response(body, { status: response.status, statusText: response.statusText });
+	return keepPluginFields(abortable, response);
+};
+
+export const httpFetch = async (
 	input: Parameters<typeof tauriFetch>[0],
 	init?: Parameters<typeof tauriFetch>[1],
 	options?: HttpFetchOptions,
 ): Promise<Response> => {
 	const timeout = options?.timeout ?? { type: "on" as const, ms: 30_000 };
-	const requestSignal = init?.signal;
+	const signals = [init?.signal, timeout.type === "on" ? AbortSignal.timeout(timeout.ms) : undefined].filter(
+		(signal): signal is AbortSignal => !!signal,
+	);
 
-	let signal: AbortSignal | undefined;
-	if (timeout.type === "off") signal = requestSignal;
-	else if (requestSignal) signal = anySignal([requestSignal, AbortSignal.timeout(timeout.ms)]);
-	else signal = AbortSignal.timeout(timeout.ms);
-
-	return tauriFetch(input, {
-		...init,
-		connectTimeout: init?.connectTimeout ?? 10_000,
-		signal,
-	});
+	// The plugin cancels by resource id, unawaited: the request id is gone once the headers arrive and the body id
+	// once the body is read, so an abort reaching the plugin later is an unhandled "The resource id … is invalid".
+	const request = new AbortController();
+	const stopRequest = onAnyAbort(signals, (reason) => request.abort(reason));
+	try {
+		const response = await tauriFetch(input, {
+			...init,
+			connectTimeout: init?.connectTimeout ?? 10_000,
+			signal: request.signal,
+		});
+		return abortableBody(response, signals);
+	} finally {
+		stopRequest();
+	}
 };
 
 export const mailFetch = (req: {
@@ -98,19 +152,21 @@ export const mailFetch = (req: {
 	command?: string;
 	body?: string;
 	auth?: { username: string; password: string };
+	attachment?: { uid: number; section: string; encoding: string };
 }): Promise<{
 	status: string;
 	statusText: string;
 	ok: boolean;
 	body: string;
 	truncated: boolean;
+	attachmentBase64?: string;
 }> => {
 	return invoke("plugin:plugin-mail|mail_request", { req });
 };
 
 export const moveToTrash = (path: string) => invoke<void>("move_to_trash", { path });
 
-export const openInExplorer = (path: string) => invoke<void>("open_in_explorer", { path });
+export const openInDefaultApp = (path: string) => invoke<void>("open_in_default_app", { path });
 
 export const showLogs = () => invoke<void>("show_logs");
 

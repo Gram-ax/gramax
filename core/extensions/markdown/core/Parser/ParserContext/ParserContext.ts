@@ -14,7 +14,10 @@ import type UserInfo from "../../../../security/logic/User/UserInfo";
 import type MarkdownFormatter from "../../edit/logic/Formatter/Formatter";
 import type MarkdownParser from "../Parser";
 
+export type ParsingPurpose = "fulltext" | "material-usages";
+
 export default interface ParserContext {
+	getParsingPurpose?(): ParsingPurpose;
 	getItemByPath(itemPath: Path): Item;
 	getRootLogicPath(): Path;
 	/** `null` for a document outside a catalog: the home page text block. */
@@ -39,6 +42,8 @@ export default interface ParserContext {
 	dependOn(dependency: Dependency): void;
 	/** Records that this article's parse, and every parse that embeds it, rests on something no dependency can tell. */
 	markIncomplete(): void;
+	/** Records that a source changed mid-parse while reading this article or an embedded fragment. */
+	markConflicted?(): void;
 	/** What this context and the articles it embedded have recorded so far. */
 	dependencies(): Dependencies;
 	/** Whether the parse takes nothing from memory: fragments parsed anew, table schemas read again from their files. */
@@ -69,7 +74,12 @@ export class ArticleParserContext implements ParserContext {
 		readonly formatter: MarkdownFormatter,
 		private _embeddedIn: string[] = [],
 		private _embedding?: WeakRef<ParserContext>,
+		private _purpose: ParsingPurpose = "fulltext",
 	) {}
+
+	getParsingPurpose(): ParsingPurpose {
+		return this._purpose;
+	}
 
 	getDiagramRendererServerUrl(): string {
 		return this._diagramRendererServerUrl;
@@ -139,6 +149,7 @@ export class ArticleParserContext implements ParserContext {
 			this.formatter,
 			this.getEmbeddingChain(),
 			new WeakRef<ParserContext>(this),
+			this._purpose,
 		);
 	}
 
@@ -165,13 +176,18 @@ export class ArticleParserContext implements ParserContext {
 		this._embedding?.deref()?.markIncomplete();
 	}
 
+	markConflicted() {
+		this._dependencies.markConflicted();
+		this._embedding?.deref()?.markConflicted?.();
+	}
+
 	dependencies() {
 		return this._dependencies.snapshot();
 	}
 
 	parsesFromScratch(): boolean {
 		const root = this.getEmbeddingRoot();
-		return root === this ? this._fromScratch : root.parsesFromScratch();
+		return this._purpose === "material-usages" || (root === this ? this._fromScratch : root.parsesFromScratch());
 	}
 
 	/** From now on the parse takes nothing from memory, nor do the articles it embeds: a parse to check a cached one. */

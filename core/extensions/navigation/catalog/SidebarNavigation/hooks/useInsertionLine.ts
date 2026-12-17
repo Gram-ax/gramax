@@ -68,5 +68,13 @@ export function useInsertionLine({ minDepth, maxDepth, levelOffset, isHovered, o
 	const isTailSolid = hoverDepth !== null && !isOverTail;
 	const clickableDepth = hoverDepth !== null && !isOverTail ? hoverDepth : null;
 
-	return { items, tailLeft, isTailSolid, clickableDepth, overhang, handleMouseMove, handleMouseLeave };
+	// The line catches the pointer over its «+» column and on to a quarter of the row, so the «+» is easy to call up
+	// (product, 30.11: 20–30% of the title); the rest lies over the rows and leaves them their hover.
+	const columnWidth = iconLeft(maxDepth, levelOffset) - iconLeft(minDepth, levelOffset) + INSERTION_BUTTON_SIZE;
+	const hitbox = {
+		left: overhang + iconLeft(minDepth, levelOffset),
+		width: `max(${columnWidth}px, 25%)`,
+	};
+
+	return { items, tailLeft, isTailSolid, clickableDepth, overhang, hitbox, handleMouseMove, handleMouseLeave };
 }

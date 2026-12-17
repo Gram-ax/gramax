@@ -73,7 +73,7 @@ import { EditorView } from "prosemirror-view";
 import { createElement } from "react";
 
 const schema = getSchema();
-const editTree = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Абзац" }] }] };
+const articleDoc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Абзац" }] }] };
 const diffState = (diffStore as unknown as { __state: { diff: unknown; setDiff: jest.Mock } }).__state;
 
 const fakeEditor = () => {
@@ -89,8 +89,8 @@ const fakeEditor = () => {
 		schema,
 		commands,
 		view: { dispatch: jest.fn() },
-		state: { tr: { setMeta: jest.fn(() => "tr") }, doc: schema.nodeFromJSON(editTree) },
-		getJSON: () => editTree,
+		state: { tr: { setMeta: jest.fn(() => "tr") }, doc: schema.nodeFromJSON(articleDoc) },
+		getJSON: () => articleDoc,
 	};
 	return { editor: editor as unknown as Editor, commands };
 };
@@ -115,7 +115,7 @@ const session = (status: "on" | "loading", path = "/cat/a") => ({
 		scope: null,
 		oldScope: "HEAD",
 	},
-	baseline: { editTree },
+	baseline: { tree: articleDoc },
 });
 
 beforeEach(() => {
@@ -142,7 +142,7 @@ describe("LiveDiff", () => {
 			newScope: null,
 		});
 		expect(updateDiffOptions).toHaveBeenCalledWith(
-			expect.objectContaining({ enabled: true, baseline: editTree, react: { renderers: true } }),
+			expect.objectContaining({ enabled: true, baseline: articleDoc, react: { renderers: true } }),
 		);
 		expect(diffState.setDiff).toHaveBeenLastCalledWith(session("on").data);
 
@@ -176,7 +176,7 @@ describe("LiveDiff", () => {
 		(FetchService.fetch as jest.Mock).mockResolvedValueOnce({
 			ok: true,
 			status: 200,
-			json: async () => ({ content: "", editTree }),
+			json: async () => ({ content: "", tree: articleDoc }),
 		});
 		const { editor, commands } = fakeEditor();
 		const updateDiffOptions = jest.fn();
@@ -192,7 +192,9 @@ describe("LiveDiff", () => {
 			oldScope: "HEAD",
 			newScope: null,
 		});
-		expect(updateDiffOptions).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, baseline: editTree }));
+		expect(updateDiffOptions).toHaveBeenCalledWith(
+			expect.objectContaining({ enabled: true, baseline: articleDoc }),
+		);
 	});
 });
 
@@ -222,7 +224,7 @@ describe("LiveDiff by link", () => {
 		expect(diffState.setDiff).not.toHaveBeenCalledWith(undefined);
 
 		await act(async () => {
-			finish({ ok: true, status: 200, json: async () => ({ content: "", editTree }) });
+			finish({ ok: true, status: 200, json: async () => ({ content: "", tree: articleDoc }) });
 		});
 		expect(useLiveDiffStore.getState().session?.status).toBe("on");
 		expect(diffState.setDiff).toHaveBeenLastCalledWith(session("on").data);
@@ -304,14 +306,14 @@ const realEditor = () => {
 	return { editor: editor as unknown as Editor, view, type, text, commands };
 };
 
-const revisionSession = (id: number, tree = revisionTree, baseline: unknown = { editTree }) => ({
+const revisionSession = (id: number, tree = revisionTree, baseline: unknown = { tree: articleDoc }) => ({
 	...session("on"),
 	id,
 	key: `cat|cat/a.md|commit-${id}|commit-p`,
 	scope: `commit-${id}`,
 	oldScope: "commit-p",
 	baseline,
-	revision: { content: "", editTree: tree },
+	revision: { content: "", tree: tree },
 });
 
 describe("LiveDiff revision", () => {

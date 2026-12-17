@@ -2,6 +2,7 @@ import { useRouter } from "@core/Api/useRouter";
 import { type UseApiProps, useDeferApi } from "@core-ui/hooks/useApi";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
+import type { CloneOptions } from "@ext/storage/models/CloneArgs";
 import { useCallback } from "react";
 import type StorageData from "../../../../storage/models/StorageData";
 import getClonePathname from "./getClonePathname";
@@ -11,13 +12,11 @@ export type StartCloneResponse = { alreadyExist: boolean };
 export type UseCloneRepoProps = {
 	storageData?: StorageData;
 	skipCheck?: boolean;
-	branch?: string;
-	isBare?: boolean;
 	redirectOnClone?: string;
 	existingCatalogPath?: string;
 	deleteIfExists?: boolean;
-	skipLfsPull?: boolean;
-} & Pick<UseApiProps, "onStart" | "onError">;
+} & CloneOptions &
+	Pick<UseApiProps, "onStart" | "onError">;
 
 export type StartCloneProps = {
 	data: StorageData;

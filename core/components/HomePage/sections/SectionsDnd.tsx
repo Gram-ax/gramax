@@ -1,12 +1,13 @@
 import { DndContext } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import { type Dispatch, type SetStateAction, useMemo } from "react";
+import { type Dispatch, type SetStateAction, useMemo, useRef } from "react";
 import { GROUP_ID_PREFIX } from "../dnd/ids";
 import MeasureDropTargetsOnReflow from "../dnd/MeasureDropTargetsOnReflow";
 import { useHomepageDnd } from "../dnd/useHomepageDnd";
 import type { HomeSection, HomeSections } from "../utils/homeLayoutTypes";
 import { UNCATEGORIZED_ID } from "../utils/homeLayoutTypes";
+import FavoriteCardsDnd from "./FavoriteCardsDnd";
 import SectionGroups from "./SectionGroups";
 import SectionOverlay from "./SectionOverlay";
 import SortableGroup from "./SortableGroup";
@@ -31,8 +32,9 @@ const SectionsDnd = ({
 	setPreviewFolderId,
 	setIsAnyCardLoading,
 }: SectionsDndProps) => {
+	const favoritesRef = useRef<HTMLDivElement>(null);
 	const {
-		sensors,
+		dndOptions,
 		collisionDetection,
 		dndSections,
 		activeDrag,
@@ -42,7 +44,7 @@ const SectionsDnd = ({
 		onDragOver,
 		onDragEnd,
 		onDragCancel,
-	} = useHomepageDnd(sections, linkByName);
+	} = useHomepageDnd(sections, linkByName, favoritesRef);
 
 	const sortableSectionIds = useMemo(
 		() =>
@@ -54,13 +56,13 @@ const SectionsDnd = ({
 
 	return (
 		<DndContext
+			{...dndOptions}
 			collisionDetection={collisionDetection}
 			onDragCancel={onDragCancel}
 			onDragEnd={onDragEnd}
 			onDragMove={onDragMove}
 			onDragOver={onDragOver}
 			onDragStart={onDragStart}
-			sensors={sensors}
 		>
 			<MeasureDropTargetsOnReflow layout={dndSections} />
 			<SortableContext items={sortableSectionIds} strategy={verticalListSortingStrategy}>
@@ -68,6 +70,8 @@ const SectionsDnd = ({
 					dndSections={dndSections}
 					dropIndicator={dropIndicator}
 					editMode={editMode}
+					favoriteCards={FavoriteCardsDnd}
+					favoritesRef={favoritesRef}
 					generatedGroups={generatedGroups}
 					linkByName={linkByName}
 					linksOf={linksOf}

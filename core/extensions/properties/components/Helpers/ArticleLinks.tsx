@@ -1,12 +1,12 @@
-import Icon from "@components/Atoms/Icon";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import type { Router } from "@core/Api/Router";
 import { useRouter } from "@core/Api/useRouter";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
-import type { Link } from "@ext/properties/logic/CatalogLinksProvider";
+import type { Link } from "@ext/properties/logic/linkedArticles";
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { useState } from "react";
 
 const LinksContainer = ({ links, router }: { links: Link[]; router: Router }) => {
@@ -80,7 +80,7 @@ const ArticleLinks = ({ itemRefPath }: { itemRefPath: string }) => {
 	return (
 		<DropdownMenuSub>
 			<DropdownMenuSubTrigger>
-				<Icon code="waypoints" />
+				<Icon icon="waypoints" />
 				{t("article.links.name")}
 			</DropdownMenuSubTrigger>
 			<DropdownMenuSubContent>

@@ -1,15 +1,18 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
-import { notificationsApiFor } from "./notificationsApiFor";
+import { EnterpriseMiddleware } from "@ext/enterprise/logic/EnterpriseMiddleware";
+import { requireEnterpriseApi } from "@ext/enterprise/logic/enterpriseApiFor";
 
 const markRead: Command<{ ctx: Context; ids: number[]; read: boolean }, void> = Command.create({
 	path: "enterprise/notifications/markRead",
 
 	kind: ResponseKind.none,
+	middlewares: [new EnterpriseMiddleware()],
 
 	async do({ ctx, ids, read }) {
-		await (await notificationsApiFor(this._app, ctx))?.markRead(ids, read);
+		const { api, token } = await requireEnterpriseApi(this._app, ctx);
+		await api.markNotificationsRead(token, ids, read);
 	},
 
 	params(ctx, _q, body: { ids: number[]; read: boolean }) {

@@ -16,16 +16,7 @@ export const OPEN_MERGE_REQUEST_PATH = MERGE_REQUEST_DIRECTORY_PATH.join(new Pat
 export const ARCHIVE_MERGE_REQUEST_PATH = MERGE_REQUEST_DIRECTORY_PATH.join(new Path("archive"));
 
 export const DOC_ROOT_FILENAME = ".doc-root.yaml";
-export const DOC_ROOT_FILENAMES = [
-	".doc-root.yaml",
-	".docroot.yaml",
-	".doc-root.yml",
-	".docroot.yml",
-	"doc-root.yaml",
-	"docroot.yaml",
-	"doc-root.yml",
-	"docroot.yml",
-] as const;
+export { DOC_ROOT_FILENAMES } from "@core/FileStructue/backend/scanExcludes";
 
 export const NEW_CATALOG_NAME = "untitled";
 

@@ -1,6 +1,7 @@
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
 import { RightNavigationButton } from "@components/Layouts/CatalogLayout/RightNavigation/RightNavigationButton";
 import type { TitledLink } from "@ext/navigation/NavigationLinks";
+import { Counter } from "@ui-kit/Counter";
 import { Divider } from "@ui-kit/Divider";
 import type { ReactNode } from "react";
 import { tv } from "tailwind-variants";
@@ -33,6 +34,16 @@ const RenderTitledLink = ({ link }: { link: TitledLink }): JSX.Element => {
 		>
 			<RightNavigationButton fullWidth startIcon={link.icon as IconCode}>
 				{link.title}
+				{!!link.count && (
+					<Counter
+						className="rounded-full"
+						size="xs"
+						status={link.countAlert ? "error" : undefined}
+						variant={link.countAlert ? "primary" : "secondary"}
+					>
+						{link.count}
+					</Counter>
+				)}
 			</RightNavigationButton>
 			{link.childrens && (
 				<span className={childrenSpanStyles()}>
@@ -51,7 +62,7 @@ const RenderTitledLinks = ({ links, isCatalog }: RenderTitledLinks): ReactNode =
 			<li
 				className="!mb-0 !leading-none"
 				data-qa={`${isCatalog ? "catalog" : "article"}-${link.icon}-button`}
-				key={link.url}
+				key={link.url ?? link.title}
 				onClick={link.onClick}
 			>
 				<RenderTitledLink link={link} />

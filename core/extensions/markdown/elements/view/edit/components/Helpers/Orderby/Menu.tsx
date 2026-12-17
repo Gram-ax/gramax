@@ -1,8 +1,8 @@
-import Icon from "@components/Atoms/Icon";
 import t from "@ext/localization/locale/translate";
 import PropertiesScrollContainer from "@ext/properties/components/Helpers/PropertiesScrollContainer";
 import ValueHandler from "@ext/properties/components/Helpers/ValueHandler";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { memo, useCallback } from "react";
 
 interface MenuProps {
@@ -27,7 +27,7 @@ const Menu = memo(({ name, data, defaultData, updateData }: MenuProps) => {
 	return (
 		<>
 			<DropdownMenuItem onSelect={deleteHandler}>
-				<Icon code="rotate-ccw" />
+				<Icon icon="rotate-ccw" />
 				{t("reset")}
 			</DropdownMenuItem>
 			<DropdownMenuSeparator />

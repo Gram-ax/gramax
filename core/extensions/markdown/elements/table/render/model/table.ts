@@ -1,4 +1,4 @@
-import { type Schema, SchemaType, Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { type Schema, SchemaType } from "@ext/markdown/core/render/logic/Markdoc";
 
 export const thead: Schema = {
 	render: "thead",
@@ -11,9 +11,6 @@ export const table: Schema = {
 	},
 	selfClosing: false,
 	type: SchemaType.block,
-	transform: async (node, config) => {
-		return new Tag("Table", node.attributes, await node.transformChildren(config));
-	},
 };
 
 export const tbody: Schema = {
@@ -24,9 +21,6 @@ export const tr: Schema = {
 	render: "tr",
 	selfClosing: false,
 	type: SchemaType.block,
-	transform: async (node, config) => {
-		return new Tag("tr", node.attributes, await node.transformChildren(config));
-	},
 };
 
 export const td: Schema = {
@@ -38,17 +32,6 @@ export const td: Schema = {
 	},
 	selfClosing: false,
 	type: SchemaType.block,
-	transform: async (node, config) => {
-		return new Tag(
-			"td",
-			{
-				colSpan: node.attributes.colspan,
-				rowSpan: node.attributes.rowspan,
-				align: node.attributes.align,
-			},
-			await node.transformChildren(config),
-		);
-	},
 };
 
 export const col: Schema = {

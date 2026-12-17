@@ -122,7 +122,7 @@ const PropertyBadgeTrigger = (props: PropertyBadgeTriggerProps) => {
 									"rounded-l-lg h-7 py-1.5 px-2 font-normal border-r",
 									"group-data-[state=open]:bg-status-neutral-bg-hover",
 									style &&
-										"group-data-[state=open]:bg-[--property-bg-color] group-data-[state=open]:brightness-[--filter-property]",
+										"group-data-[state=open]:bg-(--property-bg-color) group-data-[state=open]:brightness-(--filter-property)",
 									propertyStyleClasses,
 								)}
 								position="left"

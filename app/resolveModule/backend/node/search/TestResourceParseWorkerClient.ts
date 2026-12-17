@@ -48,7 +48,6 @@ export class TestWorkerResourceParseClient extends WorkerResourceParseClientBase
 		]);
 
 		const ctx: HandlerContext = {
-			isNode: true,
 			...staticResourceParsers,
 			postMessage: (msg) => {
 				void this._handleMessage(msg);

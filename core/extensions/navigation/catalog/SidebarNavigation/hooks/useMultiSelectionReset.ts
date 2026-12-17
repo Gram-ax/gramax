@@ -8,6 +8,8 @@ import { NAVIGATION_SCROLL_AREA_SELECTOR } from "../utils/constants";
 
 const KEEPS_SELECTION_SELECTOR = [
 	NAVIGATION_ROW_SELECTOR,
+	// Lies over the edges of the rows: a press beside its «+» is passed to the row under it.
+	"[data-sidebar='sidebar-insertion-line']",
 	"a",
 	"button",
 	"input",

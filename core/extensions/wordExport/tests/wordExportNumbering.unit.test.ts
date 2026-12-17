@@ -3,8 +3,7 @@ import { MainWordExport, plainWordExport } from "@ext/wordExport/WordExport";
 import { Packer } from "docx";
 import JSZip from "jszip";
 
-// The render tree keeps plain text as a string (EditTreeToRenderTree), not as a text node.
-const p = (value: string) => ({ type: "p", attrs: {}, content: [value] });
+const p = (value: string) => ({ type: "p", attrs: {}, content: [{ type: "text", text: value }] });
 const item = (value: string, ...blocks: object[]) => ({ type: "listItem", content: [p(value), ...blocks] });
 const ordered = (start: number, depth: number, ...items: object[]) => ({
 	type: "orderedList",
@@ -17,7 +16,7 @@ const article = (name: string, number: string, blocks: object[], children: Docum
 		name,
 		number,
 		level: 1,
-		content: { type: "doc", children: blocks },
+		content: { type: "doc", content: blocks },
 		children,
 		parserContext: undefined,
 		resourceManager: undefined,

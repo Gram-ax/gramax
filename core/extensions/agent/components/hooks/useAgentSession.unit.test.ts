@@ -14,6 +14,7 @@ jest.mock("@ext/localization/locale/translate", () => ({ __esModule: true, defau
 jest.mock("../store/AgentStore", () => ({ getSessions: () => [], upsertSession: jest.fn() }));
 
 import GitIndexService from "@core-ui/ContextServices/GitIndexService";
+import { ClientCacheZone, clientCache } from "@core-ui/cache/ClientCache";
 import type { AgentEvent } from "@ext/agent/core/events";
 import { invalidateLiveDiff } from "@ext/git/core/Diff/logic/live/liveDiffStore";
 import { renderHook } from "@testing-library/react";
@@ -22,6 +23,7 @@ import { useAgentSession } from "./useAgentSession";
 
 const refreshIndex = GitIndexService.refresh as jest.Mock;
 const invalidateDiff = invalidateLiveDiff as jest.Mock;
+const clearClientCache = jest.spyOn(clientCache, "clear");
 
 const toolResult = (catalogMutated: boolean): AgentEvent =>
 	({
@@ -55,13 +57,15 @@ describe("useAgentSession keeps version-control views current", () => {
 	beforeEach(() => {
 		refreshIndex.mockClear();
 		invalidateDiff.mockClear();
+		clearClientCache.mockClear();
 	});
 
-	test("a write by the agent refreshes the git index and drops the live-diff baseline", () => {
+	test("a write by the agent refreshes views, the git index, and the live-diff baseline", () => {
 		const result = renderSession();
 
 		result.current.applySessionState(state([toolResult(true)]));
 
+		expect(clearClientCache).toHaveBeenCalledWith(ClientCacheZone.ViewRenderData);
 		expect(refreshIndex).toHaveBeenCalledTimes(1);
 		expect(invalidateDiff).toHaveBeenCalledTimes(1);
 	});
@@ -71,6 +75,7 @@ describe("useAgentSession keeps version-control views current", () => {
 
 		result.current.applySessionState(state([toolResult(false)]));
 
+		expect(clearClientCache).not.toHaveBeenCalled();
 		expect(refreshIndex).not.toHaveBeenCalled();
 		expect(invalidateDiff).not.toHaveBeenCalled();
 	});
@@ -81,9 +86,11 @@ describe("useAgentSession keeps version-control views current", () => {
 		result.current.applySessionState(state(events));
 		refreshIndex.mockClear();
 		invalidateDiff.mockClear();
+		clearClientCache.mockClear();
 
 		result.current.applySessionState(state(events));
 
+		expect(clearClientCache).not.toHaveBeenCalled();
 		expect(refreshIndex).not.toHaveBeenCalled();
 		expect(invalidateDiff).not.toHaveBeenCalled();
 	});

@@ -169,7 +169,10 @@ const placesOverTime = (items: Locator) =>
 				const snapshots = new Set<string>();
 				let frames = 0;
 				const sample = () => {
-					if (document.getAnimations().some((animation) => animation.playState === "running")) {
+					// A scroll-driven animation (the text fade) runs for as long as its element can scroll.
+					const isMoving = (animation: Animation) =>
+						animation.timeline instanceof DocumentTimeline && animation.playState === "running";
+					if (document.getAnimations().some(isMoving)) {
 						requestAnimationFrame(sample);
 						return;
 					}

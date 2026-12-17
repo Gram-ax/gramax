@@ -11,18 +11,17 @@ import type { JSONContent } from "@tiptap/core";
 import Diagrams from "../../../../../logic/components/Diagram/Diagrams";
 import type DiagramType from "../../../../../logic/components/Diagram/DiagramType";
 import type ResourceManager from "../../../../../logic/Resource/ResourceManager";
-import type { Tag } from "../../../core/render/logic/Markdoc";
 
 export class WordDiagramRenderer {
 	static async renderSimpleDiagram(
-		tag: Tag | JSONContent,
+		tag: JSONContent,
 		addOptions: AddOptionsWord,
 		diagramType: DiagramType,
 		resourceManager: ResourceManager,
 		language: UiLanguage,
 		diagramRendererServerUrl?: string,
 	) {
-		const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+		const attrs = tag.attrs;
 		if (attrs.src && attrs.content) return;
 
 		try {
@@ -51,8 +50,8 @@ export class WordDiagramRenderer {
 		return WordDiagramRenderer._getParagraphWithImage(await BaseImageProcessor.svgToPng(svg, size), size);
 	}
 
-	static async getDiagramContent(tag: Tag | JSONContent, resourceManager: ResourceManager) {
-		const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+	static async getDiagramContent(tag: JSONContent, resourceManager: ResourceManager) {
+		const attrs = tag.attrs;
 		return getDiagramContent(attrs, resourceManager);
 	}
 

@@ -9,12 +9,6 @@ jest.mock("@ext/localization/locale/translate", () => ({
 	default: (key: string, values?: Record<string, string>) => (values ? `${key}:${values.limit}` : key),
 }));
 
-const storage = (stored = {}) => ({
-	getQuestion: jest.fn(() => stored),
-	saveQuestion: jest.fn(),
-	clearQuestions: jest.fn(),
-});
-
 const question: StoredQuestion = {
 	id: "q",
 	order: 0,
@@ -28,8 +22,8 @@ const question: StoredQuestion = {
 };
 
 const renderInput = (stored = {}) => {
-	const store = createQuestionsStore({ q: question }, storage(stored));
-	store.getState().setState({ type: "answering" });
+	const store = createQuestionsStore({ q: question });
+	store.getState().restoreDraft({ q: stored }, false);
 	render(
 		<QuestionsContext.Provider value={store}>
 			<NumberAnswerInput answerId="v" questionId="q" />

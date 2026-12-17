@@ -13,9 +13,9 @@ import { useWorkspaceToolsStore } from "../store/useWorkspaceToolsStore";
 import { toolsState } from "../testUtils/toolsState";
 
 /** The app the menu runs in: DocPortal is read-only as a whole, the web only in the catalogs a user reads. */
-type App = { isDocportal: boolean; readsCatalogOnly: boolean; canEditTools: boolean; isLogged: boolean };
+type App = { isDocportal: boolean; readsCatalogOnly: boolean; canConfigureWorkspace: boolean; isLogged: boolean };
 
-const WEB: App = { isDocportal: false, readsCatalogOnly: false, canEditTools: true, isLogged: true };
+const WEB: App = { isDocportal: false, readsCatalogOnly: false, canConfigureWorkspace: true, isLogged: true };
 const mockApp: App = { ...WEB };
 
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ pushPath: jest.fn() }) }));
@@ -55,7 +55,7 @@ jest.mock("@core-ui/ContextServices/Workspace", () => ({
 jest.mock("@ext/security/logic/Permission/components/PermissionService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: { useCheckPermission: () => mockApp.canEditTools },
+	default: { useCheckPermission: () => mockApp.canConfigureWorkspace },
 }));
 jest.mock("../api/workspaceToolsApi", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -84,10 +84,9 @@ const menuOf = (catalogName: string, patch: Partial<CatalogActionsContextValue> 
 	buildCatalogMenu({
 		catalogName,
 		canConfigure: true,
-		canEditContent: mockApp.canEditTools,
+		canConfigureWorkspace: mockApp.canConfigureWorkspace,
 		hasSource: true,
 		hasWorkspaceGesUrl: true,
-		isArticleExist: true,
 		isAiEnabled: true,
 		isLegacyAiAvailable: true,
 		renderDeleteCatalog: true,
@@ -141,8 +140,8 @@ describe("catalog menu of the tools catalog", () => {
 		expect(visibleIds(menuOf(TOOLS))).toEqual(["navigation-title", "healthcheck", "workspace-tools"]);
 	});
 
-	test("on DocPortal offers Reload to an editor of the tools, which the command accepts", async () => {
-		Object.assign(mockApp, { isDocportal: true, canEditTools: true });
+	test("on DocPortal offers Reload to a workspace administrator, which the command accepts", async () => {
+		Object.assign(mockApp, { isDocportal: true, canConfigureWorkspace: true });
 		setState();
 
 		expect(hasCatalogMenuItems(menuOf(TOOLS))).toBe(true);
@@ -151,14 +150,14 @@ describe("catalog menu of the tools catalog", () => {
 	});
 
 	test("on DocPortal is not offered to anyone else, as the command refuses them", () => {
-		Object.assign(mockApp, { isDocportal: true, canEditTools: false });
+		Object.assign(mockApp, { isDocportal: true, canConfigureWorkspace: false });
 		setState();
 
 		expect(hasCatalogMenuItems(menuOf(TOOLS))).toBe(false);
 	});
 
 	test("on the web offers Reload to a reader of the tools too, whose copy is their own", async () => {
-		Object.assign(mockApp, { readsCatalogOnly: true, canEditTools: false });
+		Object.assign(mockApp, { readsCatalogOnly: true, canConfigureWorkspace: false });
 		setState();
 
 		expect(visibleIds(menuOf(TOOLS))).toEqual(["navigation-title", "workspace-tools"]);
@@ -202,11 +201,14 @@ describe("catalog menu of an ordinary catalog", () => {
 		expect(screen.queryByRole("separator")).toBeNull();
 	});
 
-	test("is offered in a read-only app, for its export", () => {
+	// Export moved from this menu to the share popover; favorites still keep the menu in a read-only app.
+	test("is offered in a read-only app, for adding the catalog to favorites", () => {
 		mockApp.isDocportal = true;
 		setState();
 
-		expect(hasCatalogMenuItems(menuOf("docs"))).toBe(true);
+		const menu = menuOf("docs");
+		expect(hasCatalogMenuItems(menu)).toBe(true);
+		expect(visibleIds(menu)).toContain("toggle-favorite");
 	});
 });
 

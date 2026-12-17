@@ -10,7 +10,9 @@ use git2::*;
 use super::conflict_snapshots::attach_incoming_changes;
 use super::conflict_snapshots::attach_moved_bases;
 use super::conflict_snapshots::attach_untracked_mine;
+use super::conflict_snapshots::coalesce_one_sided_renames;
 use super::conflict_snapshots::freeze_conflict;
+use super::conflict_snapshots::retire_old_rename_paths;
 use super::conflict_snapshots::ConflictSideMapping;
 use super::diff::changed_paths;
 use super::merge::MergeResult;
@@ -313,11 +315,9 @@ impl<C: Creds> Repo<'_, C> {
 			for conflict in merged.conflicts()? {
 				conflicts.push(freeze_conflict(repo, conflict?, &incoming_commit, ConflictSideMapping::StashReplay)?)
 			}
-			// The stash was taken at its parent, so that is where the incoming range begins.
-			attach_incoming_changes(repo, &incoming_commit, Some(stash_commit.parent(0)?.id()), &mut conflicts)?;
 
 			// The conflicted paths are the only ones this may overwrite.
-			let conflicted: HashSet<PathBuf> = conflicts
+			let mut conflicted: HashSet<PathBuf> = conflicts
 				.iter()
 				.flat_map(|conflict| {
 					[&conflict.base, &conflict.mine, &conflict.incoming]
@@ -326,6 +326,12 @@ impl<C: Creds> Repo<'_, C> {
 						.map(|side| side.path.clone())
 				})
 				.collect();
+
+			let retired = coalesce_one_sided_renames(repo, &base_tree, &stash_tree, &ours_tree, &mut conflicts)?;
+			conflicted.extend(retired.iter().cloned());
+
+			// The stash was taken at its parent, so that is where the incoming range begins.
+			attach_incoming_changes(repo, &incoming_commit, Some(stash_commit.parent(0)?.id()), &mut conflicts)?;
 
 			attach_untracked_mine(repo, &stash_commit, &mut conflicts)?;
 			attach_moved_bases(repo, &base_tree, &[&ours_tree, &stash_tree], &mut conflicts)?;
@@ -352,6 +358,7 @@ impl<C: Creds> Repo<'_, C> {
 			// second pass then fails on a NAME entry whose ancestor is no longer there.
 			checkout_opts.force();
 			repo.checkout_index(Some(&mut merged), Some(&mut checkout_opts))?;
+			retire_old_rename_paths(repo, &retired)?;
 
 			// Resolving the conflict drops the stash, and anything still inside would go with it.
 			self.restore_untracked_of(&stash_commit)?;

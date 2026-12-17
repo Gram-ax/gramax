@@ -1,5 +1,4 @@
 import { type Schema, SchemaType } from "@ext/markdown/core/render/logic/Markdoc";
-import Tag from "../../../../core/render/logic/Markdoc/src/ast/tag";
 
 export const inlineHtmlTag: Schema = {
 	render: "InlineHtmlTag",
@@ -9,9 +8,6 @@ export const inlineHtmlTag: Schema = {
 	},
 	selfClosing: false,
 	type: SchemaType.inline,
-	transform: async (node, config) => {
-		return new Tag("inlineHtmlTag", node.attributes, await node.transformChildren(config));
-	},
 };
 
 export const blockHtmlTag: Schema = {
@@ -22,9 +18,6 @@ export const blockHtmlTag: Schema = {
 	},
 	selfClosing: false,
 	type: SchemaType.block,
-	transform: async (node, config) => {
-		return new Tag("blockHtmlTag", node.attributes, await node.transformChildren(config));
-	},
 };
 
 export const blockWithInlineHtmlTag: Schema = {
@@ -35,9 +28,6 @@ export const blockWithInlineHtmlTag: Schema = {
 	},
 	selfClosing: false,
 	type: SchemaType.block,
-	transform: async (node, config) => {
-		return new Tag("blockWithInlineHtmlTag", node.attributes, await node.transformChildren(config));
-	},
 };
 
 export const selfClosingHtmlTag: Schema = {
@@ -48,9 +38,6 @@ export const selfClosingHtmlTag: Schema = {
 	},
 	selfClosing: true,
 	type: SchemaType.inline,
-	transform: async (node, config) => {
-		return new Tag("selfClosingHtmlTag", node.attributes, await node.transformChildren(config));
-	},
 };
 
 export const inlineHtmlTagComponent: Schema = {
@@ -60,9 +47,6 @@ export const inlineHtmlTagComponent: Schema = {
 	},
 	selfClosing: true,
 	type: SchemaType.inline,
-	transform: async (node, config) => {
-		return new Tag("inlineHtmlTagComponent", node.attributes, await node.transformChildren(config));
-	},
 };
 
 export const blockHtmlTagComponent: Schema = {
@@ -72,7 +56,4 @@ export const blockHtmlTagComponent: Schema = {
 	},
 	selfClosing: true,
 	type: SchemaType.inline,
-	transform: async (node, config) => {
-		return new Tag("blockHtmlTagComponent", node.attributes, await node.transformChildren(config));
-	},
 };

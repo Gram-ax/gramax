@@ -1,4 +1,6 @@
+import type { FragmentReference } from "@ext/markdown/elements/fragment/edit/model/types";
 import { fragmentLinkHoverPlugin } from "@ext/markdown/elements/fragment-link/edit/logic/FragmentLinkHoverPlugin";
+import type { FragmentLinkAttributes } from "@ext/markdown/elements/fragment-link/render/model/fragmentLink";
 import addShortcuts from "@ext/markdown/elementsUtils/keyboardShortcuts/addShortcuts";
 import getExtensionOptions from "@ext/markdown/logic/getExtensionOptions";
 import arrowRight from "@ext/markdown/logic/keys/marks/arrowRight";
@@ -9,7 +11,7 @@ import fragmentLinkSchema from "./fragmentLinkSchema";
 declare module "@tiptap/core" {
 	interface Commands<ReturnType> {
 		"fragment-link": {
-			setFragmentLink: (attrs: { id: string }) => ReturnType;
+			setFragmentLink: (attrs: FragmentReference) => ReturnType;
 			unsetFragmentLink: () => ReturnType;
 		};
 	}
@@ -30,19 +32,34 @@ export const FragmentLink = Mark.create({
 		return [
 			{
 				tag: "span[data-fragment-link]",
-				getAttrs: (element) => ({
-					id: (element as HTMLElement).getAttribute("data-fragment-link"),
-				}),
+				getAttrs: (element) => {
+					const el = element as HTMLElement;
+					return {
+						id: el.getAttribute("data-fragment-link"),
+						type: el.getAttribute("data-fragment-type") || null,
+						branch: el.getAttribute("data-fragment-branch") || null,
+						markupAttrs: null,
+					};
+				},
 			},
 		];
 	},
 
-	renderHTML({ HTMLAttributes }) {
+	renderHTML({ HTMLAttributes, mark }) {
+		const { material, reference } = mark.attrs as FragmentLinkAttributes;
 		return [
 			"span",
 			{
 				"data-fragment-link": HTMLAttributes.id,
+				...(HTMLAttributes.type ? { "data-fragment-type": HTMLAttributes.type } : {}),
+				...(HTMLAttributes.branch ? { "data-fragment-branch": HTMLAttributes.branch } : {}),
 				class: "fragment-link-mark",
+				"data-material-kind": material?.kind,
+				"data-material-owner": material?.owner,
+				"data-material-path": material?.path,
+				"data-material-reference-id": reference?.id,
+				"data-material-reference-looked-up-in": reference?.lookedUpIn,
+				"data-material-reference-scope": reference ? (reference.scope ?? "") : undefined,
 			},
 			0,
 		];
@@ -53,7 +70,15 @@ export const FragmentLink = Mark.create({
 			setFragmentLink:
 				(attrs) =>
 				({ commands }) => {
-					return commands.setMark(this.name, attrs);
+					return commands.setMark(this.name, {
+						id: attrs.id,
+						type: attrs.type ?? null,
+						branch: attrs.branch ?? null,
+						markupAttrs: null,
+						material: null,
+						reference: null,
+						error: null,
+					});
 				},
 			unsetFragmentLink:
 				() =>

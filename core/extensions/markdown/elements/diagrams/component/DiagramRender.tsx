@@ -5,6 +5,7 @@ import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/Modal
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { cn } from "@core-ui/utils/cn";
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
 import isGanttSvg from "@ext/markdown/elements/diagrams/diagrams/mermaid/gantt/isGanttSvg";
 import useGanttDrag, {
@@ -16,6 +17,7 @@ import useSequenceFocus from "@ext/markdown/elements/diagrams/diagrams/mermaid/s
 import { getDiagramDescriptor } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
 import getDiagramDefaultScale from "@ext/markdown/elements/diagrams/logic/getDiagramDefaultScale";
 import withNaturalWidth from "@ext/markdown/elements/diagrams/logic/withNaturalWidth";
+import { tooltipSurface } from "@ui-kit/Tooltip";
 import { type ComponentProps, forwardRef, type MutableRefObject, useCallback, useMemo, useRef } from "react";
 import type DiagramType from "../../../../../logic/components/Diagram/DiagramType";
 import keepsDiagramTextSize from "./keepsDiagramTextSize";
@@ -78,11 +80,17 @@ const DiagramRender = forwardRef((props: DiagramProps, ref?: MutableRefObject<HT
 			resourceProvider,
 			openedElement: ref,
 			modalEdit: openEditor,
-			// Как в статье: на темной теме без подложки видно только заливки.
-			modalStyle: {
-				backgroundColor: isNative ? "var(--color-article-bg)" : "var(--color-diagram-bg)",
-				borderRadius: "var(--radius-large)",
+			frame: {
+				icon: getDiagramDescriptor(diagramName).icon,
+				kind: getDiagramDescriptor(diagramName).label(),
+				about: getDiagramDescriptor(diagramName).about?.(),
+				name: title,
 			},
+			// Match article surface: without a light plate on dark theme, only filled shapes remain visible.
+			modalClassName: cn(
+				"rounded-[var(--radius-large)]",
+				isNative ? "bg-transparent" : "bg-[var(--color-diagram-bg)]",
+			),
 			onClose: () => {
 				ModalToOpenService.resetValue();
 			},
@@ -94,51 +102,54 @@ const DiagramRender = forwardRef((props: DiagramProps, ref?: MutableRefObject<HT
 	if (error) return <DiagramError diagramName={getDiagramDescriptor(diagramName).label()} error={error} />;
 
 	const diagram = (
-		<div
-			className={cn(
-				className,
-				"diagram-image flex items-center justify-center",
-				isWide ? "w-max min-w-full" : "w-full",
-				background && !isNative && "diagram-background",
-				// Без подложки углы задаёт только этот блок: по ним идёт рамка выделения.
-				isNative && "native-diagram-surface rounded-[var(--radius-large)]",
-				isGanttEditable &&
-					"relative [&_[data-gantt-edge]]:cursor-ew-resize [&_[data-gantt-task]:not([data-gantt-move-lock])]:cursor-move [&_[data-gantt-task]]:touch-none",
-			)}
-			data-focusable="true"
-			onPointerDown={isGanttEditable ? onGanttPointerDown : undefined}
-		>
-			{isGanttEditable && (
-				<div
-					className="pointer-events-none absolute left-0 top-0 z-10 whitespace-nowrap rounded-lg bg-alpha-high-20 px-2 py-1.5 text-xs text-inverse-primary-fg shadow-soft-base backdrop-blur"
-					hidden
-					ref={hintRef}
-				/>
-			)}
+		<BlockFrame asChild>
 			<div
 				className={cn(
 					className,
-					!keepsTextSize && "flex w-full items-center justify-center [&>svg]:!max-h-full [&>svg]:!w-full",
-					keepsTextSize && isPrint && "flex w-full justify-center [&>svg]:!max-w-full",
-					isWide && "w-full [&>svg]:mx-auto [&>svg]:block",
-					isNative && "native-diagram-surface",
-					isFrozen && "opacity-40",
-					`${diagramName}-diagram`,
-					"[&>svg]:select-none [&>svg]:!bg-transparent",
-					scale && !keepsTextSize && "[&>svg]:!max-w-full",
-					// Mermaid sizes a label box by the label's own line height; `.article p` would make its text taller.
-					"[&_foreignObject_p]:leading-[inherit]",
-					isFull ? "[&>svg]:!h-full" : "[&>svg]:!h-auto",
+					"diagram-image flex items-center justify-center",
+					isWide ? "w-max min-w-full" : "w-full",
+					background && !isNative && "diagram-background",
+					// Без подложки углы задаёт только этот блок: по ним идёт рамка выделения.
+					isNative && "native-diagram-surface rounded-[var(--radius-large)]",
+					isGanttEditable &&
+						"relative [&_[data-gantt-edge]]:cursor-ew-resize [&_[data-gantt-task]:not([data-gantt-move-lock])]:cursor-move [&_[data-gantt-task]]:touch-none",
 				)}
-				// biome-ignore lint/style/useNamingConvention: expected
-				dangerouslySetInnerHTML={{ __html: html }}
-				onClick={focusHandlers?.onClick}
-				onDoubleClick={onDoubleClick}
-				onPointerOut={focusHandlers?.onPointerOut}
-				onPointerOver={focusHandlers?.onPointerOver}
-				ref={ref}
-			/>
-		</div>
+				onPointerDown={isGanttEditable ? onGanttPointerDown : undefined}
+			>
+				{isGanttEditable && (
+					<div
+						className={tooltipSurface(
+							"pointer-events-none absolute left-0 top-0 z-10 whitespace-nowrap px-2 py-1.5 text-xs",
+						)}
+						hidden
+						ref={hintRef}
+					/>
+				)}
+				<div
+					className={cn(
+						className,
+						!keepsTextSize && "flex w-full items-center justify-center [&>svg]:!max-h-full [&>svg]:!w-full",
+						keepsTextSize && isPrint && "flex w-full justify-center [&>svg]:!max-w-full",
+						isWide && "w-full [&>svg]:mx-auto [&>svg]:block",
+						isNative && "native-diagram-surface",
+						isFrozen && "opacity-40",
+						`${diagramName}-diagram`,
+						"[&>svg]:select-none [&>svg]:!bg-transparent",
+						scale && !keepsTextSize && "[&>svg]:!max-w-full",
+						// Mermaid sizes a label box by the label's own line height; `.article p` would make its text taller.
+						"[&_foreignObject_p]:leading-[inherit]",
+						isFull ? "[&>svg]:!h-full" : "[&>svg]:!h-auto",
+					)}
+					// biome-ignore lint/style/useNamingConvention: expected
+					dangerouslySetInnerHTML={{ __html: html }}
+					onClick={focusHandlers?.onClick}
+					onDoubleClick={onDoubleClick}
+					onPointerOut={focusHandlers?.onPointerOut}
+					onPointerOver={focusHandlers?.onPointerOver}
+					ref={ref}
+				/>
+			</div>
+		</BlockFrame>
 	);
 
 	if (isWide) return <WidthWrapper data-wrapper="diagram">{diagram}</WidthWrapper>;

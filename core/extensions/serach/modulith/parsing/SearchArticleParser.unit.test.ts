@@ -7,6 +7,7 @@ import type { Article, Content } from "@core/FileStructue/Article/Article";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import { XxHash } from "@core/Hash/Hasher";
 import UiLanguage from "@ext/localization/core/model/Language";
+import type { ParsingPurpose } from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import { RESOURCE_PARSE_PARALLEL_LIMIT } from "@ext/serach/modulith/resourceParse/ResourceParseClient";
 import { ArticleItemCollector } from "@ics/article-search/article";
 import { MultiLock } from "@ics/article-search-utils";
@@ -16,6 +17,9 @@ import * as extractTextsMermaidModule from "./extractTextsMermaid";
 import { getResourceArticleId } from "./getArticleId";
 import { PdfIndexPass } from "./PdfIndexPass";
 import { SearchArticleParser } from "./SearchArticleParser";
+
+/** A parse's links: none, as these articles have none. */
+const noLinks = { getLinkManager: () => ({ resources: [] }), fragment: new Set<string>() };
 
 const recordingContext = () => {
 	const recorded = new DependencySet();
@@ -33,18 +37,29 @@ type ArticleSetup = {
 	fileExists?: boolean;
 	parse?: () => Promise<never>;
 	fragment?: Article;
+	template?: string;
+	purpose?: ParsingPurpose;
 };
 
-const parseArticleWith = ({ items = [], readFile = null, fileExists = false, parse, fragment }: ArticleSetup) => {
+const parseArticleWith = ({
+	items = [],
+	readFile = null,
+	fileExists = false,
+	parse,
+	fragment,
+	template,
+	purpose = "fulltext",
+}: ArticleSetup) => {
 	const resourceManager = {
 		getContent: async () => readFile,
+		diskSignatureOf: () => undefined,
 		exists: async () => fileExists,
 		getAbsolutePath: (path: Path) => path,
 		getReadableAbsolutePath: async (path: Path) => path,
 	};
 	const parsedContent = {
-		editTree: { content: items },
-		parsedContext: { getResourceManager: () => resourceManager },
+		tree: { content: items },
+		parsedContext: { getResourceManager: () => resourceManager, ...noLinks },
 	};
 	const parser = new SearchArticleParser({
 		parser: { parse: parse ?? (async () => parsedContent) },
@@ -58,17 +73,39 @@ const parseArticleWith = ({ items = [], readFile = null, fileExists = false, par
 	const article = {
 		logicPath: "article.md",
 		ref: { path: new Path("article.md") },
-		props: { properties: [] },
+		props: { properties: [], template },
 		getTitle: () => "Article",
 		getContent: async () => "text",
+		diskSignatureOf: () => undefined,
 	} as unknown as Article;
 	const catalog = {
 		name: "catalog",
 		props: { language: "none" },
 		articleScopes: { names: () => [] },
-		customProviders: { fragmentProvider: { getArticle: (id: string) => (id === "f" ? fragment : undefined) } },
+		customProviders: {
+			fragmentProvider: { getArticle: (id: string) => (id === "f" ? fragment : undefined) },
+			templateProvider: {
+				getArticle: () => ({
+					ref: { path: new Path("catalog/templates/shared.md") },
+					props: {},
+					getContent: async () => "Template text",
+					diskSignatureOf: () => undefined,
+				}),
+			},
+		},
 	} as unknown as ReadonlyCatalog;
-	return parser.createSearchArticle("workspace", {} as never, catalog, article, true);
+	return parser.createSearchArticle(
+		"workspace",
+		{} as never,
+		catalog,
+		article,
+		true,
+		true,
+		undefined,
+		UiLanguage.ru,
+		false,
+		purpose,
+	);
 };
 
 const diagram = (diagramName: string, attrs: Record<string, string>) => ({
@@ -95,8 +132,8 @@ describe("SearchArticleParser", () => {
 		const parser = new SearchArticleParser({
 			parser: {
 				parse: async () => ({
-					editTree: { content: [{ type: "drawio", attrs: { src: "./shared.svg" } }] },
-					parsedContext: { getResourceManager: () => resourceManager },
+					tree: { content: [{ type: "drawio", attrs: { src: "./shared.svg" } }] },
+					parsedContext: { getResourceManager: () => resourceManager, ...noLinks },
 				}),
 			},
 			parserContextFactory: { fromArticle: async () => recordingContext() },
@@ -110,6 +147,7 @@ describe("SearchArticleParser", () => {
 					props: { properties: [] },
 					getTitle: () => logicPath,
 					getContent: async () => "article text",
+					diskSignatureOf: () => undefined,
 				}) as unknown as Article,
 		);
 		const catalog = { name: "catalog", props: { language: "none" } } as unknown as ReadonlyCatalog;
@@ -119,9 +157,10 @@ describe("SearchArticleParser", () => {
 				entries,
 				check: new DependencyCheck(async () => undefined),
 				language: UiLanguage.ru,
-				verifies: () => false,
+				watchdogChecks: () => false,
 				fromScratch: true,
 				stale: [],
+				indexed: new Map(),
 			});
 
 		const { searchArticles } = await run();
@@ -166,8 +205,8 @@ describe("SearchArticleParser", () => {
 							? ["slow.svg"]
 							: [...Array.from({ length: 128 }, (_, i) => `${i}.svg`), "finish.svg"];
 					return {
-						editTree: { content: sources.map((src) => ({ type: "drawio", attrs: { src } })) },
-						parsedContext: { getResourceManager: () => resourceManager },
+						tree: { content: sources.map((src) => ({ type: "drawio", attrs: { src } })) },
+						parsedContext: { getResourceManager: () => resourceManager, ...noLinks },
 					};
 				},
 			},
@@ -182,6 +221,7 @@ describe("SearchArticleParser", () => {
 					props: { properties: [] },
 					getTitle: () => logicPath,
 					getContent: async () => logicPath,
+					diskSignatureOf: () => undefined,
 				}) as unknown as Article,
 		);
 		const catalog = { name: "catalog", props: { language: "none" } } as unknown as ReadonlyCatalog;
@@ -244,27 +284,63 @@ describe("SearchArticleParser", () => {
 		}
 	});
 
+	it("records the selected template owner as well as the expanded article text", async () => {
+		const { dependencies } = await parseArticleWith({ template: "shared" });
+		expect(dependencies.list).toContainEqual({
+			kind: "template",
+			key: "catalog\nshared",
+			fingerprint: "catalog\ncatalog/templates/shared.md",
+		});
+		expect(dependencies.list).toContainEqual(expect.objectContaining({ kind: "article", key: "article.md" }));
+		expect(dependencies.list).toContainEqual(
+			expect.objectContaining({ kind: "article", key: "catalog/templates/shared.md" }),
+		);
+	});
+
+	it("returns fragment diagnostics from the parse already performed and ignores non-fragment error attrs", async () => {
+		const result = await parseArticleWith({
+			items: [
+				{
+					type: "fragment",
+					attrs: {
+						id: "missing",
+						error: { reason: "not-found-in-scopes" },
+						content: [{ type: "fragment", attrs: { error: { reason: "cycle" } } }],
+					},
+				},
+				{
+					type: "note",
+					attrs: { error: { reason: "unrelated-node-error" } },
+				},
+			],
+		});
+		expect((result as unknown as { fragmentErrors: string[] }).fragmentErrors).toEqual([
+			"missing:not-found-in-scopes",
+			"cycle",
+		]);
+	});
+
+	it("returns checked-clean fragment diagnostics for a clean parse", async () => {
+		const result = await parseArticleWith({});
+		expect((result as unknown as { fragmentErrors: string[] }).fragmentErrors).toEqual([]);
+	});
+
 	it("does not read diagram resources when resource search is disabled", async () => {
 		const resourceManager = {
 			getContent: jest.fn(),
 			getAbsolutePath: jest.fn(),
 		};
 		const parsedContent = {
-			editTree: {
+			tree: {
 				content: [
 					{
 						type: "diagrams",
 						attrs: { diagramName: DiagramType.mermaid, src: "./chart.mermaid" },
 					},
-					{
-						type: "blockMd",
-						attrs: {
-							tag: [{ name: "Db-diagram", attributes: { src: "./diagrams/Sales.yaml" } }],
-						},
-					},
+					{ type: "db-diagram", attrs: { src: "./diagrams/Sales.yaml" } },
 				],
 			},
-			parsedContext: { getResourceManager: () => resourceManager },
+			parsedContext: { getResourceManager: () => resourceManager, ...noLinks },
 		} as unknown as Content;
 		const article = {
 			logicPath: "article.md",
@@ -272,6 +348,7 @@ describe("SearchArticleParser", () => {
 			props: { properties: [] },
 			getTitle: () => "Article",
 			getContent: async () => "text",
+			diskSignatureOf: () => undefined,
 		} as unknown as Article;
 		const fileProvider = { getItemRef: jest.fn() };
 		const catalog = {
@@ -301,6 +378,36 @@ describe("SearchArticleParser", () => {
 
 		afterEach(() => {
 			jest.restoreAllMocks();
+		});
+
+		it("checks material dependencies without extracting malformed diagrams or reading diagram resources", async () => {
+			const extract = jest
+				.mocked(extractTextsMermaidModule.extractTextsMermaid)
+				.mockRejectedValue(new Error("Invalid diagram"));
+			const result = await parseArticleWith({
+				purpose: "material-usages",
+				items: [
+					flow,
+					diagram(DiagramType.mermaid, { content: "invalid" }),
+					{ type: "db-diagram", attrs: { src: "broken" } },
+				],
+				fileExists: true,
+			});
+			expect(result.dependencies.complete).toBe(true);
+			expect(result.dependencies.list.some((dependency) => dependency.kind === "file")).toBe(false);
+			expect(extract).not.toHaveBeenCalled();
+			expect(result.searchArticle.items).toBeUndefined();
+			expect(result.remoteSearchArticle).toBeUndefined();
+		});
+
+		it("keeps Markdown failures incomplete during material usage parsing", async () => {
+			const result = await parseArticleWith({
+				purpose: "material-usages",
+				parse: async () => {
+					throw new Error("Markdown parse failed");
+				},
+			});
+			expect(result.dependencies.complete).toBe(false);
 		});
 
 		it("is complete when every diagram was read and parsed", async () => {
@@ -357,8 +464,9 @@ describe("SearchArticleParser", () => {
 			const fragmentWith = (list: Dependencies["list"]) =>
 				({
 					ref: { path: new Path("f.md") },
+					isParseStale: () => false,
 					parsedContent: {
-						read: async () => ({ editTree: { content: [] }, dependencies: { list, complete: true } }),
+						read: async () => ({ tree: { content: [] }, dependencies: { list, complete: true } }),
 					},
 				}) as unknown as Article;
 			const parseWith = (fragment: Article) =>
@@ -379,10 +487,12 @@ describe("SearchArticleParser", () => {
 
 	describe("an article whose sources did not change", () => {
 		const cached: CachedSearchArticle = {
+			capability: "fulltext",
 			title: "Cached title",
-			items: { rootId: "root", ids: ["root", "text"], entries: [] },
+			itemsHash: "cached items",
 			remoteItems: [{ type: "text", text: "cached text" }] as CachedSearchArticle["remoteItems"],
 			resources: [],
+			links: { links: [], fragments: [] },
 		};
 		const article = {
 			logicPath: "docs/article",
@@ -390,6 +500,7 @@ describe("SearchArticleParser", () => {
 			props: { properties: [{ id: "Status", value: ["done"] }] },
 			getTitle: () => "Article",
 			getContent: async () => "text",
+			diskSignatureOf: () => undefined,
 		} as unknown as Article;
 		const catalog = { name: "docs", props: { language: "none" } } as unknown as ReadonlyCatalog;
 		const parse = jest.fn();
@@ -405,10 +516,11 @@ describe("SearchArticleParser", () => {
 			entries.put("/ws#docs/article", cached, { list: [], complete: true });
 			return {
 				entries,
-				check: new DependencyCheck(async () => null),
+				check: new DependencyCheck(async () => undefined),
 				language: UiLanguage.ru,
-				verifies: () => false,
+				watchdogChecks: () => false,
 				stale: [],
+				indexed: new Map([["/ws#docs/article", "cached items"]]),
 			};
 		};
 
@@ -425,8 +537,8 @@ describe("SearchArticleParser", () => {
 			);
 
 			expect(parse).not.toHaveBeenCalled();
-			expect(searchArticles[0]).toMatchObject({ title: "Cached title", children: [] });
-			expect(searchArticles[0].items.ids).toEqual(new Set(["root", "text"]));
+			expect(searchArticles[0]).toMatchObject({ title: "Cached title", children: [], keepIndexed: true });
+			expect(searchArticles[0].items).toBeUndefined();
 			expect(searchArticles[0].metadata).toMatchObject({
 				refPath: "docs/article.md",
 				properties: { Status: ["done"] },
@@ -434,18 +546,119 @@ describe("SearchArticleParser", () => {
 			expect(remoteSearchArticles[0].items).toEqual(cached.remoteItems);
 		});
 
+		it("is parsed again, its items sent, when the index has lost it", async () => {
+			parse.mockReset();
+			parse.mockResolvedValue({
+				tree: { content: [] },
+				parsedContext: { getResourceManager: () => ({}), ...noLinks },
+			});
+			const cache = { ...(await warmCache()), indexed: new Map<string, string>() };
+
+			const { searchArticles } = await parser.getSearchArticles(
+				"/ws",
+				{} as never,
+				catalog,
+				[article],
+				false,
+				true,
+				undefined,
+				cache,
+			);
+
+			expect(parse).toHaveBeenCalled();
+			expect(searchArticles[0].keepIndexed).toBeUndefined();
+			expect(searchArticles[0].items).toBeDefined();
+		});
+
+		it("is parsed again, its items sent, when the index holds other items for it", async () => {
+			parse.mockReset();
+			parse.mockResolvedValue({
+				tree: { content: [] },
+				parsedContext: { getResourceManager: () => ({}), ...noLinks },
+			});
+			const cache = {
+				...(await warmCache()),
+				indexed: new Map([["/ws#docs/article", "items of another parse"]]),
+			};
+
+			const { searchArticles } = await parser.getSearchArticles(
+				"/ws",
+				{} as never,
+				catalog,
+				[article],
+				false,
+				true,
+				undefined,
+				cache,
+			);
+
+			expect(parse).toHaveBeenCalled();
+			expect(searchArticles[0].keepIndexed).toBeUndefined();
+			expect(searchArticles[0].items).toBeDefined();
+		});
+
+		it("reparses legacy entries and upgrades usage-only entries without reporting stale samples", async () => {
+			for (const capability of [undefined, "material-usages"] as const) {
+				const cache = await warmCache();
+				cache.entries.put("/ws#docs/article", { ...cached, capability }, { list: [], complete: true });
+				parse.mockResolvedValue({
+					tree: { content: [] },
+					parsedContext: { getResourceManager: () => ({}), ...noLinks },
+				});
+				await parser.getSearchArticles("/ws", {} as never, catalog, [article], false, true, undefined, cache);
+				expect(cache.entries.entries().get("/ws#docs/article").value.capability).toBe("fulltext");
+				expect(cache.stale).toEqual([]);
+			}
+		});
+
+		it("removes entries when a required from-scratch rebuild cannot parse their sources", async () => {
+			const cache = { ...(await warmCache()), fromScratch: true };
+			parse.mockRejectedValue(new Error("Markdown read failed"));
+			await parser.getSearchArticles("/ws", {} as never, catalog, [article], false, true, undefined, cache);
+			expect(cache.entries.entries().has("/ws#docs/article")).toBe(false);
+		});
+
+		it("preserves usage-only capability when a fulltext upgrade fails", async () => {
+			const cache = await warmCache();
+			const usage = {
+				...cached,
+				capability: "material-usages" as const,
+				itemsHash: undefined,
+				remoteItems: undefined,
+			};
+			cache.entries.put("/ws#docs/article", usage, { list: [], complete: true });
+			parse.mockRejectedValue(new Error("Markdown read failed"));
+			const result = await parser.getSearchArticles(
+				"/ws",
+				{} as never,
+				catalog,
+				[article],
+				false,
+				true,
+				undefined,
+				cache,
+			);
+			expect(result.searchArticles[0].title).toBe("Article");
+			expect(cache.entries.entries().get("/ws#docs/article").value).toBe(usage);
+			expect(cache.stale).toEqual([]);
+		});
+
 		describe("checked against a parse from scratch", () => {
-			const freshContent = { editTree: { content: [] }, parsedContext: { getResourceManager: () => ({}) } };
+			const freshContent = {
+				tree: { content: [] },
+				parsedContext: { getResourceManager: () => ({}), ...noLinks },
+			};
 			/** A cache whose entry was parsed from `text`, which the pass found unchanged, and whose every hit is checked. */
 			const checkedCache = async (text: string) => {
 				const entries = await new SearchCaches(undefined).cacheOf("/ws", "docs", "recipe");
 				entries.put("/ws#docs/article", cached, { list: [articleDependency(article, text)], complete: true });
 				return {
 					entries,
-					check: new DependencyCheck(async (dependency) => dependency.fingerprint),
+					check: new DependencyCheck(async (dependency) => dependency),
 					language: UiLanguage.ru,
-					verifies: () => true,
+					watchdogChecks: () => true,
 					stale: [] as string[],
+					indexed: new Map([["/ws#docs/article", "cached items"]]),
 				};
 			};
 			const pass = (cache: Awaited<ReturnType<typeof checkedCache>>) =>
@@ -614,7 +827,7 @@ describe("SearchArticleParser", () => {
 		expect(resourceManager.getContent).not.toHaveBeenCalled();
 	});
 
-	const parseUnchangedResource = async (data: Buffer) => {
+	const parseUnchangedResource = async (data: Buffer, storedHash = `docx@1:${XxHash.single(data)}`) => {
 		const resource = new Path("report.docx");
 		const resourceManager = {
 			getContent: jest.fn().mockResolvedValue(data),
@@ -648,11 +861,18 @@ describe("SearchArticleParser", () => {
 			article,
 			catalog,
 			{},
-			[{ id, metadata: { hash: String(XxHash.single(data)) } }] as never,
+			[{ id, metadata: { hash: storedHash } }] as never,
 			new MultiLock(),
 		);
 		return { id, result, resourceParseClient };
 	};
+
+	it("parses again a document the previous docx parser read, its hash stored bare", async () => {
+		const data = Buffer.from("unchanged resource");
+		const { resourceParseClient } = await parseUnchangedResource(data, String(XxHash.single(data)));
+
+		expect(resourceParseClient.parseResource).toHaveBeenCalledTimes(1);
+	});
 
 	it("does not parse an unchanged resource in the main process", async () => {
 		const data = Buffer.from("unchanged resource");
@@ -733,40 +953,6 @@ describe("SearchArticleParser", () => {
 
 		expect(resourceManager.getContent).toHaveBeenCalledTimes(10);
 		expect(results.flatMap((x) => x.searchArticles)).toHaveLength(10);
-	});
-
-	it("starts no resource while the index is being saved", async () => {
-		const { parser, resourceManager, parseArticleResources, finishParses } = createResourceParsing();
-		let finishSave = () => {};
-
-		const saving = parser.withResourceParsingPaused(() => new Promise<void>((resolve) => (finishSave = resolve)));
-		const parsing = parseArticleResources("article");
-		await settle();
-
-		expect(resourceManager.getContent).not.toHaveBeenCalled();
-
-		finishSave();
-		await saving;
-		await finishParses(parsing);
-
-		expect(resourceManager.getContent).toHaveBeenCalledTimes(5);
-	});
-
-	it("saves the index once the resources being parsed are done", async () => {
-		const { parser, parseArticleResources, finishParses } = createResourceParsing();
-		const save = jest.fn(async () => {});
-
-		const parsing = parseArticleResources("article");
-		await settle();
-		const saving = parser.withResourceParsingPaused(save);
-		await settle();
-
-		expect(save).not.toHaveBeenCalled();
-
-		await finishParses(parsing);
-		await saving;
-
-		expect(save).toHaveBeenCalledTimes(1);
 	});
 
 	describe("a resource that is not parsed", () => {

@@ -4,7 +4,7 @@ import type { RepositoryMergeConflictState } from "@ext/git/core/Repository/stat
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import type FileProvider from "../../../../../logic/FileProvider/model/FileProvider";
 import type Path from "../../../../../logic/FileProvider/Path/Path";
-import GitBaseConflictResolver from "../Base/GitBaseConflictResolver";
+import GitBaseConflictResolver, { type ResolvedMergeFile } from "../Base/GitBaseConflictResolver";
 
 export default class GitMergeConflictResolver extends GitBaseConflictResolver {
 	constructor(
@@ -25,7 +25,7 @@ export default class GitMergeConflictResolver extends GitBaseConflictResolver {
 	}
 
 	async resolveConflictedFiles(
-		files: { path: string; content: string }[],
+		files: ResolvedMergeFile[],
 		state: RepositoryMergeConflictState,
 		data: SourceData,
 		deferred = false,

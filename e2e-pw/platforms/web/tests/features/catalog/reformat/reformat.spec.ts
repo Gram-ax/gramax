@@ -15,7 +15,7 @@ catalogTest.use({
 
 const openConfirm = async (catalogPage: CatalogPage) => {
 	await catalogPage.openCatalogSettings("Advanced");
-	await catalogPage.modal.getByRole("button", { name: /Reformat the catalog/ }).click();
+	await catalogPage.modal.getByRole("button", { name: "Reformat", exact: true }).click();
 };
 
 catalogTest.describe("Reformatting a catalog from its settings", () => {
@@ -28,14 +28,14 @@ catalogTest.describe("Reformatting a catalog from its settings", () => {
 			await catalogTest.step("the button explains itself and opens a confirmation", async () => {
 				await catalogPage.openCatalogSettings("Advanced");
 
-				await expect(catalogPage.modal.getByRole("button", { name: /Reformat the catalog/ })).toBeVisible();
+				await expect(catalogPage.modal.getByRole("button", { name: "Reformat", exact: true })).toBeVisible();
 				await expect.soft(catalogPage.modal.getByText(/bring the catalog's files to the form/)).toBeVisible();
 				// Without a repository there are no colleagues to warn: `publish-reformat` sees these texts shown.
 				await expect
 					.soft(catalogPage.modal.getByText(/once your colleagues have published theirs/))
 					.toBeHidden();
 
-				await catalogPage.modal.getByRole("button", { name: /Reformat the catalog/ }).click();
+				await catalogPage.modal.getByRole("button", { name: "Reformat", exact: true }).click();
 
 				await expect(dialog.getByText("Reformat the catalog?")).toBeVisible();
 				await expect.soft(dialog.getByText(/The text of the articles does not change/)).toBeVisible();

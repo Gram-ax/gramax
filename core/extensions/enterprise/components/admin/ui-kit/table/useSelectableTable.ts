@@ -22,6 +22,9 @@ export interface UseSelectableTableArgs<T> {
 	onRowSelectionChange: (value: RowSelectionState | ((prev: RowSelectionState) => RowSelectionState)) => void;
 	/** False hides the checkbox column: nothing in the table can be acted on. */
 	selectable?: boolean;
+	/** Sorting done by the server: the table shows it and reports a click instead of sorting the rows itself. */
+	serverSorting?: { sorting: SortingState; onSortingChange: (sorting: SortingState) => void };
+	enableRowSelection?: (row: T) => boolean;
 }
 
 export const useSelectableTable = <T>(args: UseSelectableTableArgs<T>) => {
@@ -36,23 +39,35 @@ export const useSelectableTable = <T>(args: UseSelectableTableArgs<T>) => {
 		rowSelection,
 		onRowSelectionChange,
 		selectable = true,
+		serverSorting,
+		enableRowSelection,
 	} = args;
 
-	const [sorting, setSorting] = useState<SortingState>([]);
+	const [ownSorting, setOwnSorting] = useState<SortingState>([]);
+	const sorting = serverSorting?.sorting ?? ownSorting;
+	const setSorting = useCallback(
+		(update: SortingState | ((previous: SortingState) => SortingState)) => {
+			const next = typeof update === "function" ? update(sorting) : update;
+			if (serverSorting) serverSorting.onSortingChange(next);
+			else setOwnSorting(next);
+		},
+		[serverSorting, sorting],
+	);
 
 	const allColumns = useMemo(
 		() => [...(selectable ? [selectColumn<T>()] : []), ...(onRowClick ? [editColumn<T>()] : []), ...columns],
 		[columns, onRowClick, selectable],
 	);
 
-	const table = useReactTable({
+	const table = useReactTable<T>({
 		data,
 		columns: allColumns,
 		getRowId,
 		getCoreRowModel: getCoreRowModel(),
 		getFilteredRowModel: getFilteredRowModel(),
+		...(enableRowSelection && { enableRowSelection: (row) => enableRowSelection(row.original) }),
 		...(sortable && {
-			getSortedRowModel: getSortedRowModel(),
+			...(serverSorting ? { manualSorting: true } : { getSortedRowModel: getSortedRowModel() }),
 			onSortingChange: setSorting,
 		}),
 		onRowSelectionChange,

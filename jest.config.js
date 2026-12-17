@@ -4,6 +4,7 @@ module.exports = {
 	setupFilesAfterEnv: ["<rootDir>/jest.setup.js"],
 	globalSetup: "<rootDir>/jest.globalSetup.js",
 	transform: {
+		"sqlite-wasm/dist/node\\.mjs$": "<rootDir>/scripts/jest/sqliteWasmTransform.js",
 		"^.+\\.m?jsx?$": "babel-jest",
 		"^.+\\.svg$": "<rootDir>/scripts/jest/svgTransform.js",
 		"^.+\\.(ts)x?$": ["ts-jest", { diagnostics: true, babelConfig: true }],
@@ -45,6 +46,7 @@ module.exports = {
 		"^@core-ui/(.*)$": "<rootDir>/core/ui-logic/$1",
 		"^@ext/(.*)$": "<rootDir>/core/extensions/$1",
 		"^@app/(.*)$": "<rootDir>/app/$1",
+		"^@sb/(.*)$": "<rootDir>/storybook/support/$1",
 		"^pdfjs-dist/build/pdf.worker.min.js\\?url$": "<rootDir>/scripts/jest/mocks/pdf.worker.min.js",
 		"^pdfjs-dist/legacy/build/pdf.mjs$": "<rootDir>/scripts/jest/mocks/pdfjs.js",
 		"excelParse\\.worker(\\.ts)?$": "<rootDir>/scripts/jest/mocks/excelParseMock.js",

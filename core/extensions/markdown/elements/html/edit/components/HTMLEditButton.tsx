@@ -1,8 +1,8 @@
 import FileInput from "@components/Atoms/FileInput/FileInput";
+import UnsavedChangesModal from "@components/UnsavedChangesModal";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
-import { Dialog, DialogBody, DialogContent } from "@ui-kit/Dialog";
-import { FormFooter, FormHeader } from "@ui-kit/Form";
+import { GlassModal, GlassModalBody } from "@ui-kit/GlassModal";
 import { useCallback, useEffect, useState } from "react";
 
 interface HTMLEditorProps {
@@ -15,23 +15,15 @@ interface HTMLEditorProps {
 }
 
 const HTMLEditor = ({ content, description, onSave, validate, onClose }: HTMLEditorProps) => {
-	const [isOpen, setIsOpen] = useState(true);
 	const [startContent, setStartContent] = useState(content ?? "");
 	const [value, setValue] = useState(content ?? "");
 	const [error, setError] = useState<string | null>(null);
+	const [showWarning, setShowWarning] = useState(false);
 
 	useEffect(() => {
 		setStartContent(content ?? "");
 		setValue(content ?? "");
 	}, [content]);
-
-	const onOpenChange = useCallback(
-		(open: boolean) => {
-			setIsOpen(open);
-			if (!open) onClose();
-		},
-		[onClose],
-	);
 
 	const change = useCallback((next: string) => {
 		setValue(next);
@@ -41,40 +33,47 @@ const HTMLEditor = ({ content, description, onSave, validate, onClose }: HTMLEdi
 	const save = useCallback(() => {
 		const reason = validate?.(value) ?? null;
 		setError(reason);
+		setShowWarning(false);
 		if (reason) return;
 		onSave(value);
-		onOpenChange(false);
-	}, [value, validate, onSave, onOpenChange]);
+		onClose();
+	}, [value, validate, onSave, onClose]);
 
-	const cancel = useCallback(() => {
-		setValue(startContent);
-		onOpenChange(false);
-	}, [startContent, onOpenChange]);
+	const requestClose = useCallback(() => {
+		if (value !== startContent) return setShowWarning(true);
+		onClose();
+	}, [value, startContent, onClose]);
 
 	useEffect(() => {
 		const handler = (e: KeyboardEvent) => {
-			if (!isOpen) return;
 			if (e.code === "Enter" && (e.ctrlKey || e.metaKey)) save();
 		};
 		window.addEventListener("keydown", handler);
 		return () => window.removeEventListener("keydown", handler);
-	}, [isOpen, save]);
+	}, [save]);
 
 	return (
-		<Dialog onOpenChange={onOpenChange} open={isOpen}>
-			<DialogContent data-modal-root size="L">
-				<FormHeader
-					description={description ?? t("edit-html-description")}
-					icon="code"
-					title={t("edit-html")}
-				/>
-				<DialogBody className="space-y-4">
+		<>
+			<GlassModal
+				about={description ? { text: description } : undefined}
+				actions={
+					<Button className="mx-1" onClick={save} size="xs">
+						{t("save")}
+					</Button>
+				}
+				dismissible={false}
+				icon="file-code"
+				kind="HTML"
+				onClose={requestClose}
+			>
+				<GlassModalBody className="gap-4">
 					<FileInput
-						height={"100%"}
-						language={"html"}
+						height="100%"
+						language="html"
 						onChange={change}
+						options={{ minimap: { enabled: false } }}
 						style={{ padding: undefined }}
-						theme={{ dark: "new-vs-dark", light: "light" }}
+						theme={{ dark: "new-vs-dark", light: "new-vs-light" }}
 						value={value}
 					/>
 					{error && (
@@ -82,17 +81,17 @@ const HTMLEditor = ({ content, description, onSave, validate, onClose }: HTMLEdi
 							{error}
 						</p>
 					)}
-				</DialogBody>
-				<FormFooter
-					primaryButton={<Button onClick={save}>{t("save")}</Button>}
-					secondaryButton={
-						<Button onClick={cancel} variant="outline">
-							{t("cancel")}
-						</Button>
-					}
+				</GlassModalBody>
+			</GlassModal>
+			{showWarning && (
+				<UnsavedChangesModal
+					isOpen={showWarning}
+					onDontSave={onClose}
+					onOpenChange={setShowWarning}
+					onSave={save}
 				/>
-			</DialogContent>
-		</Dialog>
+			)}
+		</>
 	);
 };
 

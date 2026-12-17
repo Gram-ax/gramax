@@ -1,14 +1,12 @@
-// biome-ignore-all lint/style/useNamingConvention: Markdoc tag protocol field
 import { createEventEmitter } from "@core/Event/EventEmitter";
 import type SitePresenter from "@core/SitePresenter/SitePresenter";
 import type SitePresenterEvents from "@core/SitePresenter/SitePresenterEvents";
 import SitePresenterQuizEvents from "./SitePresenterQuizEvents";
 
 const quizTree = () => ({
-	$$mdtype: "Tag",
-	name: "article",
-	attributes: {},
-	children: [
+	type: "article",
+	attrs: {},
+	content: [
 		{
 			type: "question",
 			attrs: { id: "q", shuffle: true },

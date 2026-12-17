@@ -2,6 +2,7 @@ import { DndContext } from "@dnd-kit/core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 import { createElement } from "react";
+import { useHomeDndOptions } from "../dnd/sensors";
 import { useHomepageLayoutStore } from "../store/homepageLayoutStore";
 import { type HomeWidget, UNCATEGORIZED_ID } from "../utils/homeLayoutTypes";
 import DraggableWidget from "./DraggableWidget";
@@ -33,6 +34,38 @@ const widget = {
 	h: 2,
 	props: { html: "" },
 } as unknown as HomeWidget;
+
+const contentWidget = {
+	...widget,
+	widget: "content",
+	props: { document: { type: "doc", content: [{ type: "paragraph" }] } },
+} as HomeWidget;
+
+const pointerEvent = (type: "pointerdown" | "pointermove" | "pointerup", clientX: number, clientY: number) =>
+	Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY }), {
+		isPrimary: true,
+	});
+
+const dragByPointer = async (target: Element) => {
+	fireEvent(target, pointerEvent("pointerdown", 10, 10));
+	fireEvent(document, pointerEvent("pointermove", 30, 10));
+	fireEvent(document, pointerEvent("pointerup", 30, 10));
+	// AbstractPointerSensor detaches its post-drag document click blocker on a 50 ms timer.
+	await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+};
+
+const DraggableWithHomeSensors = ({ item, onDragStart }: { item: HomeWidget; onDragStart: jest.Mock }) => {
+	const { sensors } = useHomeDndOptions();
+	return createElement(
+		TooltipProvider,
+		null,
+		createElement(
+			DndContext,
+			{ onDragStart, sensors },
+			createElement(DraggableWidget, { widget: item, place: {}, isDrawn: () => true }),
+		),
+	);
+};
 
 const draggableWidget = (item: HomeWidget = widget, onDragStart = jest.fn()) =>
 	createElement(
@@ -159,6 +192,54 @@ describe("DraggableWidget", () => {
 		fireEvent.click(card());
 
 		expect(useHomepageLayoutStore.getState().selectedWidget).toBeNull();
+	});
+
+	test("disables dragging while a text widget is selected and re-enables it on deselect", async () => {
+		seedStore(contentWidget);
+		const onDragStart = jest.fn();
+		render(createElement(DraggableWithHomeSensors, { item: contentWidget, onDragStart }));
+		const handle = card() as HTMLElement;
+
+		expect(handle.className).toContain("cursor-grab");
+		expect(handle.className).toContain("touch-none");
+		await dragByPointer(handle);
+		expect(onDragStart).toHaveBeenCalledTimes(1);
+
+		onDragStart.mockClear();
+		fireEvent.click(handle);
+		expect(useHomepageLayoutStore.getState().selectedWidget?.id).toBe("w");
+
+		await dragByPointer(handle);
+		fireEvent.keyDown(handle, { key: " ", code: "Space" });
+		expect(onDragStart).not.toHaveBeenCalled();
+		expect(handle.className).not.toContain("cursor-grab");
+		expect(handle.className).not.toContain("touch-none");
+		expect(handle.getAttribute("role")).toBeNull();
+
+		const nativeDrag = new Event("dragstart", { bubbles: true, cancelable: true });
+		fireEvent(screen.getByTitle("widget content"), nativeDrag);
+		expect(nativeDrag.defaultPrevented).toBe(false);
+
+		act(() => useHomepageLayoutStore.getState().deselectWidget());
+		expect(handle.className).toContain("cursor-grab");
+		expect(handle.className).toContain("touch-none");
+		await dragByPointer(handle);
+		expect(onDragStart).toHaveBeenCalledTimes(1);
+	});
+
+	test("keeps a selected HTML widget draggable", async () => {
+		seedStore(widget);
+		const onDragStart = jest.fn();
+		render(createElement(DraggableWithHomeSensors, { item: widget, onDragStart }));
+		const handle = card() as HTMLElement;
+
+		fireEvent.click(handle);
+		expect(useHomepageLayoutStore.getState().selectedWidget?.id).toBe("w");
+		expect(handle.className).toContain("cursor-grab");
+		expect(handle.className).toContain("touch-none");
+
+		await dragByPointer(handle);
+		expect(onDragStart).toHaveBeenCalledTimes(1);
 	});
 });
 

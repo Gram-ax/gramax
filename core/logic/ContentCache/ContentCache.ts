@@ -1,7 +1,7 @@
 import { CATEGORY_ROOT_FILENAMES, DOC_ROOT_FILENAMES } from "@app/config/const";
 import type { CacheEntry, CacheFile } from "@core/ContentCache/CacheFile";
 import { type Dependencies, type Dependency, dependencyId, propKeyParts } from "@core/ContentCache/Dependency";
-import type { Fingerprints } from "@core/ContentCache/WorkspaceFingerprints";
+import type { CurrentDependencies } from "@core/ContentCache/WorkspaceFingerprints";
 import Path from "@core/FileProvider/Path/Path";
 
 /**
@@ -9,18 +9,24 @@ import Path from "@core/FileProvider/Path/Path";
  * lands during the pass is seen by the next one, so a pass must not outlive the events that came in under it.
  */
 export class DependencyCheck {
-	private readonly _taken = new Map<string, Promise<string | null | undefined>>();
+	private readonly _taken = new Map<string, Promise<Dependency | undefined>>();
 
-	constructor(private readonly _fingerprintOf: Fingerprints) {}
+	constructor(private readonly _currentOf: CurrentDependencies) {}
 
-	async holds(dependency: Dependency): Promise<boolean> {
+	/** The dependency as a parse would record it now, taken once a pass; `undefined` when it can't be told. */
+	current(dependency: Dependency): Promise<Dependency | undefined> {
 		const id = dependencyId(dependency);
 		let taken = this._taken.get(id);
 		if (!taken) {
-			taken = this._fingerprintOf(dependency).catch(() => undefined);
+			taken = this._currentOf(dependency).catch(() => undefined);
 			this._taken.set(id, taken);
 		}
-		return (await taken) === dependency.fingerprint;
+		return taken;
+	}
+
+	async holds(dependency: Dependency): Promise<boolean> {
+		const current = await this.current(dependency);
+		return current !== undefined && current.fingerprint === dependency.fingerprint;
 	}
 }
 
@@ -41,9 +47,18 @@ export class ContentCache<T> {
 		const entry = this._entries.get(id);
 		if (!entry) return undefined;
 		const holds = await Promise.all(entry.dependencies.map((dependency) => check.holds(dependency)));
-		if (holds.every(Boolean)) return entry.value;
-		if (this._entries.get(id) === entry) this._remove(id);
-		return undefined;
+		if (!holds.every(Boolean)) {
+			if (this._entries.get(id) === entry) this._remove(id);
+			return undefined;
+		}
+		// A source read anew, the same text under a new signature, is recorded as read: the next pass need not read it.
+		const current = await Promise.all(entry.dependencies.map((dependency) => check.current(dependency)));
+		const resigned = current.some((now, i) => now?.signature !== entry.dependencies[i].signature);
+		if (resigned && this._entries.get(id) === entry) {
+			this._entries.set(id, { ...entry, dependencies: current.map((now, i) => now ?? entry.dependencies[i]) });
+			this._unsaved = true;
+		}
+		return entry.value;
 	}
 
 	put(id: string, value: T, { list, complete }: Dependencies): void {
@@ -80,6 +95,14 @@ export class ContentCache<T> {
 		return false;
 	}
 
+	/** Paths currently referenced by entries in this shard, for lightweight tracking after eviction. */
+	readPaths(): { files: string[]; props: string[] } {
+		return {
+			files: [...this._readersOf.keys()],
+			props: [...this._propReadersOf.keys()],
+		};
+	}
+
 	/** Drops every entry the pass did not meet. */
 	retain(ids: Set<string>): void {
 		for (const id of [...this._entries.keys()]) if (!ids.has(id)) this._remove(id);
@@ -87,6 +110,10 @@ export class ContentCache<T> {
 
 	entries(): Map<string, CacheEntry<T>> {
 		return new Map(this._entries);
+	}
+
+	get dirty(): boolean {
+		return this._unsaved;
 	}
 
 	/** Writes the file when something changed since it was read or last written. */
@@ -120,7 +147,11 @@ export class ContentCache<T> {
 		this._entries.delete(id);
 		for (const dependency of entry.dependencies) {
 			const place = this._indexOf(dependency);
-			if (place) place[0].get(place[1])?.delete(id);
+			if (!place) continue;
+			const [index, path] = place;
+			const readers = index.get(path);
+			readers?.delete(id);
+			if (!readers?.size) index.delete(path);
 		}
 		this._unsaved = true;
 	}
@@ -134,7 +165,7 @@ export class ContentCache<T> {
 
 const CATEGORY_FILES: readonly string[] = [...CATEGORY_ROOT_FILENAMES, ...DOC_ROOT_FILENAMES];
 
-const categoryFolderOf = (path: string): string | undefined => {
+export const categoryFolderOf = (path: string): string | undefined => {
 	const file = new Path(path);
 	return CATEGORY_FILES.includes(file.nameWithExtension) ? `${file.parentDirectoryPath.value}/` : undefined;
 };

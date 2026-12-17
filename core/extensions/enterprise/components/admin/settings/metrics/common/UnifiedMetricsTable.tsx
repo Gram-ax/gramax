@@ -1,5 +1,8 @@
+import { cn } from "@core-ui/utils/cn";
+import { sectionTitleClass } from "@ext/enterprise/components/admin/ui-kit/SettingsSection";
 import type { RequestData } from "@ext/enterprise/components/admin/ui-kit/table/LazyInfinityTable/LazyInfinityTable";
 import { LazyInfinityTable } from "@ext/enterprise/components/admin/ui-kit/table/LazyInfinityTable/LazyInfinityTable";
+import { logError } from "@ext/loggers/opentelemetry";
 import { getCoreRowModel, useReactTable } from "@ui-kit/DataTable";
 import type { DependencyList } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,7 +17,7 @@ interface UnifiedMetricsTableProps<TRow, TSortBy extends string = string, TCurso
 	initialData?: InitialTableData<TRow, TCursor>;
 	rowInteraction?: RowInteractionConfig<TRow>;
 	limit?: number;
-	responsive?: boolean;
+	isLoading: boolean;
 }
 
 export function UnifiedMetricsTable<TRow, TSortBy extends string = string, TCursor = string>({
@@ -26,7 +29,7 @@ export function UnifiedMetricsTable<TRow, TSortBy extends string = string, TCurs
 	initialData,
 	rowInteraction,
 	limit = 25,
-	responsive = true,
+	isLoading,
 }: UnifiedMetricsTableProps<TRow, TSortBy, TCursor>) {
 	const [tableState, setTableState] = useState<{
 		rows: TRow[];
@@ -35,7 +38,7 @@ export function UnifiedMetricsTable<TRow, TSortBy extends string = string, TCurs
 	}>(() => ({
 		rows: initialData?.rows ?? [],
 		hasMore: initialData?.hasMore ?? true,
-		loading: false,
+		loading: isLoading,
 	}));
 	const cursorRef = useRef<TCursor | null>(initialData?.cursor ?? null);
 
@@ -84,7 +87,9 @@ export function UnifiedMetricsTable<TRow, TSortBy extends string = string, TCurs
 	const isInitialMount = useRef(true);
 	const isFetchingInitialRef = useRef(false);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the caller's dependencies list what reloads the table
 	useEffect(() => {
+		if (isLoading) return;
 		if (isInitialMount.current) {
 			isInitialMount.current = false;
 
@@ -129,7 +134,7 @@ export function UnifiedMetricsTable<TRow, TSortBy extends string = string, TCurs
 					setTableState((prev) => ({ ...prev, loading: false }));
 				}
 			} catch (error) {
-				console.error("Error loading initial table data:", error);
+				logError("metrics-table-load-failed", error);
 				setTableState((prev) => ({ ...prev, loading: false }));
 			} finally {
 				isFetchingInitialRef.current = false;
@@ -137,8 +142,7 @@ export function UnifiedMetricsTable<TRow, TSortBy extends string = string, TCurs
 		};
 
 		void loadInitialData();
-		// biome-ignore lint/correctness/useExhaustiveDependencies: it uses DepList type
-	}, dependencies);
+	}, [isLoading, ...dependencies]);
 
 	const table = useReactTable({
 		data: tableState.rows,
@@ -180,7 +184,7 @@ export function UnifiedMetricsTable<TRow, TSortBy extends string = string, TCurs
 					result.nextCursor != null ? { id: String(result.nextCursor) as string, created_at: "" } : null,
 			};
 		} catch (error) {
-			console.error("Error loading table data:", error);
+			logError("metrics-table-load-failed", error);
 			setTableState((prev) => ({ ...prev, loading: false }));
 			return { data: [], has_more: false, next_cursor: null };
 		}
@@ -191,17 +195,17 @@ export function UnifiedMetricsTable<TRow, TSortBy extends string = string, TCurs
 	}, []);
 
 	return (
-		<div className="flex flex-col h-full">
-			<h3 className="text-lg font-semibold mb-2">{title}</h3>
-			<div className="flex-1 min-h-0">
+		<div className="flex min-h-0 flex-col">
+			<h3 className={cn(sectionTitleClass, "mb-2")}>{title}</h3>
+			<div className="flex min-h-0 flex-col">
 				<LazyInfinityTable<TRow>
 					columns={columns}
 					controlledInitialLoad
 					deps={dependencies}
+					fixedColumns
 					hasMore={tableState.hasMore}
 					isFetchingProp={tableState.loading}
 					loadOptions={loadOptions}
-					responsive={responsive}
 					setData={deferredSetRows}
 					table={table}
 					{...(rowInteraction && {

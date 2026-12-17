@@ -1,4 +1,5 @@
 import type { ReservedCatalogName } from "@core/FileStructue/Catalog/CatalogRegistry";
+import { PORTAL_KEYS, type PortalSettings, resolvePortalProps } from "@core/FileStructue/Catalog/portalProps";
 import t from "@ext/localization/locale/translate";
 import { z } from "zod";
 
@@ -34,7 +35,10 @@ export type CreateFormSchema = {
 	allCatalogNames: string[];
 	reservedCatalogNames: ReservedCatalogName[];
 	validateEncodingSymbolsUrl: (value: string) => boolean;
+	checkTitle?: (title: string) => Promise<string | undefined>;
 };
+
+const catalogTitleSchema = () => z.string().min(2, { message: t("directory-name-min-length") });
 
 const logoStateSchema = z.union([
 	z.object({ type: z.literal("icon"), code: z.string(), color: z.string().nullable() }),
@@ -51,9 +55,15 @@ export const createFormSchema = ({
 	allCatalogNames,
 	reservedCatalogNames,
 	validateEncodingSymbolsUrl,
+	checkTitle,
 }: CreateFormSchema) =>
 	z.object({
-		title: z.string().min(2, { message: t("directory-name-min-length") }),
+		title: checkTitle
+			? catalogTitleSchema().superRefine(async (title, ctx) => {
+					const message = await checkTitle(title);
+					if (message) ctx.addIssue({ code: "custom", message });
+				})
+			: catalogTitleSchema(),
 		url: z
 			.string()
 			.min(2, { message: t("repository-name-min-length") })
@@ -115,6 +125,14 @@ export const createFormSchema = ({
 				auto: false,
 				exclude: [],
 			}),
+		portal: z
+			.object(
+				Object.fromEntries(PORTAL_KEYS.map((key) => [key, z.boolean()])) as Record<
+					keyof PortalSettings,
+					z.ZodBoolean
+				>,
+			)
+			.default(resolvePortalProps(null)),
 	});
 
 export type FormData = z.infer<ReturnType<typeof createFormSchema>>;

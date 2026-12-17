@@ -69,7 +69,7 @@ const Item = forwardRef((props: ItemComponentProps, ref: RefObject<HTMLDivElemen
 			>
 				<div className="item">
 					<div className="item-header">
-						<span className="item-title">{title}</span>
+						<span className="item-title truncate">{title}</span>
 					</div>
 				</div>
 			</AnimatedExtension>
@@ -124,12 +124,6 @@ export default memo(styled(Item)`
 		display: flex;
 		overflow: hidden;
 		align-items: center;
-	}
-
-	.item-title {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.right-extensions {

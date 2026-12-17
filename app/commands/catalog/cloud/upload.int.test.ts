@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import getApp from "@app/node/app";
 import type Application from "@app/types/Application";
 import JSZip from "jszip";
@@ -32,7 +32,7 @@ jest.mock("../../../../apps/cli/src/logic/StaticRenderer", () => ({
 	__esModule: true,
 	STATIC_WORKSPACE_PATH: "/",
 	default: class {
-		render = async () => [];
+		async *render() {}
 	},
 }));
 
@@ -56,10 +56,19 @@ describe("Publishing a catalog with a video to the cloud", () => {
 				"shown.md": '---\ntitle: Shown\n---\n\n<video path="./demo.mp4" />\n',
 				"demo.mp4": "video",
 			},
+			templated: {
+				".doc-root.yaml": "title: Templated\n",
+				// An article made from a template keeps no body of its own: it is the template's, filled in on read.
+				"notice.md": "---\ntitle: Notice\ntemplate: notification\n---\n",
+				".gramax/templates/notification.md": "---\ntitle: Notification\n---\n\nTemplate body\n",
+			},
 		};
 		for (const [catalog, files] of Object.entries(catalogs)) {
 			mkdirSync(join(root, catalog));
-			for (const [name, content] of Object.entries(files)) writeFileSync(join(root, catalog, name), content);
+			for (const [name, content] of Object.entries(files)) {
+				mkdirSync(dirname(join(root, catalog, name)), { recursive: true });
+				writeFileSync(join(root, catalog, name), content);
+			}
 		}
 
 		delete global.app;
@@ -97,5 +106,16 @@ describe("Publishing a catalog with a video to the cloud", () => {
 		expect(result).toEqual({ videosOmitted: false });
 		const files = Object.keys((await JSZip.loadAsync(mockUploads.at(-1))).files);
 		expect(files.filter((file) => file.endsWith(".mp4"))).toEqual(["shared/demo.mp4"]);
+	});
+
+	it("ships the template an article is made from, or the site shows the article without its body", async () => {
+		const ctx = await app.contextFactory.fromWeb({ language: "" });
+		await upload.do({ ctx, catalogName: "templated" });
+
+		const site = await JSZip.loadAsync(mockUploads.at(-1));
+		expect(Object.keys(site.files)).toContain("templated/.gramax/templates/notification.md");
+		expect(await site.file("templated/.gramax/templates/notification.md")?.async("string")).toContain(
+			"Template body",
+		);
 	});
 });

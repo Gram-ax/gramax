@@ -1,11 +1,10 @@
-import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
-import SectionHeader from "@ext/settings/components/SectionHeader";
+import { SettingsFormField } from "@ext/settings/components/shared";
 import EditStyles from "@ext/workspace/components/EditStyles";
 import LogoUploader, { type UpdateResource } from "@ext/workspace/components/LogoUploader";
 import { Button } from "@ui-kit/Button";
-import { FormField } from "@ui-kit/Form";
+import { SettingsSection } from "@ui-kit/SettingsWindow";
 import { memo, useCallback, useMemo } from "react";
 import type { FieldValues, UseFormReturn } from "react-hook-form";
 
@@ -15,13 +14,11 @@ interface EditWorkspaceAssetsProps {
 	deleteLightLogo?: () => void;
 	deleteDarkLogo?: () => void;
 	updateLightLogo?: UpdateResource;
-	revertCustomCss?: () => void;
 	updateDarkLogo?: UpdateResource;
 	customCss?: string;
 	setCustomCss?: (css: string) => void;
 	isLoadingDark?: boolean;
 	isLoadingLight?: boolean;
-	formProps: Record<string, string>;
 	form: UseFormReturn<FieldValues>;
 }
 
@@ -30,13 +27,11 @@ const EditWorkspaceAssets = memo((props: EditWorkspaceAssetsProps) => {
 		deleteLightLogo,
 		deleteDarkLogo,
 		updateLightLogo,
-		revertCustomCss,
 		updateDarkLogo,
 		lightLogo,
 		darkLogo,
 		setCustomCss,
 		customCss,
-		formProps,
 		form,
 	} = props;
 
@@ -67,9 +62,13 @@ const EditWorkspaceAssets = memo((props: EditWorkspaceAssetsProps) => {
 	);
 
 	return (
-		<SectionContainer header={<SectionHeader title={t("workspace.appearance")} />}>
-			<FormField
-				control={({ fieldState }) => (
+		<SettingsSection description={t("workspace.tab-descriptions.appearance")} title={t("workspace.appearance")}>
+			<SettingsFormField
+				controlWidth="field"
+				description={t("file-input.both-themes-if-no-dark")}
+				layout="inline"
+				name="logo.light"
+				render={(_field, fieldState) => (
 					<LogoUploader
 						defaultFileInfo={defaultLightFileInfo}
 						deleteResource={deleteLightLogo}
@@ -79,14 +78,15 @@ const EditWorkspaceAssets = memo((props: EditWorkspaceAssetsProps) => {
 						updateResource={updateLightLogo}
 					/>
 				)}
-				description={t("file-input.both-themes-if-no-dark")}
-				name="logo.light"
 				title={t("file-input.logo-light")}
-				{...formProps}
 			/>
 
-			<FormField
-				control={({ fieldState }) => (
+			<SettingsFormField
+				controlWidth="field"
+				description={t("file-input.dark-theme-only")}
+				layout="inline"
+				name="logo.dark"
+				render={(_field, fieldState) => (
 					<LogoUploader
 						defaultFileInfo={defaultDarkFileInfo}
 						deleteResource={deleteDarkLogo}
@@ -96,26 +96,23 @@ const EditWorkspaceAssets = memo((props: EditWorkspaceAssetsProps) => {
 						updateResource={updateDarkLogo}
 					/>
 				)}
-				description={t("file-input.dark-theme-only")}
-				name="logo.dark"
 				title={t("file-input.logo-dark")}
-				{...formProps}
 			/>
 
-			<FormField
-				control={() => (
-					<EditStyles customCss={customCss} revertCustomCss={revertCustomCss} setCustomCss={setCustomCss}>
-						<Button startIcon="palette" style={{ width: "100%" }} type="button" variant="outline">
+			<SettingsFormField
+				description={t("workspace.css-styles-description")}
+				layout="inline"
+				name="cssStyles"
+				render={() => (
+					<EditStyles customCss={customCss} setCustomCss={setCustomCss}>
+						<Button startIcon="palette" type="button" variant="outline">
 							{t("edit2")}
 						</Button>
 					</EditStyles>
 				)}
-				description={t("workspace.css-styles-description")}
-				name="cssStyles"
 				title={t("workspace.css-style")}
-				{...formProps}
 			/>
-		</SectionContainer>
+		</SettingsSection>
 	);
 });
 

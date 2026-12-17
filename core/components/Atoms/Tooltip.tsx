@@ -6,6 +6,8 @@ import { mediaQueries } from "@core-ui/utils/cssUtils";
 // biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import Tippy, { type TippyProps } from "@tippyjs/react";
+import { tooltipSurface } from "@ui-kit/Tooltip";
+import { TOOLTIP_SIDE_OFFSET } from "@ui-kit/Tooltip/TooltipContent";
 import { forwardRef, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { Placement } from "tippy.js";
 
@@ -35,7 +37,7 @@ const Tooltip = forwardRef((props: TooltipProps, ref?: RefObject<Element>) => {
 		content,
 		place = "top",
 		trigger,
-		distance = 10,
+		distance,
 		contentClassName,
 		visible,
 		arrow = true,
@@ -69,8 +71,9 @@ const Tooltip = forwardRef((props: TooltipProps, ref?: RefObject<Element>) => {
 		<Tippy
 			appendTo={appendTo}
 			content={
-				exists && (
-					<TooltipContent
+				exists &&
+				(customStyle || interactive ? (
+					<PopoverContent
 						arrow={arrow}
 						className={contentClassName}
 						customStyle={customStyle}
@@ -78,8 +81,12 @@ const Tooltip = forwardRef((props: TooltipProps, ref?: RefObject<Element>) => {
 						place={finalPlace}
 					>
 						{content}
-					</TooltipContent>
-				)
+					</PopoverContent>
+				) : (
+					<div className={tooltipSurface(classNames("px-2 py-1.5 text-xs", {}, [contentClassName]))}>
+						{content}
+					</div>
+				))
 			}
 			delay={[delayOf(delay ?? "standard"), tooltipDelay.hide]}
 			duration={0}
@@ -87,7 +94,7 @@ const Tooltip = forwardRef((props: TooltipProps, ref?: RefObject<Element>) => {
 			interactive={interactive}
 			interactiveBorder={interactiveBorder}
 			maxWidth={maxWidth}
-			offset={[0, distance]}
+			offset={[0, distance ?? (customStyle || interactive ? 10 : TOOLTIP_SIDE_OFFSET)]}
 			onMount={(instance) => {
 				onMount?.(instance);
 				setFinalPlace(instance.popperInstance.state.placement);
@@ -104,7 +111,8 @@ const Tooltip = forwardRef((props: TooltipProps, ref?: RefObject<Element>) => {
 	);
 });
 
-const TooltipContent = styled((props: TooltipContentProps) => {
+// An interactive Tippy here is a popover (an article preview, a user card), not a tooltip: it keeps its own look.
+const PopoverContent = styled((props: TooltipContentProps) => {
 	const { children, customStyle, inverseStyle, className } = props;
 	return <div className={classNames(className, { defaultStyle: !customStyle, inverseStyle })}>{children}</div>;
 })`

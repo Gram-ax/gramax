@@ -1,13 +1,17 @@
 import Path from "@core/FileProvider/Path/Path";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import { PropertyTypes, SystemProperties } from "@ext/properties/models";
+import User from "@ext/security/logic/User/User";
 import { agentConfig } from "../core/agentConfig";
-import { type AgentEvent, findCatalogSnapshot } from "../core/events";
+import { type AgentEvent, findCatalogSnapshot, findLastSeenCatalog } from "../core/events";
 import { CatalogItemLookup } from "../mcp/utils/catalogPaths";
 import {
 	buildCatalogSnapshot,
+	buildCatalogsListSnapshot,
 	formatMessageDate,
+	getAttachmentsDescription,
 	getCatalogPropertiesDescription,
+	getCatalogSwitchDescription,
 	getForcedSkillDescription,
 	getOpenCatalogItemDescription,
 	getSecretsDescription,
@@ -82,10 +86,18 @@ const rootCategory = {
 const sectionCategory = { getTitle: () => "Section", parent: rootCategory };
 
 describe("prompts/index", () => {
+	test("fragment links point to the containing article unless the user explicitly asks otherwise", () => {
+		const fragmentRules = AGENT_PROMPT_MAP.system.split("## Фрагменты")[1].split("## Оформление")[0];
+
+		expect(fragmentRules).toContain("В чате по умолчанию ссылайся на статью, в которой находится фрагмент");
+		expect(fragmentRules).toContain("Ссылку на адрес фрагмента из href давай только по явной просьбе пользователя");
+	});
+
 	test("getSecretsDescription lists available secret placeholders", () => {
 		expect(getSecretsDescription()).toContain(AGENT_PROMPT_MAP.secretsPreamble);
 		expect(getSecretsDescription()).toContain("—");
-		expect(getSecretsDescription(["API_KEY.token"])).toContain(`\${API_KEY.token}`);
+		expect(getSecretsDescription(["API_KEY.token"])).toContain(`\`\${API_KEY.token}\``);
+		expect(getSecretsDescription(["gramax token jira.token"])).toContain(`\`\${gramax token jira.token}\``);
 	});
 
 	test("getSecretsDescription gives the keys-and-passwords settings link", () => {
@@ -102,6 +114,20 @@ describe("prompts/index", () => {
 		const names = systemSkills.map((skill) => skill.name);
 		expect(names).not.toContain("calendar");
 		expect(names).not.toContain("mail");
+	});
+
+	test("fragments and encountered diagrams are mandatory reading context", () => {
+		for (const prompt of [AGENT_PROMPT_MAP.system, AGENT_PROMPT_MAP.systemReadOnly]) {
+			expect(prompt).toContain("полноценная часть статьи");
+			expect(prompt).toContain("files");
+			expect(prompt).toContain("read_document");
+		}
+
+		const diagrams = systemSkills.find((skill) => skill.name === "diagrams");
+		expect(diagrams?.description).toContain("само запускает скилл");
+		expect(diagrams?.description).toContain(".drawio.svg");
+		expect(diagrams?.content).toContain("отдельным вызовом read_document");
+		expect(diagrams?.content).toContain("не подменяй его соседней PNG-картинкой");
 	});
 
 	test("in tauri mail and calendar skills are listed and their setup is explained", () => {
@@ -360,6 +386,7 @@ describe("prompts/index", () => {
 		expect(text).toContain(SKILL_PROMPT_MAP.systemSkillsPreamble);
 		expect(text).toContain(SKILL_PROMPT_MAP.catalogSkillsPreamble);
 		expect(text).toContain(systemSkills[0].itemPath);
+		expect(text).toContain("@system/@skills/views");
 		expect(text).toContain("@skills/test-skill");
 	});
 
@@ -430,6 +457,47 @@ describe("prompts/index", () => {
 		expect(text).toContain("Проверь файл");
 		expect(text).toContain('"itemPath": "@attachments/a1"');
 		expect(text).toContain('"originalFilename": "notes.txt"');
+	});
+
+	test("getAttachmentsDescription tells whether a voice message is already in the text", () => {
+		const voice = (handle: string, transcriptInMessage: boolean) => ({
+			originalFilename: "voice-message.webm",
+			storagePath: `sessions/sess-1/files/${handle}/voice-message.webm`,
+			size: 1,
+			mime: "audio/webm",
+			handle,
+			voice: { transcript: transcriptInMessage ? "привет" : null, transcriptInMessage, peaks: [1], duration: 3 },
+		});
+		const notes = {
+			originalFilename: "notes.txt",
+			storagePath: "sessions/sess-1/files/a3/notes.txt",
+			size: 1,
+			mime: "text/plain",
+			handle: "a3",
+		};
+
+		const items = JSON.parse(
+			getAttachmentsDescription([voice("a1", true), voice("a2", false), notes])
+				.split("\n")
+				.slice(1)
+				.join("\n"),
+		);
+
+		expect(items).toEqual([
+			{
+				itemPath: "@attachments/a1",
+				originalFilename: "voice-message.webm",
+				voiceMessage: true,
+				transcriptInMessage: true,
+			},
+			{
+				itemPath: "@attachments/a2",
+				originalFilename: "voice-message.webm",
+				voiceMessage: true,
+				transcriptInMessage: false,
+			},
+			{ itemPath: "@attachments/a3", originalFilename: "notes.txt" },
+		]);
 	});
 
 	test("getUserMessage includes quote description when present", async () => {
@@ -521,6 +589,35 @@ describe("prompts/index", () => {
 	});
 });
 
+describe("buildCatalogsListSnapshot", () => {
+	test("lists the workspace catalogs for a chat started outside a catalog", async () => {
+		const catalogs = [
+			{ name: "guides", props: { title: "Guides" }, behavior: {} },
+			{ name: "api", props: { title: "API", description: "Public API" }, behavior: {} },
+			{ name: "kit", props: { title: "Kit", hidden: true }, behavior: {} },
+		];
+		const app = {
+			agentManager: { secrets: { refs: () => ({}) } },
+			wm: { current: () => ({ getAllCatalogs: () => new Map(catalogs.map((c) => [c.name, c])) }) },
+		} as never;
+		const snapshot = buildCatalogsListSnapshot(app, { user: new User() } as never);
+		const text = await getSystemPrompt(app, {} as never, undefined, undefined, false, snapshot);
+
+		expect(text).toContain(AGENT_PROMPT_MAP.catalogsListPreamble);
+		expect(text).not.toContain(AGENT_PROMPT_MAP.openCatalogPreamble);
+		expect(snapshot).toContain(
+			JSON.stringify(
+				[
+					{ name: "api", title: "API", description: "Public API" },
+					{ name: "guides", title: "Guides" },
+				],
+				null,
+				2,
+			),
+		);
+	});
+});
+
 describe("findCatalogSnapshot", () => {
 	const snapshot = (catalogName: string, content: string): AgentEvent => ({
 		type: "catalog_snapshot",
@@ -556,5 +653,73 @@ describe("getUserMessage", () => {
 			contextDescription: "frozen context",
 		};
 		expect(await getUserMessage(app, {} as never, event, undefined, event.ts)).toBe("frozen context\n\nПривет");
+	});
+});
+
+describe("catalog switch", () => {
+	const switchSkills = [
+		{
+			itemPath: "@skills/release",
+			catalogName: "docs",
+			name: "release",
+			description: "Release notes",
+			content: "Пиши релиз-ноты",
+		},
+	];
+
+	test("describes the catalog the user moved to: navigation and its skills", async () => {
+		const text = await getCatalogSwitchDescription(createApp(switchSkills), {} as never, {} as never, "docs");
+
+		expect(text).toContain(AGENT_PROMPT_MAP.switchedCatalogPreamble);
+		expect(text).not.toContain(AGENT_PROMPT_MAP.openCatalogPreamble);
+		expect(text).toContain('"catalogName": "docs"');
+		expect(text).toContain('раздел "Docs"');
+		expect(text).toContain(SKILL_PROMPT_MAP.catalogSkillsPreamble);
+		expect(text).toContain("docs/@skills/release: Release notes");
+	});
+
+	test("on the home page lists the workspace catalogs", async () => {
+		const app = {
+			wm: {
+				current: () => ({
+					getAllCatalogs: () => new Map([["api", { name: "api", props: { title: "API" }, behavior: {} }]]),
+				}),
+			},
+		} as never;
+		const text = await getCatalogSwitchDescription(app, { user: new User() } as never, {} as never, undefined);
+
+		expect(text).toContain(AGENT_PROMPT_MAP.switchedHomePreamble);
+		expect(text).toContain('"name": "api"');
+	});
+
+	test("getUserMessage puts the switch description before the open article", async () => {
+		const event: Extract<AgentEvent, { type: "user_message" }> = {
+			type: "user_message",
+			turnId: "turn-1",
+			ts: 1,
+			content: "что в этом каталоге?",
+			contextDescription: "open article",
+			catalogSwitchDescription: "switched catalog",
+		};
+		const text = await getUserMessage(createApp([]), {} as never, event, undefined, event.ts);
+
+		expect(text).toBe("switched catalog\n\nopen article\n\nчто в этом каталоге?");
+	});
+
+	test("findLastSeenCatalog takes the latest of the snapshot and the switches", () => {
+		const message = (openCatalogName?: string, catalogSwitchDescription?: string): AgentEvent => ({
+			type: "user_message",
+			turnId: "t",
+			ts: 1,
+			content: "",
+			openCatalogName,
+			catalogSwitchDescription,
+		});
+		const snapshot: AgentEvent = { type: "catalog_snapshot", turnId: "t", ts: 1, catalogName: "docs", content: "" };
+
+		expect(findLastSeenCatalog([message("docs")])).toBeUndefined();
+		expect(findLastSeenCatalog([message("docs"), snapshot, message("api")])).toEqual({ catalogName: "docs" });
+		expect(findLastSeenCatalog([snapshot, message(undefined, "home")])).toEqual({ catalogName: undefined });
+		expect(findLastSeenCatalog([snapshot, message("api", "api"), message("api")])).toEqual({ catalogName: "api" });
 	});
 });

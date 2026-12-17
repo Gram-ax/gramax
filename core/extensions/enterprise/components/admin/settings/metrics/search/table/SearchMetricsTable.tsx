@@ -27,6 +27,7 @@ interface SearchMetricsTableProps {
 	endDate: string;
 	selectedCatalogs?: string[];
 	selectedUserEmails?: string[];
+	isLoading: boolean;
 }
 
 const getRowId = (row: SearchMetricsTableRow) => row.normalizedQuery;
@@ -44,6 +45,7 @@ const SearchMetricsTableInner = ({
 	endDate,
 	selectedCatalogs,
 	selectedUserEmails,
+	isLoading,
 }: SearchMetricsTableProps) => {
 	const rowInteraction = useMemo(
 		() => ({
@@ -77,7 +79,7 @@ const SearchMetricsTableInner = ({
 			]}
 			getRowId={getRowId}
 			initialData={initialData}
-			responsive={false}
+			isLoading={isLoading}
 			rowInteraction={rowInteraction}
 			sorting={sorting}
 			title={t("metrics.search.statistics-title")}

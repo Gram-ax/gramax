@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import {
 	ProviderPickerItem,
 	ProviderPickerLoading,
@@ -10,6 +9,7 @@ import { TEMPLATES_PANEL_ID } from "@ext/templates/components/TemplatesPanel/typ
 import { WorkspaceToolsManage, WorkspaceToolsPicker } from "@ext/workspaceTools/components"; // workspace-tools seam
 import { DropdownEmpty, DropdownMenuItem, DropdownMenuSearchItem, DropdownMenuSeparator } from "@ui-kit/Dropdown";
 import { usePanelToggle } from "@ui-kit/FloatingPanel";
+import { Icon } from "@ui-kit/Icon";
 import { useRef } from "react";
 
 const CatalogTemplates = ({ picker }: { picker: TemplatePicker }) => {
@@ -50,7 +50,7 @@ const ManageTemplatesItem = () => {
 						data-testid="manage-templates"
 						ref={triggerRef}
 					>
-						<Icon code="layout-template" />
+						<Icon icon="layout-template" />
 						{t("templates-panel-manage")}
 						{tools?.indicator}
 					</div>

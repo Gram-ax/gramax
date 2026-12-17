@@ -5,7 +5,11 @@ import { adminPageDescriptors } from "@ext/enterprise/model/AdminPageModel";
 import type { Page } from "@ext/enterprise/types/Page";
 import { useCallback, useRef } from "react";
 
-export type AdminNavigateFunction = <P extends Page>(nextPage: P, params?: PageParams[P]) => Promise<void>;
+export type AdminNavigateFunction = <P extends Page>(
+	nextPage: P,
+	params?: PageParams[P],
+	onNavigated?: () => void,
+) => Promise<void>;
 
 export const useAdminPage = () => {
 	const { settings, globalError, reloadGlobal, ensureLoaded } = useSettings();
@@ -15,11 +19,15 @@ export const useAdminPage = () => {
 	const scrollContainerRef = useRef<HTMLDivElement>(null);
 
 	const tryNavigate = useCallback<AdminNavigateFunction>(
-		async <P extends Page>(nextPage: P, params?: PageParams[P]) => {
-			if (nextPage === page) return;
+		async <P extends Page>(nextPage: P, params?: PageParams[P], onNavigated?: () => void) => {
+			if (nextPage === page) {
+				onNavigated?.();
+				return;
+			}
 			const go = () => {
 				void adminPageDescriptors[nextPage]?.loader({ ensureLoaded });
 				navigate(nextPage, params);
+				onNavigated?.();
 			};
 			const currentGuard = getGuard(page);
 			if (currentGuard?.hasChanges()) {

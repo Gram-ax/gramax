@@ -18,9 +18,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useLinkCheckout } from "../logic/useLinkCheckout";
 
 const BranchElement = ({ branchName }: { branchName: string }) => (
-	<span className="inline-flex min-w-0 max-w-full align-middle" title={branchName}>
-		<SmallFence fixWidth overflow="hidden" value={branchName} />
-	</span>
+	<Tooltip>
+		<TooltipTrigger asChild>
+			<span className="inline-flex min-w-0 max-w-full align-middle">
+				<SmallFence fixWidth overflow="hidden" value={branchName} />
+			</span>
+		</TooltipTrigger>
+		<TooltipContent>{branchName}</TooltipContent>
+	</Tooltip>
 );
 
 const CheckoutHandler = ({

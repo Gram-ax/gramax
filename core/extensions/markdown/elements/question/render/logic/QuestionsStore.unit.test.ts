@@ -5,12 +5,6 @@ import {
 	type StoredQuestion,
 } from "./QuestionsStore";
 
-const storage = (stored: unknown = {}) => ({
-	getQuestion: jest.fn(() => stored),
-	saveQuestion: jest.fn(),
-	clearQuestions: jest.fn(),
-});
-
 const q = (over: Partial<StoredQuestion>): StoredQuestion =>
 	({
 		id: "q",
@@ -24,27 +18,25 @@ const q = (over: Partial<StoredQuestion>): StoredQuestion =>
 
 describe("QuestionsStore", () => {
 	test("ranking without a count includes all options even with a legacy minimum", () => {
-		const store = createQuestionsStore({ q: q({ type: "ranking", ...{ minRanked: 1 } }) }, storage({ a: 1 }));
+		const store = createQuestionsStore({ q: q({ type: "ranking", ...{ minRanked: 1 } }) });
+		store.getState().restoreDraft({ q: { a: 1 } }, false);
 		expect(store.getState().questions.q.selectedAnswers).toEqual({ a: 1, b: 2 });
 	});
 
 	test("select without multiple keeps one answer, with multiple keeps both", () => {
-		const single = createQuestionsStore({ q: q({}) }, storage());
+		const single = createQuestionsStore({ q: q({}) });
 		single.getState().selectAnswer("q", "a", true);
 		single.getState().selectAnswer("q", "b", true);
 		expect(single.getState().questions.q.selectedAnswers).toEqual({ b: true });
 
-		const multi = createQuestionsStore({ q: q({ multiple: true }) }, storage());
+		const multi = createQuestionsStore({ q: q({ multiple: true }) });
 		multi.getState().selectAnswer("q", "a", true);
 		multi.getState().selectAnswer("q", "b", true);
 		expect(multi.getState().questions.q.selectedAnswers).toEqual({ a: true, b: true });
 	});
 
 	test("empty date and empty employee list leave the question unanswered", () => {
-		const store = createQuestionsStore(
-			{ q: q({ type: "user", answers: { u: { id: "u", value: false } } }) },
-			storage(),
-		);
+		const store = createQuestionsStore({ q: q({ type: "user", answers: { u: { id: "u", value: false } } }) });
 		store.getState().replaceSelectedAnswers("q", { u: [{ name: "И", email: "i@x" }] });
 		store.getState().replaceSelectedAnswers("q", { u: [] });
 		expect(store.getState().questions.q.selectedAnswers).toEqual({});
@@ -60,8 +52,11 @@ describe("QuestionsStore", () => {
 	});
 
 	describe("drops stored values that do not fit the question type", () => {
-		const loaded = (question: StoredQuestion, stored: unknown) =>
-			createQuestionsStore({ q: question }, storage(stored)).getState().questions.q.selectedAnswers;
+		const loaded = (question: StoredQuestion, stored: unknown) => {
+			const store = createQuestionsStore({ q: question });
+			store.getState().restoreDraft({ q: stored }, false);
+			return store.getState().questions.q.selectedAnswers;
+		};
 
 		test("options keep only booleans", () => {
 			expect(loaded(q({}), { a: true, b: "yes" })).toEqual({ a: true });
@@ -176,7 +171,7 @@ describe("QuestionsStore visibility", () => {
 			answers: { msk: { id: "msk", value: false }, kzn: { id: "kzn", value: false } },
 		});
 		const child = q({ id: "1", order: 1, type: "text", showIf: ["msk"], answers: { t: { id: "t", value: "" } } });
-		const store = createQuestionsStore({ "12": parent, "1": child }, storage());
+		const store = createQuestionsStore({ "12": parent, "1": child });
 
 		store.getState().selectAnswer("12", "msk", true);
 
@@ -199,8 +194,7 @@ describe("QuestionsStore visibility", () => {
 				o2: { id: "o2", value: false },
 			},
 		});
-		const saved = storage();
-		const store = createQuestionsStore({ city, office }, saved);
+		const store = createQuestionsStore({ city, office });
 		store.getState().selectAnswer("city", "msk", true);
 		store.getState().selectAnswer("office", "o1", true);
 		store.getState().selectAnswer("office", "o2", true);
@@ -208,19 +202,25 @@ describe("QuestionsStore visibility", () => {
 		store.getState().selectAnswer("city", "kzn", true);
 
 		expect(store.getState().questions.office.selectedAnswers).toEqual({ o2: true });
-		expect(saved.saveQuestion).toHaveBeenLastCalledWith("office", { o2: true });
 	});
 
-	it("clears a hidden question and saves it", () => {
-		const stored: Record<string, unknown> = { city: { kzn: true }, visit: { d: "2026-10-01" } };
-		const saved = { ...storage(), getQuestion: jest.fn((id: string) => stored[id]) };
-		const store = createQuestionsStore(conditional, saved);
+	it("clears a hidden question", () => {
+		const store = createQuestionsStore(conditional);
+		store.getState().restoreDraft({ city: { kzn: true }, visit: { d: "2026-10-01" } }, false);
 		expect(store.getState().questions.visit.selectedAnswers).toEqual({ d: "2026-10-01" });
 
 		store.getState().selectAnswer("city", "msk", true);
 
 		expect(store.getState().questions.visit.selectedAnswers).toEqual({});
-		expect(saved.saveQuestion).toHaveBeenCalledWith("visit", {});
-		expect(saved.saveQuestion).toHaveBeenCalledWith("city", { msk: true });
+	});
+});
+
+describe("persisted quiz result", () => {
+	test("replaces all late local input with the server's empty timed result", () => {
+		const store = createQuestionsStore({ q: q({}) });
+		store.getState().selectAnswer("q", "a", true);
+		store.getState().restoreStoredAnswers({ passed: false, questions: [], selectedAnswers: [], timedOut: true });
+		expect(store.getState().questions.q.selectedAnswers).toEqual({});
+		expect(store.getState().state).toMatchObject({ type: "finished", passed: false });
 	});
 });

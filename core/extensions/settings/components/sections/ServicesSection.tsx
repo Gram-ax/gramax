@@ -1,12 +1,11 @@
 import { usePlatform } from "@core-ui/hooks/usePlatform";
-import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import t from "@ext/localization/locale/translate";
-import SectionHeader from "@ext/settings/components/SectionHeader";
 import SettingField from "@ext/settings/components/SettingField";
 import { AppSettings } from "@ext/settings/levels/app-settings";
 import { getSchemaEntry } from "@ext/settings/logic/schemaUtils";
 import { ENVIRONMENT_TARGET, Target } from "@ext/settings/logic/settings";
 import { Input } from "@ui-kit/Input";
+import { SettingsSection } from "@ui-kit/SettingsWindow";
 
 export const SERVICE_FIELDS = [
 	{ key: "web-editor", placeholder: "https://app.gram.ax" },
@@ -18,6 +17,15 @@ export const SERVICE_FIELDS = [
 	{ key: "git-proxy", placeholder: "https://develop.gram.ax/git-proxy" },
 ] as const;
 
+export const useVisibleServiceKeys = () => {
+	const { environment } = usePlatform();
+	const target = ENVIRONMENT_TARGET[environment] ?? Target.all;
+	return SERVICE_FIELDS.filter(({ key }) => {
+		const entry = getSchemaEntry(AppSettings, `services.${key}.endpoint`);
+		return entry ? (entry.target & target) !== 0 : true;
+	}).map(({ key }) => key);
+};
+
 const ServicesSection = ({
 	prefix = "services",
 	showReset = false,
@@ -27,22 +35,14 @@ const ServicesSection = ({
 	showReset?: boolean;
 	disabled?: boolean;
 }) => {
-	const { environment } = usePlatform();
-	const target = ENVIRONMENT_TARGET[environment] ?? Target.all;
+	const visibleKeys = useVisibleServiceKeys();
 
 	return (
-		<SectionContainer
-			header={
-				<SectionHeader
-					description={t("app-settings.sections.services.description")}
-					title={t("app-settings.sections.services.title")}
-				/>
-			}
+		<SettingsSection
+			description={t("app-settings.sections.services.description")}
+			title={t("app-settings.sections.services.title")}
 		>
-			{SERVICE_FIELDS.filter(({ key }) => {
-				const entry = getSchemaEntry(AppSettings, `services.${key}.endpoint`);
-				return entry ? (entry.target & target) !== 0 : true;
-			}).map(({ key, placeholder }) => (
+			{SERVICE_FIELDS.filter(({ key }) => visibleKeys.includes(key)).map(({ key, placeholder }) => (
 				<SettingField
 					control={({ field }) => (
 						<Input
@@ -61,7 +61,7 @@ const ServicesSection = ({
 					withReset={showReset}
 				/>
 			))}
-		</SectionContainer>
+		</SettingsSection>
 	);
 };
 

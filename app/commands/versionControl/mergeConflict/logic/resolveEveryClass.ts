@@ -4,7 +4,7 @@ import type { Article } from "@core/FileStructue/Article/Article";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import itemAtItemPath from "@ext/articleProvider/logic/itemAtItemPath";
 import readProviderArticles from "@ext/articleProvider/logic/readProviderArticles";
-import { isDeletionOpen, isPlacementOpen } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import { isDeletionOpen, isFileConflict, isPlacementOpen } from "@ext/git/core/GitConflict/logic/isOpenConflict";
 import { openDisputes } from "@ext/git/core/GitConflict/logic/mergeProperties";
 
 export type Side = "mine" | "incoming";
@@ -29,7 +29,7 @@ const resolveProperties = async (commands: ConflictSiblings, ctx: Context, catal
 		(record) => openDisputes(record.properties).length,
 	);
 	for (const record of records) {
-		const article = itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(record.path)));
+		const article = await itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(record.path)));
 		if (!article) continue;
 		for (const dispute of openDisputes(record.properties)) {
 			await commands.versionControl.mergeConflict.resolveArticleDispute.do({
@@ -50,9 +50,11 @@ const resolveDeletions = async (commands: ConflictSiblings, ctx: Context, catalo
 
 	await readProviderArticles(catalog);
 
-	const records = Object.values((await manifest.read()).files).filter(isDeletionOpen);
+	const records = Object.values((await manifest.read()).files).filter(
+		(record) => !isFileConflict(record) && isDeletionOpen(record),
+	);
 	for (const record of records) {
-		const article = itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(record.path)));
+		const article = await itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(record.path)));
 		if (!article) continue;
 		await commands.versionControl.mergeConflict.resolveArticleDispute.do({
 			articlePath: article.ref.path,
@@ -75,7 +77,7 @@ const resolvePlacements = async (commands: ConflictSiblings, ctx: Context, catal
 			groups.set(record.placement.group, record.path);
 	}
 	for (const path of groups.values()) {
-		const article = itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(path)));
+		const article = await itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(path)));
 		if (!article) continue;
 		await commands.versionControl.mergeConflict.resolveArticleDispute.do({
 			articlePath: article.ref.path,

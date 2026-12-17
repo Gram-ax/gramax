@@ -1,19 +1,14 @@
 import { useDismissableToast } from "@components/Atoms/DismissableToast";
-import { useCanCloneAgain } from "@components/HomePage/CardParts/useCanManageClone";
+import useCloneRetry from "@components/HomePage/CardParts/useCloneRetry";
 import { useApi } from "@core-ui/hooks/useApi";
 // biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
-import { makeGitShareData } from "@ext/git/actions/Clone/logic/makeGitShareData";
-import { useCloneRepo } from "@ext/git/actions/Clone/logic/useCloneRepo";
 import type { RemoteProgressPercentage } from "@ext/git/core/GitCommands/model/GitCommandsModel";
-import getUrlFromShareData from "@ext/git/core/GitPathnameHandler/clone/logic/getUrlFromShareData";
-import type GitStorageData from "@ext/git/core/model/GitStorageData";
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import useStorage from "@ext/storage/logic/utils/useStorage";
 import { Loader } from "@ui-kit/Loader";
 import { ProgressBlockTemplate } from "@ui-kit/Progress";
-import { type HTMLAttributes, useMemo } from "react";
+import type { HTMLAttributes } from "react";
 
 export type CloneProgressProps = {
 	name: string;
@@ -42,23 +37,7 @@ const CardBroken = ({ link, ...props }: CardBrokenProps) => {
 		onFinally: () => dismiss.current?.(),
 	});
 
-	const shareData = useMemo(() => makeGitShareData(link.pathname), [link]);
-	const url = useMemo(() => getUrlFromShareData(shareData), [shareData]);
-	const source = useStorage(shareData.domain);
-	const canCloneAgain = useCanCloneAgain(link.name, source);
-
-	const { startClone } = useCloneRepo({
-		storageData: {
-			url,
-			name: link.name,
-			source,
-		} as GitStorageData,
-		skipCheck: true,
-		redirectOnClone: link.pathname,
-		deleteIfExists: true,
-		onError: refreshPage,
-		onStart: refreshPage,
-	});
+	const { canCloneAgain, retry } = useCloneRetry(link);
 
 	return (
 		<div
@@ -71,7 +50,7 @@ const CardBroken = ({ link, ...props }: CardBrokenProps) => {
 			<ProgressBlockTemplate
 				data-qa="loader"
 				onCancel={() => removeCatalog()}
-				onRetry={canCloneAgain ? () => startClone() : undefined}
+				onRetry={canCloneAgain ? retry : undefined}
 				size="sm"
 				title={t("git.clone.error.title")}
 				value={42}

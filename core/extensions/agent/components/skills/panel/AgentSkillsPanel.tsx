@@ -23,7 +23,7 @@ import {
 	usePanelToggle,
 } from "@ui-kit/FloatingPanel";
 import { Icon } from "@ui-kit/Icon";
-import { PopoverInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { Loader } from "@ui-kit/Loader";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
@@ -32,7 +32,7 @@ import { AgentSkillListItem } from "./AgentSkillListItem";
 
 const LIST_OPTS = { consumeError: true } as const;
 
-export const AgentSkillsPanel = () => {
+export const AgentSkillsPanel = ({ workspaceOnly = false }: { workspaceOnly?: boolean } = {}) => {
 	const apiUrlCreator = useApiUrlCreator();
 	const { isOpen } = usePanelToggle(AGENT_SKILLS_PANEL_ID);
 	const { selectedID, skills } = AgentSkillService.value;
@@ -41,7 +41,7 @@ export const AgentSkillsPanel = () => {
 	const [isLoading, setIsLoading] = useState(false);
 	const { call: callList } = useDeferApi<ProviderItemProps[]>({ opts: LIST_OPTS });
 	const { call: callCreate } = useDeferApi<void>({ opts: LIST_OPTS });
-	const scope = usePanelScope("skill", () => setSearch("")); // workspace-tools seam
+	const scope = usePanelScope("skill", () => setSearch(""), { workspaceOnly }); // workspace-tools seam
 
 	const fetchSkills = useCallback(async () => {
 		if (!apiUrlCreator) return [];
@@ -66,8 +66,8 @@ export const AgentSkillsPanel = () => {
 	}, [callList, apiUrlCreator]);
 
 	useEffect(() => {
-		if (isOpen) void fetchSkills();
-	}, [fetchSkills, isOpen]);
+		if (isOpen && !workspaceOnly) void fetchSkills();
+	}, [fetchSkills, isOpen, workspaceOnly]);
 
 	const addNewSkill = useCallback(async () => {
 		if (!apiUrlCreator) return;
@@ -135,11 +135,12 @@ export const AgentSkillsPanel = () => {
 					{scope.switcher}
 					{scope.content ?? (
 						<>
-							<PopoverInput
-								onChange={(value) => setSearch(value ?? "")}
+							<Input
+								onChange={(event) => setSearch(event.target.value)}
 								placeholder={t("agent.skills.search-placeholder")}
 								startIcon={<Icon className="h-4 w-4 text-muted" icon="search" />}
 								value={search}
+								variant="panel"
 							/>
 							{isLoading && items.length === 0 ? (
 								<Loader className="py-6" size="3xl" />

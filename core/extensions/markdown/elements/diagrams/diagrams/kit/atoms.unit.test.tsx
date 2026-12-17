@@ -200,11 +200,13 @@ describe("Diagram kit atoms", () => {
 					.querySelector("rect")
 					.getAttribute("rx"),
 			).toBe("20");
-			expect(
-				draw(<Card {...box} shape="question" />)
-					.querySelector("rect.gx-card")
-					.getAttribute("rx"),
-			).toBe("20");
+			// A question comes to a point on either side, at mid-height, rounded off.
+			const question = draw(<Card {...box} shape="question" />)
+				.querySelector("path.gx-card")
+				.getAttribute("d");
+			expect(question).toContain("Q0 20");
+			expect(question).toContain("Q80 20");
+			expect(question.match(/Q/g)).toHaveLength(6);
 			expect(
 				draw(<Card {...box} shape="circle" />)
 					.querySelector("circle")

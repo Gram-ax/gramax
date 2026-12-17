@@ -22,6 +22,7 @@ const GIT_CLASS_OS = 2;
 const GIT_CLASS_REFERENCE = 4;
 const GIT_CLASS_NET = 12;
 const GIT_CLASS_SSL = 16;
+const GIT_CLASS_MERGE = 22;
 const GIT_CLASS_HTTP = 34;
 const GIT_CERTIFICATE = 17;
 const GIT_ENOTFOUND = 3;
@@ -110,6 +111,28 @@ const OS_TRANSPORT_PREFIXES = [
 // app/resolveModule/rustcall/tauri.ts), and those carry repository paths and commit messages.
 const libgit2Text = (message: string) => (message ?? "").split("\nArgs:")[0].trimStart();
 
+// libgit2's HTTP transports report a non-2xx server status as class HTTP (34), code -1 (serialized as 1):
+// httpclient.c writes "unexpected http status code: <N>", WinHTTP (Windows) writes "request failed with status code: <N>".
+const HTTP_STATUS_PREFIXES = ["unexpected http status code: ", "request failed with status code: "];
+const PROXY_HTTP_STATUS_PREFIX = "proxy returned unexpected status: ";
+
+const parseStatusAfter = (line: string, prefixes: string[]): number | undefined => {
+	for (const prefix of prefixes) {
+		if (!line.startsWith(prefix)) continue;
+		const raw = line.slice(prefix.length).trim();
+		if (!/^\d{3}$/.test(raw)) return undefined;
+		const status = Number(raw);
+		if (status >= 100 && status <= 599) return status;
+	}
+	return undefined;
+};
+
+const parseHttpStatus = (message: string): number | undefined =>
+	parseStatusAfter(libgit2Text(message).split("\n")[0], HTTP_STATUS_PREFIXES);
+
+const parseProxyHttpStatus = (message: string): number | undefined =>
+	parseStatusAfter(libgit2Text(message).split("\n")[0], [PROXY_HTTP_STATUS_PREFIX]);
+
 // A failed request does not arrive under a single class: the libcurl/OpenSSL transports tag it
 // GIT_ERROR_NET, while the WinHTTP transport used by Windows builds tags the very same failure
 // GIT_ERROR_OS — `git (fetch, 1, 2, 1)` in the report. GIT_ERROR_OS also carries filesystem
@@ -182,6 +205,8 @@ export const fromRaw = (
 	command?: string,
 ): GitErrorCode => {
 	const eq = (targetKlass: number, targetCode: number) => targetKlass === klass && targetCode === code;
+	const httpStatus = klass === GIT_CLASS_HTTP ? parseHttpStatus(message) : undefined;
+	const proxyHttpStatus = klass === GIT_CLASS_HTTP ? parseProxyHttpStatus(message) : undefined;
 
 	switch (true) {
 		// A full disk surfaces as a Rust io error whose Debug output carries `kind: StorageFull`
@@ -232,6 +257,11 @@ export const fromRaw = (
 		case eq(19, 20):
 			return GitErrorCode.MergeConflictError;
 
+		// libgit2's `merge_base` returns class=Merge (22) + code=NotFound (-3) when two branches share no
+		// common commit (for example, when the repository history on the server was recreated or rewritten).
+		case eq(GIT_CLASS_MERGE, GIT_ENOTFOUND) && libgit2Text(message).includes("no merge base"):
+			return GitErrorCode.NoMergeBaseError;
+
 		// A server-side hook refused the push: GitLab push rules or a protected branch
 		// ("pre-receive hook declined"), GitHub ("protected branch hook declined"), a custom hook.
 		// Rust reports every rejected ref as class=Net/12 + code=Invalid/21 — the same pair as
@@ -265,17 +295,15 @@ export const fromRaw = (
 		// GIT_EAUTH: a 401 offering no scheme libgit2 can answer. Some hosts (Gitverse) send it for a deleted
 		// repository or one the token cannot see, where GitLab and GitHub send 404.
 		case eq(34, 16) && message.includes("server requires authentication that we do not support"):
-		case message.includes("unexpected http status code: 404") || code === 404:
+		case httpStatus === 404 || code === 404:
 			return GitErrorCode.RemoteRepositoryNotFoundError;
 
-		case code === 401 || code === 403:
+		case httpStatus === 401 || httpStatus === 403 || code === 401 || code === 403:
 		case subset === LFS_SUBSET && message.startsWith(LFS_ACCESS_DENIED):
 		case message.includes("too many redirects or authentication replays"):
-		case message.includes("unexpected http status code: 403"):
-		case message.includes("unexpected http status code: 401"):
 			return GitErrorCode.NotAuthorizedError;
 
-		case [413, 431, 422].some((c) => code === c || message.includes(`unexpected http status code: ${c}`)):
+		case [413, 431, 422].some((c) => httpStatus === c || code === c):
 			return GitErrorCode.ContentTooLargeError;
 
 		// The request never left the browser: no DNS, no route, or CORS refused it. Without this
@@ -286,6 +314,7 @@ export const fromRaw = (
 
 		case eq(34, 16):
 		case eq(34, 0):
+		case (httpStatus !== undefined && httpStatus > 299) || (proxyHttpStatus !== undefined && proxyHttpStatus > 299):
 		case code > 299:
 			return GitErrorCode.HttpError;
 
@@ -315,11 +344,9 @@ export const fromRaw = (
 		case klass === 14 && message.includes("does not exist in the given tree"):
 			return GitErrorCode.FileNotFoundError;
 
-		case command === "clone" &&
-			(message.includes("indexer callback") ||
-				message.includes("aborted") ||
-				message.includes("no error") ||
-				message.includes("-1")):
+		// The core emits this exact error when a clone is explicitly stopped.
+		// Generic callback failures can also contain "aborted" or "-1".
+		case command === "clone" && subset === 1 && eq(26, 7) && libgit2Text(message).trim() === "clone aborted":
 			return GitErrorCode.CancelledOperation;
 
 		case eq(JSErrorClass, 19):
@@ -353,7 +380,7 @@ export const makeData = (code: GitErrorCode, rawCode: number, message = ""): any
 
 		case GitErrorCode.HttpError:
 			return {
-				statusCode: rawCode > 99 ? rawCode : -1,
+				statusCode: rawCode > 99 ? rawCode : (parseHttpStatus(message) ?? parseProxyHttpStatus(message) ?? -1),
 			};
 
 		case GitErrorCode.RemoteRepositoryNotFoundError:

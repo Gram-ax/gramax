@@ -20,15 +20,20 @@ type CatalogAccessTestFixture = {
 
 const uniqueSuffix = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-/** Creates the catalog in GitLab, then names its owner to GES: GES lists a catalog only once GitLab holds its content. */
-const prepareCatalog = async (page: Page, ownerEmail: string, catalog: PreparedCatalog): Promise<void> => {
-	await createCatalogRepository(catalog.repository, catalog.title);
+const prepareCatalog = async (
+	page: Page,
+	ownerEmail: string,
+	account: number,
+	catalog: PreparedCatalog,
+): Promise<void> => {
+	await createCatalogRepository(account, catalog.repository, catalog.title);
 	expect(await saveCatalogAccess(page, catalog.repository, [{ email: ownerEmail, role: "catalogOwner" }])).toBe(200);
+	await expect.poll(() => availableCatalogs(page), { timeout: REMOTE_LIST }).toContain(catalog.repository);
 };
 
 export const catalogAccessTest = memberManagementTest.extend<CatalogAccessTestFixture, CatalogAccessWorkerFixture>({
 	preparedCatalogs: [
-		async ({ member }, use) => {
+		async ({ member, seedAccount }, use) => {
 			const group = await getWorkspaceGroup(member.page);
 			const suffix = uniqueSuffix();
 			const catalogs = ["A", "B"].map((letter) => ({
@@ -39,11 +44,8 @@ export const catalogAccessTest = memberManagementTest.extend<CatalogAccessTestFi
 			try {
 				for (const catalog of catalogs) {
 					created.push(catalog);
-					await prepareCatalog(member.page, member.email, catalog);
+					await prepareCatalog(member.page, member.email, seedAccount.account, catalog);
 				}
-				await expect
-					.poll(() => availableCatalogs(member.page), { timeout: REMOTE_LIST })
-					.toEqual(expect.arrayContaining(catalogs.map(({ repository }) => repository)));
 				await use(catalogs);
 			} finally {
 				for (const { repository } of created) await deletePublishedRepository(member.page, repository);
@@ -52,7 +54,7 @@ export const catalogAccessTest = memberManagementTest.extend<CatalogAccessTestFi
 		{ scope: "worker" },
 	],
 
-	addCatalog: async ({ member }, use) => {
+	addCatalog: async ({ member, seedAccount }, use) => {
 		const created: PreparedCatalog[] = [];
 		try {
 			await use(async () => {
@@ -62,7 +64,7 @@ export const catalogAccessTest = memberManagementTest.extend<CatalogAccessTestFi
 					title: `E2E Disposable Catalog ${suffix}`,
 				};
 				created.push(catalog);
-				await prepareCatalog(member.page, member.email, catalog);
+				await prepareCatalog(member.page, member.email, seedAccount.account, catalog);
 				return catalog;
 			});
 		} finally {

@@ -28,6 +28,31 @@ const snapshotWithResource = (): AccessSnapshot => ({
 });
 
 describe("applyAccessChanges", () => {
+	it("saves a new group and its catalog assignment in a single request", async () => {
+		const base = snapshotWithResource();
+		const groupId = "new-group";
+		const draft = applyAccessChanges(base, [
+			{ kind: "createGroup", groupId, groupName: "New group" },
+			{
+				kind: "setGroupAccess",
+				groupId,
+				resourceId: "repo-1",
+				source: GroupSource.GX_GROUPS,
+				role: "reader",
+			},
+		]);
+		const saveAccess = jest.fn();
+
+		await flushAccessDraft(base, draft, { saveAccess, ensureLoaded: jest.fn() });
+
+		expect(saveAccess).toHaveBeenCalledTimes(1);
+		const [save] = saveAccess.mock.calls[0];
+		expect(save.groups.upserts).toEqual([{ groupId, groupName: "New group", groupValue: [], createOnly: true }]);
+		expect(save.resources.upserts[0].access.groups).toEqual([
+			{ id: groupId, source: GroupSource.GX_GROUPS, role: "reader" },
+		]);
+	});
+
 	it("returns snapshot unchanged when changes array is empty", () => {
 		const snapshot = snapshotWithResource();
 		const result = applyAccessChanges(snapshot, []);
@@ -644,6 +669,16 @@ describe("applyAccessChanges", () => {
 			const changes: AccessChange[] = [{ kind: "setEditorSlots", editors: ["a@test.com", "b@test.com"] }];
 			const result = applyAccessChanges(snapshot, changes);
 			expect(result.editors).toEqual({ count: 3, editors: ["a@test.com", "b@test.com"] });
+		});
+
+		it("keeps a license without a limit without one after the editors change", () => {
+			const snapshot: AccessSnapshot = {
+				resources: [],
+				groups: {},
+				editors: { count: 1000, unlimited: true, editors: ["old@test.com"] },
+			};
+			const result = applyAccessChanges(snapshot, [{ kind: "setEditorSlots", editors: ["a@test.com"] }]);
+			expect(result.editors?.unlimited).toBe(true);
 		});
 
 		it("returns snapshot editors if not touched", () => {

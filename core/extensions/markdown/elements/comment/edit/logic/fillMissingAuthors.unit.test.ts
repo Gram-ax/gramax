@@ -1,9 +1,8 @@
-import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
+import { createEventEmitter } from "@core/Event/EventEmitter";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
-import type FileStructure from "@core/FileStructue/FileStructure";
 import CommentProvider from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
 import type { AuthoredCommentsByAuthor } from "@ext/markdown/elements/comment/edit/logic/stores/CommentsStore";
 import * as yaml from "js-yaml";
@@ -11,8 +10,6 @@ import * as yaml from "js-yaml";
 const ARTICLE = new Path("notes/article.md");
 const COMMENTS = "notes/article.comments.yaml";
 const USER = { mail: "andrey@example.com", name: "Андрей Ласточкин" };
-
-type FileStructureCreateEvent = Event<"before-item-create", { mutableItem: { item: unknown } }>;
 
 const withFiles = (files: Record<string, string>, { useCache = false } = {}) => {
 	const written: string[] = [];
@@ -34,8 +31,7 @@ const withFiles = (files: Record<string, string>, { useCache = false } = {}) => 
 		getContentItems: () => [{ ref: { path: ARTICLE } }],
 	} as unknown as Catalog;
 
-	const fs = { events: createEventEmitter<FileStructureCreateEvent>() } as unknown as FileStructure;
-	const provider = new CommentProvider(fp, fs, catalog, useCache);
+	const provider = new CommentProvider(fp, catalog, useCache);
 	const read = () => yaml.load(files[COMMENTS]) as Record<string, { comment?: { user?: { name: string } } }>;
 	const deleted = () => (fp.delete as jest.Mock).mock.calls.map(([path]: [Path]) => path.value);
 

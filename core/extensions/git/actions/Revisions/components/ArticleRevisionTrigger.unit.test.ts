@@ -17,10 +17,9 @@ jest.mock("@ext/localization/locale/translate", () => ({
 	__esModule: true,
 	default: (key: string) => key,
 }));
-jest.mock("@components/Atoms/Icon", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
-	__esModule: true,
-	default: () => null,
+jest.mock("@ui-kit/Icon", () => ({
+	...jest.requireActual("@ui-kit/Icon"),
+	Icon: () => null,
 }));
 jest.mock("@ui-kit/FloatingPanel", () => ({ usePanelToggle: () => ({ open: jest.fn() }) }));
 jest.mock("@ui-kit/Dropdown", () => ({

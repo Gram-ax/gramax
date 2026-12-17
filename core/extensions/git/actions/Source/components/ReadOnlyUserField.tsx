@@ -3,7 +3,7 @@ import type { SourceUser } from "@ext/git/actions/Source/SourceAPI";
 import t from "@ext/localization/locale/translate";
 import { Avatar, AvatarImage } from "@ui-kit/Avatar";
 import { Field } from "@ui-kit/Field";
-import { TextInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { Loader } from "@ui-kit/Loader";
 
 interface ReadOnlyUserFieldProps {
@@ -29,7 +29,7 @@ const ReadOnlyUserField = (props: ReadOnlyUserFieldProps) => {
 	return (
 		<Field
 			control={() => (
-				<TextInput
+				<Input
 					className="font-medium"
 					readOnly
 					startIcon={getStartIcon()}

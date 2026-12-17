@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import Tooltip from "@components/Atoms/Tooltip";
 import HotKey from "@components/GetHotKey";
 import { classNames } from "@components/libs/classNames";
@@ -7,7 +6,8 @@ import type { NodeValues } from "@core-ui/ContextServices/ButtonStateService/hoo
 // biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
-import { type CSSProperties, type ForwardedRef, forwardRef, type HTMLAttributes } from "react";
+import { Icon, type IconCode } from "@ui-kit/Icon";
+import { type ForwardedRef, forwardRef, type HTMLAttributes } from "react";
 
 export interface ButtonProps extends HTMLAttributes<HTMLDivElement> {
 	isActive?: boolean;
@@ -17,9 +17,6 @@ export interface ButtonProps extends HTMLAttributes<HTMLDivElement> {
 	title?: string;
 	nodeValues?: NodeValues;
 	icon?: string;
-	iconStyle?: CSSProperties;
-	iconStrokeWidth?: string;
-	iconViewBox?: string;
 	dataQa?: string;
 	onMouseLeave?: () => void;
 	useSvgDefaultWidth?: boolean;
@@ -27,7 +24,7 @@ export interface ButtonProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 const Button = forwardRef((props: ButtonProps, ref: ForwardedRef<HTMLDivElement>) => {
-	const { iconStyle = { fontWeight: 300 }, iconViewBox, iconStrokeWidth, icon, ...propsWithoutIcon } = props;
+	const { icon, ...propsWithoutIcon } = props;
 
 	const {
 		isActive: propsIsActive = false,
@@ -56,7 +53,7 @@ const Button = forwardRef((props: ButtonProps, ref: ForwardedRef<HTMLDivElement>
 		<div className={classNames("button", mods)} onClick={disabled ? null : onClick} onMouseLeave={onMouseLeave}>
 			{icon ? (
 				<div className="iconFrame">
-					<Icon code={icon} strokeWidth={iconStrokeWidth} style={iconStyle} viewBox={iconViewBox} />
+					<Icon icon={icon as IconCode} size="em" />
 					{text && <span>{text}</span>}
 				</div>
 			) : (
@@ -125,7 +122,7 @@ const StyledDiv = styled.div<ButtonProps>`
 		line-height: 100%;
 		padding: 6.5px 7px;
 
-		i {
+		svg {
 			font-size: 12.5px;
 		}
 	}

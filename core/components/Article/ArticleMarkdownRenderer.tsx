@@ -7,7 +7,8 @@ import DiffFileInput from "@components/Atoms/FileInput/DiffFileInput/DiffFileInp
 import FileInput from "@components/Atoms/FileInput/FileInput";
 import { useArticleWideContent } from "@components/Layouts/CatalogLayout/ArticleLayout/useArticleDimensions";
 import { useRouter } from "@core/Api/useRouter";
-import { FRONTMATTER_ERROR_CODE } from "@core/FileStructue/Article/FrontmatterError";
+import { ArticleSaveMode } from "@core/FileStructue/Article/ArticleSaveMode";
+import { FRONTMATTER_ERROR_CODE, type FrontmatterRepairIssue } from "@core/FileStructue/Article/FrontmatterError";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import readResponseError from "@core-ui/ApiServices/readResponseError";
 import Method from "@core-ui/ApiServices/Types/Method";
@@ -21,7 +22,10 @@ import { isLiveDiffPage } from "@ext/git/core/Diff/logic/live/liveDiffStore";
 import { useLiveDiffBinding } from "@ext/git/core/Diff/logic/live/useLiveDiffBinding";
 import withoutFrontMatter from "@ext/git/core/Diff/logic/live/withoutFrontMatter";
 import t from "@ext/localization/locale/translate";
+import { tCode } from "@ext/localization/locale/translateTemplate";
 import { Alert, AlertButton, AlertDescription, AlertIcon, AlertTitle } from "@ui-kit/Alert";
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-kit/Popover";
+import { toast } from "@ui-kit/Toast";
 import type { editor as MonacoEditor } from "monaco-editor";
 import type * as MonacoType from "monaco-editor/esm/vs/editor/editor.api";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -33,45 +37,35 @@ const Title = ({ children }: { children: string }) => (
 	</AlertTitle>
 );
 
-/** What a raw edit is told after it has been sent: nothing yet, still unreadable, or written. */
-type RawSaveState = { attempted: boolean; error: string | null };
+type RawError = { error: string; line?: number; repairIssue?: FrontmatterRepairIssue };
 
-/** The banner over a raw edit: why the properties are on screen, and what came of each save. */
-const RawFileNotice = ({ state, onSave }: { state: RawSaveState; onSave: () => void }) => {
-	const router = useRouter();
-
-	if (state.attempted && !state.error)
-		return (
-			<Alert className="mb-4" focus="high" status="success">
-				<AlertIcon icon="circle-check" />
-				<Title>{t("article.raw-markdown.repaired.title")}</Title>
-				<AlertDescription>{t("article.raw-markdown.repaired.desc")}</AlertDescription>
-				<AlertButton onClick={() => router.pushQuery({ ...(router.query || {}), mode: undefined })}>
-					{t("article.raw-markdown.repaired.open")}
-				</AlertButton>
-			</Alert>
-		);
-
-	return (
-		<Alert className="mb-4" focus="high" status="warning">
-			<AlertIcon icon="alert-circle" />
-			<Title>
-				{state.error ? t("article.raw-markdown.not-saved.title") : t("article.raw-markdown.broken.title")}
-			</Title>
-			<AlertDescription>
-				{state.error ? (
-					<>
-						{t("article.raw-markdown.not-saved.desc")}
-						<pre className="mt-2 overflow-x-auto text-xs">{state.error}</pre>
-					</>
-				) : (
-					t("article.raw-markdown.broken.desc")
-				)}
-			</AlertDescription>
-			<AlertButton onClick={onSave}>{t("article.raw-markdown.broken.save")}</AlertButton>
-		</Alert>
-	);
+const repairRemedy = (issue?: FrontmatterRepairIssue) => {
+	if (issue === "delimiters") return tCode("article.raw-markdown.remedy.delimiters", { delimiter: "---" });
+	if (issue === "mapping") return t("article.raw-markdown.remedy.mapping");
+	return t("article.raw-markdown.remedy.properties");
 };
+
+const RawFileNotice = ({ error }: { error: RawError | null }) => (
+	<Alert className="mb-4" focus="high" status="warning">
+		<AlertIcon icon="alert-circle" />
+		<Title>{t("article.unreadable.properties.title")}</Title>
+		<AlertDescription>{t("article.raw-markdown.description")}</AlertDescription>
+		<Popover>
+			<PopoverTrigger asChild>
+				<AlertButton>{t("article.raw-markdown.details")}</AlertButton>
+			</PopoverTrigger>
+			<PopoverContent align="end" className="max-w-sm space-y-2 p-3 text-sm">
+				<p>{repairRemedy(error?.repairIssue)}</p>
+				{error?.error && (
+					<>
+						<div className="font-medium">{t("technical-details")}</div>
+						<pre className="max-h-48 overflow-auto text-xs">{error.error}</pre>
+					</>
+				)}
+			</PopoverContent>
+		</Popover>
+	</Alert>
+);
 
 // Both widgets share this model, so the undo stack survives switching between them.
 export const markdownModelPath = (articlePath: string) => `inmemory://gramax/${articlePath}`;
@@ -100,15 +94,23 @@ export const ArticleMarkdownRenderer = (props: ArticleComponentProps<"markdown">
 
 const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">) => {
 	const wideContent = useArticleWideContent();
+	const router = useRouter();
 	const apiUrlCreator = useApiUrlCreator();
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 	apiUrlCreatorRef.current = apiUrlCreator;
 
 	const isTemplate = useArticlePropsStore((state) => !!state.data?.template);
 	const articlePath = data.articleProps.ref.path;
-	const isRaw = Boolean(data.isWholeFile);
-	const { label, reveal } = useFileLines(data.bodyStartLine ?? 1);
-	const [saveState, setSaveState] = useState<RawSaveState>({ attempted: false, error: null });
+	// Refreshes after a repair return the body alone, while this Monaco model still holds the whole file.
+	const [hasRepairEdits, setHasRepairEdits] = useState(false);
+	const isRaw = Boolean(data.isWholeFile) || hasRepairEdits;
+	const { label, reveal } = useFileLines(isRaw ? 1 : (data.bodyStartLine ?? 1), {
+		selectLine: !isRaw,
+		fallbackLine: isRaw && !hasRepairEdits ? data.frontmatterErrorLine : undefined,
+	});
+	const [rawError, setRawError] = useState<RawError | null>(null);
+	const [isChecking, setIsChecking] = useState(false);
+	const [savedContent, setSavedContent] = useState<string | null>(null);
 	const content = data.content ?? "";
 	const contentRef = useRef(content);
 	contentRef.current = content;
@@ -116,6 +118,14 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 	const latestValueRef = useRef(content);
 
 	const isContentSyncRef = useRef(false);
+	const didReopenArticle = useRef(false);
+
+	useEffect(() => {
+		if (didReopenArticle.current || savedContent === null || savedContent !== latestValueRef.current) return;
+		didReopenArticle.current = true;
+		router.pushQuery({ ...router.query, mode: undefined, line: undefined });
+		toast(t("article.raw-markdown.restored"), { status: "success", icon: "circle-check" });
+	}, [router, savedContent]);
 
 	const syncEditorContent = useCallback((editor: MonacoEditor.IStandaloneCodeEditor) => {
 		const content = contentRef.current;
@@ -139,8 +149,12 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 
 	const saveContent = useCallback(
 		(content: string) => {
-			const url = apiUrlCreatorRef.current.setArticleContent(articlePath, isRaw);
+			const url = apiUrlCreatorRef.current.setArticleContent(
+				articlePath,
+				isRaw ? ArticleSaveMode.StrictFile : ArticleSaveMode.Body,
+			);
 			saves.onContentChanged(async () => {
+				if (isRaw && latestValueRef.current !== content) return;
 				// The API parses every body that is valid JSON: encoded, a text like `123` stays a string.
 				const response = await FetchService.fetch<SetContentResult>(
 					url,
@@ -154,11 +168,24 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 					if (!response.ok) throw new Error(`markdown article save failed: ${response.status}`);
 					return;
 				}
-				if (response.ok) return setSaveState({ attempted: true, error: null });
+				if (response.ok) {
+					if (latestValueRef.current === content) setSavedContent(content);
+					return;
+				}
 
 				const error = await readResponseError(response);
-				if (error?.props?.errorCode === FRONTMATTER_ERROR_CODE)
-					return setSaveState({ attempted: true, error: error.props.reason });
+				if (error?.props?.errorCode === FRONTMATTER_ERROR_CODE) {
+					const position = error.props.position;
+					if (latestValueRef.current === content) {
+						setIsChecking(false);
+						setRawError({
+							error: error.props.reason,
+							line: position?.trustworthy ? position.line : undefined,
+							repairIssue: error.props.repairIssue,
+						});
+					}
+					return;
+				}
 
 				ErrorConfirmService.notify(error);
 			});
@@ -166,15 +193,10 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 		[articlePath, isRaw, saves],
 	);
 
-	// The raw view has nothing queued until it is saved on demand.
-	const forceSave = useCallback(async () => {
-		if (isRaw) saveContent(latestValueRef.current);
-		await saves.flush();
-	}, [isRaw, saveContent, saves]);
-
-	useForceSaveHandle(forceSave);
+	useForceSaveHandle(saves.flush);
 
 	const workingEditor = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
+	const [highlightEditor, setHighlightEditor] = useState<MonacoEditor.IStandaloneCodeEditor | null>(null);
 	const monacoRef = useRef<typeof MonacoType | null>(null);
 	const viewState = useRef<MonacoEditor.ICodeEditorViewState | null>(null);
 	const ownedModels = useRef(new Set<string>());
@@ -194,6 +216,7 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 	const adopt = useCallback((editor: MonacoEditor.IStandaloneCodeEditor, monaco: typeof MonacoType) => {
 		monacoRef.current = monaco;
 		workingEditor.current = editor;
+		setHighlightEditor(editor);
 		// https://github.com/microsoft/monaco-editor/issues/4448
 		editor.updateOptions({ glyphMargin: false });
 		if (viewState.current) editor.restoreViewState(viewState.current);
@@ -202,6 +225,25 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 	// Snapshot in the layout phase, before the child's passive cleanup disposes the outgoing editor.
 	const revision = on ? session.revision : undefined;
 	const mode = !on ? "plain" : revision ? "revision" : "diff";
+	const noticeLine = rawError ? rawError.line : data.frontmatterErrorLine;
+	const errorLine = isChecking ? undefined : noticeLine;
+	useEffect(() => {
+		if (!highlightEditor || mode === "revision" || !errorLine) return;
+		const model = highlightEditor.getModel();
+		if (!model || errorLine < 1 || errorLine > model.getLineCount()) return;
+
+		const decorations = highlightEditor.createDecorationsCollection([
+			{
+				range: { startLineNumber: errorLine, endLineNumber: errorLine, startColumn: 1, endColumn: 1 },
+				options: {
+					isWholeLine: true,
+					className: "bg-status-error-primary-bg",
+					lineNumberClassName: "bg-status-error-primary-bg",
+				},
+			},
+		]);
+		return () => decorations.clear();
+	}, [highlightEditor, mode, errorLine]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the snapshot is needed exactly on widget switch
 	useLayoutEffect(() => () => takeViewState(), [mode]);
 
@@ -210,6 +252,14 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 		() => () => {
 			const monaco = monacoRef.current;
 			if (!monaco) return;
+			// React runs this cleanup before the child's, so the diff editor may still show these models, and
+			// Monaco reports a model disposed under a live diff editor as an error. Detach them first.
+			const owned = new Set([...ownedModels.current].map((path) => monaco.Uri.parse(path).toString()));
+			for (const editor of monaco.editor.getDiffEditors()) {
+				const model = editor.getModel();
+				if (model && (owned.has(model.original.uri.toString()) || owned.has(model.modified.uri.toString())))
+					editor.setModel(null);
+			}
 			for (const path of ownedModels.current) monaco.editor.getModel(monaco.Uri.parse(path))?.dispose();
 			ownedModels.current.clear();
 		},
@@ -218,25 +268,28 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 
 	const readOnly = isReadOnly || isTemplate;
 	const onChange = (value: string) => {
-		if (isContentSyncRef.current) return;
+		if (readOnly || isContentSyncRef.current) return;
 		latestValueRef.current = value;
-		// Saved on demand, never on a timer: an autosave would write half-typed properties,
-		// and the first one that parses turns the rest of the writes back into body writes.
-		if (!isRaw) saveContent(value);
+		if (isRaw) {
+			setHasRepairEdits(true);
+			setIsChecking(true);
+			setSavedContent(null);
+		}
+		saveContent(value);
 	};
 
-	// Not in the raw view: it is saved on demand, so the editor holds text the file does not have yet.
+	// Keep the whole-file buffer once editing starts, even if the refreshed page supplies only the body.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: article path and content trigger a sync through contentRef
 	useLayoutEffect(() => {
-		if (isRaw || mode === "revision" || !workingEditor.current) return;
+		if (hasRepairEdits || mode === "revision" || !workingEditor.current) return;
 		syncEditorContent(workingEditor.current);
-	}, [articlePath, content, syncEditorContent, isRaw]);
+	}, [articlePath, content, syncEditorContent, hasRepairEdits]);
 
 	return (
 		<div className="w-full">
 			<div className="w-full h-full justify-self-center">
 				<div className={wideContent.className} style={wideContent.style}>
-					{isRaw && <RawFileNotice onSave={() => void forceSave()} state={saveState} />}
+					{isRaw && <RawFileNotice error={rawError} />}
 					{mode === "plain" && (
 						<FileInput
 							height={"85dvh"}
@@ -262,7 +315,9 @@ const MarkdownArticle = ({ data, isReadOnly }: ArticleComponentProps<"markdown">
 							onChange={onChange}
 							onMount={(editor, monaco) => {
 								editor.getOriginalEditor().updateOptions({ glyphMargin: false });
-								adopt(editor.getModifiedEditor(), monaco);
+								const modified = editor.getModifiedEditor();
+								adopt(modified, monaco);
+								if (isRaw) reveal(modified);
 							}}
 							options={{ ...DIFF_OPTIONS, readOnly }}
 							original={withoutFrontMatter(session.baseline?.content ?? "")}

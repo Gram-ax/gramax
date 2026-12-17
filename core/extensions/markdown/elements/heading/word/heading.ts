@@ -6,14 +6,10 @@ import type { WordBlockChild } from "../../../../wordExport/options/WordTypes";
 export const headingWordLayout: WordBlockChild = async ({ state, tag, addOptions, wordRenderContext }) => {
 	const { Paragraph, BookmarkStart, BookmarkEnd } = await docx();
 	const bookmarkId = 1;
-	const bookmarkName = generateBookmarkName(
-		wordRenderContext.order,
-		wordRenderContext.articleName,
-		tag.attributes.id,
-	);
+	const bookmarkName = generateBookmarkName(wordRenderContext.order, wordRenderContext.articleName, tag.attrs.id);
 
 	const addOptionsWithStyle = { ...(addOptions ?? {}) };
-	if (tag.attributes.level >= 5) addOptionsWithStyle.style = HStyles[tag.attributes.level];
+	if (tag.attrs.level >= 5) addOptionsWithStyle.style = HStyles[tag.attrs.level];
 
 	const headingParagraph = new Paragraph({
 		children: [
@@ -21,7 +17,7 @@ export const headingWordLayout: WordBlockChild = async ({ state, tag, addOptions
 			...(await state.renderInline(tag, addOptionsWithStyle)),
 			new BookmarkEnd(bookmarkId),
 		],
-		style: HStyles[tag.attributes.level],
+		style: HStyles[tag.attrs.level],
 	});
 
 	return [headingParagraph];

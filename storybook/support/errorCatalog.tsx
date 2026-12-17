@@ -24,7 +24,7 @@ export interface ErrorSample {
 
 /** Matches the open catalog in `DialogShell`: repair buttons appear only when the two agree. */
 const REPO = `/${CATALOG_NAME}`;
-const REMOTE = "https://gitlab.ics-it.ru/dr/gramax.git";
+const REMOTE = "https://gitlab.example.com/dr/gramax.git";
 
 /** As the app prints it: `rustcall` passes failed-call args through `redactCreds`. */
 const REDACTED_CREDS = {
@@ -39,7 +39,7 @@ const heading = (key: string) => ({ titleTemplate: { key, values: {} } });
 
 const WORKSPACE = "/Users/user/Gramax";
 
-const GES = "https://ges.ics-it.ru";
+const GES = "https://ges.example.com";
 const GES_CLOUD = "https://cloud.gram.ax";
 
 /**
@@ -478,7 +478,7 @@ export const errorCatalog: ErrorSample[] = [
 					subset: 1,
 					class: 12,
 					code: -1,
-					message: "failed to resolve address for gitlab.ics-it.ru: nodename nor servname provided",
+					message: "failed to resolve address for gitlab.example.com: nodename nor servname provided",
 					args: { repoPath: REPO, url: REMOTE },
 				}),
 				{ repositoryPath: REPO, remoteUrl: REMOTE },
@@ -1022,7 +1022,7 @@ export const errorCatalog: ErrorSample[] = [
 		when: "Действие с каталогом, чьё хранилище в этом браузере не авторизовано.",
 		backendFormatted: true,
 		build: () => {
-			const values = { storage: "gitlab.ics-it.ru" };
+			const values = { storage: "gitlab.example.com" };
 			return makeError({
 				message: t("git.source.error.storage-not-exist", values),
 				props: {
@@ -1037,7 +1037,7 @@ export const errorCatalog: ErrorSample[] = [
 		source: "core/extensions/git/actions/Source/GitSourceApi.ts:49",
 		when: "Создание каталога, репозиторий под который в хранилище уже заведён.",
 		build: () => {
-			const storage = "gitlab.ics-it.ru/dr";
+			const storage = "gitlab.example.com/dr";
 			const name = "gramax";
 			return makeError({
 				// As `CatalogExistsError` stores it; the dialog builds the sentence from the props.
@@ -1070,6 +1070,7 @@ export const errorCatalog: ErrorSample[] = [
 			const values = { maxSizeMb: "500" };
 			return makeError({
 				message: t("article.error.resource-too-large.desc", values),
+				isWarning: true,
 				props: {
 					messageTemplate: { key: "article.error.resource-too-large.desc", values },
 					titleTemplate: { key: "article.error.resource-too-large.title", values: {} },
@@ -1209,7 +1210,7 @@ export const errorCatalog: ErrorSample[] = [
 				message: t("diagram.error.renderer-unknown-response"),
 				cause: makeHttpCause({
 					method: "POST",
-					url: "https://plantuml.ics-it.ru/convert/plantuml",
+					url: "https://plantuml.example.com/convert/plantuml",
 					status: 502,
 					statusText: "Bad Gateway",
 					at: "getPlantUmlDiagram (core/extensions/markdown/elements/diagrams/diagrams/plantUml/getPlantUmlDiagram.ts:52:56)",

@@ -3,6 +3,7 @@ import type CompressOptions from "@core/FileProvider/model/CompressOptions";
 import type FileInfo from "@core/FileProvider/model/FileInfo";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type ReadOnlyFileProvider from "@core/FileProvider/model/ReadOnlyFileProvider";
+import type { FileReadOptions } from "@core/FileProvider/model/ReadOnlyFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import { Level, trace, traced } from "@ext/loggers/opentelemetry";
@@ -191,11 +192,11 @@ export default class MountFileProvider implements FileProvider {
 		return this._resolveFileProvider(path, false, true).getStat(path, lstat);
 	}
 
-	read(path: Path): Promise<string> {
-		return this._resolveFileProvider(path, false).read(path);
+	read(path: Path, options?: FileReadOptions): Promise<string> {
+		return this._resolveFileProvider(path, false).read(path, options);
 	}
 
-	@trace({ level: Level.Full })
+	@trace({ level: Level.Full, omitResult: true })
 	readAsBinary(path: Path): Promise<Buffer> {
 		return this._resolveFileProvider(path, false).readAsBinary(path);
 	}

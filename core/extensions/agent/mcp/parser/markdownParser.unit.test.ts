@@ -228,4 +228,21 @@ describe("MarkdownDocumentParser", () => {
 		expect(contents.every((c) => c.length <= READ_MAX_CHARS)).toBe(true);
 		expect(contents.join("\n")).toBe(source);
 	});
+
+	test.each(["     ", "\t ", "  \t"])("getCodeRanges detects indented code blocks with prefix %j", (indent) => {
+		const source = `Intro\n\n${indent}[link](@copy/source/source#L1-L1)\n\nOutro`;
+		const ranges = MarkdownDocumentParser.getCodeRanges(source);
+		const linkOffset = source.indexOf("[link]");
+		expect(ranges.some(({ start, end }) => start <= linkOffset && linkOffset < end)).toBe(true);
+	});
+
+	test("blockBoundaries excludes lines inside Markdoc containers", () => {
+		const source = "Before\n\n{% table %}\n\n* H1\n\n---\n\n* C1\n\n{% /table %}\n\nAfter";
+		const boundaries = new Set(MarkdownDocumentParser.blockBoundaries(source));
+		expect(boundaries.has(source.indexOf("{% table %}"))).toBe(true);
+		expect(boundaries.has(source.indexOf("* H1"))).toBe(false);
+		expect(boundaries.has(source.indexOf("---"))).toBe(false);
+		expect(boundaries.has(source.indexOf("* C1"))).toBe(false);
+		expect(boundaries.has(source.indexOf("After"))).toBe(true);
+	});
 });

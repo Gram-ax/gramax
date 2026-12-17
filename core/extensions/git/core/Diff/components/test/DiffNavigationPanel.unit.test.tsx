@@ -1,6 +1,7 @@
 import DiffNavigationPanel from "@ext/git/core/Diff/components/DiffNavigationPanel";
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import type { Editor } from "@tiptap/react";
+import { TooltipProvider } from "@ui-kit/Tooltip";
 import { Schema } from "prosemirror-model";
 import { EditorState } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
@@ -56,5 +57,55 @@ describe("DiffNavigationPanel outside diff mode", () => {
 		});
 
 		expect(commits).toBe(settled);
+	});
+});
+
+describe("DiffNavigationPanel in revision mode", () => {
+	it("shows author info and exit button even without diff stops or an editor", () => {
+		const onExit = jest.fn();
+		const { getByText, getByLabelText, queryByRole } = render(
+			<TooltipProvider>
+				<DiffNavigationPanel
+					editor={null}
+					revision={{
+						info: {
+							kind: "commit",
+							oid: "fee525e1ced9f181e9cd0624d77511e7b81b01cc",
+							authorName: "Nikita Voronov",
+							timestamp: Date.now() - 60_000,
+						},
+						exitLabel: "Вернуться к текущей версии",
+						onExit,
+					}}
+				/>
+			</TooltipProvider>,
+		);
+
+		expect(getByText("Nikita Voronov")).toBeTruthy();
+		expect(queryByRole("status")).toBeNull();
+		fireEvent.click(getByLabelText("Вернуться к текущей версии"));
+		expect(onExit).toHaveBeenCalledTimes(1);
+	});
+
+	it("shows short hashes while compare timestamps are not loaded yet", () => {
+		const { getByText } = render(
+			<TooltipProvider>
+				<DiffNavigationPanel
+					editor={null}
+					revision={{
+						info: {
+							kind: "compare",
+							oldOid: "dbf3b1f1ced9f181e9cd0624d77511e7b81b01cc",
+							newOid: "fee525e1ced9f181e9cd0624d77511e7b81b01cc",
+						},
+						exitLabel: "Вернуться к текущей версии",
+						onExit: jest.fn(),
+					}}
+				/>
+			</TooltipProvider>,
+		);
+
+		expect(getByText("dbf3b1f")).toBeTruthy();
+		expect(getByText("fee525e")).toBeTruthy();
 	});
 });

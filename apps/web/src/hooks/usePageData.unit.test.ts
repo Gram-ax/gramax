@@ -1,4 +1,5 @@
 import { snapshot } from "@core-ui/AppBusy";
+import { rememberGesCloneReturn } from "@ext/enterprise/utils/gesCloneReturn";
 import { act, renderHook } from "@testing-library/react";
 import usePageData from "./usePageData";
 
@@ -60,7 +61,7 @@ jest.mock("@ext/localization/core/Localizer", () => ({
 	__esModule: true,
 	default: { sanitize: (path: string) => path },
 }));
-jest.mock("@ext/loggers/opentelemetry", () => ({ span: () => undefined }));
+jest.mock("@ext/loggers/opentelemetry", () => ({ logError: () => undefined, span: () => undefined }));
 const mockResetModals = jest.fn();
 jest.mock("@core-ui/ContextServices/ModalToOpenService/ModalToOpenService", () => ({
 	// biome-ignore lint/style/useNamingConvention: ESM interop flag for a default export
@@ -123,9 +124,19 @@ describe("usePageData owns loading a page, AppBusy included", () => {
 		expect(result.current.data).toBeDefined();
 	});
 
+	test("forwards exact navigation for a missing notification article", async () => {
+		goTo("/notes/gone", "exactArticle=true");
+		mockGetPageData.mockResolvedValueOnce({ data: {} });
+		await act(async () => {
+			renderHook(() => usePageData());
+		});
+		expect(mockGetPageData).toHaveBeenCalledWith(
+			expect.objectContaining({ path: "/notes/gone", exactArticle: true }),
+		);
+	});
+
 	test("a failed load releases the hold and reports the error", async () => {
 		mockGetPageData.mockRejectedValueOnce(new Error("boom"));
-		const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
 
 		const { result } = renderHook(() => usePageData());
 		await act(async () => {});
@@ -133,7 +144,48 @@ describe("usePageData owns loading a page, AppBusy included", () => {
 		expect(navigationHolds()).toBe(0);
 		expect(result.current.error).toBeDefined();
 		expect(result.current.data).toBeUndefined();
-		consoleError.mockRestore();
+	});
+
+	test.each(["ready", "cloning", "clone-failed"])(
+		"returns to the GES article only if its catalog is ready when home loads (%s)",
+		async (status) => {
+			const callback = deferred();
+			const home = deferred();
+			mockGetPageData.mockReturnValueOnce(callback.promise).mockReturnValueOnce(home.promise);
+			const article = "/team/repo/main/-/article?mode=markdown#section";
+			goTo("/team/repo/main/-/article", "oneTimeCode=code");
+			const { rerender } = renderHook(() => usePageData());
+			rememberGesCloneReturn("repo", article);
+			await act(async () => callback.resolve({ page: "home", data: { catalogsLinks: [] } }));
+			goTo("/");
+			rerender();
+
+			await act(async () => home.resolve({ page: "home", data: { catalogsLinks: [{ name: "repo", status }] } }));
+
+			if (status === "ready") expect(mockSetLocation).toHaveBeenCalledWith(article, { replace: true });
+			else expect(mockSetLocation).not.toHaveBeenCalled();
+			expect(navigationHolds()).toBe(0);
+		},
+	);
+
+	test("returns to the GES article when a home folder route loads with the catalog already ready", async () => {
+		const callback = deferred();
+		const folder = deferred();
+		mockGetPageData.mockReturnValueOnce(callback.promise).mockReturnValueOnce(folder.promise);
+		const article = "/team/repo/main/-/article?mode=markdown#section";
+		goTo("/team/repo/main/-/article", "oneTimeCode=code");
+		const { rerender } = renderHook(() => usePageData());
+		rememberGesCloneReturn("repo", article);
+		await act(async () => callback.resolve({ page: "home", data: { catalogsLinks: [] } }));
+		goTo("/docs-folder");
+		rerender();
+
+		await act(async () =>
+			folder.resolve({ page: "home", data: { catalogsLinks: [{ name: "repo", status: "ready" }] } }),
+		);
+
+		expect(mockSetLocation).toHaveBeenCalledWith(article, { replace: true });
+		expect(navigationHolds()).toBe(0);
 	});
 
 	test("a request outrun by a newer one sets no data and does not release its successor's hold", async () => {
@@ -221,6 +273,27 @@ describe("usePageData owns loading a page, AppBusy included", () => {
 
 		expect(mockResetModals).toHaveBeenCalledTimes(1);
 		expect(mockSetLocation).toHaveBeenCalledWith("/catalog");
+	});
+
+	test("a link opened while the first page is still loading opens", async () => {
+		// IsFirstLoadService.Provider sets it, and it mounts only with the first page.
+		delete window.resetIsFirstLoad;
+		const first = deferred();
+		const next = deferred();
+		mockGetPageData.mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise);
+		goTo("/page");
+
+		const { result, rerender } = renderHook(() => usePageData());
+
+		await act(async () => {
+			window.navigateTo("/catalog/article");
+		});
+		rerender();
+		await act(async () => next.resolve({ data: {} }));
+		await act(async () => first.resolve({ data: {} }));
+
+		expect(result.current.data?.path).toBe("/catalog/article");
+		expect(navigationHolds()).toBe(0);
 	});
 
 	test("navigating to another route hands the hold over to the load that follows it", async () => {

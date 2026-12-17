@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import Path from "@core/FileProvider/Path/Path";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { HISTORY_PANEL_ID } from "@ext/git/actions/Revisions/HistoryPanel/constants";
@@ -10,6 +9,7 @@ import t from "@ext/localization/locale/translate";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
 import { usePanelToggle } from "@ui-kit/FloatingPanel";
+import { Icon } from "@ui-kit/Icon";
 import { useCallback } from "react";
 
 export const ArticleRevisionTrigger = ({ itemLink }: { itemLink: ItemLink }) => {
@@ -42,7 +42,7 @@ export const ArticleRevisionTrigger = ({ itemLink }: { itemLink: ItemLink }) => 
 				})
 			}
 		>
-			<Icon code="history" />
+			<Icon icon="history" />
 			{t("git.history.button")}
 		</DropdownMenuItem>
 	);

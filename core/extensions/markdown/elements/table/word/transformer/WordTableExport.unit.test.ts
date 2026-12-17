@@ -106,21 +106,21 @@ const createState = (
 
 const createTableTag = () =>
 	({
-		name: "table",
-		attributes: {},
+		type: "table",
+		attrs: {},
 		content: [
 			{
-				name: "tableRow",
-				attributes: {},
+				type: "tableRow",
+				attrs: {},
 				content: [
 					{
 						type: "tableCell",
 						attrs: { colwidth: [400] },
 						content: [
 							{
-								name: "Image",
-								attributes: {},
-								children: [],
+								type: "Image",
+								attrs: {},
+								content: [],
 							},
 						],
 					},
@@ -129,9 +129,9 @@ const createTableTag = () =>
 						attrs: { colwidth: [400] },
 						content: [
 							{
-								name: "p",
-								attributes: {},
-								children: ["content"],
+								type: "p",
+								attrs: {},
+								content: [{ type: "text", text: "content" }],
 							},
 						],
 					},
@@ -159,7 +159,7 @@ describe("WordTableExport", () => {
 		const resultOptions = result as unknown as { options: { columnWidths: number[] } };
 		expect(resultOptions.options.columnWidths).toEqual([2500, 2500]);
 
-		const imageCall = renderBlock.mock.calls.find(([node]) => node?.name === "Image");
+		const imageCall = renderBlock.mock.calls.find(([node]) => node?.type === "Image");
 		console.log({ imageCall });
 		expect(imageCall).toBeDefined();
 

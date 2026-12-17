@@ -1,9 +1,7 @@
 import ContextProviders from "@components/ContextProviders";
 import type { PageProps } from "@components/Pages/models/Pages";
 import useSessionExpirationToast from "@ext/enterprise/components/SingInOut/hooks/useSessionExpirationToast";
-import { NotificationsInit } from "@ext/enterprise/notifications/NotificationsInit";
 import AppError from "@ext/errorHandlers/client/components/AppError";
-import ErrorBoundary from "@ext/errorHandlers/client/components/ErrorBoundary";
 import { useApplyTheme } from "@ext/Theme/utils";
 import { usePluginEvent } from "@plugins/api/events";
 import { Toaster } from "@ui-kit/Toast";
@@ -20,13 +18,17 @@ interface AppProps {
 
 export const App = ({ initialData }: AppProps) => {
 	const basePath = getBasePath();
-	const [rawPath, rawSetLocation] = useLocation();
+	const [rawPath, rawSetLocation, search] = useLocation();
 	const path = stripBasePath(rawPath);
 	const setLocation = useCallback(
 		(url: string, opts?: { replace?: boolean }) => rawSetLocation(prependBasePath(url), opts),
 		[rawSetLocation],
 	);
-	const { pageData, error, refresh } = usePortalPageData(path, initialData);
+	const { pageData, error, refresh } = usePortalPageData(
+		path,
+		initialData,
+		new URLSearchParams(search).get("exactArticle") === "true",
+	);
 
 	const navigateTo = useCallback(
 		(url: string) => {
@@ -57,16 +59,10 @@ export const App = ({ initialData }: AppProps) => {
 	return (
 		<>
 			<Toaster />
-			<ContextProviders pageProps={pageData} platform="docportal" refreshPage={refresh}>
-				<ErrorBoundary context={pageData.context} resetKey={path}>
-					<>
-						{/* The GES notification socket: without it the feed shows what came only after a reload. */}
-						<NotificationsInit pageProps={pageData} />
-						<Router base={basePath} hook={() => [rawPath, setLocation]}>
-							<DocportalPage data={pageData} />
-						</Router>
-					</>
-				</ErrorBoundary>
+			<ContextProviders pageProps={pageData} platform="docportal" refreshPage={refresh} resetKey={path}>
+				<Router base={basePath} hook={() => [rawPath, setLocation]}>
+					<DocportalPage data={pageData} />
+				</Router>
 			</ContextProviders>
 		</>
 	);

@@ -23,12 +23,6 @@ export type ExtendedArticlePageData = StaticArticlePageData & {
 
 export interface InitialArticleData {
 	catalogProps: ClientCatalogProps;
-	articlesPageData?: ExtendedArticlePageData[];
+	articlesPageData: AsyncIterable<ExtendedArticlePageData>;
 	articlePageDataContext: PageDataContext;
-}
-
-export interface ArticleDataResult {
-	article404Data: ExtendedArticlePageData;
-	defaultArticleData: InitialArticleData;
-	languageGroupedArticles: InitialArticleData[];
 }

@@ -1,5 +1,5 @@
 import docx from "@dynamicImports/docx";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { getPrintOrder, getStepsById } from "@ext/markdown/elements/scenario/logic/scenarioGraph";
 import { sameTitle } from "@ext/markdown/elements/scenario/logic/stepId";
 import normalizeStepAttrs from "@ext/markdown/elements/scenario/model/normalizeStepAttrs";
@@ -10,14 +10,12 @@ import type { JSONContent } from "@tiptap/core";
 
 const BOOKMARK_ID = 1;
 
-type ExportNode = Tag | JSONContent;
+type ExportNode = JSONContent;
 const nameOf = (node: ExportNode) => ("name" in node ? node.name : node.type);
 const attrsOf = (node: ExportNode) =>
 	(("attributes" in node ? node.attributes : node.attrs) ?? {}) as Record<string, unknown>;
 const childrenOf = (node: ExportNode) =>
-	((("children" in node ? node.children : node.content) ?? []) as ExportNode[]).filter(
-		(child) => child && typeof child === "object",
-	);
+	((readChildren(node) ?? []) as ExportNode[]).filter((child) => child && typeof child === "object");
 
 /**
  * A scenario on paper, as in print: every step in the order of the choices, its title, its blocks and its choices,

@@ -11,7 +11,11 @@ import SecurityRules from "@ext/security/logic/SecurityRules";
 class RuleProvider {
 	private _rules: RuleCollection[];
 
-	constructor(ctx: Context, nav?: Navigation, customArticlePresenter?: CustomArticlePresenter) {
+	constructor(
+		ctx: Pick<Context, "user" | "contentLanguage">,
+		nav?: Navigation,
+		customArticlePresenter?: CustomArticlePresenter,
+	) {
 		this._rules = [
 			new ShowHomePageRules(nav),
 			new HiddenRules(nav, customArticlePresenter),

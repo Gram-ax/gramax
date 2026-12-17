@@ -15,6 +15,14 @@ const getPersistedTheme = () => {
 	}
 };
 
+const getLegacyTheme = () => {
+	try {
+		return localStorage.getItem("theme");
+	} catch {
+		return null;
+	}
+};
+
 const applyTheme = (theme) => {
 	document.documentElement.className = theme;
 
@@ -33,7 +41,7 @@ const applyTheme = (theme) => {
 };
 
 const persistedTheme = getPersistedTheme();
-const legacyTheme = localStorage.getItem("theme");
+const legacyTheme = getLegacyTheme();
 const fallbackTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 const theme = [persistedTheme, legacyTheme, fallbackTheme].find(isTheme) ?? "light";
 

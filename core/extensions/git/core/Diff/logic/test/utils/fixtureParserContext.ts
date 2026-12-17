@@ -14,6 +14,7 @@ export const fixtureParserContext = (dir: string, parser?: unknown): PrivatePars
 		parsedContent: { peek: (): null => null, tryWrite: async <T>(write: () => Promise<T>) => write() },
 		getContent: async () => readFileSync(join(dir, `${id}.md`), "utf8"),
 		getTitle: () => id,
+		diskSignatureOf: (): undefined => undefined,
 	});
 	const fragmentProvider = {
 		getArticle: (id: string) => (existsSync(join(dir, `${id}.md`)) ? fragmentArticle(id) : null),

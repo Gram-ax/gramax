@@ -26,11 +26,15 @@ export const useMemberAccessForm = ({ email, aggregate, initialRoles, isOwner }:
 
 	const { getUserRules } = useSettings();
 
+	// Available editor seats can change while the form is open, independently of AI access.
 	useEffect(() => {
 		setIsAdmin(initialRoles.isAdmin);
 		setIsEditor(initialRoles.isEditor);
+	}, [initialRoles.isAdmin, initialRoles.isEditor]);
+
+	useEffect(() => {
 		setAiAgentAccess(initialRoles.aiAgentAccess);
-	}, [initialRoles]);
+	}, [initialRoles.aiAgentAccess]);
 
 	const handleSetIsAdmin = useCallback(
 		(val: boolean) => {
@@ -101,7 +105,7 @@ export const useMemberAccessForm = ({ email, aggregate, initialRoles, isOwner }:
 		roleRules,
 		editorRevokeDialog: editorRevoke.dialog,
 		editorSlotsFull,
-		editorCount: aggregate.editorsCount,
+		editorCount: aggregate.editorLimit.count,
 		effectiveEditorsUsed,
 	};
 };

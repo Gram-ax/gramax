@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's ok */
+
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
@@ -11,6 +12,7 @@ import type ConfluenceStorageData from "@ext/confluence/core/model/ConfluenceSto
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import type { SourceUser } from "@ext/git/actions/Source/SourceAPI";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
 
 export default class ConfluenceCloudAPI implements ConfluenceAPI {
@@ -233,7 +235,7 @@ export default class ConfluenceCloudAPI implements ConfluenceAPI {
 		});
 		if (!res.ok) {
 			if (res.status === 401) return { status: 401 } as any;
-			console.error(`Failed to fetch: ${res.status} ${res.statusText}`);
+			logError("confluence-cloud-fetch-failed", undefined, { status: res.status });
 			return { ok: false } as any;
 		}
 		return res;

@@ -18,4 +18,6 @@ export type PublishHealthcheckResult = {
 	cause?: Error;
 };
 
-export type PublishArticleConflict = ArticleConflictSummary;
+export type PublishArticleConflict = ArticleConflictSummary & {
+	kind?: "article" | "file";
+};

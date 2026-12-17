@@ -7,6 +7,7 @@ import BranchUpdaterService, {
 } from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
 import SyncService, { type SyncServiceEvents } from "@ext/git/actions/Sync/logic/SyncService";
+import { logError } from "@ext/loggers/opentelemetry";
 import { clearReviewStore, updatePathnameToTitle, useReviewStore } from "@ext/review/logic/store/ReviewStore";
 import type { ReviewScope } from "@ext/review/models/ReviewList";
 import type { ReviewSearchParams, ReviewSearchResult } from "@ext/review/models/ReviewSearchParams";
@@ -71,7 +72,7 @@ export const useReviewList = (path?: string, scope?: ReviewScope) => {
 				if (scopeRef.current === "article") setArticleItems(data.items);
 				else setCatalogItems(data.items);
 			} catch (error) {
-				console.error(error);
+				logError("review-list-failed", error);
 			} finally {
 				isFirstLoad.current = false;
 				setLoading(false);

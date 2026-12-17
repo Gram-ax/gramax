@@ -1,6 +1,7 @@
+ARG CI_REGISTRY_IMAGE
 ARG USE_IMAGE_TAG="latest-dev"
 
-FROM --platform=$BUILDPLATFORM gitlab.ics-it.ru:4567/ics/doc-reader/base-image:${USE_IMAGE_TAG:-latest-dev} AS deps
+FROM --platform=$BUILDPLATFORM ${CI_REGISTRY_IMAGE}/base-image:${USE_IMAGE_TAG:-latest-dev} AS deps
 
 WORKDIR /src
 

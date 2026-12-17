@@ -5,16 +5,19 @@ interface WithTooltipProps {
 	tooltip?: ReactNode;
 	children: ReactNode;
 	className?: string;
+	align?: "center" | "start" | "end";
 }
 
-export const WithTooltip = ({ tooltip, children, className }: WithTooltipProps) => {
+export const WithTooltip = ({ tooltip, children, className, align }: WithTooltipProps) => {
 	if (!tooltip) return <>{children}</>;
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild>
 				<span className={className}>{children}</span>
 			</TooltipTrigger>
-			<TooltipContent className="font-sans font-normal">{tooltip}</TooltipContent>
+			<TooltipContent align={align} className="font-sans font-normal">
+				{tooltip}
+			</TooltipContent>
 		</Tooltip>
 	);
 };

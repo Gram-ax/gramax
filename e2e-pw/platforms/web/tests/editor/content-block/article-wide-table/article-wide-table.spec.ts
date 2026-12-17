@@ -25,20 +25,25 @@ catalogTest.use({
 
 catalogTest.setTimeout(240_000);
 
+const printPreview = (page: Page) => page.getByRole("region", { name: "Print preview" });
+const closePreviewButton = (page: Page) => printPreview(page).getByRole("button", { name: "Close", exact: true });
+
 const exportCatalogToPdf = async (page: Page) => {
 	const open = async (name: RegExp, role: "menuitem" | "button" = "menuitem") => {
 		const target = page.getByRole(role, { name });
 		await expect(target).toBeVisible({ timeout: 30_000 });
 		await target.click();
 	};
-	await page.getByTestId("catalog-actions").click();
-	await open(/Export/i);
-	await open(/Catalog to PDF/i);
-	await open(/Open print dialog/i, "button");
+	await page.getByRole("button", { name: "Share", exact: true }).click();
+	const exportPopover = page.getByRole("dialog");
+	await exportPopover.getByRole("radio", { name: "Export", exact: true }).click();
+	await exportPopover.getByRole("tab", { name: "Catalog", exact: true }).click();
+	await exportPopover.getByRole("radio", { name: "PDF", exact: true }).click();
+	await open(/^Download PDF$/, "button");
 	// `.print-body` появляется в первый же кадр пагинации, а страницы докладываются в него ещё десятки секунд:
 	// замер по «видимости» застаёт одну страницу без единой таблицы. Кнопка закрытия рендерится из `handleDone`
 	// (PrintView.tsx) — только когда пагинация окончена. Другого сигнала «разложено всё» у экрана под `NO_PRINT` нет.
-	await expect(page.locator(".print-debug-close")).toBeVisible({ timeout: 180_000 });
+	await expect(closePreviewButton(page)).toBeVisible({ timeout: 180_000 });
 };
 
 /**
@@ -50,8 +55,9 @@ const exportCatalogToPdf = async (page: Page) => {
  * guess at the line-breaking algorithm, and the browser's is the one that matters.
  */
 const measureTables = (page: Page) =>
-	page.locator(".print-body").evaluate((body: HTMLElement) =>
-		[...body.querySelectorAll<HTMLTableElement>("table")].map((table) => {
+	printPreview(page).evaluate((preview: HTMLElement) => {
+		const body = preview.querySelector(".print-body") as HTMLElement;
+		return [...body.querySelectorAll<HTMLTableElement>("table")].map((table) => {
 			const cells = [...table.querySelectorAll<HTMLElement>("th, td")].filter((cell) =>
 				(cell.textContent ?? "").trim(),
 			);
@@ -88,8 +94,8 @@ const measureTables = (page: Page) =>
 				brokenCells: broken,
 				sticksOutBy: Math.round(Math.max(0, tableRect.right - boxRect.right)),
 			};
-		}),
-	);
+		});
+	});
 
 /**
  * Nothing is clipped when no page box holds more than it can show.
@@ -99,7 +105,8 @@ const measureTables = (page: Page) =>
  * so a page overflowing by thousands of pixels reports a difference of zero on the outer box.
  */
 const measurePages = (page: Page) =>
-	page.locator(".print-body").evaluate((body: HTMLElement) => {
+	printPreview(page).evaluate((preview: HTMLElement) => {
+		const body = preview.querySelector(".print-body") as HTMLElement;
 		const boxes = [...body.querySelectorAll<HTMLElement>(".page")];
 		const clipBoxes = boxes.map((box) => box.querySelector<HTMLElement>(".page-content") ?? box);
 		return {
@@ -119,7 +126,8 @@ const measurePages = (page: Page) =>
 // страницу, и оболочка, оставленная в `min-content`, заставила бы каждый осколок вычислять ширину заново — по
 // тем строкам, что ему достались. Одна таблица напечаталась бы разной.
 const fragmentWidths = (page: Page) =>
-	page.locator(".print-body").evaluate((body: HTMLElement) => {
+	printPreview(page).evaluate((preview: HTMLElement) => {
+		const body = preview.querySelector(".print-body") as HTMLElement;
 		const byTable = new Map<string, number[]>();
 		for (const table of body.querySelectorAll<HTMLTableElement>("table")) {
 			const name = table.rows[1]?.cells[0]?.textContent?.trim() ?? "";
@@ -134,8 +142,8 @@ catalogTest.describe("A wide article table in the PDF export", () => {
 	catalogTest.afterEach(async ({ sharedPage }) => {
 		// Без условия: кнопка есть, раз экспорт в тесте её дождался. Условный клик молча пропускал закрытие, пока
 		// пагинация шла, и тест ждал исчезновения `.print-body`, которое под `NO_PRINT` само не наступает.
-		await sharedPage.locator(".print-debug-close").click();
-		await expect(sharedPage.locator(".print-body")).toHaveCount(0, { timeout: 30_000 });
+		await closePreviewButton(sharedPage).click();
+		await expect(printPreview(sharedPage)).toHaveCount(0, { timeout: 30_000 });
 	});
 
 	// One export, read every way the tables can come out wrong. Each step checks softly, so the report names

@@ -9,6 +9,7 @@ import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import { getGesSignInUrl } from "@ext/enterprise/components/SingInOut/utils/getGesSignInUrl";
+import { logError } from "@ext/loggers/opentelemetry";
 import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { useCallback, useMemo } from "react";
 
@@ -50,7 +51,7 @@ export const useEnterpriseSignIn = ({ gesUrl, isWeb, isTauri, apiUrlCreator, rou
 				await refreshPage();
 				return;
 			} catch (error) {
-				console.error("Failed to switch to enterprise workspace", error);
+				logError("enterprise-workspace-switch-failed", error);
 			}
 		}
 

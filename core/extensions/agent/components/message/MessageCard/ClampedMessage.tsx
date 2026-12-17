@@ -42,11 +42,7 @@ export const ClampedMessage = ({ text, lines = 20, className }: ClampedMessagePr
 					</div>
 				</TooltipTrigger>
 
-				{isTooLong && (
-					<TooltipContent className="whitespace-pre-line" focus="default">
-						{text}
-					</TooltipContent>
-				)}
+				{isTooLong && <TooltipContent className="whitespace-pre-line">{text}</TooltipContent>}
 			</Tooltip>
 		</>
 	);

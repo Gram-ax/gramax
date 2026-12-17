@@ -1,6 +1,6 @@
-import { SettingsSection } from "@ext/enterprise/components/admin/ui-kit/SettingsSection";
-import { StyledField } from "@ext/enterprise/components/admin/ui-kit/StyledField";
+import { AdminSettingRow } from "@ext/enterprise/components/admin/ui-kit/AdminSettingRow";
 import t from "@ext/localization/locale/translate";
+import { SettingsGroup } from "@ext/settings/components/shared";
 import { Input } from "@ui-kit/Input";
 import type { GitGroup, WorkspaceSettings } from "../types/WorkspaceComponent";
 import { WorkspaceDefaultGroup } from "./WorkspaceDefaultGroup";
@@ -13,31 +13,35 @@ interface WorkspaceInfoProps {
 
 export const WorkspaceInfoDefault = ({ localSettings, onInputChange, onDefaultGroupChange }: WorkspaceInfoProps) => {
 	return (
-		<SettingsSection contentClassName="space-y-4" title={t("enterprise.admin.workspace.main-info")}>
-			<StyledField
-				control={({ id }) => (
-					<Input id={id} name="name" onChange={onInputChange} required value={localSettings.name} />
-				)}
-				title={t("enterprise.admin.workspace.workspace-name")}
+		<SettingsGroup title={t("enterprise.admin.workspace.main-info")}>
+			<AdminSettingRow
+				control={<Input id="name" name="name" onChange={onInputChange} required value={localSettings.name} />}
+				controlWidth="field"
+				id="workspace.name"
+				layout="inline"
 			/>
-			<StyledField
-				control={({ id }) => (
+			<AdminSettingRow
+				control={
 					<Input
 						disabled
-						id={id}
+						id="source.url"
 						name="source.url"
 						onChange={onInputChange}
 						required
 						value={localSettings.git.source.url}
 					/>
-				)}
-				title={t("enterprise.admin.workspace.source-url")}
+				}
+				controlWidth="field"
+				id="workspace.source-url"
+				layout="inline"
 			/>
-			<StyledField
-				control={({ id }) => <Input disabled id={id} value="GitLab" />}
-				title={t("enterprise.admin.workspace.source-type")}
+			<AdminSettingRow
+				control={<Input disabled value="GitLab" />}
+				controlWidth="field"
+				id="workspace.source-type"
+				layout="inline"
 			/>
 			<WorkspaceDefaultGroup onChange={onDefaultGroupChange} value={localSettings.git.defaultGroup} />
-		</SettingsSection>
+		</SettingsGroup>
 	);
 };

@@ -3,7 +3,6 @@ import { AdminModalContent } from "@ext/enterprise/components/admin/modal/AdminM
 import EnterpriseService from "@ext/enterprise/EnterpriseService";
 import type { AdminLink } from "@ext/enterprise/utils/adminLink";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
-import { Dialog } from "@ui-kit/Dialog";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 export const Admin = ({ onClose, gesUrl, link }: { onClose: () => void; gesUrl: string; link?: AdminLink }) => {
@@ -33,14 +32,14 @@ export const Admin = ({ onClose, gesUrl, link }: { onClose: () => void; gesUrl: 
 	);
 
 	return (
-		<Dialog onOpenChange={onOpenChange} open={isOpen}>
-			<AdminModalContent
-				enterpriseService={enterpriseService}
-				guardedCloseRef={guardedCloseRef}
-				link={link}
-				onRequestClose={handleRequestClose}
-				token={token}
-			/>
-		</Dialog>
+		<AdminModalContent
+			enterpriseService={enterpriseService}
+			guardedCloseRef={guardedCloseRef}
+			link={link}
+			onDialogOpenChange={onOpenChange}
+			onRequestClose={handleRequestClose}
+			open={isOpen}
+			token={token}
+		/>
 	);
 };

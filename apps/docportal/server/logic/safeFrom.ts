@@ -1,6 +1,4 @@
-// A browser drops tabs and line breaks from a URL, so "/\t/evil.example" is "//evil.example" for it.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: that is exactly what is rejected
-const HAS_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+import { parseLocalReturnUrl } from "@core/Api/parseLocalReturnUrl";
 
 const isInsideBasePath = (path: string, basePath: string) =>
 	!basePath || path === basePath || path.startsWith(`${basePath}/`) || path.startsWith(`${basePath}?`);
@@ -25,15 +23,9 @@ export const toSafeFrom = (from: unknown, basePath: string): string => {
 	const first = Array.isArray(from) ? from[0] : from;
 	if (typeof first !== "string" || !first) return home;
 
-	const value = decodeOnce(first);
-	if (HAS_CONTROL_CHARACTERS.test(value)) return home;
-	if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return home;
-
-	// A header carries ASCII only: `URL` percent-encodes the rest, keeps the `%XX` already there and folds `..`.
-	const url = new URL(value, "http://portal");
+	const url = parseLocalReturnUrl(decodeOnce(first), "http://portal");
+	if (!url) return home;
 	const path = url.pathname + url.search;
-	// Folding `..` can leave a leading `//`: "/..//evil.example" is "//evil.example".
-	if (path.startsWith("//")) return home;
 
 	return isInsideBasePath(path, basePath) ? path : `${basePath}${path}`;
 };

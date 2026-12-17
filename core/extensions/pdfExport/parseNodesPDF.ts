@@ -5,12 +5,11 @@ import type LinkResourceManager from "@core/Link/LinkResourceManager";
 import type ResourceManager from "@core/Resource/ResourceManager";
 import type UiLanguage from "@ext/localization/core/model/Language";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
-import type { RenderableTreeNode } from "@ext/markdown/core/render/logic/Markdoc";
+import { isTextNode, readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { HEADING_MARGINS } from "@ext/pdfExport/config";
 import { addMargin } from "@ext/pdfExport/utils/addMargin";
 import { errorCase } from "@ext/pdfExport/utils/getErrorElement";
 import getLayout from "@ext/pdfExport/utils/getLayout";
-import { isTag } from "@ext/pdfExport/utils/isTag";
 import type DocumentTree from "@ext/wordExport/DocumentTree/DocumentTree";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
 import type { TitleInfo } from "@ext/wordExport/options/WordTypes";
@@ -36,35 +35,22 @@ export interface pdfRenderContext {
 }
 
 async function handleNode(
-	node: RenderableTreeNode | JSONContent,
-	prevNode: RenderableTreeNode | JSONContent,
+	node: JSONContent,
+	prevNode: JSONContent,
 	context: pdfRenderContext,
 	options?: NodeOptions,
 ): Promise<Content[]> {
-	if (typeof node === "object" && !isTag(node) && !("type" in node)) {
-		return [];
-	}
+	if (!node?.type || isTextNode(node)) return [];
 
-	if (typeof node === "string") {
-		return [];
-	}
-
-	const name = "name" in node ? node.name : node.type;
+	const name = node.type;
 
 	const caseHandler = getLayout(name);
-	const children = "children" in node ? node.children : node.content;
-	if (name === "p") {
-		if (Array.isArray(children) && children.length > 0) {
+	const children = readChildren(node);
+	if (name === "paragraph") {
+		if (children.length > 0) {
 			const firstChild = children[0];
-			const firstChildName =
-				typeof firstChild === "object" && "name" in firstChild ? firstChild.name : firstChild.type;
-
-			if (
-				(isTag(firstChild) ||
-					(typeof firstChild === "object" && "type" in firstChild && firstChild.type === "tag")) &&
-				firstChildName === "Image"
-			) {
-				const content = await getLayout("Image")(firstChild, context, options);
+			if (firstChild?.type === "image") {
+				const content = await getLayout("image")(firstChild, context, options);
 				const margin = addMargin(prevNode, name, firstChild);
 				return margin ? [margin, content] : [content];
 			}
@@ -81,28 +67,22 @@ async function handleNode(
 }
 
 export async function parseNodeToPDFContent(
-	node: RenderableTreeNode | JSONContent,
+	node: JSONContent,
 	context: pdfRenderContext,
 	options?: NodeOptions,
 ): Promise<Content[]> {
 	const results: Content[] = [];
 
-	if (typeof node !== "object" || (!isTag(node) && !("type" in node))) {
-		return results;
-	}
+	if (!Array.isArray(node?.content)) return results;
 
-	if (!Array.isArray(node.children) && !("content" in node && Array.isArray(node.content))) {
-		return results;
-	}
+	let prevNode: JSONContent = null;
 
-	let prevNode: RenderableTreeNode | JSONContent = null;
-
-	for (const currentNode of "children" in node ? node.children : node.content) {
+	for (const currentNode of readChildren(node)) {
 		try {
 			const content = await handleNode(currentNode, prevNode, context, options);
 			results.push(...content);
 			prevNode = currentNode;
-		} catch (error) {
+		} catch {
 			results.push(await errorCase());
 		}
 	}

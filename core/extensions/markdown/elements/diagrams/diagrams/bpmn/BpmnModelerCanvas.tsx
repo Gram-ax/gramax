@@ -7,6 +7,8 @@ import "@ext/markdown/elements/diagrams/diagrams/bpmn/bpmn-modeler-theme.css";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
 import { classifyBpmnError } from "@ext/markdown/elements/diagrams/diagrams/bpmn/bpmnRenderError";
 import { reportDiagramError, toAuthorFacingError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
+import Theme from "@ext/Theme/Theme";
+import { useTheme } from "@ext/Theme/useTheme";
 import BpmnModeler from "bpmn-js/lib/Modeler";
 import { useEffect, useRef, useState } from "react";
 
@@ -20,6 +22,13 @@ export interface BpmnModelerInstance {
 	destroy: () => void;
 }
 
+// bpmn-js draws dark: on the dark glass its lines and labels vanish. These colours only paint, they are not written to the .bpmn file.
+const DARK_RENDERER_COLORS = {
+	defaultStrokeColor: "#e4e4e7",
+	defaultFillColor: "#18181b",
+	defaultLabelColor: "#e4e4e7",
+};
+
 interface BpmnModelerCanvasProps {
 	xml: string;
 	onReady: (modeler: BpmnModelerInstance) => void;
@@ -29,6 +38,7 @@ interface BpmnModelerCanvasProps {
 const BpmnModelerCanvas = ({ xml, onReady, onChange }: BpmnModelerCanvasProps) => {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const [error, setError] = useState<Error>(null);
+	const theme = useTheme();
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: моделер поднимается один раз на схему
 	useEffect(() => {
@@ -37,7 +47,10 @@ const BpmnModelerCanvas = ({ xml, onReady, onChange }: BpmnModelerCanvasProps) =
 
 		const mount = async () => {
 			if (!containerRef.current) return;
-			modeler = new BpmnModeler({ container: containerRef.current }) as unknown as BpmnModelerInstance;
+			modeler = new BpmnModeler({
+				container: containerRef.current,
+				bpmnRenderer: theme === Theme.dark ? DARK_RENDERER_COLORS : undefined,
+			}) as unknown as BpmnModelerInstance;
 			try {
 				await modeler.importXML(xml);
 			} catch (error) {
@@ -62,8 +75,7 @@ const BpmnModelerCanvas = ({ xml, onReady, onChange }: BpmnModelerCanvasProps) =
 
 	if (error) return <DiagramError diagramName="BPMN" error={error} />;
 
-	// Подложка светлая в обеих темах: bpmn-js рисует тёмным по светлому.
-	return <div className="h-full w-full bg-[var(--color-diagram-bg)]" ref={containerRef} />;
+	return <div className="h-full w-full" ref={containerRef} />;
 };
 
 export default BpmnModelerCanvas;

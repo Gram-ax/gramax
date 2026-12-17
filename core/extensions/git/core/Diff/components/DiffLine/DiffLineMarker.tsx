@@ -1,5 +1,5 @@
-import Icon from "@components/Atoms/Icon";
 import type { DiffLineType } from "@ext/git/core/Diff/logic/model/DiffLine";
+import { Icon } from "@ui-kit/Icon";
 import { tv } from "tailwind-variants";
 
 const marker = tv({
@@ -33,7 +33,7 @@ export const DiffLineMarker = ({
 	if (type === "comment")
 		return (
 			<div className={marker({ type })} data-diff-marker style={{ height }}>
-				<Icon code="message-square" size="12px" svgStyle={{ color: ACCENT, fill: ACCENT }} />
+				<Icon className="fill-current" color={ACCENT} icon="message-square" size="sm" />
 			</div>
 		);
 

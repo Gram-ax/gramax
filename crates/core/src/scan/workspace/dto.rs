@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde::Deserialize;
@@ -15,6 +16,10 @@ pub struct ScanOpts {
 	pub follow_symlinks: bool,
 	#[serde(default)]
 	pub known_workspace_paths: Vec<String>,
+	/// Catalog scan: the signatures a stored tree was read at, by node path. A file that still has its
+	/// signature is not read again; its node comes back `unchanged`, without frontmatter.
+	#[serde(default)]
+	pub known_signatures: HashMap<PathBuf, String>,
 	#[serde(default)]
 	pub ignore_workdir: bool,
 }
@@ -45,6 +50,7 @@ impl Default for ScanOpts {
 			max_concurrency: 8,
 			follow_symlinks: false,
 			known_workspace_paths: Vec::new(),
+			known_signatures: HashMap::new(),
 			ignore_workdir: false,
 		}
 	}

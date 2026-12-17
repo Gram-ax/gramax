@@ -8,13 +8,12 @@ interface GoToArticleProps extends HTMLAttributes<HTMLAnchorElement> {
 	trigger: ReactNode;
 	href: string;
 	query?: { [name: string]: string };
-	distance?: number;
 	containerClassName?: string;
 	onClick?: (e: MouseEvent) => void;
 }
 
 const GoToArticle = (props: GoToArticleProps) => {
-	const { trigger, href, query, distance = 10, onClick, containerClassName, ...otherProps } = props;
+	const { trigger, href, query, onClick, containerClassName, ...otherProps } = props;
 	const ref = useRef<HTMLAnchorElement>(null);
 
 	const onClickHandler = (e: MouseEvent) => {
@@ -28,7 +27,7 @@ const GoToArticle = (props: GoToArticleProps) => {
 	}, []);
 
 	return (
-		<Tooltip content={t("go-to-article")} distance={distance} hideOnClick={true}>
+		<Tooltip content={t("go-to-article")} hideOnClick={true}>
 			<span className={containerClassName} onClick={onClickHandler}>
 				<Link href={Url.from({ pathname: href, query })} ref={ref} {...otherProps}>
 					{trigger}

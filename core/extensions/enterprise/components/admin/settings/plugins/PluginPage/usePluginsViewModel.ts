@@ -30,8 +30,13 @@ export const usePluginsViewModel = () => {
 	const { settings, gesUrl, update, ensureLoaded, isInitialLoading, isRefreshing, getTabError } = useSettings();
 	const fileInputRef = useRef<HTMLInputElement>(null);
 
+	// A built-in module without a page of its own is only a switch here; other built-ins without one stay hidden.
 	const serverPlugins = useMemo(
-		() => (settings?.plugins?.plugins ?? []).filter((p) => !(p.metadata.isBuiltIn && !p.metadata.navigateTo)),
+		() =>
+			(settings?.plugins?.plugins ?? []).filter(
+				(p) =>
+					!(p.metadata.isBuiltIn && !p.metadata.navigateTo && !BUILT_IN_MODULE_HANDLERS.has(p.metadata.id)),
+			),
 		[settings?.plugins?.plugins],
 	);
 	const serverPluginsMap = useMemo(() => new Map(serverPlugins.map((p) => [p.metadata.id, p])), [serverPlugins]);

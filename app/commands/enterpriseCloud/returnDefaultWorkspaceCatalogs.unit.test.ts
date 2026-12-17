@@ -24,11 +24,10 @@ describe("Returning Default Space catalogs to the Cloud workspace", () => {
 			"/default": { getCatalogDirNames: () => ["notes", "kb"], getFileProvider: () => ({ at: () => sourceFp }) },
 			"/cloud": { getCatalogDirNames: () => ["kb"], getFileProvider: () => ({ at: () => targetFp }) },
 		};
-		const addCatalog = jest.fn();
+		const loadCatalogByPath = jest.fn(async (path: Path) => ({ name: path.value }));
 		const cloudWorkspace = {
 			path: () => "/cloud",
-			addCatalog,
-			getFileStructure: () => ({ getCatalogByPath: async (path: Path) => ({ name: path.value }) }),
+			loadCatalogByPath,
 		};
 		const app = {
 			wm: {
@@ -38,20 +37,20 @@ describe("Returning Default Space catalogs to the Cloud workspace", () => {
 				getUnintializedWorkspace: async (path: string) => workspaces[path],
 			},
 		};
-		return { app: app as never, moved, addCatalog };
+		return { app: app as never, moved, loadCatalogByPath };
 	};
 
 	const cloudOf = (url: string) =>
 		({ path: "/cloud", name: "Cloud", enterpriseCloud: { url } }) as ClientWorkspaceConfig;
 
 	test("moves every catalog folder into the open Cloud workspace and suffixes a taken name", async () => {
-		const { app, moved, addCatalog } = setup();
+		const { app, moved, loadCatalogByPath } = setup();
 
 		await expect(returnDefaultWorkspaceCatalogs(app, cloudOf("https://zpie8.gram.ax"))).resolves.toBe(true);
 
 		expect(moved).toHaveBeenCalledWith(new Path("notes"), new Path("notes"), expect.anything());
 		expect(moved).toHaveBeenCalledWith(new Path("kb"), new Path("kb-2"), expect.anything());
-		expect(addCatalog.mock.calls.map(([catalog]) => catalog.name)).toEqual(["notes", "kb-2"]);
+		expect(loadCatalogByPath.mock.calls.map(([path]) => path.value)).toEqual(["notes", "kb-2"]);
 	});
 
 	test("leaves Default Space alone for other organizations", async () => {

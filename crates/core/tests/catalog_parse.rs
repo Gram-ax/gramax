@@ -68,6 +68,50 @@ fn single_article(fixture: Fixture) {
 }
 
 #[rstest]
+fn an_article_knows_its_comments_file_from_the_listing(fixture: Fixture) {
+	fixture.file("cat/a.md", "---\ntitle: A\n---\n");
+	fixture.file("cat/a.comments.yaml", "c1: {}\n");
+	fixture.file("cat/b.md", "---\ntitle: B\n---\n");
+	fixture.file("cat/sub/category.yaml", "---\ntitle: Sub\n---\n");
+	fixture.file("cat/sub/category.comments.yaml", "c2: {}\n");
+	fixture.file("cat/sub/c.md", "---\ntitle: C\n---\n");
+	fixture.file("cat/orphan.comments.yaml", "c3: {}\n");
+
+	let tree = scan(&fixture, "cat", None);
+	let comments_of = |node: &NodeDto| match node {
+		NodeDto::Article { comments_file, .. } | NodeDto::Category { comments_file, .. } => comments_file.is_some(),
+	};
+	let marks: Vec<(String, bool)> = tree
+		.children
+		.iter()
+		.flat_map(|node| std::iter::once(node).chain(children_or_none(node)))
+		.map(|node| (node_rel(node), comments_of(node)))
+		.collect();
+	assert_eq!(
+		marks,
+		vec![
+			("a.md".to_string(), true),
+			("b.md".to_string(), false),
+			("sub/category.yaml".to_string(), true),
+			("sub/c.md".to_string(), false),
+		]
+	);
+}
+
+fn children_or_none(node: &NodeDto) -> &[NodeDto] {
+	match node {
+		NodeDto::Category { children, .. } => children,
+		_ => &[],
+	}
+}
+
+fn node_rel(node: &NodeDto) -> String {
+	match node {
+		NodeDto::Article { rel_path, .. } | NodeDto::Category { rel_path, .. } => rel_path.to_str().unwrap().to_string(),
+	}
+}
+
+#[rstest]
 fn nested_categories_with_index(fixture: Fixture) {
 	fixture.file("cat/sub/category.yaml", "---\ntitle: Sub\n---\nblurb");
 	fixture.file("cat/sub/a.md", "---\ntitle: A\n---\n");
@@ -144,6 +188,38 @@ fn docroot_autodetected_when_not_supplied(fixture: Fixture) {
 	let tree = scan(&fixture, "cat", None);
 	assert_eq!(tree.docroot_rel.as_deref(), Some(Path::new("docroot.yaml")));
 	assert_eq!(tree.catalog_props["title"], "Cat");
+}
+
+#[cfg(unix)]
+#[rstest]
+fn a_file_the_scan_may_not_read_leaves_it_complete(fixture: Fixture) {
+	use std::os::unix::fs::PermissionsExt;
+
+	fixture.file("cat/open.md", "---\ntitle: Open\n---\n");
+	fixture.file("cat/closed.md", "---\ntitle: Closed\n---\n");
+	std::fs::set_permissions(fixture.root.join("cat/closed.md"), std::fs::Permissions::from_mode(0o000)).unwrap();
+	// Root reads the file all the same: there is nothing to test then.
+	if std::fs::read(fixture.root.join("cat/closed.md")).is_ok() {
+		return;
+	}
+
+	let tree = scan(&fixture, "cat", None);
+
+	// Scanning again would meet the same refusal: an incomplete tree is scanned twice and never stored.
+	assert!(tree.complete);
+	assert!(tree.children.iter().any(|node| article_rel(node) == Path::new("open.md")));
+}
+
+#[rstest]
+fn docroot_found_again_when_the_hint_is_stale(fixture: Fixture) {
+	fixture.file("cat/moved/docroot.yaml", "title: Moved\n");
+	fixture.file("cat/moved/a.md", "---\ntitle: A\n---\n");
+
+	let tree = scan(&fixture, "cat", Some("docroot.yaml"));
+
+	assert_eq!(tree.docroot_rel.as_deref(), Some(Path::new("moved/docroot.yaml")));
+	assert!(tree.complete);
+	assert_eq!(tree.children.len(), 1);
 }
 
 #[rstest]

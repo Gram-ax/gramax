@@ -1,6 +1,7 @@
 import { deepEqual } from "@core/utils/deepEqual";
 import { isAbortError } from "@core/utils/isAbortError";
 import useWatch from "@core-ui/hooks/useWatch";
+import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
 import type { SettledQuery } from "@ext/serach/components/hooks/useSearchQuery";
 import type { SearchGateway } from "@ext/serach/components/model/searchGateway";
 import { canSearch, type SearchParams } from "@ext/serach/components/model/searchParams";
@@ -12,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 export interface UseSearchRequestArgs {
 	gateway: SearchGateway;
 	params: SearchParams;
+	catalogView?: CatalogView;
 	query: SettledQuery;
 	enabled: boolean;
 	onResults?: (query: string, rows: RowSearchResult[]) => void;
@@ -36,7 +38,7 @@ export const useSearchRequest = (args: UseSearchRequestArgs): UseSearchRequestRe
 		refreshRef.current?.();
 	}, []);
 
-	const target = useMemo(() => ({ params, query }), [params, query]);
+	const target = useMemo(() => ({ params, query, catalogView: args.catalogView }), [params, query, args.catalogView]);
 	// Marks the target a request has run to completion for, so reopening the dialog
 	// does not repeat a search that already answered — but does retry an aborted one.
 	const completedRef = useRef<object | null>(null);

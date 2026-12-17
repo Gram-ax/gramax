@@ -66,6 +66,8 @@ export const runPdfCli = async (props: RunGramaxExportPdfProps & { skipConfirm: 
 				forceUiLangSync: false,
 				features: "export-pdf",
 				baseUrl: "",
+				copySiteUrl: "",
+				siteFiles: "",
 				pdfTemplates: templatePath,
 				Versions: false,
 			}),

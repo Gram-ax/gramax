@@ -281,5 +281,16 @@ test.describe("GES Cloud organization settings, access", () => {
 			await settings.reload();
 			await expect(settings.row(email).getByText("Admin", { exact: true })).toHaveCount(0);
 		});
+
+		test("hides organization deletion and refuses to delete the organization", async ({ createMember }) => {
+			const { page } = await createMember({ active: true, editor: true, admin: true });
+			const settings = new GesCloudOrgSettingsPom(page);
+			await settings.open();
+
+			await expect(settings.dialog.getByRole("button", { name: "Delete organization", exact: true })).toHaveCount(
+				0,
+			);
+			expect(await statusOf(page, `${API}/delete`, { method: "POST" })).toBe(404);
+		});
 	});
 });

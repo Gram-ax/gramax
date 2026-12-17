@@ -1,6 +1,9 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 
-export type RustCallOptions = { onProgress?: (progress: unknown) => void };
+export type RustCallOptions = {
+	onProgress?: (progress: unknown) => void;
+	expectedNotFound?: boolean;
+};
 // biome-ignore lint/suspicious/noExplicitAny: args vary per backend
 export type RustCallFn = <O>(command: string, args?: any, opts?: RustCallOptions) => Promise<O>;
 export { type Namespace, parseCommand } from "./parseCommand";

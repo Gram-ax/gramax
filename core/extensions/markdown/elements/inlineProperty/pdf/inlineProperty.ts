@@ -1,4 +1,3 @@
-import { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import getTextByProperty from "@ext/markdown/elements/inlineProperty/edit/logic/getTextByProperty";
 import { resolveExportScopeProperty } from "@ext/markdown/elements/inlineProperty/edit/logic/resolveExportProperty";
 import { paragraphCase } from "@ext/markdown/elements/paragraph/pdf/paragraph";
@@ -7,8 +6,8 @@ import getTemplateProperties from "@ext/templates/logic/getTemplateProperties";
 import type { JSONContent } from "@tiptap/core";
 import type { Content } from "pdfmake/interfaces";
 
-export const inlinePropertyHandler = async (tag: Tag | JSONContent, context: pdfRenderContext): Promise<Content[]> => {
-	const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+export const inlinePropertyHandler = async (tag: JSONContent, context: pdfRenderContext): Promise<Content[]> => {
+	const attrs = tag.attrs;
 	if (!attrs?.bind) return [];
 
 	const article = context.parserContext.getArticle();
@@ -23,6 +22,9 @@ export const inlinePropertyHandler = async (tag: Tag | JSONContent, context: pdf
 
 	const displayValue = getTextByProperty(resolved.property, resolved.exists);
 
-	const content = await paragraphCase(new Tag("p", {}, [displayValue]), context);
+	const content = await paragraphCase(
+		{ type: "paragraph", content: [{ type: "text", text: displayValue }] },
+		context,
+	);
 	return content;
 };

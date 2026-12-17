@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/style/useNamingConvention: __esModule is the jest default-export mock convention */
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 let resolveComments: (value: unknown) => void = () => undefined;
 jest.mock("@ext/git/core/Diff/logic/commentsDiff/useCommentsDiff", () => ({
@@ -19,6 +19,26 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 const mockApiUrlCreator = { getVersionControlDiffItemContentUrl: jest.fn(() => "/diff") };
 jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => ({
 	useApiUrlCreator: () => mockApiUrlCreator,
+}));
+let mockCatalogProps: { name?: string; basePath?: string } | undefined;
+jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
+	useCatalogPropsStore: (selector: (state: { data: typeof mockCatalogProps }) => unknown) =>
+		selector({ data: mockCatalogProps }),
+}));
+const mockGetArticleContextData = jest.fn((_props?: unknown) => ({
+	articleProps: null,
+	catalogProps: null,
+	apiUrlCreator: null,
+	isLoading: false,
+	loadFailed: false,
+}));
+jest.mock("@core-ui/ScopedContextWrapper/useGetArticleContextData", () => ({
+	__esModule: true,
+	default: (props: unknown) => mockGetArticleContextData(props),
+}));
+const mockGetReactNodeRenderers = jest.fn((options?: unknown) => ({ renderers: options }));
+jest.mock("@ext/git/core/Diff/logic/getReactNodeRenderers", () => ({
+	getReactNodeRenderers: (options?: unknown) => mockGetReactNodeRenderers(options),
 }));
 
 import useDiff from "@ext/git/core/Diff/logic/hooks/useDiff";
@@ -210,6 +230,19 @@ describe("useDiff on a baseline document", () => {
 });
 
 describe("provider item diff lines", () => {
+	beforeEach(() => {
+		mockCatalogProps = undefined;
+		mockApiUrlCreator.getVersionControlDiffItemContentUrl.mockClear();
+		mockGetArticleContextData.mockReset().mockReturnValue({
+			articleProps: null,
+			catalogProps: null,
+			apiUrlCreator: null,
+			isLoading: false,
+			loadFailed: false,
+		});
+		mockGetReactNodeRenderers.mockClear();
+	});
+
 	it("builds the lines from the published baseline and clears them when disabled", async () => {
 		const before = doc([
 			DocCreator.p("Title"),
@@ -224,7 +257,7 @@ describe("provider item diff lines", () => {
 		]);
 		const main = mainEditor(EditorState.create({ schema, doc: after }));
 		const updateDiffOptions = jest.fn();
-		mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ editTree: before.toJSON() }) });
+		mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ tree: before.toJSON() }) });
 
 		const { rerender } = renderHook(
 			({ enabled }) =>
@@ -232,7 +265,6 @@ describe("provider item diff lines", () => {
 					editor: main.editor,
 					enabled,
 					path: ".gramax/snippets/test.md",
-					title: "Title",
 					updateDiffOptions,
 				}),
 			{ initialProps: { enabled: true } },
@@ -242,6 +274,11 @@ describe("provider item diff lines", () => {
 			expect(main.commands.updateDiffLinesModel).toHaveBeenCalledWith([
 				{ type: "added", pos: { from: expect.any(Number), to: expect.any(Number) } },
 			]),
+		);
+		expect(mockApiUrlCreator.getVersionControlDiffItemContentUrl).toHaveBeenCalledWith(
+			"HEAD",
+			".gramax/snippets/test.md",
+			false,
 		);
 		expect(main.commands.updateDiffContext).toHaveBeenCalledWith({
 			articlePath: ".gramax/snippets/test.md",
@@ -253,5 +290,152 @@ describe("provider item diff lines", () => {
 		expect(main.commands.updateDiffLinesModel).toHaveBeenLastCalledWith([]);
 		expect(main.commands.updateDiffChanges).toHaveBeenLastCalledWith([]);
 		expect(updateDiffOptions).toHaveBeenLastCalledWith({ enabled: false, baseline: undefined });
+	});
+
+	it("passes the HEAD scoped context to deleted node renderers for published provider items", async () => {
+		mockCatalogProps = { name: "iek-disconnectors", basePath: "iek-disconnectors" };
+		const oldApiUrlCreator = { scoped: true };
+		const oldCatalogProps = { name: "iek-disconnectors:commit-abc" };
+		mockGetArticleContextData.mockReturnValue({
+			articleProps: { ref: { path: "iek-disconnectors:commit-abc/.gramax/fragments/dims.md" } },
+			catalogProps: oldCatalogProps,
+			apiUrlCreator: oldApiUrlCreator,
+			isLoading: false,
+			loadFailed: false,
+		});
+
+		const before = doc([DocCreator.p("Title"), DocCreator.p("Old")]);
+		const after = doc([DocCreator.p("Title"), DocCreator.p("New")]);
+		const main = mainEditor(EditorState.create({ schema, doc: after }));
+		const updateDiffOptions = jest.fn();
+		mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ tree: before.toJSON() }) });
+
+		renderHook(() =>
+			useProviderItemDiff({
+				editor: main.editor,
+				enabled: true,
+				path: ".gramax/fragments/dims.md",
+				updateDiffOptions,
+			}),
+		);
+
+		await waitFor(() =>
+			expect(updateDiffOptions).toHaveBeenCalledWith(
+				expect.objectContaining({
+					enabled: true,
+					react: {
+						renderers: { oldContext: { apiUrlCreator: oldApiUrlCreator, catalogProps: oldCatalogProps } },
+					},
+				}),
+			),
+		);
+		expect(mockGetArticleContextData).toHaveBeenLastCalledWith({
+			articlePath: "iek-disconnectors/.gramax/fragments/dims.md",
+			catalogName: "iek-disconnectors",
+			scope: "HEAD",
+		});
+		expect(main.commands.updateDiffContext).toHaveBeenCalledWith({
+			articlePath: "iek-disconnectors/.gramax/fragments/dims.md",
+			oldScope: "HEAD",
+			newScope: null,
+		});
+	});
+
+	it("leaves diff disabled for an unpublished provider item without requesting HEAD context", async () => {
+		mockCatalogProps = { name: "iek-disconnectors", basePath: "iek-disconnectors" };
+		const after = doc([DocCreator.p("New drawing"), { type: "html", attrs: { content: "<svg />" } }]);
+		const main = mainEditor(EditorState.create({ schema, doc: after }));
+		const updateDiffOptions = jest.fn();
+		const json = jest.fn(async () => ({ content: "", tree: null }));
+		mockFetch.mockResolvedValueOnce({ ok: true, json });
+
+		renderHook(() =>
+			useProviderItemDiff({
+				editor: main.editor,
+				enabled: true,
+				path: ".gramax/fragments/new-drawing.md",
+				updateDiffOptions,
+			}),
+		);
+
+		await waitFor(() => expect(json).toHaveBeenCalled());
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(updateDiffOptions).not.toHaveBeenCalled();
+		expect(main.commands.updateDiffLinesModel).not.toHaveBeenCalled();
+		expect(mockGetArticleContextData).toHaveBeenLastCalledWith({
+			articlePath: null,
+			catalogName: null,
+			scope: undefined,
+		});
+	});
+
+	it("shuts down diff when switching from a published item to an unpublished item", async () => {
+		mockCatalogProps = { name: "iek-disconnectors", basePath: "iek-disconnectors" };
+		const before = doc([DocCreator.p("Title"), DocCreator.p("Old")]);
+		const after = doc([DocCreator.p("Title"), DocCreator.p("New")]);
+		const main = mainEditor(EditorState.create({ schema, doc: after }));
+		const updateDiffOptions = jest.fn();
+		const unpublishedJson = jest.fn(async () => ({ content: "", tree: null }));
+		mockFetch
+			.mockResolvedValueOnce({ ok: true, json: async () => ({ tree: before.toJSON() }) })
+			.mockResolvedValueOnce({ ok: true, json: unpublishedJson });
+
+		const { rerender } = renderHook(
+			({ path }) =>
+				useProviderItemDiff({
+					editor: main.editor,
+					enabled: true,
+					path,
+					updateDiffOptions,
+				}),
+			{ initialProps: { path: ".gramax/fragments/dims.md" } },
+		);
+
+		await waitFor(() => expect(updateDiffOptions).toHaveBeenCalledWith(expect.objectContaining({ enabled: true })));
+
+		rerender({ path: ".gramax/fragments/new-drawing.md" });
+
+		await waitFor(() => expect(unpublishedJson).toHaveBeenCalled());
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(updateDiffOptions).toHaveBeenLastCalledWith({ enabled: false, baseline: undefined });
+		expect(main.commands.updateDiffLinesModel).toHaveBeenLastCalledWith([]);
+	});
+
+	it("falls back to undefined oldContext when loading HEAD context fails", async () => {
+		mockCatalogProps = { name: "iek-disconnectors", basePath: "iek-disconnectors" };
+		mockGetArticleContextData.mockReturnValue({
+			articleProps: null,
+			catalogProps: null,
+			apiUrlCreator: null,
+			isLoading: true,
+			loadFailed: true,
+		});
+		const before = doc([DocCreator.p("Title"), DocCreator.p("Old")]);
+		const after = doc([DocCreator.p("Title"), DocCreator.p("New")]);
+		const main = mainEditor(EditorState.create({ schema, doc: after }));
+		const updateDiffOptions = jest.fn();
+		mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ tree: before.toJSON() }) });
+
+		renderHook(() =>
+			useProviderItemDiff({
+				editor: main.editor,
+				enabled: true,
+				path: ".gramax/fragments/dims.md",
+				updateDiffOptions,
+			}),
+		);
+
+		await waitFor(() =>
+			expect(updateDiffOptions).toHaveBeenCalledWith(
+				expect.objectContaining({
+					enabled: true,
+					react: { renderers: { oldContext: undefined } },
+				}),
+			),
+		);
 	});
 });

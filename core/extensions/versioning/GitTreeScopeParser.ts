@@ -1,4 +1,5 @@
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
+import { logError } from "@ext/loggers/opentelemetry";
 
 const COMMIT_HASH_LENGTH = 40;
 
@@ -10,7 +11,7 @@ export const GitTreeScopeParser = {
 			const rest = scope.slice(4);
 			const match = rest.match(`^([a-f0-9]{${COMMIT_HASH_LENGTH}})-([a-f0-9]{${COMMIT_HASH_LENGTH}})$`);
 			if (!match) {
-				console.error("Invalid dif- scope string", scope);
+				logError("diff-scope-invalid", undefined, { scope });
 				return null;
 			}
 			return { oldCommit: { commit: match[1] }, newCommit: { commit: match[2] } };

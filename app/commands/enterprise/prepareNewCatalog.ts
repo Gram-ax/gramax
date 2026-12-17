@@ -9,7 +9,7 @@ import {
 } from "@ext/enterpriseCommon/logic/Catalog/InitNewCatalogResult";
 import {
 	getLocalCatalogRepositoryNames,
-	renameNewCatalog,
+	validateNewCatalog,
 } from "@ext/enterpriseCommon/logic/Catalog/publishNewCatalog";
 import { resolveGesRepositoryName } from "@ext/enterpriseCommon/logic/Catalog/resolveGesRepositoryName";
 import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
@@ -45,13 +45,11 @@ const prepareNewCatalog: Command<
 			return { success: false, errorCode: INIT_NEW_CATALOG_REPOSITORY_ALREADY_EXISTS };
 		}
 
-		return renameNewCatalog({
+		return validateNewCatalog({
 			app: this._app,
-			commands: this._commands,
 			ctx,
 			oldCatalogName,
 			newCatalogTitle,
-			newRepositoryName,
 			data: { name: newRepositoryName, group: answer.group },
 		});
 	},

@@ -7,10 +7,10 @@ import t from "@ext/localization/locale/translate";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
 import { editCatalogContentPermission, editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import { FloatingPanel, PanelHeaderButton, PanelHeaderMenuGroup } from "@ui-kit/FloatingPanel";
-import { useState } from "react";
 import { BranchPanelContent } from "./BranchPanelContent";
 import { BranchCheckoutModeToggle } from "./components/BranchCheckoutModeToggle";
 import { BRANCH_PANEL_ID } from "./constants";
+import { useBranchCreationStore } from "./logic/useBranchCreationStore";
 
 export const BranchPanel = () => {
 	const { isDocportal } = usePlatform();
@@ -22,7 +22,8 @@ export const BranchPanel = () => {
 		workspacePath,
 		catalogName,
 	);
-	const [isCreating, setIsCreating] = useState(false);
+	const isCreating = useBranchCreationStore((state) => state.isCreating);
+	const setIsCreating = useBranchCreationStore((state) => state.setIsCreating);
 	const isOffline = useIsOffline();
 
 	const allowCreate = !isDocportal && canEditCatalog;

@@ -3,7 +3,9 @@ import type MountFileProvider from "@core/FileProvider/MountFileProvider/MountFi
 import Path from "@core/FileProvider/Path/Path";
 import { FS_EXCLUDE_FILENAMES } from "@core/FileStructue/backend/scanExcludes";
 
-type DocrootFileProvider = Pick<MountFileProvider, "readdir" | "getStat">;
+type DocrootFileProvider = Pick<MountFileProvider, "readdir"> & {
+	getStat(path: Path): Promise<Pick<Awaited<ReturnType<MountFileProvider["getStat"]>>, "isDirectory">>;
+};
 
 type QueuedDir = { path: Path; depth: number };
 

@@ -25,6 +25,7 @@ interface ConditionLinksPopoverProps {
 const LinkRow = ({ item, onClick }: { item: ConditionLinkItem; onClick: () => void }) => (
 	<li className="m-0 list-none p-0">
 		<MenuItem
+			animateIcons
 			aria-label={`${item.actionLabel}: ${item.title}`}
 			className="min-w-0 cursor-pointer gap-2 px-2 py-1.5"
 			onClick={onClick}

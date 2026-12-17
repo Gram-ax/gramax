@@ -26,7 +26,7 @@ const ScenarioHeader = ({ title, titleSlot, onPress }: ScenarioHeaderProps): Rea
 			}}
 			suppressContentEditableWarning
 		>
-			<h3 className="scenario-title min-w-0 !mb-0 !mt-0 text-primary-fg">{name}</h3>
+			<h3 className="scenario-title min-w-0 !mb-0 !mt-0 leading-tight text-primary-fg">{name}</h3>
 		</div>
 	);
 };

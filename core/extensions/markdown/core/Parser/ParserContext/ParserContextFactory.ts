@@ -11,6 +11,7 @@ import type MarkdownFormatter from "../../edit/logic/Formatter/Formatter";
 import type MarkdownParser from "../Parser";
 import { HomeWidgetParserContext } from "./HomeWidgetParserContext";
 import type ParserContext from "./ParserContext";
+import type { ParsingPurpose } from "./ParserContext";
 import { ArticleParserContext } from "./ParserContext";
 
 class ParserContextFactory {
@@ -47,6 +48,7 @@ class ParserContextFactory {
 		catalog: ReadonlyCatalog,
 		language: UiLanguage,
 		fromScratch = false,
+		purpose: ParsingPurpose = "fulltext",
 	): Promise<ParserContext> {
 		const context = new ArticleParserContext(
 			article,
@@ -61,8 +63,11 @@ class ParserContextFactory {
 			this._wm.current().getFileProvider(),
 			this._parser,
 			this._formatter,
+			[],
+			undefined,
+			purpose,
 		);
-		return fromScratch ? context.fromScratch() : context;
+		return fromScratch || purpose === "material-usages" ? context.fromScratch() : context;
 	}
 
 	async fromHomeWidget(documentPath: Path, language: UiLanguage): Promise<ParserContext> {

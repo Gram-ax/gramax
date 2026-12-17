@@ -16,7 +16,7 @@ export const SettingsPopover = ({ title, summary, trigger, children }: SettingsP
 			<PopoverTrigger asChild>
 				<TooltipTrigger asChild>{trigger}</TooltipTrigger>
 			</PopoverTrigger>
-			<TooltipContent sideOffset={2}>{summary || title}</TooltipContent>
+			<TooltipContent>{summary || title}</TooltipContent>
 		</Tooltip>
 		<ComponentVariantProvider variant="glass">
 			<PopoverContent align="end" aria-label={title} className="w-[320px] max-w-[calc(100vw-2rem)] p-0">

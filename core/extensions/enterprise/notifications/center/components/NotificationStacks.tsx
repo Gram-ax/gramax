@@ -3,11 +3,12 @@ import {
 	groupIntoStacks,
 	type NotificationStack,
 	type NotificationsGrouping,
-} from "@ext/enterprise/notifications/center/notificationCenterLogic";
+	needsAttention,
+} from "@ext/enterprise/notifications/center/logic/notificationCenterLogic";
 import type { NotificationItem } from "@ext/enterprise/notifications/center/types";
-import { ReviewListCounter } from "@ext/review/components/ReviewListCounter";
 import { Collapsible, CollapsibleContent } from "@ui-kit/Collapsible";
 import { Icon } from "@ui-kit/Icon";
+import { ListCounter } from "@ui-kit/ListCounter";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { type ReactNode, useState } from "react";
 
@@ -44,11 +45,12 @@ interface StackProps {
 	expanded: boolean;
 	onToggle: () => void;
 	card: RenderCard;
+	virtualized?: boolean;
 }
 
-const STACK_CARD = "rounded-lg border border-secondary-border bg-secondary-bg shadow-sm";
+const STACK_CARD = "rounded-lg border border-secondary-border bg-secondary-bg shadow-xs";
 
-const Stack = ({ stack, expanded, onToggle, card }: StackProps) => {
+const Stack = ({ stack, expanded, onToggle, card, virtualized = false }: StackProps) => {
 	const [newest, ...older] = stack.items;
 	if (!older.length)
 		return (
@@ -59,23 +61,35 @@ const Stack = ({ stack, expanded, onToggle, card }: StackProps) => {
 
 	return (
 		<div
-			className={cn("relative mx-1 mb-1.5 transition-[padding] duration-200", !expanded && "pb-3")}
+			className={cn(
+				"relative mx-1 mb-1.5 transition-[padding] duration-200",
+				!expanded && "pb-3",
+				virtualized && expanded && "mb-0",
+			)}
 			data-testid="notification-stack"
 		>
-			<div className={cn(STACK_CARD, "relative z-10")}>
+			<div
+				className={cn(
+					STACK_CARD,
+					"relative z-10",
+					virtualized && expanded && "rounded-b-none border-b-0 shadow-none",
+				)}
+			>
 				<div className={cn("rounded-lg transition-colors", !expanded && "hover:bg-secondary-bg-hover")}>
 					<StackHeader
 						count={stack.items.length}
 						expanded={expanded}
 						onToggle={onToggle}
 						title={stack.title}
-						unread={stack.items.filter((item) => item.unread).length}
+						unread={stack.items.filter(needsAttention).length}
 					/>
 					{card(newest, { onExpand: expanded ? undefined : onToggle })}
 				</div>
-				<Collapsible open={expanded}>
-					<CollapsibleContent>{older.map((item) => card(item))}</CollapsibleContent>
-				</Collapsible>
+				{!virtualized && (
+					<Collapsible open={expanded}>
+						<CollapsibleContent>{older.map((item) => card(item))}</CollapsibleContent>
+					</Collapsible>
+				)}
 			</div>
 			{!expanded && (
 				<>
@@ -105,7 +119,7 @@ const StackHeader = ({ title, count, unread, expanded, onToggle }: StackHeaderPr
 		type="button"
 	>
 		<TextOverflowTooltip className="min-w-0 text-xs font-medium">{title}</TextOverflowTooltip>
-		<ReviewListCounter className="ml-auto" count={count} unreadCount={unread} />
+		<ListCounter className="ml-auto" count={count} unreadCount={unread} />
 		<Icon
 			className={cn("shrink-0 transition-transform duration-150", expanded && "rotate-90")}
 			icon="chevron-right"
@@ -114,3 +128,5 @@ const StackHeader = ({ title, count, unread, expanded, onToggle }: StackHeaderPr
 );
 
 export default NotificationStacks;
+
+export { Stack as NotificationStackCard };

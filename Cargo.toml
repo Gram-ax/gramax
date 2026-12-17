@@ -38,7 +38,8 @@ edition = "2021"
 [workspace.dependencies]
 tauri-plugin = { version = "^2.0.0", features = ["build"] }
 tauri-build = { version = "^2.0.0", features = ["tauri-codegen", "codegen"] }
-tauri = { version = "^2.0.0", features = [
+# Pinned to 2.12.1 to avoid the macOS Dock duplicate icon regression on restart (tauri-apps/tauri#16449)
+tauri = { version = "=2.12.1", features = [
   "macos-private-api",
   "devtools",
   "image-png",

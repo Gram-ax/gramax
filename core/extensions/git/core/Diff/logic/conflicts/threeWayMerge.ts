@@ -1,5 +1,6 @@
 import type { CompareOptions } from "@ext/git/core/Diff/logic/compareDocuments";
 import changedRegions, { type ChangedRegion } from "@ext/git/core/Diff/logic/conflicts/changedRegions";
+import ignoredMarks, { type IgnoredMarks } from "@ext/git/core/Diff/logic/conflicts/ignoredMarks";
 import {
 	CONFLICT_COMPARE_OPTIONS,
 	type ThreeWayConflict,
@@ -88,6 +89,26 @@ const baseBlocks = (group: Group, base: Node): JSONContent[] => {
 const sameOutcome = (left: JSONContent[], right: JSONContent[]) => JSON.stringify(left) === JSON.stringify(right);
 
 /**
+ * The one outcome of blocks both sides changed, or null when they disagree about the text. The marks
+ * the merge ignores never make a dispute: the side that only changed them has them carried onto the
+ * text of the other.
+ */
+const reconcile = (
+	mine: JSONContent[],
+	incoming: JSONContent[],
+	base: JSONContent[],
+	marks: IgnoredMarks,
+): JSONContent[] | null => {
+	if (sameOutcome(mine, incoming)) return mine;
+
+	const [mineText, incomingText, baseText] = [mine, incoming, base].map(marks.textOf);
+	if (mineText === incomingText) return marks.carry(mine, incoming, base);
+	if (mineText === baseText) return marks.carry(incoming, mine, base);
+	if (incomingText === baseText) return marks.carry(mine, incoming, base);
+	return null;
+};
+
+/**
  * Merges three versions of a document into one, and says what it could not decide.
  *
  * A change only one side made is applied. A change both sides made to the same blocks is applied
@@ -102,6 +123,7 @@ const threeWayMerge = (
 	options: CompareOptions = CONFLICT_COMPARE_OPTIONS,
 ): ThreeWayMergeResult => {
 	const baseDoc = toNode(base, schema);
+	const marks = ignoredMarks(options.ignoreMarks ?? [], schema);
 	const groups = groupRegions(
 		changedRegions(baseDoc, toNode(mine, schema), schema, options),
 		changedRegions(baseDoc, toNode(incoming, schema), schema, options),
@@ -118,10 +140,15 @@ const threeWayMerge = (
 		const mineOutcome = sides.has("mine") ? outcomeOf(group, "mine", baseDoc) : null;
 		const incomingOutcome = sides.has("incoming") ? outcomeOf(group, "incoming", baseDoc) : null;
 
-		if (!mineOutcome || !incomingOutcome || sameOutcome(mineOutcome, incomingOutcome)) {
-			content.push(...(mineOutcome ?? incomingOutcome ?? []));
+		const kept = baseBlocks(group, baseDoc);
+		const outcome =
+			mineOutcome && incomingOutcome
+				? reconcile(mineOutcome, incomingOutcome, kept, marks)
+				: (mineOutcome ?? incomingOutcome ?? []);
+
+		if (outcome) {
+			content.push(...outcome);
 		} else {
-			const kept = baseBlocks(group, baseDoc);
 			disputes.push({ blocks: kept.length, incoming: incomingOutcome, index: content.length, mine: mineOutcome });
 			content.push(...kept);
 		}

@@ -9,7 +9,7 @@ import { useArticleWidthResize } from "./useArticleWidthResize";
 const handle = tv({
 	base: [
 		"absolute -right-5 top-[-100vh] bottom-[calc(-2em-4px)] z-[var(--z-index-foreground)] m-0 h-auto w-4",
-		"cursor-ew-resize touch-none border-0 bg-transparent outline-none",
+		"cursor-ew-resize touch-none border-0 bg-transparent outline-hidden",
 		"after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:bg-[var(--color-line)]",
 		"after:[mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]",
 		"after:opacity-0 after:transition-opacity hover:after:opacity-100",

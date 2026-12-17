@@ -6,10 +6,12 @@ jest.unmock("mermaid");
 
 import type { MeasureText } from "../../kit/measureText";
 import { LANE_OUTSET } from "../../kit/routing";
+import { FONTS, QUESTION } from "../../kit/tokens";
 import BOARD_CHARTS from "./fixtures/boardCharts";
 import BOARD_STYLED_CHARTS from "./fixtures/boardStyledCharts";
 import BOARD_SUBGRAPH_CHARTS from "./fixtures/boardSubgraphCharts";
 import COPY_ATTACHMENTS from "./fixtures/copyAttachments";
+import shortStretches, { labelStretches } from "./fixtures/shortStretches";
 import getFlowchartModel from "./getFlowchartModel";
 import layoutFlowchart, { type FlowchartLayout, type Point, QUADS } from "./layoutFlowchart";
 
@@ -268,8 +270,32 @@ describe("Flowchart layout", () => {
 			expect(linesThroughLabels(layout)).toEqual([]);
 			expect(linesAlongside(layout)).toEqual([]);
 			expect(linesForwardStepBack(layout, text)).toEqual([]);
+			expect(shortStretches(layout)).toEqual([]);
 		},
 	);
+
+	test("gives a label the same stretches on a straight line and on one with a turn", async () => {
+		const layout = await layoutOf(
+			"flowchart TB\n    A -- подпись --> B\n    B -- подпись --> C\n    B -- подпись --> D\n    C -- подпись --> E",
+		);
+		const stretches = layout.edges.flatMap(labelStretches);
+
+		expect(stretches).toHaveLength(8);
+		expect(Math.min(...stretches)).toBeGreaterThanOrEqual(19.5);
+		expect(Math.max(...stretches)).toBeLessThanOrEqual(22);
+	});
+
+	// 26 px from a node to the turn and from the turn to the label, 20 px from the label to the other node.
+	test.each([
+		["before", "flowchart TB\n    A --> B\n    A -- подпись --> C"],
+		["after", "flowchart TB\n    A --> C\n    B -- подпись --> C"],
+	])("a turn %s a label takes only its own room in the gap", async (_, text) => {
+		const layout = await layoutOf(text);
+		const [a, c] = ["A", "C"].map((id) => layout.nodes.find((node) => node.id === id));
+		const label = layout.edges.find((edge) => edge.label).label;
+
+		expect(c.y - c.height / 2 - (a.y + a.height / 2)).toBeLessThanOrEqual(2 * 26 + 20 + label.height + 5);
+	});
 
 	test.each([
 		["leave", "flowchart LR\n    A --> B & C & D", (edge: FlowchartLayout["edges"][number]) => edge.points[0]],
@@ -323,22 +349,24 @@ describe("Flowchart layout", () => {
 		expect(Math.hypot(first[0] - second[0], first[1] - second[1])).toBeGreaterThanOrEqual(5);
 	});
 
-	test("puts the label of a line forward in the middle of its longest upright run", async () => {
+	test("puts the label of a line forward in the middle of what shows of its longest upright run", async () => {
 		const layout = await layoutOf(SYNTHETIC["a fan of labelled lines that turn"]);
-		const offMiddle = layout.edges
+		const misplaced = layout.edges
 			.filter((edge) => edge.label)
 			.map((edge) => {
 				const [from, to] = segments(edge.points)
 					.filter(([a, b]) => a[0] === b[0])
 					.reduce((longest, run) => (runLength(run) > runLength(longest) ? run : longest));
+				const [before, after] = labelStretches(edge);
 				return {
 					edge: `${edge.from}>${edge.to}`,
-					off: Math.round(Math.abs(edge.label.y - (from[1] + to[1]) / 2)),
+					isOnLongest: edge.label.x === from[0] && edge.label.y > from[1] && edge.label.y < to[1],
+					off: Math.round(Math.abs(before - after) / 2),
 				};
 			})
-			.filter(({ off }) => off > 2);
+			.filter(({ isOnLongest, off }) => !isOnLongest || off > 2);
 
-		expect(offMiddle).toEqual([]);
+		expect(misplaced).toEqual([]);
 	});
 
 	test.each([["lines back across, nested"], ["lines back over many ranks"]])(
@@ -516,6 +544,60 @@ describe("Flowchart layout", () => {
 		expect(node.shape).toBe(shape);
 		expect(into[0]).toBeCloseTo(node.x - node.width / 2 + slant);
 		expect(out[0]).toBeCloseTo(node.x + node.width / 2 - (shape === "odd" ? 0 : slant));
+	});
+
+	test.each(["LR", "TB"])(
+		"starts and ends a line along the flow on the outline of a question in %s",
+		async (direction) => {
+			const layout = await layoutOf(`flowchart ${direction}\n    X --> A{Шаг?} --> Y`);
+			const node = nodeOf(layout, "A");
+			const into = edgeOf(layout, "X", "A").points.at(-1);
+			const out = edgeOf(layout, "A", "Y").points[0];
+			// Across LR a line meets the rounded point, down TB the flat top and bottom.
+			const [axis, half, inset] =
+				direction === "LR" ? [0, node.width / 2, (QUESTION.radius * Math.SQRT2) / 4] : [1, node.height / 2, 0];
+			const middle = direction === "LR" ? node.x : node.y;
+
+			expect(into[axis]).toBeCloseTo(middle - half + inset);
+			expect(out[axis]).toBeCloseTo(middle + half - inset);
+		},
+	);
+
+	const linesOf = (node: FlowchartLayout["nodes"][number]) =>
+		node.text.lines.map((line) => line.map((run) => run.text).join(""));
+
+	test.each([
+		["in two short lines", "Q{Файл на месте?}", ["Файл на", "месте?"]],
+		["whole when it is one word", "Q{Готово?}", ["Готово?"]],
+		["whole when its one word changes style", 'Q{"<b>Готово</b>?"}', ["Готово?"]],
+		["in the lines its author gave it", 'Q{"Файл<br>на месте?"}', ["Файл", "на месте?"]],
+	])("writes a question %s", async (_, code, lines) => {
+		const layout = await layoutOf(`flowchart LR\n    ${code} --> A`);
+
+		expect(linesOf(nodeOf(layout, "Q"))).toEqual(lines);
+	});
+
+	test("carries a word that changes style over to the next line whole", async () => {
+		const layout = await layoutOf('flowchart LR\n    A["Сверить файлы в <b>подпапках</b>?"] --> B');
+
+		expect(linesOf(nodeOf(layout, "A"))).toEqual(["Сверить файлы в", "подпапках?"]);
+	});
+
+	test("wraps a question too long for two lines as any other text", async () => {
+		const question = "Есть ли в каталоге файл с тем же содержимым, что и у файла из буфера обмена?";
+		const layout = await layoutOf(`flowchart LR\n    Q{${question}} --> A`);
+		const lines = linesOf(nodeOf(layout, "Q"));
+
+		expect(lines.length).toBeGreaterThan(2);
+		expect(lines.join(" ")).toBe(question);
+	});
+
+	test("makes a question as wide as its text, its padding and a point on either side", async () => {
+		const layout = await layoutOf("flowchart LR\n    Q{Файл на месте?} --> A");
+		const node = nodeOf(layout, "Q");
+		const text = "Файл на".length * FONTS.label.size * 0.6;
+
+		expect(node.width).toBeCloseTo(text + 2 * QUESTION.padding.x + node.height);
 	});
 
 	test("keeps two lines between one pair of nodes apart", async () => {

@@ -16,6 +16,7 @@ const FIELD_TABS: Record<keyof FormData, SettingsTab> = {
 	syntax: "advanced",
 	icons: "icons",
 	lfs: "lfs",
+	portal: "portal",
 };
 
 const FIELD_ORDER = Object.keys(FIELD_TABS) as (keyof FormData)[];

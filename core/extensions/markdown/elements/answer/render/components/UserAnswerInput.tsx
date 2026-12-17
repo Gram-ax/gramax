@@ -5,6 +5,7 @@ import { useIsGuest } from "@ext/quiz/hooks/useIsGuest";
 import { useQuizUserSearch } from "@ext/quiz/hooks/useQuizUserSearch";
 import { AsyncSearchSelect, type LoadOptionsParams } from "@ui-kit/AsyncSearchSelect";
 import { MultiSelect } from "@ui-kit/MultiSelect";
+import { renderPersonOption } from "@ui-kit/PersonLabel";
 import { useCallback } from "react";
 import { shallow } from "zustand/shallow";
 
@@ -19,6 +20,8 @@ const toOption = (user: QuizUser): UserOption => ({
 	label: `${user.name} ${user.email}`.trim(),
 	user,
 });
+
+const renderUserOption = renderPersonOption(({ user }: UserOption) => ({ name: user.name, mail: user.email }));
 
 const useLoadUserOptions = (selected: QuizUser[]) => {
 	const searchUsers = useQuizUserSearch();
@@ -63,6 +66,7 @@ const UserAnswerSelect = ({ questionId, answerId, locked }: UserAnswerInputProps
 			onChange={(options) => save(options.map((option) => option.user))}
 			onClear={() => save([])}
 			placeholder={t("quiz.user.placeholder")}
+			renderOption={renderUserOption}
 			value={selected.map(toOption)}
 		/>
 	) : (
@@ -74,6 +78,7 @@ const UserAnswerSelect = ({ questionId, answerId, locked }: UserAnswerInputProps
 			onChange={(option) => save(option ? [(option as UserOption).user] : [])}
 			onClear={() => save([])}
 			placeholder={t("quiz.user.placeholder")}
+			renderOption={(data) => renderUserOption({ ...data, option: data.option as UserOption })}
 			value={selected[0] ? toOption(selected[0]) : null}
 		/>
 	);

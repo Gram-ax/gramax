@@ -4,6 +4,8 @@ import styled from "@emotion/styled";
 import type { Editor } from "@tiptap/core";
 import { type CSSProperties, memo, useCallback } from "react";
 
+const READ_ONLY: CSSProperties = { pointerEvents: "none", minHeight: "15vh", flexGrow: 0 };
+
 interface ArticleMatProps {
 	editor?: Editor;
 	className?: string;
@@ -41,7 +43,9 @@ const ArticleMat = memo(({ editor, className, style }: ArticleMatProps) => {
 			className={classNames("mat-under-article", {}, [className])}
 			data-testid="article-bottom"
 			onClick={onClickHandler}
-			style={{ ...(editor ? null : { pointerEvents: "none" }), ...style }}
+			// Without an editor (a read-only article, as on the portal) there is nothing to click into: the room under
+			// any article is half the editor's, and it does not stretch to the bottom of a short page.
+			style={{ ...(editor ? null : READ_ONLY), ...style }}
 		/>
 	);
 });

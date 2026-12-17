@@ -8,7 +8,7 @@ import { holdRequest } from "@web/utils/holdRequest";
 /**
  * The clones here are real. A spec cannot stop git at an event, so it holds the request that brings the
  * pack: the clone then stands as started. The card says «Loading» for a clone it found as an operation of
- * the application, and «Waiting server» for one it did not find — the two tell whether the card and
+ * the application, and «Waiting for the server» for one it did not find — the two tell whether the card and
  * `storage/startClone` name the same operation.
  */
 
@@ -51,7 +51,7 @@ test.describe("clone progress on the catalog card", () => {
 
 			const card = cloningCard(sharedPage);
 			await expect(card.getByText("Loading", { exact: true })).toBeVisible();
-			await expect(card.getByText("Waiting server")).toHaveCount(0);
+			await expect(card.getByText("Waiting for the server")).toHaveCount(0);
 			await expect(card.getByRole("button", { name: "Cancel" })).toBeVisible();
 			expect(await cloneStatus(sharedPage)).toBe("running");
 		} finally {

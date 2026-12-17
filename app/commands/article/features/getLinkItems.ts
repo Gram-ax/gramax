@@ -27,7 +27,7 @@ const getLinkItems: Command<
 		const currentCatalog = await workspace.getCatalog(currentCatalogName, ctx);
 		if (!currentCatalog) return [];
 
-		const article = ArticleProvider.getProvider(currentCatalog, providerType).getArticle(path.value);
+		const article = await ArticleProvider.getProvider(currentCatalog, providerType).getArticle(path.value);
 		return await new LinkItemCreator(ctx, catalog).getLinkItems(article.ref.path);
 	},
 

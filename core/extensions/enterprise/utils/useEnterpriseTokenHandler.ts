@@ -1,4 +1,5 @@
 import type { SyncWorkspaceResult } from "@app/commands/enterpriseCloud/syncWorkspace";
+import useCloneLanding from "@components/HomePage/hooks/useCloneLanding";
 import { useHomepageLayoutStore } from "@components/HomePage/store/homepageLayoutStore";
 import { clearTextBlockResources } from "@components/HomePage/widgets/content/useTextBlockResources";
 import type { Router } from "@core/Api/Router";
@@ -11,6 +12,8 @@ import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
+import { getGesSignInReturnPath } from "@ext/enterprise/components/SingInOut/utils/getGesSignInUrl";
+import { rememberGesCloneReturn } from "@ext/enterprise/utils/gesCloneReturn";
 import initEnterprise from "@ext/enterprise/utils/initEnterprise";
 import { GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import initEnterpriseCloud from "@ext/enterprise-cloud/utils/initEnterpriseCloud";
@@ -39,6 +42,7 @@ const syncEnterpriseCloudWorkspace = async (router: Router, apiUrlCreator: ApiUr
 const useEnterpriseTokenHandler = (isFirstLoad: boolean) => {
 	const router = useRouter();
 	const apiUrlCreator = useApiUrlCreator();
+	const landOnClone = useCloneLanding();
 	const { isReadOnly } = PageDataContextService.value.conf;
 
 	const { isWeb } = usePlatform();
@@ -53,11 +57,25 @@ const useEnterpriseTokenHandler = (isFirstLoad: boolean) => {
 		if (isFirstLoad && !isReadOnly) {
 			// The code is single-use, and a Cloud sync may refresh the page while the GES sign-in is still running.
 			if (oneTimeCode) {
-				void router.pushPath("/");
+				const returnPath = getGesSignInReturnPath(window.location.href);
 				void initEnterprise(
 					apiUrlCreator.getAddEnterpriseWorkspaceUrl(oneTimeCode),
 					apiUrlCreator.getCloneEnterpriseCatalogsUrl(),
-				);
+					returnPath,
+					{ skipRefresh: true },
+				).then((result) => {
+					if (result?.cloningTargetName) {
+						if (isWeb) rememberGesCloneReturn(result.cloningTargetName, returnPath);
+						return landOnClone(
+							result.cloningTargetName,
+							() => void router.pushPath("/", undefined, { replace: true }),
+							{ replace: true },
+						);
+					}
+					return router.pushPath(result ? returnPath : "/", undefined, {
+						replace: true,
+					});
+				});
 			} else if (shouldInitGesCloud) {
 				void initEnterpriseCloudIfSignedIn(gesCloudUrl, router, apiUrlCreator);
 			} else if (isWeb && isGesCloudActive) {

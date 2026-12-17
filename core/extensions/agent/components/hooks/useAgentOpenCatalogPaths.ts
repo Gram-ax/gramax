@@ -4,7 +4,7 @@ import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogP
 import { useMemo } from "react";
 
 export const useAgentOpenCatalogPaths = (): { openCatalogName: string | null; openItemPath: string | null } => {
-	const articlePath = useArticlePropsStore((s) => s.data.ref.path);
+	const articlePath = useArticlePropsStore((s) => s?.data.ref.path);
 	const catalogName = useCatalogPropsStore((s) => s.data?.name);
 	const catalogPath = useCatalogPropsStore((s) => s.data?.basePath);
 	return useMemo(() => {

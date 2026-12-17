@@ -61,8 +61,9 @@ export const IconPicker = (props: IconPickerProps) => {
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
-		if (containerRef.current && !fixedHeight) {
-			setFixedHeight(containerRef.current.getBoundingClientRect().height);
+		const height = containerRef.current?.offsetHeight;
+		if (height && !fixedHeight) {
+			setFixedHeight(height);
 		}
 	}, []);
 

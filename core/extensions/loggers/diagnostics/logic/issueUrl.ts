@@ -1,5 +1,6 @@
 import { withVersion } from "@ext/errorHandlers/client/components/ErrorDetails";
 import traceCode from "@ext/loggers/diagnostics/logic/traceCode";
+import { scrubText } from "@ext/loggers/redactSecrets";
 
 const ISSUES_URL = "https://github.com/gram-ax/gramax/issues";
 
@@ -39,7 +40,7 @@ export const issueUrl = ({ details, traceId }: IssueDraft = {}): string => {
 
 	if (traceId) params.set(FIELD_TRACE_ID, traceCode(traceId));
 	// Fenced: GitHub renders the field as markdown and would flatten the stack's indents.
-	const record = withVersion(details ?? "").trim();
+	const record = scrubText(withVersion(details ?? "")).trim();
 	if (record) params.set(FIELD_LOGS, `\`\`\`\n${clip(record)}\n\`\`\``);
 
 	return `${ISSUES_URL}/new?${params.toString()}`;

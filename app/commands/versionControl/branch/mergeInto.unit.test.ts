@@ -1,4 +1,3 @@
-import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import mergeInto from "./mergeInto";
 
 const user = (mainBranchProtected: boolean) => ({
@@ -33,16 +32,17 @@ const run = (mainBranchProtected: boolean, branchName = "master", isMergeRequest
 		isMergeRequest,
 	});
 
-// A merge stopped on a conflict there is finished only by publishing into the branch nobody may
-// publish into: the reader was left on it with no way out.
-test("refuses an instant merge into the protected main branch", async () => {
+test("enables mergeTargetOnConflict for an instant merge into the protected main branch", async () => {
 	const merge = setup();
 
-	await expect(run(true)).rejects.toBeInstanceOf(DefaultError);
-	expect(merge).not.toHaveBeenCalled();
+	await run(true);
+
+	expect(merge).toHaveBeenCalledWith(
+		expect.objectContaining({ mergeTargetOnConflict: true, targetBranch: "master" }),
+	);
 });
 
-test("merges into the main branch when it is not protected, or through a merge request", async () => {
+test("does not enable mergeTargetOnConflict when target is unprotected, not main, or a merge request", async () => {
 	const merge = setup();
 
 	await run(false);
@@ -50,4 +50,7 @@ test("merges into the main branch when it is not protected, or through a merge r
 	await run(true, "feature");
 
 	expect(merge).toHaveBeenCalledTimes(3);
+	expect(merge).toHaveBeenNthCalledWith(1, expect.objectContaining({ mergeTargetOnConflict: false }));
+	expect(merge).toHaveBeenNthCalledWith(2, expect.objectContaining({ mergeTargetOnConflict: false }));
+	expect(merge).toHaveBeenNthCalledWith(3, expect.objectContaining({ mergeTargetOnConflict: false }));
 });

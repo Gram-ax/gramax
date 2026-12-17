@@ -31,6 +31,30 @@ fn set_mwindow_file_limit_once() {
 	});
 }
 
+/// Memory of a wasm module never shrinks: whatever libgit2 maps or caches stays in the page's footprint. The defaults
+/// for a 32-bit target (256 MB of pack windows, 256 MB of object cache) took the web's git worker to 0.86 GB on the
+/// RSHB catalogs.
+#[cfg(target_family = "wasm")]
+#[inline(always)]
+fn bound_memory_once() {
+	const MAPPED_LIMIT: usize = 32 * 1024 * 1024;
+	const WINDOW_SIZE: usize = 8 * 1024 * 1024;
+	const CACHE_MAX_SIZE: isize = 16 * 1024 * 1024;
+
+	static SET_OPT: std::sync::Once = std::sync::Once::new();
+
+	SET_OPT.call_once(|| unsafe {
+		let results = [
+			git2::opts::set_mwindow_mapped_limit(MAPPED_LIMIT),
+			git2::opts::set_mwindow_size(WINDOW_SIZE),
+			git2::opts::set_cache_max_size(CACHE_MAX_SIZE),
+		];
+		for err in results.into_iter().filter_map(|result| result.err()) {
+			error!("failed to bound libgit2 memory: {err}");
+		}
+	});
+}
+
 /// Bounds every socket read and write of libgit2, so a server that stops answering mid-transfer
 /// (or mid TLS handshake) fails the operation instead of blocking the thread — and the repository
 /// lock it holds — forever. The connect timeout stays at libgit2's default (0, the OS limit): a
@@ -83,6 +107,8 @@ impl<'r, C: Creds> Repo<'r, C> {
 	pub fn open<P: AsRef<Path>>(path: P, creds: C) -> Result<Self> {
 		#[cfg(not(target_family = "wasm"))]
 		set_mwindow_file_limit_once();
+		#[cfg(target_family = "wasm")]
+		bound_memory_once();
 
 		init_network_timeouts();
 
@@ -104,7 +130,15 @@ impl<'r, C: Creds> Repo<'r, C> {
 			repo.config()?.set_bool("core.fileMode", false)?;
 		}
 
-		Ok(Self(RefOrMut::Owned(repo), creds))
+		let is_bare = repo.is_bare();
+		let repo = Self(RefOrMut::Owned(repo), creds);
+		if !is_bare {
+			if let Err(err) = repo.ensure_trash_ignored() {
+				warn!(target: TAG, "can't write trash patterns to .git/info/exclude: {err}");
+			}
+		}
+
+		Ok(repo)
 	}
 
 	pub fn reopen(&mut self) -> Result<()> {
@@ -117,24 +151,27 @@ impl<'r, C: Creds> Repo<'r, C> {
 
 		crate::ext::lfs::lfs_init_once();
 
-		let repo = git2::Repository::init(path)?;
-
-		{
-			let mut index = repo.index()?;
-			let signature = creds.signature()?;
-			index.add_all(["."], IndexAddOption::DEFAULT, None)?;
-			index.write()?;
-			let oid = index.write_tree()?;
-			if let Ok(parent) = repo.head().and_then(|head| head.peel_to_commit()) {
-				repo.commit(Some("HEAD"), &signature, &signature, "init", &repo.find_tree(oid)?, &[&parent])?;
-			} else {
-				repo.commit(Some("HEAD"), &signature, &signature, "init", &repo.find_tree(oid)?, &[])?;
-			}
-		}
-
-		let repo = Self(RefOrMut::Owned(repo), creds);
+		let repo = Self(RefOrMut::Owned(git2::Repository::init(path)?), creds);
 		repo.ensure_objects_dir_exists()?;
 		repo.ensure_trash_ignored()?;
+
+		{
+			let mut index = repo.0.index()?;
+			let signature = repo.1.signature()?;
+			let workdir = repo.0.workdir().ok_or(crate::error::Error::NoWorkdir)?;
+			index.add_all(["."], IndexAddOption::DEFAULT, Some(&mut crate::actions::add::skip_unstageable(workdir)))?;
+			index.write()?;
+			let oid = index.write_tree()?;
+			if let Ok(parent) = repo.0.head().and_then(|head| head.peel_to_commit()) {
+				repo
+					.0
+					.commit(Some("HEAD"), &signature, &signature, "init", &repo.0.find_tree(oid)?, &[&parent])?;
+			} else {
+				repo
+					.0
+					.commit(Some("HEAD"), &signature, &signature, "init", &repo.0.find_tree(oid)?, &[])?;
+			}
+		}
 
 		Ok(repo)
 	}
@@ -193,34 +230,33 @@ impl<C: Creds> Repo<'_, C> {
 	}
 
 	pub(crate) fn ensure_trash_ignored(&self) -> Result<()> {
-		#[cfg(target_os = "macos")]
-		{
-			use std::fs::File;
-			use std::io::Read;
-			use std::io::Write;
+		use std::fs::File;
+		use std::io::Write;
 
-			const TRASH: [&str; 1] = ["**/.DS_Store"];
+		const TRASH: [&str; 1] = ["**/.DS_Store"];
 
-			let exclude_file_path = self.0.path().join("info/exclude");
-			std::fs::create_dir_all(exclude_file_path.parent().unwrap())?;
-			let mut file = File::options().append(true).read(true).create(true).open(&exclude_file_path)?;
-			let mut exclude = String::new();
-			file.read_to_string(&mut exclude)?;
+		let exclude_file_path = self.0.path().join("info/exclude");
+		let exclude = match std::fs::read_to_string(&exclude_file_path) {
+			Ok(content) => content,
+			Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+			Err(err) => return Err(err.into()),
+		};
 
-			let mut append_exclude = String::new();
+		let mut append_exclude = String::new();
 
-			for pattern in TRASH {
-				if !exclude.lines().any(|line| line == pattern) {
-					append_exclude.push('\n');
-					append_exclude.push_str(pattern);
-				}
-			}
-
-			if !append_exclude.is_empty() {
+		for pattern in TRASH {
+			if !exclude.lines().any(|line| line == pattern) {
 				append_exclude.push('\n');
-				info!(target: TAG, "found useless files {TRASH:?}; writing to .git/info/exclude:\n{append_exclude}");
-				file.write_all(append_exclude.as_bytes())?;
+				append_exclude.push_str(pattern);
 			}
+		}
+
+		if !append_exclude.is_empty() {
+			append_exclude.push('\n');
+			std::fs::create_dir_all(exclude_file_path.parent().unwrap())?;
+			let mut file = File::options().append(true).create(true).open(&exclude_file_path)?;
+			info!(target: TAG, "writing trash patterns {TRASH:?} to .git/info/exclude:\n{append_exclude}");
+			file.write_all(append_exclude.as_bytes())?;
 		}
 
 		Ok(())

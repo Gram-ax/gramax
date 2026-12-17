@@ -4,8 +4,8 @@ import { useSetting } from "@ext/settings/logic/hooks";
 import { usePlatform } from "./usePlatform";
 
 export const useEditorUrl = (): string => {
-	const { isWeb } = usePlatform();
+	const { isWeb, isTauri } = usePlatform();
 	const workspace = WorkspaceService.current();
 	const [endpoint] = useSetting("services.web-editor.endpoint");
-	return getClientDomain(isWeb ? workspace?.webEditorUrl : endpoint);
+	return getClientDomain(isTauri ? endpoint : isWeb ? workspace?.webEditorUrl : undefined);
 };

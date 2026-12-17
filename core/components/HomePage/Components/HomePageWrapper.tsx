@@ -1,3 +1,4 @@
+import { HomeFloatingPanelLayout } from "@components/HomePage/AgentChat/HomeFloatingPanelLayout";
 import { breakpointClassNames } from "@components/HomePage/Components/breakpointClassNames";
 import { HomeLayoutEditBarSlotContext } from "@components/HomePage/HomeLayoutEditBarSlot";
 import { HomeScrollContext, useHomeScrollOwner } from "@components/HomePage/scroll/useHomeScroll";
@@ -22,20 +23,22 @@ export const HomePageWrapper = ({ children }: { children: React.ReactNode }) => 
 	const [editBarSlot, setEditBarSlot] = useState<HTMLElement | null>(null);
 	const editBarSlotValue = useMemo(() => ({ slot: editBarSlot, setSlot: setEditBarSlot }), [editBarSlot]);
 	return (
-		<div
-			className={`${homePageWrapperClassName} ${breakpointClassNames[breakpoint]}`}
-			style={{ "--home-titlebar-offset": titlebarOffset } as React.CSSProperties}
-		>
-			<LegacyScrollShadowContainer
-				className="flex flex-col shadow-scroll h-full"
-				contentProps={{ role: "region", "aria-label": t("home") }}
-				ref={ref}
-				shadowTopClassName="top-shadow"
+		<HomeFloatingPanelLayout>
+			<div
+				className={`${homePageWrapperClassName} ${breakpointClassNames[breakpoint]}`}
+				style={{ "--home-titlebar-offset": titlebarOffset } as React.CSSProperties}
 			>
-				<HomeLayoutEditBarSlotContext.Provider value={editBarSlotValue}>
-					<HomeScrollContext.Provider value={scroll}>{children}</HomeScrollContext.Provider>
-				</HomeLayoutEditBarSlotContext.Provider>
-			</LegacyScrollShadowContainer>
-		</div>
+				<LegacyScrollShadowContainer
+					className="flex flex-col shadow-scroll h-full"
+					contentProps={{ role: "region", "aria-label": t("home") }}
+					ref={ref}
+					shadowTopClassName="top-shadow"
+				>
+					<HomeLayoutEditBarSlotContext.Provider value={editBarSlotValue}>
+						<HomeScrollContext.Provider value={scroll}>{children}</HomeScrollContext.Provider>
+					</HomeLayoutEditBarSlotContext.Provider>
+				</LegacyScrollShadowContainer>
+			</div>
+		</HomeFloatingPanelLayout>
 	);
 };

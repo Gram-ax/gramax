@@ -33,6 +33,8 @@ const sourcesAPI: Record<
 		new ConfluenceCloudAPI(data as ConfluenceCloudSourceData, authServiceUrl),
 
 	Notion: (data, authServiceUrl) => new NotionAPI(data as NotionSourceData, authServiceUrl),
+
+	"GES Cloud site": () => null,
 };
 
 export default sourcesAPI;

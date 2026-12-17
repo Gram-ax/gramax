@@ -21,6 +21,7 @@ import type {
 	TreeReadScope,
 } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type { FrozenConflictSide, IncomingCommit } from "@ext/git/core/GitConflict/model/ArticleConflict";
+import { timeFromUtc } from "@ext/git/core/GitMergeRequest/logic/mergeRequestTime";
 import type { CreateMergeRequest, MergeRequest } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import type { Signature } from "@ext/git/core/model/Signature";
 import type { VersionControlInfo } from "@ext/VersionControl/model/VersionControlInfo";
@@ -432,14 +433,6 @@ const intoMergeRequest = (data: any): MergeRequest => {
 			...AuthorInfoCodec.deserialize(a.user),
 		})),
 	};
-};
-
-const tz = new Date().getTimezoneOffset() / 60;
-const timeFromUtc = (time: Date | string) => {
-	if (!time) return null;
-	const utc = time instanceof Date ? time : new Date(time.replace(" ", "T"));
-	utc.setHours(utc.getHours() - tz);
-	return utc;
 };
 
 export const formatTime = (time: Date) => {

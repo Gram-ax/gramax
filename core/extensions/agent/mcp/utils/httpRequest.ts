@@ -1,6 +1,7 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import resolveModule from "@app/resolveModule/frontend";
 import Path from "@core/FileProvider/Path/Path";
+import safeDecode from "@core/utils/safeDecode";
 import assert from "assert";
 import { agentConfig } from "../../core/agentConfig";
 import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
@@ -28,6 +29,7 @@ export type HttpRequestResult = {
 	body: string;
 	filename: string;
 	contentType?: string;
+	attachment?: boolean;
 	bytes?: Uint8Array;
 };
 
@@ -96,7 +98,7 @@ export class HttpRequest {
 				{ method, headers, body },
 				{ timeout: { type: "on", ms: timeoutMs } },
 			);
-			if (response) return HttpRequest._fromResponse(url, response);
+			if (response) return HttpRequest.fromResponse(url, response);
 		}
 
 		return HttpRequest._fetch(url, method, headers, body, timeoutMs);
@@ -127,10 +129,10 @@ export class HttpRequest {
 			timeoutMs != null && typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
 				? AbortSignal.timeout(timeoutMs)
 				: undefined;
-		return HttpRequest._fromResponse(url, await fetch(url, { method, headers, body, signal }));
+		return HttpRequest.fromResponse(url, await fetch(url, { method, headers, body, signal }));
 	}
 
-	private static async _fromResponse(url: string, response: Response): Promise<HttpRequestResult> {
+	static async fromResponse(url: string, response: Response): Promise<HttpRequestResult> {
 		const contentType = response.headers.get("content-type") ?? undefined;
 		const contentDisposition = response.headers.get("content-disposition") ?? undefined;
 		HttpRequest._assertDownloadSize(url, Number(response.headers.get("content-length")) || 0);
@@ -138,8 +140,9 @@ export class HttpRequest {
 			status: response.status,
 			statusText: response.statusText ?? "",
 			ok: response.status >= 200 && response.status < 300,
-			filename: HttpRequest._filename(url, contentDisposition),
+			filename: HttpRequest._filename(response.url || url, contentDisposition),
 			contentType,
+			attachment: /^attachment\b/i.test(contentDisposition ?? ""),
 		};
 		const bytes = await HttpRequest._readBody(url, response);
 		if (HttpRequest.isTextContentType(contentType)) {
@@ -175,7 +178,7 @@ export class HttpRequest {
 	private static _filename(url: string, contentDisposition?: string): string {
 		const fromHeader = /filename\*?=(?:UTF-8''|"?)([^";]+)/i.exec(contentDisposition ?? "")?.[1];
 		const fromUrl = new Path(new URL(url).pathname).nameWithExtension ?? "";
-		const name = (fromHeader ? decodeURIComponent(fromHeader.trim()) : fromUrl).replace(/[/\\]/g, "_");
+		const name = safeDecode(fromHeader?.trim() || fromUrl).replace(/[/\\\p{Cc}]/gu, "_");
 		return new Path(name).extension ? name : "download.bin";
 	}
 }

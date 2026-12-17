@@ -33,7 +33,7 @@ describe("Article of all elements in the standard format", () => {
 	test("saving the article changes not a single byte", async () => {
 		const { parser, context, content } = await readGoldenArticle();
 
-		const { editTree } = await parser.parse(content, context);
-		expect(await new MarkdownFormatter().render(editTree, context)).toEqual(content);
+		const { tree } = await parser.parse(content, context);
+		expect(await new MarkdownFormatter().render(tree, context)).toEqual(content);
 	});
 });

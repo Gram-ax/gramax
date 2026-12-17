@@ -3,10 +3,9 @@ import { act, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import Note, { NoteType, noteFoundElementBeforeHighlightHandler, noteIcons } from "./Note";
 
-jest.mock("@components/Atoms/Icon", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: ({ code }: { code: string }) => require("react").createElement("i", { "data-icon": code }),
+jest.mock("@ui-kit/Icon", () => ({
+	...jest.requireActual("@ui-kit/Icon"),
+	Icon: ({ icon }: { icon: string }) => require("react").createElement("i", { "data-icon": icon }),
 }));
 
 const note = (props: Record<string, unknown>) =>

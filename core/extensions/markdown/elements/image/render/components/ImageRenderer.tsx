@@ -11,6 +11,7 @@ import useObjectUrl from "@core-ui/hooks/useObjectUrl";
 import { cn } from "@core-ui/utils/cn";
 import getAdjustedSize from "@core-ui/utils/getAdjustedSize";
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import { isNonCropped } from "@ext/markdown/elements/image/edit/logic/imageEditorMethods";
 import type { Crop, ImageObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
@@ -67,30 +68,32 @@ const ImageR = forwardRef<HTMLImageElement, ImageRProps>((props, ref) => {
 	} = useContext(ImageContext);
 
 	return (
-		<div className="image-container flex max-w-full relative justify-center rounded-sm" data-focusable="true">
-			<Image
-				alt={alt}
-				id={id}
-				modalEdit={openEditor}
-				modalTitle={title}
-				objects={objects}
-				onError={onError}
-				realSrc={realSrc}
-				ref={ref}
-				src={src}
-			/>
-			<div className="object-container isolate">
-				{isLoaded && (
-					<ObjectRenderer
-						editable={false}
-						imageRef={ref as RefObject<HTMLImageElement>}
-						objects={objects}
-						originalWidth={width}
-						parentRef={imageContainerRef}
-					/>
-				)}
+		<BlockFrame asChild>
+			<div className="image-container flex max-w-full relative justify-center rounded-sm">
+				<Image
+					alt={alt}
+					id={id}
+					modalEdit={openEditor}
+					modalTitle={title}
+					objects={objects}
+					onError={onError}
+					realSrc={realSrc}
+					ref={ref}
+					src={src}
+				/>
+				<div className="object-container isolate">
+					{isLoaded && (
+						<ObjectRenderer
+							editable={false}
+							imageRef={ref as RefObject<HTMLImageElement>}
+							objects={objects}
+							originalWidth={width}
+							parentRef={imageContainerRef}
+						/>
+					)}
+				</div>
 			</div>
-		</div>
+		</BlockFrame>
 	);
 });
 

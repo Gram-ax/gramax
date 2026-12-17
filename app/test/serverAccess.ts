@@ -2,7 +2,7 @@ import { type CommandTree, createCommands } from "@app/commands";
 import getApp from "@app/node/app";
 import TestContext from "@app/test/TestContext";
 import type Application from "@app/types/Application";
-import type { Command } from "@app/types/Command";
+import { Command } from "@app/types/Command";
 import type ApiRequest from "@core/Api/ApiRequest";
 import type ApiResponse from "@core/Api/ApiResponse";
 import ApiMiddleware from "@core/Api/middleware/ApiMiddleware";
@@ -78,6 +78,11 @@ export class PortalUser extends User {
 export const docRoot = (title: string, extra = "") => `title: ${title}\nurl: ${title}\n${extra}\n`;
 
 export const articleMd = (title: string, body = "body") => `---\ntitle: ${title}\n---\n\n${body}\n`;
+
+type CommandGroup = { [name: string]: Command<unknown, unknown> | CommandGroup };
+
+export const collectCommands = (tree: CommandGroup): Command<unknown, unknown>[] =>
+	Object.values(tree).flatMap((entry) => (entry instanceof Command ? [entry] : collectCommands(entry)));
 
 /** A throwaway directory holding `workspace/` (the served workspace root) and files next to it. */
 export const createSandbox = (workspaceFiles: Record<string, string>, outsideFiles: Record<string, string> = {}) => {

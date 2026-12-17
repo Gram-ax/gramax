@@ -487,7 +487,7 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.merge(mockGitSourceData, { theirs: "B" });
 
 							expect(conflictPaths(conflictFiles)).toContainEqual({
-								ancestor: null,
+								ancestor: "1.txt",
 								ours: "2.txt",
 								theirs: "2.txt",
 							});
@@ -516,7 +516,7 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.merge(mockGitSourceData, { theirs: "B" });
 
 							expect(conflictPaths(conflictFiles)).toContainEqual({
-								ancestor: null,
+								ancestor: "1.txt",
 								ours: "2.txt",
 								theirs: "2.txt",
 							});
@@ -547,7 +547,7 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.merge(mockGitSourceData, { theirs: "B" });
 
 							expect(conflictPaths(conflictFiles)).toContainEqual({
-								ancestor: null,
+								ancestor: "1.txt",
 								ours: "2.txt",
 								theirs: "2.txt",
 							});
@@ -576,7 +576,7 @@ describe("GitCommands", () => {
 							const conflictFiles = await git.merge(mockGitSourceData, { theirs: "B" });
 
 							expect(conflictPaths(conflictFiles)).toContainEqual({
-								ancestor: null,
+								ancestor: "1.txt",
 								ours: "2.txt",
 								theirs: "2.txt",
 							});
@@ -725,7 +725,7 @@ describe("GitCommands", () => {
 
 				const conflictFiles = await git.merge(mockGitSourceData, { theirs: "B" });
 
-				expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: null, ours: "2.txt", theirs: "2.txt" }]);
+				expect(conflictPaths(conflictFiles)).toEqual([{ ancestor: "1.txt", ours: "2.txt", theirs: "2.txt" }]);
 				expect(await dfp.exists(repPath("1.txt"))).toBeFalsy();
 				expect(await dfp.exists(repPath("2.txt"))).toBeTruthy();
 				expect(await dfp.read(repPath("2.txt"))).toEqual(

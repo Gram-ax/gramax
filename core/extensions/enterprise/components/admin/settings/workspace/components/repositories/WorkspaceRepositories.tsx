@@ -9,6 +9,7 @@ import { SettingsSection } from "@ext/enterprise/components/admin/ui-kit/Setting
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import { useRowSelectionWithData } from "@ext/enterprise/components/admin/ui-kit/table/useRowSelection";
 import t from "@ext/localization/locale/translate";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 import { Counter } from "@ui-kit/Counter";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceSettings } from "../../types/WorkspaceComponent";
@@ -81,10 +82,11 @@ export function WorkspaceRepositories({
 	return (
 		<SettingsSection
 			count={
-				<Counter className="font-medium" size="lg" variant="text">
+				<Counter className="font-medium" size="sm" variant="text">
 					{localSettings.git.source.repos?.length ?? 0}
 				</Counter>
 			}
+			description={t("enterprise.admin.workspace.repositories.description")}
 			title={t("enterprise.admin.workspace.repositories.title")}
 		>
 			<SelectableTable<Repository>
@@ -92,6 +94,20 @@ export function WorkspaceRepositories({
 				data={tableData}
 				getRowId={getRepoRowId}
 				onRowSelectionChange={setRowSelection}
+				renderEmptyState={(searchQuery) => (
+					<SettingsEmptyState
+						className="min-h-0 py-8"
+						description={
+							searchQuery
+								? t("settings-empty.search-by-name", { query: searchQuery })
+								: t("settings-empty.workspace-repos.description")
+						}
+						icon={searchQuery ? "search-x" : "git-branch"}
+						opticalCenter={false}
+						size="sm"
+						title={t(searchQuery ? "settings-empty.search.title" : "settings-empty.workspace-repos.title")}
+					/>
+				)}
 				rowSelection={rowSelection}
 				searchColumnId={catalogColumnId}
 				searchPlaceholder={t("enterprise.admin.resources.find")}

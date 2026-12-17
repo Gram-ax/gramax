@@ -1,23 +1,28 @@
 import type { AppConfig } from "@app/config/AppConfig";
 import resolveBackendModule from "@app/resolveModule/backend";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
+import { setWebCatalogsDb } from "@app/resolveModule/rustcall/WebCatalogChanges";
+import { mountCatalogsDb } from "@core/CatalogsDb/CatalogsDb";
 import { span, traced } from "@ext/loggers/opentelemetry";
 import type { CreateSearcherManagerArgs } from "@ext/serach/createSearcherManager";
+import { SEARCH_INDEX_BASE } from "@ext/serach/modulith/consts";
 import {
 	buildIdentity,
-	cacheVerifyShare,
 	createModulithFileProviders,
 	createModulithService,
+	parseCacheWatchdog,
 	removeOldSearchFolder,
 	searchDataBase,
 } from "@ext/serach/modulith/createModulithService";
 import ModulithChatBotSearcher from "@ext/serach/modulith/ModulithChatBotSearcher";
 import { ModulithSearcher } from "@ext/serach/modulith/ModulithSearcher";
+import { removeLegacyIndex } from "@ext/serach/modulith/removeLegacyIndex";
 import { RemoteModulithSearchClient } from "@ext/serach/modulith/search/RemoteModulithSearchClient";
 import SearcherManager from "@ext/serach/SearcherManager";
 import { UnavailableSearcher } from "@ext/serach/UnavailableSearcher";
 
 export const createSearcherManager = async ({
+	relations,
 	parser,
 	parserContextFactory,
 	wm,
@@ -30,9 +35,15 @@ export const createSearcherManager = async ({
 	return await traced("web-search-create", async () => {
 		try {
 			const published = getExecutingEnvironment() === "static";
-			const fileProviders = createModulithFileProviders(config.paths.data, searchDataBase(published));
+			const searchFolder = createModulithFileProviders(config.paths.data, searchDataBase(published));
+			const fileProviders = published
+				? searchFolder
+				: createModulithFileProviders(config.paths.data, SEARCH_INDEX_BASE);
 			if (!published) await removeOldSearchFolder(config.paths.data);
+			if (!published) await removeLegacyIndex(searchFolder.articleStorageFileProvider);
 			const localClient = await resolveBackendModule("getModulithSearchClient")(fileProviders);
+			if (getExecutingEnvironment() === "web" && localClient.catalogsDb) setWebCatalogsDb(localClient.catalogsDb);
+			if (global.VITE_ENVIRONMENT !== "test" && localClient.catalogsDb) mountCatalogsDb(localClient.catalogsDb);
 			const resourceParseClient = await resolveBackendModule("getResourceParseClient")();
 			const modulithService = await createModulithService({
 				wm,
@@ -41,15 +52,13 @@ export const createSearcherManager = async ({
 				resourceParseClient,
 				localClient,
 				builtCatalogsStorage: fileProviders.articleStorageFileProvider,
-				parseCacheStorage: published ? undefined : fileProviders.articleStorageFileProvider,
+				parseCacheStorage: published ? undefined : searchFolder.articleStorageFileProvider,
 				buildIdentity: buildIdentity(config),
-				cacheVerifyShare: cacheVerifyShare(),
+				parseCacheWatchdog: parseCacheWatchdog(),
 				tablesManager,
 				resourceSearchEnabled: config.search.resourceSearchEnabled,
-				// The index lives in memory, and each commit serializes it whole
-				pauseResourceParsingOnCommit: true,
 			});
-
+			relations.cachedBy((catalog) => modulithService.cachedLinks(catalog));
 			return new SearcherManager(new ModulithSearcher(modulithService), chatBotSearcher);
 		} catch (error) {
 			span()?.recordException(error instanceof Error ? error : new Error(String(error)));

@@ -91,7 +91,7 @@ const shownFragment = async () => {
 	const article = docs.findItemByItemPath<Article>(new Path("docs/a.md"));
 	await article.parsedContent.write(() => null);
 	await parseContent(article, docs, ctx, fixture.app.parser, fixture.app.parserContextFactory);
-	return article.parsedContent.read((parsed) => JSON.stringify(parsed.editTree));
+	return article.parsedContent.read((parsed) => JSON.stringify(parsed.tree));
 };
 
 /** What a page of the workspace asks of the feature, all at once. */

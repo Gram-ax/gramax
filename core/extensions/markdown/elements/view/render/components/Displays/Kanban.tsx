@@ -2,6 +2,7 @@ import WidthWrapper from "@components/WidthWrapper/WidthWrapper";
 // biome-ignore lint/style/noRestrictedImports: the styled block holds the `rotate` keyframes CustomDragLayer animates, which Tailwind would push into global CSS under that generic name
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import Column from "@ext/markdown/elements/view/render/components/Displays/Helpers/Kanban/Column";
 import { CustomDragLayer } from "@ext/markdown/elements/view/render/components/Displays/Helpers/Kanban/CustomDragLayer";
@@ -57,27 +58,29 @@ const Kanban = (props: KanbanProps) => {
 		<DndProvider backend={backend} options={options}>
 			<div className="tree-root">
 				<WidthWrapper>
-					<div className={className} data-focusable="true">
-						<BlockCommentView commentId={commentId}>
-							<div className="kanban-wrapper">
-								{data.map((group, index) => {
-									if (!group.subgroups) return null;
-									return (
-										<Column
-											cards={group.subgroups?.[0].articles}
-											disabled={disabled}
-											id={index}
-											key={group.group?.[0]}
-											name={getGroupTitle(group, catalogProperties)}
-											onCardDrop={onCardDrop}
-											updateProperty={updateHandler}
-										/>
-									);
-								})}
-							</div>
-							<CustomDragLayer />
-						</BlockCommentView>
-					</div>
+					<BlockFrame asChild>
+						<div className={className}>
+							<BlockCommentView commentId={commentId}>
+								<div className="kanban-wrapper">
+									{data.map((group, index) => {
+										if (!group.subgroups) return null;
+										return (
+											<Column
+												cards={group.subgroups?.[0].articles}
+												disabled={disabled}
+												id={index}
+												key={group.group?.[0]}
+												name={getGroupTitle(group, catalogProperties)}
+												onCardDrop={onCardDrop}
+												updateProperty={updateHandler}
+											/>
+										);
+									})}
+								</div>
+								<CustomDragLayer />
+							</BlockCommentView>
+						</div>
+					</BlockFrame>
 				</WidthWrapper>
 			</div>
 		</DndProvider>

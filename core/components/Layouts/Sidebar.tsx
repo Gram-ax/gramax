@@ -1,4 +1,5 @@
 import { classNames } from "@components/libs/classNames";
+// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import type { ReactNode } from "react";
@@ -20,7 +21,7 @@ const Sidebar = (props: SidebarProps) => {
 			<div className="article-title">
 				{leftActions?.length > 0 && <div className="sidebar-left-actions actions">{leftActions}</div>}
 				{title && (
-					<div className="title" title={title}>
+					<div className="title">
 						<TextOverflowTooltip className="inline-flex">{title}</TextOverflowTooltip>
 					</div>
 				)}
@@ -54,7 +55,6 @@ export default styled(Sidebar)`
 	.title {
 		white-space: nowrap;
 		overflow: hidden;
-		text-overflow: ellipsis;
 		width: 100%;
 	}
 

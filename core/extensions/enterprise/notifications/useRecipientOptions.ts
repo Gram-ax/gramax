@@ -3,6 +3,7 @@ import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import type { GroupsSettings } from "@ext/enterprise/components/admin/settings/groups/types/GroupsComponentTypes";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import EnterpriseService from "@ext/enterprise/EnterpriseService";
+import { toDirectoryUserOption } from "@ext/enterprise/notifications/directoryUserOption";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import t from "@ext/localization/locale/translate";
 import { Level, traced } from "@ext/loggers/opentelemetry";
@@ -61,10 +62,7 @@ export const useRecipientOptions = () => {
 					enterpriseApi.getUsers(searchQuery, token),
 				);
 				return {
-					options: users.map((user) => ({
-						value: user.email,
-						label: `${user.email}${user.name ? ` (${user.name})` : ""}`.trim(),
-					})),
+					options: users.map(toDirectoryUserOption),
 				};
 			} catch {
 				return { options: [] };

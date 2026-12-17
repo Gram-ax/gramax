@@ -85,7 +85,6 @@ const CreateArticleComponent = (props: CreateArticleProps) => {
 					iconFw={false}
 					iconIsLoading={isLoading}
 					iconPlace={item ? "top" : "right"}
-					iconViewBox="3 3 18 18"
 					textSize={item ? null : TextSize.M}
 				/>
 			</StyledButton>

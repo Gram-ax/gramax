@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { md } from "@utils/utils";
 import { editorTest } from "@web/fixtures/editor.fixture";
 import { exportArticleToDocx } from "@web/utils/docxExport";
@@ -24,7 +24,7 @@ const LAUNCH_PLAN = md`
 	\`\`\`
 `;
 
-const gantt = (page: Page) => page.getByRole("img", { name: TITLE });
+const gantt = (scope: Page | Locator) => scope.getByRole("img", { name: TITLE });
 
 editorTest.describe("Gantt diagram", () => {
 	editorTest("draws a mermaid gantt as the Gramax Gantt", async ({ editor, sharedPage }) => {
@@ -37,12 +37,11 @@ editorTest.describe("Gantt diagram", () => {
 			await expect(gantt(sharedPage).getByText(status, { exact: true })).toBeVisible();
 	});
 
-	editorTest("opens the Gantt full screen on double click", async ({ editor, sharedPage }) => {
+	editorTest("opens the Gantt full screen on double click", async ({ editor, basePage, sharedPage }) => {
 		await editor.setMarkdown(LAUNCH_PLAN);
 		await gantt(sharedPage).dblclick();
 
-		await expect(gantt(sharedPage)).toHaveCount(2);
-		await expect(gantt(sharedPage).last().getByText("Анализ и ТЗ", { exact: true })).toBeVisible();
+		await expect(gantt(basePage.modal).getByText("Анализ и ТЗ", { exact: true })).toBeVisible();
 	});
 
 	editorTest("previews the Gantt in the code window", async ({ editor, sharedPage }) => {
@@ -64,8 +63,6 @@ editorTest.describe("Gantt diagram", () => {
 		await editor.setMarkdown(LAUNCH_PLAN);
 		await expect(gantt(sharedPage)).toBeVisible();
 
-		await sharedPage.getByTestId("article-actions").click();
-		await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
 		const docx = await exportArticleToDocx(sharedPage);
 		const [picture] = Object.keys(docx.files).filter((path) => /^word\/media\/.*\.png$/.test(path));
 		const png = await docx.file(picture).async("base64");

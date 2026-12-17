@@ -136,10 +136,12 @@ catalogTest.describe("Wide table in a printed OpenAPI description", () => {
 		await basePage.waitForLoad();
 		await expect(sharedPage.getByTestId("open-api")).toBeVisible();
 
-		await sharedPage.getByTestId("catalog-actions").click();
-		await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
-		await sharedPage.getByRole("menuitem", { name: /Catalog to PDF/i }).click();
-		await sharedPage.getByRole("button", { name: /Open print dialog/i }).click();
+		await sharedPage.getByRole("button", { name: "Share", exact: true }).click();
+		const exportPopover = sharedPage.getByRole("dialog");
+		await exportPopover.getByRole("radio", { name: "Export", exact: true }).click();
+		await exportPopover.getByRole("tab", { name: "Catalog", exact: true }).click();
+		await exportPopover.getByRole("radio", { name: "PDF", exact: true }).click();
+		await sharedPage.getByRole("button", { name: /^Download PDF$/ }).click();
 		// biome-ignore lint/plugin: the print preview is a plain container with no role to select by
 		await expect(sharedPage.locator(".print-debug-preview")).toBeVisible({ timeout: PRINT_PREVIEW });
 

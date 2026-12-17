@@ -5,6 +5,7 @@ import type { RoleValue } from "@ext/enterprise/components/admin/settings/member
 import type { GroupSource } from "@ext/enterprise/components/admin/settings/workspace/components/access/components/group/types/GroupTypes";
 import t from "@ext/localization/locale/translate";
 import type { ColumnDef } from "@ui-kit/DataTable";
+import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 
 export const groupColumnId = "group";
 
@@ -22,14 +23,17 @@ export const groupColumn = <T,>(opts: GroupColumnOptions<T>): ColumnDef<T> => ({
 	id: groupColumnId,
 	accessorFn: opts.getLabel,
 	header: opts.header ?? t("name"),
+	meta: { cellClassName: "w-full" },
 	cell: ({ row }) => {
 		const item = row.original;
 
 		const label = opts.getLabel(item);
 
 		return (
-			<div className="flex items-center gap-1.5">
-				<span>{label}</span>
+			<div className="flex w-0 min-w-full items-center gap-1.5 [&>*:not(:first-child)]:shrink-0">
+				<TextOverflowTooltip className="min-w-0" tooltipClassName="break-words">
+					{label}
+				</TextOverflowTooltip>
 				{opts.getSource && (
 					<GroupTypeBadge
 						group={{ id: opts.getId(item), source: opts.getSource(item) }}

@@ -17,8 +17,11 @@ jest.mock("@ext/security/logic/Permission/components/PermissionService", () => (
 }));
 
 const NO_ATTACH: AttachFiles = {
-	attachFiles: () => {},
+	attachFiles: () => Promise.resolve([]),
 	detachFile: () => {},
+	dropAttachment: () => {},
+	restoreAttachment: () => {},
+	deleteAttachmentFile: () => {},
 	isAttaching: () => false,
 	fileError: null,
 	setFileError: () => {},

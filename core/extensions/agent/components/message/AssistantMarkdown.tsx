@@ -11,7 +11,7 @@ import { useAgentSecretNames } from "@ext/agent/components/utils/secret/useAgent
 import SimpleMarkdownParser from "@ext/markdown/core/Parser/SimpleMarkdownParser";
 import getComponents from "@ext/markdown/core/render/components/getComponents/getComponents";
 import Renderer from "@ext/markdown/core/render/components/Renderer";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
+import type { JSONContent } from "@tiptap/core";
 import { useEffect, useMemo, useState } from "react";
 
 const simpleParser = new SimpleMarkdownParser();
@@ -22,7 +22,7 @@ type Props = {
 };
 
 export const AssistantMarkdown = ({ text, className }: Props) => {
-	const [renderTree, setRenderTree] = useState<RenderableTreeNodes | null>(null);
+	const [view, setView] = useState<JSONContent | null>(null);
 	const components = useMemo(
 		() => ({
 			...getComponents(),
@@ -38,7 +38,7 @@ export const AssistantMarkdown = ({ text, className }: Props) => {
 	useEffect(() => {
 		let disposed = false;
 		if (!text.trim()) {
-			setRenderTree(null);
+			setView(null);
 			return;
 		}
 
@@ -46,12 +46,12 @@ export const AssistantMarkdown = ({ text, className }: Props) => {
 			.parse(text)
 			.then((tree) => {
 				if (!disposed) {
-					setRenderTree(highlightSecretsInChatMessage(tree, knownSecretNames ?? []));
+					setView(highlightSecretsInChatMessage(tree, knownSecretNames ?? []));
 				}
 			})
 			.catch(() => {
 				if (!disposed) {
-					setRenderTree(null);
+					setView(null);
 				}
 			});
 		return () => {
@@ -59,7 +59,7 @@ export const AssistantMarkdown = ({ text, className }: Props) => {
 		};
 	}, [text, knownSecretNames]);
 
-	if (!renderTree) {
+	if (!view) {
 		return (
 			<div
 				className={cn(
@@ -81,7 +81,7 @@ export const AssistantMarkdown = ({ text, className }: Props) => {
 				<AgentChatTooltipProvider>
 					<MinimizedArticleStyled>
 						<div className={classNames("article-body", {}, ["popup-article"])}>
-							{Renderer(renderTree, { components })}
+							{Renderer(view, { components })}
 						</div>
 					</MinimizedArticleStyled>
 				</AgentChatTooltipProvider>

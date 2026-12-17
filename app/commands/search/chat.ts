@@ -3,7 +3,9 @@ import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import isCatalogListed from "@core/FileStructue/Catalog/isCatalogListed";
+import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { ContentLanguage } from "@ext/localization/core/model/Language";
+import t from "@ext/localization/locale/translate";
 import { getAccessibleCatalogs } from "@ext/security/logic/getAccessibleCatalogs";
 import SecurityRules from "@ext/security/logic/SecurityRules";
 import { type ArticleLanguage, isArticleLanguage } from "@ext/serach/modulith/SearchArticle";
@@ -43,6 +45,21 @@ const chat: Command<
 		articleRefFilter,
 		catalogNames: initialCatalogNames,
 	}) {
+		if (!this._app.searcherManager.hasChatBotSearcher()) {
+			throw new DefaultError(
+				t("search.ai-search-error", ctx.ui),
+				null,
+				{
+					showCause: false,
+					logCause: false,
+					messageTemplate: { key: "search.ai-search-error", values: {} },
+					titleTemplate: { key: "search.ai-search-error-title", values: {} },
+				},
+				false,
+				t("search.ai-search-error-title", ctx.ui),
+			);
+		}
+
 		const wm = this._app.wm.current();
 
 		let propertyFilter: PropertyFilter | undefined;

@@ -11,23 +11,18 @@ export const useWorkspaceStyle = (workspacePath: string) => {
 		setCustomCss(initialStyle);
 	}, [initialStyle]);
 
-	const revertCustomCss = useCallback(() => {
-		setCustomCss(initialStyle);
-	}, [initialStyle]);
-
 	const confirmChanges = useCallback(async () => {
 		if (initialStyle !== customCss) {
 			await setCustomStyle(customCss);
 			refreshStyle();
 		}
-	}, [initialStyle, customCss]);
+	}, [initialStyle, customCss, setCustomStyle, refreshStyle]);
 
 	const haveChanges = useMemo(() => initialStyle !== customCss, [initialStyle, customCss]);
 
 	return {
 		haveChanges,
 		customCss,
-		revertCustomCss,
 		confirmChanges,
 		setCustomCss,
 	};

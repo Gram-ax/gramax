@@ -6,10 +6,10 @@ import { type MutableRefObject, type RefObject, useCallback, useEffect, useRef }
 
 export { TOP_PADDING };
 
-const headerRowSelector = "tbody tr:first-child";
+const headerRowSelector = ":scope > tbody > tr:first-child";
 const controlsContainerHorizontalSelector =
 	":scope > .width-wrapper-container > .width-wrapper > .scrollableContent > .table-actions > .table-controller > .controls-container-horizontal";
-const lastRowSelector = "tbody tr:nth-last-child(-n+5)";
+const TRAILING_BODY_ROWS = 5;
 const FROZEN_COLUMN_ATTRIBUTE = "data-sticky-frozen";
 
 // Measured once, while the row is still in the table: re-measured after it is stuck, the columns would have lost it.
@@ -163,7 +163,8 @@ const useStickyTableHeader = (params: UseStickyTableHeaderParams) => {
 		const headerRow = getHeaderRow();
 		if (!headerRow?.firstElementChild) return;
 		const cellStyles = window.getComputedStyle(headerRow.firstElementChild);
-		borderHeightRef.current = parseFloat(cellStyles.borderTopWidth) + parseFloat(cellStyles.borderBottomWidth);
+		borderHeightRef.current =
+			(parseFloat(cellStyles.borderTopWidth) || 0) + (parseFloat(cellStyles.borderBottomWidth) || 0);
 	}, [getHeaderRow]);
 
 	const computeStyles = useCallback(() => {
@@ -198,14 +199,14 @@ const useStickyTableHeader = (params: UseStickyTableHeaderParams) => {
 
 		headerHeightRef.current = 0;
 
-		const lastRows = table.querySelectorAll<HTMLTableRowElement>(lastRowSelector);
-		if (!lastRows.length) {
+		const bodyRows = Array.from(table.tBodies[0]?.rows ?? []).filter((row) => row !== headerRow);
+		if (!bodyRows.length) {
 			resetStickyHeaderStyles();
 			return;
 		}
 
-		const firstRowRect = lastRows[0].getBoundingClientRect();
-		const lastRowRect = lastRows[lastRows.length - 1].getBoundingClientRect();
+		const firstRowRect = bodyRows[Math.max(0, bodyRows.length - TRAILING_BODY_ROWS)].getBoundingClientRect();
+		const lastRowRect = bodyRows[bodyRows.length - 1].getBoundingClientRect();
 
 		const top = Math.min(
 			Math.max(
@@ -214,8 +215,9 @@ const useStickyTableHeader = (params: UseStickyTableHeaderParams) => {
 			) - headerRectHeight,
 			stickTop - verticalRect.top,
 		);
+		const stuckHeaderHeight = headerRectHeight + borderHeightRef.current + TOP_PADDING;
 
-		if (shouldStick && top + TOP_PADDING >= tbodyTop && top > -headerRectHeight - 1) {
+		if (shouldStick && top + TOP_PADDING >= tbodyTop && top > -stuckHeaderHeight - 1) {
 			headerHeightRef.current = headerRectHeight;
 
 			const horizontal = horizontalRef.current;

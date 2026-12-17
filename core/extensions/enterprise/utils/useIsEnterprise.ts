@@ -1,6 +1,7 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 
 export function useIsEnterprise(): boolean {
-	const { activeGesUrl, enterprise } = PageDataContextService.value.conf;
-	return Boolean(enterprise.gesUrl || (activeGesUrl && activeGesUrl === enterprise.gesUrl));
+	const conf = PageDataContextService.value?.conf;
+	const enterprise = conf?.enterprise;
+	return Boolean(enterprise?.gesUrl || (conf?.activeGesUrl && conf.activeGesUrl === enterprise?.gesUrl));
 }

@@ -2,6 +2,7 @@ import type SideBarData from "@ext/git/actions/Publish/model/SideBarData";
 import { getDiffCacheKey } from "@ext/git/core/Diff/logic/utils/getDiffCacheKey";
 import type { DiffTree2TreeFile, TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
+import { logError } from "@ext/loggers/opentelemetry";
 import { getDiff } from "@ext/VersionControl/DiffHandler/DiffHandler";
 import { GitTreeScopeParser } from "@ext/versioning/GitTreeScopeParser";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -74,37 +75,41 @@ export const getArticleDiffSideBarData = async (props: GetArticleDiffSideBarData
 			const parsedScope = GitTreeScopeParser.parse(scope);
 			const treeForNew = getTreeForDiff(parsedScope);
 
-			const compare =
-				treeForDiff && treeForNew
-					? { type: "tree" as const, old: treeForDiff, new: treeForNew }
-					: { type: "index" as const, tree: treeForDiff };
+			if (treeForNew && !treeForDiff) {
+				status = FileStatus.new;
+			} else {
+				const compare =
+					treeForDiff && treeForNew
+						? { type: "tree" as const, old: treeForDiff, new: treeForNew }
+						: { type: "index" as const, tree: treeForDiff };
 
-			const cacheKey = getDiffCacheKey(treeForDiff, treeForNew);
-			const cached = catalog.repo.gvc.getCachedDiff(cacheKey);
-			const diffInfo =
-				cached ??
-				(await catalog.repo.gvc.diff({
-					compare,
-					renames: true,
-				}));
+				const cacheKey = getDiffCacheKey(treeForDiff, treeForNew);
+				const cached = catalog.repo.gvc.getCachedDiff(cacheKey);
+				const diffInfo =
+					cached ??
+					(await catalog.repo.gvc.diff({
+						compare,
+						renames: true,
+					}));
 
-			if (!cached) catalog.repo.gvc.setCachedDiff(cacheKey, diffInfo);
-			const diffFile = diffInfo?.files.find(
-				(f: DiffTree2TreeFile) =>
-					f.path.value === repoPath ||
-					f.path.value === path ||
-					f.path.value.endsWith(path) ||
-					f.oldPath?.value === repoPath ||
-					f.oldPath?.value === path,
-			);
+				if (!cached) catalog.repo.gvc.setCachedDiff(cacheKey, diffInfo);
+				const diffFile = diffInfo?.files.find(
+					(f: DiffTree2TreeFile) =>
+						f.path.value === repoPath ||
+						f.path.value === path ||
+						f.path.value.endsWith(path) ||
+						f.oldPath?.value === repoPath ||
+						f.oldPath?.value === path,
+				);
 
-			status = diffFile?.status ?? FileStatus.current;
-			if (diffFile) {
-				path = diffFile.path.value;
-				oldPath = diffFile.oldPath?.value ?? path;
+				status = diffFile?.status ?? FileStatus.current;
+				if (diffFile) {
+					path = diffFile.path.value;
+					oldPath = diffFile.oldPath?.value ?? path;
+				}
 			}
 		} catch (e) {
-			console.error(e);
+			logError("diff-sidebar-data-failed", e);
 			return {
 				isResource: false,
 				pathname,

@@ -80,7 +80,10 @@ const fsPluginInvoke = async <O>(cmd: string, args: FsArgs): Promise<O> => {
 	}
 };
 
-const callFs = async <O>(cmd: string, args: FsArgs): Promise<O> => {
+const callFs = async <O>(cmd: string, args: FsArgs, opts?: RustCallOptions): Promise<O> => {
+	// WKWebView logs failed resource requests even when the caller handles the missing optional file.
+	if (cmd === "read_file" && opts?.expectedNotFound)
+		return fsPluginInvoke("read_file_range", { scope: args.scope, path: args.path, offset: 0, length: null });
 	const scope = args?.scope;
 	if (FS_CUSTOM_PROTOCOL_COMMANDS.includes(cmd) && scope) return fsCustomProtocol(cmd, args);
 	return fsPluginInvoke(cmd, args);
@@ -164,7 +167,7 @@ const callGit = async <O>(cmd: string, args: any = {}, opts?: RustCallOptions): 
 
 export const call = async <O>(command: string, args: any = {}, opts?: RustCallOptions): Promise<O> => {
 	const [namespace, cmd] = parseCommand(command);
-	return namespace === "git" ? callGit<O>(cmd, args, opts) : callFs<O>(cmd, args);
+	return namespace === "git" ? callGit<O>(cmd, args, opts) : callFs<O>(cmd, args, opts);
 };
 
 export const listRunning = () => invoke<RunningOperation[]>("plugin:plugin-gramax-core|running_operations");

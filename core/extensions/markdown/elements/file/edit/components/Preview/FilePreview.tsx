@@ -1,3 +1,4 @@
+import { logError } from "@ext/loggers/opentelemetry";
 import { FileLoader } from "@ext/markdown/elements/file/edit/components/Preview/FileLoader";
 import FilePreviewError from "@ext/markdown/elements/file/edit/components/Preview/FilePreviewError";
 import { PreviewContainer } from "@ext/markdown/elements/file/edit/components/Preview/PreviewContainer";
@@ -66,7 +67,7 @@ export const FilePreview = memo((props: FilePreviewProps) => {
 	const onError = useCallback((error: FileError) => {
 		setIsLoaded(true);
 		setError(error);
-		console.error(error);
+		logError("file-preview-failed", error);
 	}, []);
 
 	if (!Renderer) return null;

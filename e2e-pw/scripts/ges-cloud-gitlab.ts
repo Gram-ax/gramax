@@ -7,22 +7,27 @@
  *   bun scripts/ges-cloud-gitlab.ts provision  creates the organization prepared for worker GES_E2E_ACCOUNT (default 0)
  *                                              in GES_CLOUD_GITLAB_ROOT_GROUP, as a sign-up does, and puts its token
  *                                              into Vault
+ *   bun scripts/ges-cloud-gitlab.ts prepare-catalog <path> <title>  creates the worker’s test catalog as its organization
  *   bun scripts/ges-cloud-gitlab.ts delete <path>
  *   bun scripts/ges-cloud-gitlab.ts sweep      deletes the groups of runs older than GES_E2E_GITLAB_MAX_AGE_HOURS
  *                                              (default 6): a cancelled job never reaches its own cleanup
  */
+import { expect } from "@playwright/test";
 import getEnvProxy from "../../services/core/Logic/Proxy/getEnvProxy";
 import { GesCloudVaultSecretsStorageFactory } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/GesCloudSecret/GesCloudVaultSecretsStorage/GesCloudVaultSecretsStorageFactory";
 import { createGesCloudGitlabAdminApi } from "../../services/target/enterprise-cloud/src/Infrastructure/GitLab/createGesCloudGitlabAdminApi";
 import { GesCloudGitLabNamespace } from "../../services/target/enterprise-cloud/src/Infrastructure/GitLab/GesCloudGitLabNamespace";
 import { GitLabOrgTokenCreationUseCase } from "../../services/target/enterprise-cloud/src/Infrastructure/GitLab/GitLabOrgTokenCreator";
 import { WorkspaceToolsProjectCreator } from "../../services/target/enterprise-cloud/src/Infrastructure/GitLab/WorkspaceToolsProjectCreator";
+import { REMOTE_LIST } from "../utils/budgets";
 import { env } from "../utils/utils";
 import { seedConfigFromEnv, stderrLogger } from "./ges-cloud-seed";
 
 // GitLab renames a group scheduled for deletion to `<path>-deletion_scheduled-<id>`: the underscore keeps it from matching.
 const RUN_GROUP_PATTERN = /^run-(\d+)-[a-z0-9-]+$/;
 const SUBGROUPS_PAGE_SIZE = 100;
+const DELETION_MARK_ATTEMPTS = 20;
+const DELETION_MARK_INTERVAL_MS = 250;
 
 const envProxy = getEnvProxy();
 const adminApi = () => createGesCloudGitlabAdminApi(envProxy, stderrLogger);
@@ -78,13 +83,81 @@ const provisionOrganization = async () => {
 	});
 };
 
+const prepareCatalog = async (repository: string, title: string) => {
+	const { organizationId, workspaceId } = seedConfigFromEnv();
+	const namespace = new GesCloudGitLabNamespace(env("GES_CLOUD_GITLAB_ROOT_GROUP"));
+	const groupPath = namespace.workspaceGroup(organizationId, workspaceId);
+	const name = repository.split("/").at(-1);
+	if (!name?.startsWith("e2e-catalog-") || repository !== `${groupPath}/${name}`)
+		throw new Error(`Not a disposable catalog of the prepared workspace: ${repository}`);
+
+	const secrets = await new GesCloudVaultSecretsStorageFactory(envProxy, namespace, stderrLogger).getStorage();
+	const token = await secrets.getOrganizationSecret(organizationId, "GIT_SERVER_TOKEN");
+	if (!token) throw new Error(`Missing GitLab token for prepared organization ${organizationId}`);
+	const gitlab = (await adminApi()).withToken(token);
+	const group = await gitlab.getGroup(groupPath);
+	if (!group) throw new Error(`GitLab group ${groupPath} not found`);
+	await gitlab.createProjectInGroup(group.id, name, name, "master");
+	await gitlab.commitRepoFiles(
+		repository,
+		"master",
+		[
+			{ path: ".doc-root.yml", content: `title: ${title}\n` },
+			{ path: "article.md", content: "---\ntitle: Article\n---\n\nPrepared content.\n" },
+		],
+		"Prepare the e2e catalog",
+	);
+	// GES caches the first lookup. The administrator can see a new project before this organization can.
+	await expect
+		.poll(() => gitlab.getDefaultBranch(repository), {
+			timeout: REMOTE_LIST,
+			message: `GitLab exposes the default branch of ${repository} to ${organizationId}`,
+		})
+		.toEqual({ ok: true, value: "master" });
+};
+
+interface RunGroup {
+	id: number;
+	full_path: string;
+	marked_for_deletion_on: string | null;
+}
+
+const getGroup = async (idOrPath: number | string): Promise<RunGroup | null> => {
+	const response = await gitlabRequest(`groups/${encodeURIComponent(idOrPath)}`);
+	if (response.status === 404) return null;
+	if (!response.ok) throw new Error(`Cannot read GitLab group ${idOrPath}: ${response.status}`);
+	return (await response.json()) as RunGroup;
+};
+
+const waitForDeletionMark = async (id: number): Promise<RunGroup | null> => {
+	for (let attempt = 0; attempt < DELETION_MARK_ATTEMPTS; attempt++) {
+		const group = await getGroup(id);
+		if (!group || group.marked_for_deletion_on) return group;
+		await new Promise((resolve) => setTimeout(resolve, DELETION_MARK_INTERVAL_MS));
+	}
+	throw new Error(`GitLab did not mark group ${id} for deletion`);
+};
+
+/** GitLab first schedules deletion and renames the path; permanent removal needs that new path. */
 const deleteRunGroup = async (path: string) => {
 	const name = path.slice(parentGroup().length + 1);
 	if (!path.startsWith(`${parentGroup()}/`) || !RUN_GROUP_PATTERN.test(name))
 		throw new Error(`${path} is not a group of a GES Cloud e2e run`);
-	const response = await gitlabRequest(`groups/${encodeURIComponent(path)}`, { method: "DELETE" });
-	if (!response.ok && response.status !== 404)
-		throw new Error(`Cannot delete GitLab group ${path}: ${response.status}`);
+	const group = await getGroup(path);
+	if (!group) return;
+
+	const scheduled = await gitlabRequest(`groups/${group.id}`, { method: "DELETE" });
+	if (!scheduled.ok && scheduled.status !== 404)
+		throw new Error(`Cannot delete GitLab group ${path}: ${scheduled.status}`);
+	const marked = await waitForDeletionMark(group.id);
+	if (!marked) return;
+
+	const removed = await gitlabRequest(
+		`groups/${group.id}?permanently_remove=true&full_path=${encodeURIComponent(marked.full_path)}`,
+		{ method: "DELETE" },
+	);
+	if (!removed.ok && removed.status !== 404)
+		throw new Error(`Cannot permanently delete GitLab group ${marked.full_path}: ${removed.status}`);
 };
 
 const listRunGroups = async (): Promise<string[]> => {
@@ -112,9 +185,13 @@ const sweep = async () => {
 	}
 };
 
-const [command, path] = process.argv.slice(2);
+const [command, path, title] = process.argv.slice(2);
 if (command === "create") await createRunGroup();
 else if (command === "provision") await provisionOrganization();
+else if (command === "prepare-catalog" && path && title) await prepareCatalog(path, title);
 else if (command === "delete" && path) await deleteRunGroup(path);
 else if (command === "sweep") await sweep();
-else throw new Error("usage: ges-cloud-gitlab.ts create | provision | delete <path> | sweep");
+else
+	throw new Error(
+		"usage: ges-cloud-gitlab.ts create | provision | prepare-catalog <path> <title> | delete <path> | sweep",
+	);

@@ -1,4 +1,3 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { PDFImageExporter } from "@ext/markdown/elements/image/pdf/PdfImageProcessor";
 import { videoHandler } from "@ext/markdown/elements/video/pdf/video";
 import type { pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
@@ -7,7 +6,7 @@ import type { ContentImage, ContentText } from "pdfmake/interfaces";
 const context = { resourceManager: {} } as unknown as pdfRenderContext;
 
 const stack = async (attributes: Record<string, string>) =>
-	(await videoHandler({ attributes } as unknown as Tag, context)).stack;
+	(await videoHandler({ type: "Video", attrs: attributes }, context)).stack;
 
 const label = async (attributes: Record<string, string>) => (await stack(attributes))[0] as ContentText;
 

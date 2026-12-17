@@ -25,7 +25,7 @@ export const TableHeaderComponent = <T,>({ table, sortable, className }: TableHe
 						return (
 							<TableHead
 								className={cn(
-									"px-3",
+									"h-10 whitespace-nowrap px-3 text-xs leading-4",
 									// biome-ignore lint/complexity/useLiteralKeys: idc
 									header.column.columnDef.meta?.["cellClassName"],
 								)}

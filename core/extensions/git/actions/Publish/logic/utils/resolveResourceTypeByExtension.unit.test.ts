@@ -13,4 +13,14 @@ describe("resolveResourceTypeByExtension", () => {
 		expect(resolveResourceTypeByExtension(null)).toBe("text");
 		expect(resolveResourceTypeByExtension("")).toBe("text");
 	});
+
+	test("reads an upper-case extension like a lower-case one", () => {
+		expect(resolveResourceTypeByExtension("PNG")).toBe("image");
+		expect(resolveResourceTypeByExtension("Webp")).toBe("image");
+		expect(resolveResourceTypeByExtension("JSON")).toBe("text");
+	});
+
+	test.each(["heic", "HEIC", "heif", "HEIF"])("attempts to render %s when the browser can decode it", (extension) => {
+		expect(resolveResourceTypeByExtension(extension)).toBe("image");
+	});
 });

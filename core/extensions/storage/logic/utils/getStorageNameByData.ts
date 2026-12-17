@@ -1,4 +1,5 @@
 import type ConfluenceSourceData from "@ext/confluence/core/model/ConfluenceSourceData";
+import type { StaticSiteCopySourceData } from "@ext/enterprise-cloud/types/StaticSiteCopy";
 import type NotionSourceData from "@ext/notion/model/NotionSourceData";
 import type SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import parseStorageUrl from "../../../../logic/utils/parseStorageUrl";
@@ -19,6 +20,8 @@ const STORAGE_GET_NAME: { [type in SourceType]: (data: SourceData | ShareData) =
 	"Confluence Cloud": (data) => parseStorageUrl(`${(data as ConfluenceSourceData).domain}`).domain,
 
 	Notion: (data) => `${(data as NotionSourceData).workspaceName}`,
+
+	"GES Cloud site": (data) => parseStorageUrl(`${(data as StaticSiteCopySourceData).gesCloudUrl}`).domain,
 };
 
 const getStorageNameByData = (data: SourceData | ShareData): string => {

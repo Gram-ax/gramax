@@ -1,4 +1,5 @@
 import CodeBlockComponent from "@ext/markdown/elements/codeBlockLowlight/edit/component/CodeBlockComponent";
+import { copyCodeBlockFragment } from "@ext/markdown/elements/codeBlockLowlight/edit/logic/copyCodeBlockFragment";
 import getBackspaceShortcuts from "@ext/markdown/elements/codeBlockLowlight/edit/logic/keys/Backspace";
 import getShiftTabShortcuts from "@ext/markdown/elements/codeBlockLowlight/edit/logic/keys/ShiftTab";
 import getTabShortcuts from "@ext/markdown/elements/codeBlockLowlight/edit/logic/keys/Tab";
@@ -48,6 +49,10 @@ const ExtendedCodeBlockLowlight = CodeBlockLowlight.extend<CodeBlockOptions>({
 
 	addNodeView() {
 		return ReactNodeViewRenderer(CodeBlockComponent);
+	},
+
+	addCopyFragmentHandler() {
+		return copyCodeBlockFragment;
 	},
 
 	addCommands() {

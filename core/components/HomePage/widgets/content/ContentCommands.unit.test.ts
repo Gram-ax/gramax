@@ -1,7 +1,7 @@
 import { NoteType } from "@ext/markdown/elements/note/render/component/Note";
 import { validContentNode } from "@ext/workspace/layout/validateContentWidget";
 import { Editor } from "@tiptap/core";
-import { contentExtensions } from "./contentExtensions";
+import { getContentExtensions } from "./contentExtensions";
 
 jest.mock("@ext/markdown/elements/link/edit/logic/LinkHoverTooltipManager", () => ({
 	LinkHoverTooltipManager: jest.fn(),
@@ -46,7 +46,7 @@ const cases: [string, (editor: Editor) => boolean, string][] = [
 
 test.each(cases)("%s survives saving, reload and undo", (_name, apply, expected) => {
 	const editor = new Editor({
-		extensions: contentExtensions,
+		extensions: getContentExtensions(true),
 		content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Sample text" }] }] },
 	});
 	try {

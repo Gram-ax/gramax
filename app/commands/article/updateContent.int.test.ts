@@ -28,8 +28,8 @@ const read = (path: string) => readFileSync(join(root, path), "utf-8");
 
 /** What the editor holds: the body without the leading heading, which the editor shows as the title line. */
 const openInEditor = () => getEditorContent.do({ ctx, catalogName: "docs", articlePath: new Path(ARTICLE) });
-const save = (editTree: unknown) =>
-	updateContent.do({ ctx, catalogName: "docs", articlePath: new Path(ARTICLE), editTree: editTree as never });
+const save = (tree: unknown) =>
+	updateContent.do({ ctx, catalogName: "docs", articlePath: new Path(ARTICLE), tree: tree as never });
 
 /** The title the article shows after the save, read back from the file as a fresh catalog would. */
 const titleOnDisk = () => {
@@ -61,22 +61,22 @@ describe("saving an article whose title is its leading heading", () => {
 	});
 
 	test("keeps the title when the article was opened in the editor before the save", async () => {
-		const editTree = await openInEditor();
-		await save(editTree);
+		const tree = await openInEditor();
+		await save(tree);
 		expect(titleOnDisk()).toBe("Возврат платежа");
 	});
 
 	test("keeps the title when the article was reread from disk between opening and saving", async () => {
-		const editTree = await openInEditor();
+		const tree = await openInEditor();
 		// a sync, a watcher event or a refresh rereads the file: the in-memory title lifted at opening is gone
 		const catalog = await app.wm.current().getContextlessCatalog("docs");
 		await catalog.findItemByItemPath<Article>(new Path(ARTICLE)).reloadFromDisk(catalog);
-		await save(editTree);
+		await save(tree);
 		expect(titleOnDisk()).toBe("Возврат платежа");
 	});
 
 	test("saves while the editor holds the article's pending-write mark", async () => {
-		const editTree = await openInEditor();
+		const tree = await openInEditor();
 		const catalog = await app.wm.current().getContextlessCatalog("docs");
 		await catalog.findItemByItemPath<Article>(new Path(ARTICLE)).reloadFromDisk(catalog);
 
@@ -85,7 +85,7 @@ describe("saving an article whose title is its leading heading", () => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
 			const settled = await Promise.race([
-				save(editTree).then(() => true),
+				save(tree).then(() => true),
 				new Promise<boolean>((resolve) => {
 					timer = setTimeout(() => resolve(false), 3000);
 				}),

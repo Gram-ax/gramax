@@ -200,4 +200,50 @@ describe("ArticleComponentResizer", () => {
 		act(() => resize([resizeEntry(target, 300)], {} as ResizeObserver));
 		expect(resizable.style.width).toBe("150px");
 	});
+
+	test("clamps a wide block back into the column when float is toggled on", () => {
+		let resize: ResizeObserverCallback;
+		let target: Element;
+		global.ResizeObserver = class {
+			constructor(callback: ResizeObserverCallback) {
+				resize = callback;
+			}
+			observe = (element: Element) => {
+				target = element;
+			};
+			disconnect = jest.fn();
+			unobserve = jest.fn();
+		} as unknown as typeof ResizeObserver;
+
+		const dimensions = createArticleDimensions();
+		dimensions.setWidth(1000);
+		const tree = (float?: string) =>
+			createElement(
+				ArticleDimensionsContext.Provider,
+				{ value: dimensions },
+				createElement(
+					"section",
+					null,
+					createElement(
+						"div",
+						{ "data-resize-container": true, "data-float": float },
+						createElement(ArticleComponentResizer, { scale: "900px", float, id: "wide-video" }),
+					),
+				),
+			);
+
+		const { container, rerender } = render(tree());
+		act(() => resize([resizeEntry(target, 600)], {} as ResizeObserver));
+		const media = container.querySelector<HTMLElement>("#wide-video");
+		expect(media.style.width).toBe("900px");
+		expect(media.parentElement.style.width).toBe("1000px");
+
+		rerender(tree("left"));
+		expect(media.style.width).toBe("600px");
+		expect(media.parentElement.style.width).toBe("");
+
+		rerender(tree());
+		expect(media.style.width).toBe("900px");
+		expect(media.parentElement.style.width).toBe("1000px");
+	});
 });

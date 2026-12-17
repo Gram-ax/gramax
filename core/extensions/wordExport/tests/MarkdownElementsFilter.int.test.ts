@@ -3,7 +3,7 @@ import type { Article } from "@core/FileStructue/Article/Article";
 import parseContent from "@core/FileStructue/Article/parseContent";
 import t from "@ext/localization/locale/translate";
 import { getParserTestData } from "@ext/markdown/core/Parser/test/getParserTestData";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { isTextNode, readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { getPdfExportedKeys } from "@ext/pdfExport/layouts";
 import { getExportedKeys } from "@ext/wordExport/layouts";
 import MarkdownElementsFilter from "@ext/wordExport/MarkdownElementsFilter";
@@ -39,19 +39,13 @@ const parseExportFixture = async () => {
 		["category/_index.md", "category/article/_index.md"].map(async (path) => {
 			const article = catalog.findItemByItemRef(getItemRef(catalog, path)) as Article;
 			await parseContent(article, catalog, ctx, app.parser, app.parserContextFactory);
-			return article.parsedContent.read((p) => p.renderTree as Tag);
+			return article.parsedContent.read((p) => p.tree);
 		}),
 	);
 };
 
-const nodeTypes = (node: Tag | JSONContent): string[] => {
-	const children: unknown[] = ("children" in node ? node.children : node.content) ?? [];
-	return children.flatMap((child) =>
-		child && typeof child === "object"
-			? ["name" in child ? (child as Tag).name : (child as JSONContent).type, ...nodeTypes(child)]
-			: [],
-	);
-};
+const nodeTypes = (node: JSONContent): string[] =>
+	readChildren(node).flatMap((child) => (isTextNode(child) ? [] : [child.type, ...nodeTypes(child)]));
 
 describe("Маркдаун фильтер правильно", () => {
 	test("находит неподдерживаемые элементы с ключами", async () => {
@@ -63,7 +57,7 @@ describe("Маркдаун фильтер правильно", () => {
 		const markdownElementsFilter = new MarkdownElementsFilter(getExportedKeys());
 
 		const unsupportedElements = await article.parsedContent.read((p) =>
-			markdownElementsFilter.getUnsupportedElements(p.renderTree as Tag),
+			markdownElementsFilter.getUnsupportedElements(p.tree),
 		);
 
 		expect(unsupportedElements.get("html")).toEqual(1);
@@ -80,19 +74,17 @@ describe("Маркдаун фильтер правильно", () => {
 
 		const markdownElementsFilter = new MarkdownElementsFilter(undefined);
 		const supportedElements = await article.parsedContent.read((p) =>
-			markdownElementsFilter.getUnsupportedElements(p.renderTree as Tag),
+			markdownElementsFilter.getUnsupportedElements(p.tree),
 		);
 
-		expect(supportedElements.size).toEqual(18);
+		expect(supportedElements.size).toEqual(19);
 	});
 
 	test("предупреждает, что доска выгрузится в Word списком", async () => {
 		const { parser, parseContext } = await getParserTestData();
 		const content = await parser.parse('<view defs="hierarchy=none" display="Kanban"/>', parseContext);
 
-		const unsupportedElements = new MarkdownElementsFilter(getExportedKeys()).getUnsupportedElements(
-			content.renderTree as Tag,
-		);
+		const unsupportedElements = new MarkdownElementsFilter(getExportedKeys()).getUnsupportedElements(content.tree);
 
 		expect(unsupportedElements).toEqual(new Map([[t("pdf.kanban-view-export-error"), 1]]));
 	});
@@ -107,9 +99,7 @@ describe("MarkdownElementsFilter in the CLI", () => {
 		const content = await parser.parse("```mermaid\ngraph TD; A-->B\n```", parseContext);
 		getExecutingEnvironment.mockReturnValue("cli");
 
-		const unsupportedElements = new MarkdownElementsFilter(getKeys()).getUnsupportedElements(
-			content.renderTree as Tag,
-		);
+		const unsupportedElements = new MarkdownElementsFilter(getKeys()).getUnsupportedElements(content.tree);
 
 		expect(unsupportedElements).toEqual(new Map([[t("diagram.error.mermaid-export-next-error"), 1]]));
 	});
@@ -118,14 +108,12 @@ describe("MarkdownElementsFilter in the CLI", () => {
 describe("MarkdownElementsFilter on md components", () => {
 	test.each([
 		["docx", getExportedKeys, new Map()],
-		["legacy-pdf", getPdfExportedKeys, new Map([["Formula", 1]])],
+		["legacy-pdf", getPdfExportedKeys, new Map([["formula", 1]])],
 	])("judges an inline formula by what %s can print", async (_format, getKeys, unsupported) => {
 		const { parser, parseContext } = await getParserTestData();
 		const content = await parser.parse("Энергия: $E = mc^2$.", parseContext);
 
-		const unsupportedElements = new MarkdownElementsFilter(getKeys()).getUnsupportedElements(
-			content.renderTree as Tag,
-		);
+		const unsupportedElements = new MarkdownElementsFilter(getKeys()).getUnsupportedElements(content.tree);
 
 		expect(unsupportedElements).toEqual(unsupported);
 	});
@@ -139,10 +127,10 @@ describe("Export handlers", () => {
 		"%s has a handler for every node of the export fixture but the ones it reports",
 		async (_format, getKeys, unsupported) => {
 			const keys = getKeys();
-			const renderTrees = await parseExportFixture();
+			const trees = await parseExportFixture();
 
-			const unhandled = new Set(renderTrees.flatMap(nodeTypes).filter((type) => !keys.has(type)));
-			const reported = renderTrees.flatMap((tree) => [
+			const unhandled = new Set(trees.flatMap(nodeTypes).filter((type) => !keys.has(type)));
+			const reported = trees.flatMap((tree) => [
 				...new MarkdownElementsFilter(keys).getUnsupportedElements(tree).keys(),
 			]);
 

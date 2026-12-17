@@ -17,10 +17,15 @@ const reportHeightScript = (iframeId: string) => `
   addEventListener("load", post);`;
 
 /** `reportHeightAs` — the iframe id the document posts its content height under. */
-export const sandboxedHtmlDocument = (userHtml: string, theme: Theme | undefined, reportHeightAs?: string) =>
+export const sandboxedHtmlDocument = (
+	userHtml: string,
+	theme: Theme | undefined,
+	reportHeightAs?: string,
+	options: { allowExternalFrames?: boolean } = {},
+) =>
 	`<!doctype html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:;">
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:;${options.allowExternalFrames ? " frame-src https:;" : ""}">
 <style>html,body{margin:0;padding:0;height:auto;}</style>
 ${userHtml}
 <script>

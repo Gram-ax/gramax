@@ -95,7 +95,8 @@
 		.node-blockquote,
 		.node-code_block,
 		.node-bullet_list,
-		.node-ordered_list
+		.node-ordered_list,
+		.node-tab
 	) {
 	display: grid;
 	grid-template-rows: 1fr;
@@ -113,7 +114,8 @@
 		.node-blockquote,
 		.node-code_block,
 		.node-bullet_list,
-		.node-ordered_list
+		.node-ordered_list,
+		.node-tab
 	)
 	> *:not(.diff-deleted-marker) {
 	min-height: 0;
@@ -127,7 +129,8 @@
 		.node-blockquote,
 		.node-code_block,
 		.node-bullet_list,
-		.node-ordered_list
+		.node-ordered_list,
+		.node-tab
 	) {
 	grid-template-rows: 0fr;
 	grid-auto-rows: 0fr;
@@ -145,7 +148,8 @@
 		.node-blockquote,
 		.node-code_block,
 		.node-bullet_list,
-		.node-ordered_list
+		.node-ordered_list,
+		.node-tab
 	)
 	> *:not(.diff-deleted-marker) {
 	padding-block: 0;
@@ -158,6 +162,36 @@
 	display: none;
 }
 
+.ProseMirror
+	[data-component="tabs"]:not(.diff-deleted-block *)
+	.diff-deleted-block.node-tab[data-diff-deleted-tab-active="true"] {
+	display: block;
+}
+
+.ProseMirror
+	[data-component="tabs"]:not(.diff-deleted-block *)
+	.diff-deleted-block.node-tab
+	> :is(.diff-deleted-marker, .diff-deleted-title) {
+	display: none;
+}
+
+.ProseMirror [data-component="tabs"][data-diff-deleted-tab-open="true"] .tab {
+	position: absolute;
+	top: 0;
+	left: 0;
+	visibility: hidden;
+	width: 100%;
+	height: 0;
+	overflow: hidden;
+	pointer-events: none;
+	opacity: 0;
+}
+
+.ProseMirror [data-component="tabs"][data-diff-deleted-tab-open="true"] .case.active [data-state="on"] {
+	color: hsl(var(--muted));
+	background-color: transparent;
+}
+
 .ProseMirror .diff-deleted-tab {
 	display: inline-flex;
 	align-items: center;
@@ -167,13 +201,22 @@
 	font-weight: 500;
 	line-height: 1;
 	color: var(--color-status-deleted);
-	cursor: default;
+	text-decoration: line-through;
+	cursor: pointer;
 	user-select: none;
+	background: transparent;
+	border: none;
 	border-radius: var(--radius-medium);
-	opacity: 0.75;
+	opacity: 0.8;
 }
 
-.ProseMirror .case.diff-tab-changed > *::after {
+.ProseMirror .diff-deleted-tab:hover,
+.ProseMirror .diff-deleted-tab[data-diff-deleted-tab-active="true"] {
+	background-color: hsl(var(--secondary-bg-hover));
+	opacity: 1;
+}
+
+.ProseMirror .case[data-diff-tab] > *::after {
 	flex-shrink: 0;
 	width: 6px;
 	height: 6px;
@@ -181,6 +224,10 @@
 	content: "";
 	background: var(--color-status-modified);
 	border-radius: 50%;
+}
+
+.ProseMirror .case[data-diff-tab="added"] > *::after {
+	background: var(--color-status-new);
 }
 
 .ProseMirror .diff-deleted-title {

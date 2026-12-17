@@ -442,4 +442,30 @@ describe("draft", () => {
 		expect(await sessions.loadDraft("s")).toEqual(stored);
 		expect(fileStore.writeJsonFile).not.toHaveBeenCalled();
 	});
+
+	test("persists a draft that contains only a quote", async () => {
+		const sessions = new AgentSessionStore(fileStore, true);
+		const articleQuote = { text: "selected fragment", catalogName: "docs", itemPath: "article.md" };
+		const draft = { text: "", selectedSkillName: null, updatedAt: 1, attachments: [], quote: articleQuote };
+
+		await sessions.saveDraft("s", draft);
+
+		expect(fileStore.writeJsonFile).toHaveBeenCalledWith("sessions/s/draft.json", draft);
+		expect(fileStore.deletePath).not.toHaveBeenCalled();
+	});
+
+	test("deletes draft file when text, skill, attachments, and quote are all empty", async () => {
+		const sessions = new AgentSessionStore(fileStore, true);
+
+		await sessions.saveDraft("s", {
+			text: "   ",
+			selectedSkillName: null,
+			updatedAt: 1,
+			attachments: [],
+			quote: null,
+		});
+
+		expect(fileStore.deletePath).toHaveBeenCalledWith("sessions/s/draft.json");
+		expect(fileStore.writeJsonFile).not.toHaveBeenCalled();
+	});
 });

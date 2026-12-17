@@ -1,4 +1,3 @@
-import deletedTabEdits from "@ext/git/core/Diff/logic/deletedTabEdits";
 import { type BlockChange, type BlockDiffOptions, Diff, type DiffChange } from "@gaurussel/tiptap-diff-utility";
 import type { JSONContent } from "@tiptap/core";
 import type { Node, Schema } from "prosemirror-model";
@@ -40,7 +39,7 @@ const compareDocuments = (
 		};
 	});
 
-	return deletedTabEdits(asDiffChanges, schema.nodeFromJSON(beforeJson), afterDoc);
+	return asDiffChanges;
 };
 
 export default compareDocuments;

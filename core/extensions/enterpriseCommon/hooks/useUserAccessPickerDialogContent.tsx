@@ -1,6 +1,5 @@
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { branchesColumn } from "@ext/enterprise/components/admin/settings/members/config/branchesColumn";
-import { nameColumn } from "@ext/enterprise/components/admin/settings/members/config/nameColumn";
 import { roleColumn } from "@ext/enterprise/components/admin/settings/members/config/roleColumn";
 import { userBadgesColumn } from "@ext/enterprise/components/admin/settings/members/config/userBadgesColumn";
 import { userColumn } from "@ext/enterprise/components/admin/settings/members/config/userColumn";
@@ -77,14 +76,8 @@ export const useUserAccessPickerDialogContent = (args: UseUserAccessPickerDialog
 		() => [
 			userColumn<RepoUserAccess>({
 				getName: (row) => row.user.value,
+				getFullName: (row) => row.user.name ?? "",
 			}),
-			...(ssoUsersEnabled
-				? [
-						nameColumn<RepoUserAccess>({
-							getName: (row) => row.user.name,
-						}),
-					]
-				: []),
 			userBadgesColumn({
 				isEditor: (row) => row.user.isEditor,
 				isWorkspaceOwner: (row) => row.user.isWorkspaceOwner,
@@ -103,16 +96,7 @@ export const useUserAccessPickerDialogContent = (args: UseUserAccessPickerDialog
 				getError: (row) => access.branchErrors?.get(row.user.value),
 			}),
 		],
-		[
-			access.branchErrors,
-			access.setBranches,
-			access.setRole,
-			roleRules,
-			searchBranches,
-			selection,
-			repoId,
-			ssoUsersEnabled,
-		],
+		[access.branchErrors, access.setBranches, access.setRole, roleRules, searchBranches, selection, repoId],
 	);
 
 	const createNew = useCallback(

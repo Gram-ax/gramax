@@ -1,3 +1,4 @@
+import { CATEGORY_ROOT_FILENAME } from "@app/config/const";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import articleBody from "@core/FileStructue/articleBody";
@@ -12,6 +13,7 @@ import type {
 	GitMergeResultContent,
 } from "@ext/git/actions/MergeConflictHandler/model/GitMergeResultContent";
 import type { ArticleEditParse } from "@ext/git/core/GitConflict/logic/articleEditParse";
+import { collidingSiblingPath } from "@ext/git/core/GitConflict/logic/conflictSiblingPath";
 import isIncomingDeletion from "@ext/git/core/GitConflict/logic/incomingDeletion";
 import isMineDeletion from "@ext/git/core/GitConflict/logic/mineDeletion";
 import { countUnresolvedGitConflicts } from "@ext/markdown/elements/gitConflict/edit/logic/containsGitConflict";
@@ -19,16 +21,32 @@ import { countUnresolvedGitConflicts } from "@ext/markdown/elements/gitConflict/
 // A stash restores my untracked file over the incoming one without markers; the frozen sides still dispute it.
 const hasEverySide = (file: GitMergeResultContent) => !!file.base && !!file.mineFallback && !!file.incoming;
 
+const isArticleOrCategory = (item: { type?: ItemType } | null | undefined) =>
+	item?.type === ItemType.article || item?.type === ItemType.category;
+
 /**
  * How many decisions the article holds, or zero if it cannot hold any.
  *
  * Markers git wrote inside the property block count as one: the body has none, the block no longer
  * parses, and what became of the properties is the ingest's to say — only it has the frozen sides.
  */
+const CATEGORY_INDEX_SUFFIX = `/${CATEGORY_ROOT_FILENAME}`;
+
 const canResolveInArticle = async (file: GitMergeResultContent, catalog: ReadonlyCatalog, parse: ArticleEditParse) => {
-	const item = itemAtItemPath(catalog, catalog.getItemRefPath(new Path(file.path)));
-	if (item?.type !== ItemType.article && item?.type !== ItemType.category)
-		return isMineDeletion(file) && file.path.endsWith(".md") ? 1 : 0;
+	const collidingPath = collidingSiblingPath(file.path);
+	if (collidingPath) {
+		const expectedSiblingType = collidingPath.endsWith(CATEGORY_INDEX_SUFFIX)
+			? ItemType.category
+			: ItemType.article;
+		if (
+			(await itemAtItemPath(catalog, catalog.getItemRefPath(new Path(collidingPath))))?.type ===
+			expectedSiblingType
+		)
+			return 0;
+	}
+
+	const item = await itemAtItemPath(catalog, catalog.getItemRefPath(new Path(file.path)));
+	if (!isArticleOrCategory(item)) return isMineDeletion(file) && file.path.endsWith(".md") ? 1 : 0;
 
 	// A deletion leaves the file whole and unmarked: what is disputed is the article itself.
 	if (isIncomingDeletion(file) || isMineDeletion(file)) return 1;

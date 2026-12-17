@@ -58,7 +58,7 @@ export const Recovering: Story = {
 
 /** The recovery attempt itself failed. */
 export const RecoverFailed: Story = {
-	args: { ...base, recoverError: new Error("failed to resolve address for gitlab.ics-it.ru") },
+	args: { ...base, recoverError: new Error("failed to resolve address for gitlab.example.com") },
 };
 
 /** Same dialog opened through `ErrorModal` from the error registry instead of the status bar. */

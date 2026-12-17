@@ -49,7 +49,7 @@ jest.mock("@ext/localization/locale/translate", () => ({
 }));
 
 const read = async (markdown: string): Promise<JSONContent> => await new Parser().editParse(markdown);
-const write = async (editTree: JSONContent): Promise<string> => await new MarkdownFormatter().render(editTree);
+const write = async (tree: JSONContent): Promise<string> => await new MarkdownFormatter().render(tree);
 
 const CODEX = "@startsalt\n{ [Отмена] | [<b>Сохранить] }\n@endsalt";
 
@@ -85,9 +85,9 @@ describe("Salt written as PlantUML", () => {
 	});
 
 	test("a renamed mockup is written with its new title and read back as a mockup", async () => {
-		const editTree = await read(`\`\`\`plantuml {title=Окно foo=bar}\n${CODEX}\n\`\`\``);
-		editTree.content[0].attrs.title = "Параметр {name}";
-		const written = await write(editTree);
+		const tree = await read(`\`\`\`plantuml {title=Окно foo=bar}\n${CODEX}\n\`\`\``);
+		tree.content[0].attrs.title = "Параметр {name}";
+		const written = await write(tree);
 		expect(written).toContain('```plantuml {title="Параметр {name}" foo=bar}\n');
 
 		const [node] = (await read(written)).content;

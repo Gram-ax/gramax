@@ -39,6 +39,17 @@ const render = (overrides: Partial<UseSearchRequestArgs> = {}) => {
 };
 
 describe("useSearchRequest", () => {
+	it("searches the same query again after a view change while the dialog was closed", async () => {
+		const { gateway, result, rerender, initialProps } = render({ gateway: gatewayReturning(rows) });
+		await waitFor(() => expect(result.current.data).toEqual({ kind: "search", rows }));
+		rerender({ ...initialProps, enabled: false });
+		const catalogView = { id: "enterprise", name: "Enterprise", properties: [], filters: [] };
+		rerender({ ...initialProps, enabled: false, catalogView });
+		gateway.search.mockResolvedValue([]);
+		rerender({ ...initialProps, catalogView });
+		await waitFor(() => expect(result.current.data).toEqual({ kind: "search", rows: [] }));
+		expect(gateway.search).toHaveBeenCalledTimes(2);
+	});
 	describe("running", () => {
 		it("searches and exposes the rows", async () => {
 			const { result, onResults } = render({ gateway: gatewayReturning(rows) });

@@ -2,6 +2,7 @@ import type { PageProps } from "@components/Pages/models/Pages";
 import type ContextService from "@core-ui/ContextServices/ContextService";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { extractCatalogName } from "@core-ui/utils/extractCatalogName";
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
 import type IPermission from "@ext/security/logic/Permission/IPermission";
 import parsePermissionFromJSON from "@ext/security/logic/Permission/logic/PermissionParser";
@@ -37,20 +38,20 @@ class PermissionService implements ContextService {
 	useCheckPermission(permission: IPermission, workspacePath?: WorkspacePath, catalogName?: string): boolean {
 		const { isTauri, isWeb } = usePlatform();
 		const isEnterprise = useIsEnterprise();
-		const { global, workspace, catalog } = useContext(UserPermissionsContext);
-		const { enabled, url: gesCloudUrl } = PageDataContextService.value.conf.enterpriseCloud;
-		const isGesCloud = enabled && gesCloudUrl;
+		const { global, workspace, catalog } = useContext(UserPermissionsContext) ?? {};
+		const enterpriseCloud = PageDataContextService.value?.conf?.enterpriseCloud;
+		const isGesCloud = Boolean(enterpriseCloud?.enabled && enterpriseCloud?.url);
 
 		if (!isGesCloud && !isEnterprise && (isTauri || isWeb)) return true;
 
-		if (workspacePath && catalogName) return catalog?.enough(catalogName, permission);
+		if (workspacePath && catalogName) return catalog?.enough(extractCatalogName(catalogName), permission);
 		if (workspacePath) return workspace?.enough(workspacePath, permission);
 		return global?.enough?.(permission);
 	}
 
 	useCheckAnyCatalogPermission(permission: IPermission): boolean {
-		const { catalog } = useContext(UserPermissionsContext);
-		return catalog?.someEnough(permission);
+		const { catalog } = useContext(UserPermissionsContext) ?? {};
+		return Boolean(catalog?.someEnough(permission));
 	}
 }
 

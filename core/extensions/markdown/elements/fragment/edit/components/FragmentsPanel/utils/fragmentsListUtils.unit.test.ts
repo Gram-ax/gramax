@@ -1,4 +1,3 @@
-import { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import type { JSONContent } from "@tiptap/core";
 import type { FragmentListItem } from "../types/constants";
 import { filterFragments, getFragmentDescription } from "./fragmentsListUtils";
@@ -30,7 +29,17 @@ describe("filterFragments", () => {
 
 describe("getFragmentDescription", () => {
 	it("extracts text from nested fragment render nodes", () => {
-		const content = [new Tag("p", {}, ["First", new Tag("strong", {}, ["second"])]), null, "third"];
+		const content: JSONContent[] = [
+			{
+				type: "p",
+				content: [
+					{ type: "text", text: "First" },
+					{ type: "strong", content: [{ type: "text", text: "second" }] },
+				],
+			},
+			null,
+			{ type: "text", text: "third" },
+		];
 
 		expect(getFragmentDescription(content)).toBe("First second third");
 	});

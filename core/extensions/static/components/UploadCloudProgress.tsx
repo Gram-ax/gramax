@@ -1,5 +1,5 @@
-import Icon from "@components/Atoms/Icon";
 import { Bar, Wrapper } from "@components/Atoms/ProgressBar";
+import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
@@ -45,7 +45,7 @@ const UploadButton = ({ actionText, onUpload }: UploadButtonProps) => {
 	if (startUploading)
 		return (
 			<Button className="relative" disabled variant="outline">
-				<Icon isLoading />
+				<SpinnerLoader height={16} lineWidth={1.5} width={16} />
 				{resolveLabelText(status)}
 				<UploadCloudProgress progress={progress} />
 			</Button>

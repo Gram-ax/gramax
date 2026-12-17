@@ -1,2 +1,2 @@
-export { AutogrowTextarea } from "./AutogrowTextarea";
-export { Textarea } from "./Textarea";
+export { AutogrowTextarea, type AutogrowTextareaProps } from "./AutogrowTextarea";
+export { Textarea, type TextareaProps } from "./Textarea";

@@ -66,4 +66,21 @@ export class AgentFileStore {
 			await this._fp.delete(new Path(relativePath));
 		});
 	}
+
+	async movePath(fromRelativePath: string, toRelativePath: string): Promise<void> {
+		const from = new Path(fromRelativePath);
+		const to = new Path(toRelativePath);
+		await this._enqueue(toRelativePath, async () => {
+			if (!(await this._fp.exists(to.parentDirectoryPath))) await this._fp.mkdir(to.parentDirectoryPath);
+			await this._fp.move(from, to);
+		});
+	}
+
+	async copyPath(fromRelativePath: string, toRelativePath: string): Promise<void> {
+		const from = new Path(fromRelativePath);
+		const to = new Path(toRelativePath);
+		await this._enqueue(toRelativePath, async () => {
+			await this._fp.copy(from, to);
+		});
+	}
 }

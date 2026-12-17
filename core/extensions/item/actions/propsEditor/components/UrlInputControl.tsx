@@ -1,4 +1,5 @@
 import { InputGroup, InputGroupInput, InputGroupText } from "@ui-kit/Input";
+import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { type ComponentProps, forwardRef, type ReactNode } from "react";
 
 /**
@@ -15,10 +16,10 @@ export type UrlInputControlProps = ComponentProps<typeof InputGroupInput> & {
 
 const UrlInputControl = forwardRef<HTMLInputElement, UrlInputControlProps>(({ prefix, ...inputProps }, ref) => (
 	<InputGroup>
-		<InputGroupText className="max-w-[65%] overflow-x-auto whitespace-nowrap [mask-image:linear-gradient(to_left,rgba(255,255,255,0),#fff_15%)]">
-			{prefix}
+		<InputGroupText className="max-w-[65%]">
+			<TextOverflowTooltip>{prefix}</TextOverflowTooltip>
 		</InputGroupText>
-		<InputGroupInput className="border-l rounded-l-none border-l-secondary-border" ref={ref} {...inputProps} />
+		<InputGroupInput ref={ref} {...inputProps} />
 	</InputGroup>
 ));
 UrlInputControl.displayName = "UrlInputControl";

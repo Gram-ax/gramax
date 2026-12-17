@@ -203,6 +203,11 @@ export type LfsMigrationOptions = {
 	 * committed, so a caller layering its own state on the migration needs to know the repo stayed migrated.
 	 */
 	onCommitted?: () => void;
+	/**
+	 * Leave the last commit to the caller: its files are staged and returned instead of committed and
+	 * pushed, for a caller that publishes them the way every user-started publish goes.
+	 */
+	leavePublish?: boolean;
 };
 
 export async function applyLfsMigration(
@@ -213,10 +218,10 @@ export async function applyLfsMigration(
 	// Owned by the caller: the engine serves both the workspace-wide sync and a single catalog's
 	// attachments, and only the caller knows which sentence is true for the user who triggered it.
 	commitMessage: string,
-	{ extraFiles = [], onCommitted }: LfsMigrationOptions = {},
-): Promise<void> {
+	{ extraFiles = [], onCommitted, leavePublish = false }: LfsMigrationOptions = {},
+): Promise<Path[]> {
 	const divergence = await getLfsDivergence(workspace, catalog, targetPatterns);
-	if (!divergence.added.length && !divergence.removed.length && !divergence.legacyStaged) return;
+	if (!divergence.added.length && !divergence.removed.length && !divergence.legacyStaged) return [];
 
 	const patterns = targetPatterns;
 	const repo = catalog.repo as WorkdirRepository;
@@ -268,9 +273,10 @@ export async function applyLfsMigration(
 		committed = true;
 		onCommitted?.();
 	};
+	let unpublished: Path[] = [];
 	try {
-		// Every batch but the last commits locally; the last commits and pushes, so the migration
-		// reaches the remote as a single push regardless of how many commits it took.
+		// Every batch but the last commits locally; the last commits and pushes (or goes to the caller),
+		// so the migration reaches the remote as a single push regardless of how many commits it took.
 		for (let i = 0; i < commitBatches.length; i++) {
 			const batch = commitBatches[i];
 
@@ -289,6 +295,11 @@ export async function applyLfsMigration(
 				continue;
 			}
 
+			if (leavePublish) {
+				unpublished = batch;
+				break;
+			}
+
 			await repo.publish({
 				commitMessage,
 				filesToPublish: batch,
@@ -304,6 +315,7 @@ export async function applyLfsMigration(
 			removed: divergence.removed,
 			affectedFiles: affectedFiles.length,
 		});
+		return unpublished;
 	} catch (e) {
 		if (!committed) {
 			// Nothing was committed yet. `.gitattributes` was written by us — fully revert (unstage +

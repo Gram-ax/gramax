@@ -1,3 +1,4 @@
+import { logError } from "@ext/loggers/opentelemetry";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 const MIME_TYPE = "audio/webm;codecs=opus";
@@ -47,7 +48,7 @@ export const useAudioRecorder = (): [AudioRecorderState, AudioRecorderActions] =
 		mediaRecorderRef.current = mediaRecorder;
 
 		mediaRecorder.onerror = (error) => {
-			console.error("MediaRecorder error:", error);
+			logError("media-recorder-failed", error);
 			setState((prev) => ({ ...prev, state: "idle" }));
 		};
 
@@ -79,7 +80,7 @@ export const useAudioRecorder = (): [AudioRecorderState, AudioRecorderActions] =
 
 					resolve({ blob, buffer });
 				} catch (error) {
-					console.error("Error converting blob to buffer:", error);
+					logError("audio-blob-conversion-failed", error);
 					setState((prev) => ({ ...prev, state: "idle" }));
 					resolve(null);
 				}

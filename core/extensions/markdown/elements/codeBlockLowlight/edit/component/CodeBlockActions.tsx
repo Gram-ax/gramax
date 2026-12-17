@@ -57,7 +57,7 @@ const CodeBlockActions = ({ node, onChange }: CodeBlockActionsProps) => {
 						</GlassToolbarTriggerChevron>
 					</DropdownMenuTrigger>
 				</TooltipTrigger>
-				<TooltipContent sideOffset={2}>{tooltip}</TooltipContent>
+				<TooltipContent>{tooltip}</TooltipContent>
 			</Tooltip>
 			<DropdownMenuContent
 				align="start"

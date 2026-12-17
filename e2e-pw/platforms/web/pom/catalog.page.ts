@@ -10,7 +10,7 @@ import { SearchPom } from "./search.pom";
 export type ArticleContentDto = {
 	md: string;
 	html?: string;
-	editTree?: JSONContent;
+	tree?: JSONContent;
 };
 
 export default class CatalogPage extends BasePage {
@@ -29,8 +29,8 @@ export default class CatalogPage extends BasePage {
 
 			return {
 				md: await article.getContent(),
-				html: app.parser.getHtml(parsedContent.renderTree, parsedContent.parsedContext, window.location.origin),
-				editTree: parsedContent.editTree,
+				html: app.parser.getHtml(parsedContent.tree, parsedContent.parsedContext, window.location.origin),
+				tree: parsedContent.tree,
 			};
 		}, markdownOnly);
 	}
@@ -62,7 +62,7 @@ export default class CatalogPage extends BasePage {
 	}
 
 	async getArticleProperties(): Promise<ArticlePropertiesPopoverPom> {
-		const trigger = this._page.locator('[data-testid="catalog-properties"]:visible');
+		const trigger = this._page.getByTestId("catalog-properties").filter({ visible: true });
 		if (!(await trigger.count())) {
 			await this._page.getByTestId("catalog-properties-section-trigger").click();
 			await expect(trigger).toBeVisible();
@@ -170,6 +170,12 @@ export default class CatalogPage extends BasePage {
 
 	async saveSettings(): Promise<void> {
 		await this.modal.getByRole("button", { name: "Save" }).click();
+		const settings = this.modal.filter({ has: this._page.getByText("Catalog Settings", { exact: true }) });
+		await expect(settings).toBeHidden();
+		// A save that leaves settings files unpublished replaces the window with the publish reminder in the same
+		// render; a test that only saves turns it down, as a user who publishes later does.
+		const reminder = this._page.getByRole("alertdialog", { name: "Publish the catalog settings?" });
+		if (await reminder.isVisible()) await reminder.getByRole("button", { name: "Cancel" }).click();
 		await expect(this.modal).toBeHidden();
 		await this.waitForLoad();
 	}

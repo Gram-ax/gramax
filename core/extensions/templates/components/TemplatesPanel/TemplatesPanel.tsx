@@ -64,7 +64,7 @@ export const TemplatesPanel = () => {
 				metadata.map(async (template): Promise<TemplateItemProps> => {
 					try {
 						const contentResponse = await FetchService.fetch<JSONContent>(
-							apiUrlCreator.getEditTreeInGramaxDir(template.id, "template"),
+							apiUrlCreator.getTreeInGramaxDir(template.id, "template"),
 						);
 						if (!contentResponse.ok) {
 							return { ...template, description: templatesRef.current.get(template.id)?.description };

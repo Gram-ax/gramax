@@ -7,10 +7,9 @@ const text: NodeConverter = (textNode) => {
 
 	if (textColorMark) {
 		return {
-			type: "inlineMd_component",
-			attrs: {
-				text: `[color:${textColorMark.attrs.color}]${textNode.text}[/color]`,
-			},
+			type: "text",
+			text: textNode.text,
+			marks: [{ type: "color", attrs: { color: textColorMark.attrs.color } }],
 		};
 	}
 	const markTypeMapping = {

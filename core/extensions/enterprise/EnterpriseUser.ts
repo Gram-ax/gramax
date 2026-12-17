@@ -85,6 +85,14 @@ class EnterpriseUser extends User {
 		return this._enterpriseInfo;
 	}
 
+	permissionsFingerprint(): string {
+		return JSON.stringify({
+			workspace: this._workspacePermission.toJSON(),
+			catalogs: this._catalogPermission.toJSON(),
+			props: this._enterpriseInfo.catalogsProps,
+		});
+	}
+
 	/** Why cached permissions are in use; the refresh cannot report it, so the publish healthcheck reads it here. */
 	get lastPermissionsFailure(): Error | undefined {
 		return this._lastPermissionsFailure;

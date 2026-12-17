@@ -1,22 +1,32 @@
 import UnsavedChangesModal from "@components/UnsavedChangesModal";
+import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { GesErrorAlert } from "@ext/enterprise/components/admin/ui-kit/GesErrorAlert";
 import { GesErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
 import { type GesErrorCode, toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { useOrganizationSettingsNavigation } from "@ext/enterprise-cloud/components/organizationSettings/OrganizationSettingsNavigationContext";
-import { GesCloudApi, type Organization } from "@ext/enterprise-cloud/GesCloudApi";
+import useSwitchOrganization from "@ext/enterprise-cloud/components/useSwitchOrganization";
+import {
+	type DeleteOrganizationResponse,
+	GesCloudApi,
+	type Organization,
+	type OrganizationListItem,
+} from "@ext/enterprise-cloud/GesCloudApi";
 import { useGesCloudOrganizationStore } from "@ext/enterprise-cloud/ui-logic/stores/GesCloudOrganizationStore/GesCloudOrganizationStore.provider";
+import { useIsCurrentOrganizationOwner } from "@ext/enterprise-cloud/ui-logic/stores/GesCloudOrganizationStore/useIsCurrentOrganizationOwner";
 import t from "@ext/localization/locale/translate";
+import { SettingsFormField, SettingsRow, settingsLabelClassName } from "@ext/settings/components/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button, LoadingButtonTemplate } from "@ui-kit/Button";
-import { Form, FormBody, FormField, FormStack } from "@ui-kit/Form";
+import { Form } from "@ui-kit/Form";
 import { Icon } from "@ui-kit/Icon";
 import { Input } from "@ui-kit/Input";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { StickyHeader } from "../../components/StickyHeader";
+import { DeleteOrganizationModal } from "./DeleteOrganizationModal";
 
 const formSchema = z.object({
 	name: z
@@ -35,7 +45,14 @@ const GesCloudOrganizationComponent = () => {
 	const [loadError, setLoadError] = useState<GesErrorCode | null>(null);
 	const [saveError, setSaveError] = useState<GesErrorCode | null>(null);
 
-	const fetchOrganizationsFromApi = useGesCloudOrganizationStore((state) => state.fetchOrganizationsFromApi);
+	const { fetchOrganizationsFromApi, removeOrganization, organizations } = useGesCloudOrganizationStore((state) => ({
+		fetchOrganizationsFromApi: state.fetchOrganizationsFromApi,
+		removeOrganization: state.removeOrganization,
+		organizations: state.organizations,
+	}));
+	const isOwner = useIsCurrentOrganizationOwner();
+	const { switchOrganization } = useSwitchOrganization({ showRefusalModal: true });
+	const [showDeleteModal, setShowDeleteModal] = useState(false);
 
 	const form = useForm<z.infer<typeof formSchema>>({
 		resolver: zodResolver(formSchema),
@@ -75,7 +92,6 @@ const GesCloudOrganizationComponent = () => {
 			try {
 				await gesCloudApi.updateOrganization(values.name);
 				setOrganization({ ...organization, name: values.name });
-				form.reset(undefined, { keepValues: true });
 				fetchOrganizationsFromApi(gesCloudApi);
 			} catch (error) {
 				setSaveError(toGesErrorCode(error));
@@ -85,10 +101,10 @@ const GesCloudOrganizationComponent = () => {
 				setPendingAction(undefined);
 			}
 		},
-		[organization, gesCloudApi, pendingAction, form.reset, fetchOrganizationsFromApi],
+		[organization, gesCloudApi, pendingAction, fetchOrganizationsFromApi],
 	);
 
-	const isFormDirty = form.formState.isDirty;
+	const isFormDirty = organization !== null && form.watch("name").trim() !== organization.name;
 	const isFormValid = form.formState.isValid;
 	const canSubmit = isFormDirty && isFormValid && !isSaving;
 
@@ -132,6 +148,30 @@ const GesCloudOrganizationComponent = () => {
 		setPendingAction(undefined);
 	}, []);
 
+	const handleOrganizationDeleted = useCallback(
+		async (next: DeleteOrganizationResponse) => {
+			if (organization) removeOrganization(organization.id);
+			const existingNext = organizations.find(
+				(item) => item.type === "organization" && item.organizationInfo.id === next.organizationId,
+			);
+			const targetOrganization: OrganizationListItem = existingNext ?? {
+				type: "organization",
+				organizationInfo: {
+					id: next.organizationId,
+					name: next.organizationId,
+					redirectUrl: next.redirectUrl,
+					apiUrl: "",
+					current: false,
+					isOwner: true,
+				},
+			};
+			setShowDeleteModal(false);
+			const result = await switchOrganization(targetOrganization, () => ModalToOpenService.resetValue());
+			if (result === "failed") ModalToOpenService.resetValue();
+		},
+		[organization, organizations, removeOrganization, switchOrganization],
+	);
+
 	if (isLoading) {
 		return <TabInitialLoader />;
 	}
@@ -159,30 +199,57 @@ const GesCloudOrganizationComponent = () => {
 			<GesErrorAlert code={saveError} serverUrl={gesCloudUrl} />
 			{loadError && <GesErrorBlock code={loadError} onRetry={loadOrganization} serverUrl={gesCloudUrl} />}
 			{!loadError && (
-				<div className="space-y-6">
+				<div className="settings-content">
 					<Form {...form} className="border-0">
 						<form onSubmit={form.handleSubmit(handleSave)}>
-							<FormBody>
-								<FormStack>
-									<FormField
-										control={({ field }) => (
-											<Input
-												placeholder={t(
-													"enterprise-cloud.org-settings.organization.name.placeholder",
-												)}
-												{...field}
-											/>
-										)}
-										layout="horizontal"
-										name="name"
-										required
-										title={t("enterprise-cloud.org-settings.organization.name.label")}
+							<SettingsFormField
+								controlWidth="field"
+								layout="inline"
+								name="name"
+								render={(field) => (
+									<Input
+										placeholder={t("enterprise-cloud.org-settings.organization.name.placeholder")}
+										{...field}
 									/>
-								</FormStack>
-							</FormBody>
+								)}
+								required
+								title={t("enterprise-cloud.org-settings.organization.name.label")}
+							/>
+							{isOwner && organization && (
+								<SettingsRow
+									control={
+										<Button
+											onClick={() => setShowDeleteModal(true)}
+											status="error"
+											type="button"
+											variant="outline"
+										>
+											<Icon icon="trash" />
+											{t("enterprise-cloud.org-settings.organization.delete.button")}
+										</Button>
+									}
+									description={t("enterprise-cloud.org-settings.organization.delete.description")}
+									label={
+										<span className={settingsLabelClassName}>
+											{t("enterprise-cloud.org-settings.organization.delete.title")}
+										</span>
+									}
+									layout="inline"
+									settingId="delete-organization"
+								/>
+							)}
 						</form>
 					</Form>
 				</div>
+			)}
+			{showDeleteModal && organization && (
+				<DeleteOrganizationModal
+					gesCloudApi={gesCloudApi}
+					gesCloudUrl={gesCloudUrl}
+					onClose={() => setShowDeleteModal(false)}
+					onDeleted={handleOrganizationDeleted}
+					organizationName={organization.name}
+				/>
 			)}
 			<UnsavedChangesModal
 				isOpen={showUnsavedModal}

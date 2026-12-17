@@ -1,15 +1,17 @@
-import { act, renderHook } from "@testing-library/react";
+import t from "@ext/localization/locale/translate";
+import { act, fireEvent, renderHook, render as renderUi, screen } from "@testing-library/react";
 import { makeAccess, makeAggregate, makeGroup, makeRepo, makeUser } from "../../../__tests__/fixtures";
 import type { AccessChange } from "../../../members/model/AccessChange";
 import type { UserMember } from "../../../members/model/Member";
 import { useUserCard } from "../useUserCard";
 
 const mockConnector = { ssoUsersEnabled: false, ssoUsersRegistry: false };
+const mockSearchBranches = jest.fn();
 
 jest.mock("@ext/enterprise/components/admin/contexts/SettingsContext", () => ({
 	useSettings: () => ({
 		settings: { resources: [] },
-		searchBranches: async () => [],
+		searchBranches: mockSearchBranches,
 		getUserRules: require("../../../members/model/roleRules").getUserRules,
 		...mockConnector,
 	}),
@@ -18,6 +20,7 @@ jest.mock("@ext/enterprise/components/admin/contexts/SettingsContext", () => ({
 beforeEach(() => {
 	mockConnector.ssoUsersEnabled = false;
 	mockConnector.ssoUsersRegistry = false;
+	mockSearchBranches.mockReset().mockResolvedValue([]);
 });
 
 type RenderDeps = Parameters<typeof makeAggregate>[0];
@@ -50,11 +53,27 @@ describe("useUserCard", () => {
 	});
 
 	describe("create user", () => {
+		it("grants access by the trimmed email before the user's first SSO sign-in in database mode", async () => {
+			mockConnector.ssoUsersEnabled = true;
+			mockConnector.ssoUsersRegistry = true;
+			const { result, onApply } = render(null, { repos: [makeRepo("repo-1")] });
+
+			act(() => {
+				result.current.data.setEmail("  new@test.com  ");
+				result.current.access.picker.picked([makeAccess("repo-1", "reader")]);
+			});
+			await act(() => result.current.form.submit());
+
+			expect(onApply).toHaveBeenCalledWith([
+				{ kind: "setUserAccess", userId: "new@test.com", resourceId: "repo-1", role: "reader" },
+			]);
+		});
+
 		it.each(["reader", "editor"] as const)("calls onApply with setUserAccess for a new %s", async (role) => {
 			const repo = makeRepo("repo-1");
 			const { result, onApply } = render(null, {
 				repos: [repo],
-				editorsCount: 3,
+				editorLimit: { count: 3 },
 				editors: [],
 			});
 
@@ -80,7 +99,7 @@ describe("useUserCard", () => {
 			const group = makeGroup("group-1");
 			const { result, onApply } = render(null, {
 				groups: [group],
-				editorsCount: 3,
+				editorLimit: { count: 3 },
 				editors: [],
 			});
 
@@ -153,7 +172,7 @@ describe("useUserCard", () => {
 			const { result, onApply } = render(user, {
 				users: [user],
 				editors: [],
-				editorsCount: 3,
+				editorLimit: { count: 3 },
 			});
 
 			act(() => {
@@ -176,7 +195,7 @@ describe("useUserCard", () => {
 				users: [user],
 				repos: [makeRepo("repo-1"), makeRepo("repo-2"), makeRepo("repo-3"), makeRepo("repo-4")],
 				editors: [user],
-				editorsCount: 3,
+				editorLimit: { count: 3 },
 				userAccesses: [
 					[
 						"user@test.com",
@@ -253,7 +272,7 @@ describe("useUserCard", () => {
 				users: [user],
 				repos: [makeRepo("repo-1"), makeRepo("repo-2")],
 				editors: [user],
-				editorsCount: 3,
+				editorLimit: { count: 3 },
 				userAccesses: [
 					["user@test.com", [makeAccess("repo-1", "reader"), makeAccess("repo-2", "reviewer", ["main"])]],
 				],
@@ -269,7 +288,7 @@ describe("useUserCard", () => {
 
 		it("allows only reader and reviewer roles after revoke", () => {
 			const user = makeUser("user@test.com", { isEditor: true });
-			const { result } = render(user, { users: [user], editors: [user], editorsCount: 3 });
+			const { result } = render(user, { users: [user], editors: [user], editorLimit: { count: 3 } });
 
 			act(() => {
 				result.current.data.setIsEditor(false);
@@ -289,7 +308,7 @@ describe("useUserCard", () => {
 			const { result, onApply } = render(user, {
 				users: [user],
 				repos: [repo],
-				editorsCount: 0,
+				editorLimit: { count: 0 },
 				editors: [],
 				userAccesses: [["user@test.com", [makeAccess("repo-1", "reader")]]],
 			});
@@ -333,6 +352,53 @@ describe("useUserCard", () => {
 	});
 
 	describe("change access branches", () => {
+		it("loads and saves reviewer branches for the catalog in the edited row", async () => {
+			const user = makeUser("user@test.com");
+			const otherRepo = makeRepo("space/other");
+			const repo = makeRepo("space/catalog");
+			const { result, onApply } = render(user, {
+				users: [user],
+				repos: [otherRepo, repo],
+				userAccesses: [
+					[user.value, [makeAccess(otherRepo.id, "reader"), makeAccess(repo.id, "reviewer", ["main"])]],
+				],
+			});
+			mockSearchBranches.mockResolvedValueOnce(["feature/docs"]).mockResolvedValueOnce(["release/next"]);
+			const row = result.current.access.rows[1];
+			const cell = result.current.access.columns.find((column) => column.id === "branches")?.cell;
+			if (typeof cell !== "function") throw new Error("Missing branch cell");
+			renderUi(cell({ row: { original: row } } as Parameters<typeof cell>[0]));
+
+			fireEvent.click(screen.getByRole("combobox"));
+			expect(await screen.findByText("feature/docs")).toBeTruthy();
+			expect(mockSearchBranches).toHaveBeenNthCalledWith(
+				1,
+				repo.id,
+				expect.objectContaining({ searchQuery: "" }),
+			);
+
+			fireEvent.change(screen.getByPlaceholderText(t("enterprise.admin.search")), {
+				target: { value: "release" },
+			});
+			fireEvent.click(await screen.findByText("release/next"));
+			expect(mockSearchBranches).toHaveBeenNthCalledWith(
+				2,
+				repo.id,
+				expect.objectContaining({ searchQuery: "release" }),
+			);
+
+			await act(() => result.current.form.persist());
+			expect(onApply).toHaveBeenCalledWith([
+				{
+					kind: "setUserAccess",
+					userId: user.value,
+					resourceId: repo.id,
+					role: "reviewer",
+					branches: ["main", "release/next"],
+				},
+			]);
+		});
+
 		it("calls onApply with setUserAccess including branches", async () => {
 			const user = makeUser("user@test.com");
 			const repo = makeRepo("repo-1");
@@ -369,7 +435,7 @@ describe("useUserCard", () => {
 			const { result, onApply } = render(user, {
 				users: [user],
 				repos: [repo],
-				editorsCount: 0,
+				editorLimit: { count: 0 },
 				editors: [],
 				userAccesses: [["user@test.com", [makeAccess("repo-1", "reader")]]],
 			});
@@ -383,9 +449,31 @@ describe("useUserCard", () => {
 		});
 	});
 
+	describe("editor places", () => {
+		const everyPlaceTaken = {
+			editorLimit: { count: 1 },
+			editors: [makeUser("taken@test.com", { isEditor: true })],
+		};
+
+		it("run out at the limit of the license", () => {
+			const { result } = render(null, everyPlaceTaken);
+
+			expect(result.current.editorSlotsFull).toBe(true);
+		});
+
+		it("do not run out on a license without a limit, whatever count it carries", () => {
+			const { result } = render(null, {
+				...everyPlaceTaken,
+				editorLimit: { ...everyPlaceTaken.editorLimit, unlimited: true },
+			});
+
+			expect(result.current.editorSlotsFull).toBe(false);
+		});
+	});
+
 	describe("a user with no access", () => {
 		const persistNewUser = async () => {
-			const { result } = render(null, { editorsCount: 3, editors: [] });
+			const { result } = render(null, { editorLimit: { count: 3 }, editors: [] });
 			act(() => {
 				result.current.data.setEmail("new@test.com");
 			});
@@ -398,7 +486,7 @@ describe("useUserCard", () => {
 
 		const persistSsoUser = async () => {
 			const user = makeUser("ivanov@test.com", { isSso: true });
-			const { result } = render(user, { users: [user], editorsCount: 3, editors: [] });
+			const { result } = render(user, { users: [user], editorLimit: { count: 3 }, editors: [] });
 			let ok = false;
 			await act(async () => {
 				ok = await result.current.form.persist();

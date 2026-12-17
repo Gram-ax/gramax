@@ -1,3 +1,4 @@
+import type { PortalProps } from "@core/FileStructue/Catalog/portalProps";
 import type { AutoLfsProps } from "@core/GitLfs/logic/autoLfsAttachments";
 import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
 import type { RefInfo } from "@ext/git/core/GitCommands/model/GitCommandsModel";
@@ -6,6 +7,7 @@ import type { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/
 import type { TitledLink } from "@ext/navigation/NavigationLinks";
 import type { Property, PropertyID } from "@ext/properties/models";
 import { toPropertyColor } from "@ext/properties/models/PropertyColor";
+import type CloneArgs from "@ext/storage/models/CloneArgs";
 
 export type CatalogProps = FSLocalizationProps & {
 	title?: string;
@@ -21,6 +23,8 @@ export type CatalogProps = FSLocalizationProps & {
 	/** Automatic LFS for new attachments. Absent means the catalog predates the feature — treat as off. */
 	lfs?: AutoLfsProps;
 
+	portal?: PortalProps;
+
 	relatedLinks?: TitledLink[];
 	private?: string[];
 	hidden?: boolean;
@@ -31,6 +35,7 @@ export type CatalogProps = FSLocalizationProps & {
 	isCloning?: boolean;
 	cloneCancelDisabled?: boolean;
 	redirectOnClone?: string;
+	cloneArgs?: CloneArgs;
 	resolvedView?: CatalogView;
 	resolvedVersions?: RefInfo[];
 	resolvedVersion?: RefInfo;
@@ -75,6 +80,7 @@ export const ExcludedProps: (keyof CatalogProps)[] = [
 	"isCloning",
 	"cloneCancelDisabled",
 	"redirectOnClone",
+	"cloneArgs",
 	"resolvedView",
 	// Detected while scanning, never authored: writing them back would put `isGitRepo: true` at the
 	// top of the user's doc-root and commit it to their repository.

@@ -4,7 +4,7 @@ import type {
 	DiffFlattenTreeNode,
 } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
-import { buildDiffTreeItems } from "./diffTreeItems";
+import { buildDiffTreeItems, serviceRowsStartId } from "./diffTreeItems";
 
 const node = (logicpath: string, indent: number, hasChilds = true): DiffFlattenTreeNode => ({
 	type: "node",
@@ -64,5 +64,31 @@ describe("buildDiffTreeItems", () => {
 		expect(decorated.entry.type === "node" ? undefined : decorated.entry.overview.status).toBe(FileStatus.conflict);
 		expect(decorated.accentColor).toBe("hsl(var(--status-warning))");
 		expect(source.overview.status).toBe(FileStatus.modified);
+	});
+});
+
+describe("serviceRowsStartId", () => {
+	const settings = {
+		type: "resource",
+		name: "Catalog settings",
+		filepath: { new: ".doc-root.yaml", old: ".doc-root.yaml" },
+		overview: { added: 1, removed: 0, isLfs: false, size: 3, status: FileStatus.modified },
+		isChanged: true,
+		isService: true,
+		resources: [],
+		indent: 0,
+		hasChilds: false,
+	} as DiffFlattenTreeAnyItem;
+
+	it("names the first service row when articles stand above it", () => {
+		const { items } = buildDiffTreeItems([node("docs", 0), item("docs/a.md", 1), settings]);
+
+		expect(serviceRowsStartId(items)).toBe(".doc-root.yaml");
+	});
+
+	it("names none when the service rows are the whole list, so no gap opens above them", () => {
+		const { items } = buildDiffTreeItems([settings]);
+
+		expect(serviceRowsStartId(items)).toBeUndefined();
 	});
 });

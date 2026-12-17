@@ -5,17 +5,6 @@
 				"legacy": "```ts\ntext\n```",
 				"xml": "```ts\ntext\n```"
 			},
-			"renderTree": {
-				"attrs": {
-					"comment": {
-						"id": null
-					},
-					"gitConflict": false,
-					"language": "ts"
-				},
-				"content": ["text"],
-				"type": "code_block"
-			},
 			"html": "<pre data-component=\"fence\">text</pre>"
 		}
 	],
@@ -24,19 +13,6 @@
 			"text": {
 				"legacy": "`text`",
 				"xml": "`text`"
-			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"name": "p",
-				"attributes": {},
-				"children": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {},
-						"children": ["text"],
-						"name": "Code"
-					}
-				]
 			},
 			"html": "<p><code data-component=\"code\">text</code></p>"
 		}
@@ -47,136 +23,6 @@
 				"legacy": "<<<<<<< HEAD\n-Stacy\n-Alexander\n=======\nMarketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\n>>>>>>> master\n",
 				"xml": "<<<<<<< HEAD\n-Stacy\n-Alexander\n=======\nMarketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\n>>>>>>> master\n"
 			},
-			"renderTree": {
-				"type": "gitConflict",
-				"attrs": {
-					"raw": "<<<<<<< HEAD\n-Stacy\n-Alexander\n=======\nMarketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\n>>>>>>> master",
-					"resolution": null
-				},
-				"content": [
-					{
-						"type": "gitConflictMineSide",
-						"attrs": {
-							"kind": "mine",
-							"label": "HEAD",
-							"raw": "-Stacy\n-Alexander",
-							"author": null,
-							"date": null
-						},
-						"content": [
-							{
-								"$$mdtype": "Tag",
-								"name": "p",
-								"attributes": {},
-								"children": ["-Stacy -Alexander"]
-							}
-						]
-					},
-					{
-						"type": "gitConflictIncomingSide",
-						"attrs": {
-							"kind": "incoming",
-							"label": "master",
-							"raw": "Marketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda",
-							"author": null,
-							"date": null
-						},
-						"content": [
-							{
-								"$$mdtype": "Tag",
-								"name": "p",
-								"attributes": {},
-								"children": ["Marketing team"]
-							},
-							{
-								"type": "bulletList",
-								"attrs": {
-									"tight": true,
-									"containTaskList": false,
-									"depth": 0
-								},
-								"content": [
-									{
-										"type": "listItem",
-										"attrs": {
-											"isTaskItem": null,
-											"checked": null
-										},
-										"content": [
-											{
-												"$$mdtype": "Tag",
-												"name": "p",
-												"attributes": {},
-												"children": ["Collins"]
-											}
-										]
-									},
-									{
-										"type": "listItem",
-										"attrs": {
-											"isTaskItem": null,
-											"checked": null
-										},
-										"content": [
-											{
-												"$$mdtype": "Tag",
-												"name": "p",
-												"attributes": {},
-												"children": ["Linda"]
-											}
-										]
-									},
-									{
-										"type": "listItem",
-										"attrs": {
-											"isTaskItem": null,
-											"checked": null
-										},
-										"content": [
-											{
-												"$$mdtype": "Tag",
-												"name": "p",
-												"attributes": {},
-												"children": ["Patricia"]
-											}
-										]
-									},
-									{
-										"type": "listItem",
-										"attrs": {
-											"isTaskItem": null,
-											"checked": null
-										},
-										"content": [
-											{
-												"$$mdtype": "Tag",
-												"name": "p",
-												"attributes": {},
-												"children": ["Morgan"]
-											}
-										]
-									},
-									{
-										"type": "listItem",
-										"attrs": {
-											"isTaskItem": null,
-											"checked": null
-										},
-										"content": [
-											{
-												"$$mdtype": "Tag",
-												"name": "p",
-												"attributes": {},
-												"children": ["Amanda"]
-											}
-										]
-									}
-								]
-							}
-						]
-					}
-				]
-			},
 			"html": "<gitConflict raw=\"&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD\n-Stacy\n-Alexander\n=======\nMarketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\n&gt;&gt;&gt;&gt;&gt;&gt;&gt; master\" resolution=\"null\"><gitConflictMineSide kind=\"mine\" label=\"HEAD\" raw=\"-Stacy\n-Alexander\" author=\"null\" date=\"null\"><p>-Stacy -Alexander</p></gitConflictMineSide><gitConflictIncomingSide kind=\"incoming\" label=\"master\" raw=\"Marketing team\n- Collins\n- Linda\n- Patricia\n- Morgan\n- Amanda\" author=\"null\" date=\"null\"><p>Marketing team</p><ul data-component=\"bullet-list\"><li data-component=\"list-item\"><p>Collins</p></li><li data-component=\"list-item\"><p>Linda</p></li><li data-component=\"list-item\"><p>Patricia</p></li><li data-component=\"list-item\"><p>Morgan</p></li><li data-component=\"list-item\"><p>Amanda</p></li></ul></gitConflictIncomingSide></gitConflict>"
 		}
 	],
@@ -186,35 +32,11 @@
 				"legacy": "[plant-uml:./plantUmlTest.puml]",
 				"xml": "<plant-uml path=\"./plantUmlTest.puml\"/>"
 			},
-			"renderTree": {
-				"attrs": {
-					"comment": {
-						"id": null
-					},
-					"diagramName": "Plant-uml",
-					"float": null,
-					"height": null,
-					"scale": null,
-					"src": "./plantUmlTest.puml",
-					"title": null,
-					"width": null
-				},
-				"content": [],
-				"type": "diagrams"
-			},
 			"html": "<plant-uml src=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2FplantUmlTest.puml\"></plant-uml>"
 		},
 		{
 			"text": {
 				"xml": "```plant-uml\n@startuml\nBob -> Alice : hello\n@enduml\n```"
-			},
-			"renderTree": {
-				"attrs": {
-					"content": "@startuml\nBob -> Alice : hello\n@enduml",
-					"diagramName": "Plant-uml"
-				},
-				"content": [],
-				"type": "diagrams"
 			},
 			"html": "<plant-uml content=\"@startuml\nBob -&gt; Alice : hello\n@enduml\"></plant-uml>"
 		}
@@ -225,25 +47,6 @@
 				"legacy": "[cmd:text:icon]",
 				"xml": "<cmd text=\"text\" icon=\"icon\"/>"
 			},
-			"renderTree": {
-				"attrs": {
-					"comment": {},
-					"tag": [
-						{
-							"$$mdtype": "Tag",
-							"name": "Cmd",
-							"attributes": {
-								"text": "text",
-								"icon": "icon"
-							},
-							"children": []
-						}
-					],
-					"text": "[cmd:text:icon]"
-				},
-				"content": [],
-				"type": "inlineMd_component"
-			},
 			"html": "<button data-component=\"cmd\"><i><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-circle-question-mark\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"></path><path d=\"M12 17h.01\"></path></svg></i><span>text</span></button>"
 		}
 	],
@@ -252,24 +55,6 @@
 			"text": {
 				"legacy": "[kbd:text]",
 				"xml": "<kbd text=\"text\"/>"
-			},
-			"renderTree": {
-				"attrs": {
-					"comment": {},
-					"tag": [
-						{
-							"$$mdtype": "Tag",
-							"name": "Kbd",
-							"attributes": {
-								"text": "text"
-							},
-							"children": []
-						}
-					],
-					"text": "[kbd:text]"
-				},
-				"content": [],
-				"type": "inlineMd_component"
 			},
 			"html": "<kbd data-component=\"kbd\">text</kbd>"
 		}
@@ -280,18 +65,6 @@
 				"legacy": "[icon:code:green]",
 				"xml": "<icon code=\"code\" color=\"green\"/>"
 			},
-			"renderTree": {
-				"attrs": {
-					"code": "code",
-					"color": "green",
-					"svg": null,
-					"comment": {
-						"id": null
-					}
-				},
-				"content": [],
-				"type": "icon"
-			},
 			"html": "<i data-component=\"icon\" style=\"color:green\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-code\" aria-hidden=\"true\"><path d=\"m16 18 6-6-6-6\"></path><path d=\"m8 6-6 6 6 6\"></path></svg></i>"
 		}
 	],
@@ -301,25 +74,7 @@
 				"legacy": "[issue:DR-1]",
 				"xml": "<issue id=\"DR-1\"/>"
 			},
-			"renderTree": {
-				"attrs": {
-					"comment": {},
-					"tag": [
-						{
-							"$$mdtype": "Tag",
-							"name": "Issue",
-							"attributes": {
-								"id": "DR-1"
-							},
-							"children": []
-						}
-					],
-					"text": "[issue:DR-1]"
-				},
-				"content": [],
-				"type": "inlineMd_component"
-			},
-			"html": "<a data-component=\"issue\" href=\"https://support.ics-it.ru/issue/DR-1\">DR-1</a>"
+			"html": "<a data-component=\"issue\" href=\"#DR-1\">DR-1</a>"
 		}
 	],
 	"Module": [
@@ -327,24 +82,6 @@
 			"text": {
 				"legacy": "[module:id]",
 				"xml": "<module id=\"id\"/>"
-			},
-			"renderTree": {
-				"attrs": {
-					"comment": {},
-					"tag": [
-						{
-							"$$mdtype": "Tag",
-							"name": "Module",
-							"attributes": {
-								"id": "id"
-							},
-							"children": []
-						}
-					],
-					"text": "[module:id]"
-				},
-				"content": [],
-				"type": "inlineMd_component"
 			},
 			"html": "<span data-component=\"module\"><i><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-box\" aria-hidden=\"true\"><path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\"></path><path d=\"m3.3 7 8.7 5 8.7-5\"></path><path d=\"M12 22V12\"></path></svg></i>id</span>"
 		}
@@ -355,24 +92,6 @@
 				"legacy": "[who:text]",
 				"xml": "<who text=\"text\"/>"
 			},
-			"renderTree": {
-				"attrs": {
-					"comment": {},
-					"tag": [
-						{
-							"$$mdtype": "Tag",
-							"name": "Who",
-							"attributes": {
-								"text": "text"
-							},
-							"children": []
-						}
-					],
-					"text": "[who:text]"
-				},
-				"content": [],
-				"type": "inlineMd_component"
-			},
 			"html": "<span data-component=\"who\"><span class=\"delimiter\">/</span><i><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-circle-user\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><circle cx=\"12\" cy=\"10\" r=\"3\"></circle><path d=\"M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662\"></path></svg></i><span>text</span></span>"
 		}
 	],
@@ -381,24 +100,6 @@
 			"text": {
 				"legacy": "[when:text]",
 				"xml": "<when text=\"text\"/>"
-			},
-			"renderTree": {
-				"attrs": {
-					"comment": {},
-					"tag": [
-						{
-							"$$mdtype": "Tag",
-							"name": "When",
-							"attributes": {
-								"text": "text"
-							},
-							"children": []
-						}
-					],
-					"text": "[when:text]"
-				},
-				"content": [],
-				"type": "inlineMd_component"
 			},
 			"html": "<span data-component=\"when\"><span class=\"delimiter\">/</span>x<i><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-clock\" aria-hidden=\"true\"><path d=\"M12 6v6l4 2\"></path><circle cx=\"12\" cy=\"12\" r=\"10\"></circle></svg></i><span>text</span></span>"
 		}
@@ -409,16 +110,6 @@
 				"legacy": "## Header {#my-id}",
 				"xml": "## Header {#my-id}"
 			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {
-					"level": 2,
-					"id": "my-id",
-					"isCustomId": true
-				},
-				"children": ["Header"],
-				"name": "Heading"
-			},
 			"html": "<h2 id=\"my-id\" data-component=\"header\">Header<a class=\"anchor\" contenteditable=\"false\" data-mdignore=\"true\" href=\"#my-id\"><i class=\"link-icon chain-icon\"></i></a></h2>"
 		}
 	],
@@ -428,62 +119,11 @@
 				"legacy": "![someAlt](./image.png \"someTitle\")",
 				"xml": "![someAlt](./image.png \"someTitle\")"
 			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {
-					"alt": "someAlt",
-					"comment": {
-						"id": null
-					},
-					"src": "./image.png",
-					"title": "someTitle",
-					"href": null,
-					"crop": {
-						"h": 100,
-						"w": 100,
-						"x": 0,
-						"y": 0
-					},
-					"float": null,
-					"scale": null,
-					"objects": [],
-					"height": null,
-					"width": null,
-					"renderSrc": "/testBasePath/api/article/resource/get?catalogName=MarkdownCatalog&articlePath=MarkdownCatalog%2Fcategory%2FemptyArticle.md&src=.%2Fimage.png"
-				},
-				"children": [],
-				"name": "Image"
-			},
 			"html": "<div><img data-component=\"image\" src=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2Fimage.png\"/><em>someTitle</em></div>"
 		},
 		{
 			"text": {
 				"xml": "<img src=\"./image.png\">"
-			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {},
-				"children": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {
-							"crop": {
-								"h": 100,
-								"w": 100,
-								"x": 0,
-								"y": 0
-							},
-							"href": null,
-							"objects": [],
-							"renderSrc": "/testBasePath/api/article/resource/get?catalogName=MarkdownCatalog&articlePath=MarkdownCatalog%2Fcategory%2FemptyArticle.md&src=.%2Fimage.png",
-							"scale": null,
-							"src": "./image.png"
-						},
-						"children": [],
-						"name": "Image"
-					}
-				],
-				"name": "p"
 			},
 			"html": "<p><div><img data-component=\"image\" src=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2Fimage.png\"/></div></p>",
 			"resources": ["./image.png"]
@@ -495,24 +135,6 @@
 				"legacy": "[video:sample-mp4-file.mp4:Очень интересное видео]",
 				"xml": "<video path=\"sample-mp4-file.mp4\" title=\"Очень интересное видео\"/>"
 			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {
-					"comment": {
-						"id": null
-					},
-					"cover": null,
-					"coverSrc": null,
-					"height": null,
-					"path": "sample-mp4-file.mp4",
-					"scale": null,
-					"staticSrc": null,
-					"title": "Очень интересное видео",
-					"width": null
-				},
-				"children": [],
-				"name": "Video"
-			},
 			"html": "<div data-component=\"video\"><p>Видео: sample-mp4-file.mp4</p><em>Очень интересное видео</em></div>"
 		}
 	],
@@ -521,27 +143,6 @@
 			"text": {
 				"legacy": "[term:first:second]",
 				"xml": "<term code=\"first\" title=\"second\"/>"
-			},
-			"renderTree": {
-				"attrs": {
-					"comment": {},
-					"tag": [
-						{
-							"$$mdtype": "Tag",
-							"attributes": {
-								"children": null,
-								"summary": "",
-								"title": "second",
-								"url": null
-							},
-							"children": [],
-							"name": "Term"
-						}
-					],
-					"text": "[term:first:second]"
-				},
-				"content": [],
-				"type": "inlineMd_component"
 			},
 			"html": "<span data-component=\"term\" data-summary=\"\" data-title=\"second\">second</span>"
 		}
@@ -552,19 +153,6 @@
 				"legacy": "**strong text**",
 				"xml": "**strong text**"
 			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {},
-				"children": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {},
-						"children": ["strong text"],
-						"name": "strong"
-					}
-				],
-				"name": "p"
-			},
 			"html": "<p><strong>strong text</strong></p>"
 		}
 	],
@@ -573,19 +161,6 @@
 			"text": {
 				"legacy": "*italic text*",
 				"xml": "*italic text*"
-			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {},
-				"children": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {},
-						"children": ["italic text"],
-						"name": "em"
-					}
-				],
-				"name": "p"
 			},
 			"html": "<p><em>italic text</em></p>"
 		}
@@ -596,19 +171,6 @@
 				"legacy": "~~strikethrough text~~",
 				"xml": "~~strikethrough text~~"
 			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {},
-				"children": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {},
-						"children": ["strikethrough text"],
-						"name": "s"
-					}
-				],
-				"name": "p"
-			},
 			"html": "<p><s>strikethrough text</s></p>"
 		}
 	],
@@ -617,21 +179,6 @@
 			"text": {
 				"legacy": "[color:red]123[/color]",
 				"xml": "<color color=\"red\">123</color>"
-			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {},
-				"children": [
-					{
-						"$$mdtype": "Tag",
-						"children": ["123"],
-						"attributes": {
-							"color": "red"
-						},
-						"name": "Color"
-					}
-				],
-				"name": "p"
 			},
 			"html": "<p><span data-color=\"red\" data-component=\"color\" style=\"color:red\">123</span></p>"
 		}
@@ -642,12 +189,6 @@
 				"legacy": "---",
 				"xml": "---"
 			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {},
-				"children": [],
-				"name": "hr"
-			},
 			"html": "<hr>"
 		}
 	],
@@ -656,20 +197,6 @@
 			"text": {
 				"legacy": "[drawio:./drawio.svg:someTitle]",
 				"xml": "<drawio path=\"./drawio.svg\" title=\"someTitle\"/>"
-			},
-			"renderTree": {
-				"attrs": {
-					"comment": {
-						"id": null
-					},
-					"src": "./drawio.svg",
-					"title": "someTitle",
-					"height": null,
-					"scale": null,
-					"width": null
-				},
-				"content": [],
-				"type": "drawio"
 			},
 			"html": "<div><img data-component=\"image\" src=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2Fdrawio.svg\"/><em>someTitle</em></div>"
 		}
@@ -680,49 +207,12 @@
 				"legacy": "$$ a=b+c $$",
 				"xml": "$$ a=b+c $$"
 			},
-			"renderTree": {
-				"attrs": {
-					"tag": [
-						{
-							"$$mdtype": "Tag",
-							"attributes": {
-								"content": "<p class=\"katex-block math-block\"><span class=\"katex-display\"><span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><semantics><mrow><mi>a</mi><mo>=</mo><mi>b</mi><mo>+</mo><mi>c</mi></mrow><annotation encoding=\"application/x-tex\">a=b+c \n</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"base\"><span class=\"strut\" style=\"height:0.4306em;\"></span><span class=\"mord mathnormal\">a</span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span><span class=\"mrel\">=</span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span></span><span class=\"base\"><span class=\"strut\" style=\"height:0.7778em;vertical-align:-0.0833em;\"></span><span class=\"mord mathnormal\">b</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span></span><span class=\"base\"><span class=\"strut\" style=\"height:0.4306em;\"></span><span class=\"mord mathnormal\">c</span></span></span></span></span></p>\n",
-								"latex": "$$ a=b+c $$"
-							},
-							"children": [],
-							"name": "Formula"
-						}
-					],
-					"text": "$$ a=b+c $$"
-				},
-				"content": [],
-				"type": "blockMd"
-			},
 			"html": "<span data-component=\"formula\"><p class=\"katex-block math-block\"><span class=\"katex-display\"><span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><semantics><mrow><mi>a</mi><mo>=</mo><mi>b</mi><mo>+</mo><mi>c</mi></mrow><annotation encoding=\"application/x-tex\">a=b+c \n</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"base\"><span class=\"strut\" style=\"height:0.4306em;\"></span><span class=\"mord mathnormal\">a</span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span><span class=\"mrel\">=</span><span class=\"mspace\" style=\"margin-right:0.2778em;\"></span></span><span class=\"base\"><span class=\"strut\" style=\"height:0.7778em;vertical-align:-0.0833em;\"></span><span class=\"mord mathnormal\">b</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span><span class=\"mbin\">+</span><span class=\"mspace\" style=\"margin-right:0.2222em;\"></span></span><span class=\"base\"><span class=\"strut\" style=\"height:0.4306em;\"></span><span class=\"mord mathnormal\">c</span></span></span></span></span></p>\n</span>"
 		},
 		{
 			"text": {
 				"legacy": "$ a=b+c $",
 				"xml": "$ a=b+c $"
-			},
-			"renderTree": {
-				"attrs": {
-					"comment": {},
-					"tag": [
-						{
-							"$$mdtype": "Tag",
-							"attributes": {
-								"content": "<p>$ a=b+c $</p>\n",
-								"latex": "$ a=b+c $"
-							},
-							"children": [],
-							"name": "Formula"
-						}
-					],
-					"text": "$ a=b+c $"
-				},
-				"content": [],
-				"type": "inlineMd_component"
 			},
 			"html": "<span data-component=\"formula\"><p>$ a=b+c $</p>\n</span>"
 		}
@@ -733,453 +223,12 @@
 				"legacy": "| Столбец 1 | Столбец 2 | Столбец 3 |\n|-----------|-----------|-----------|\n| Строка 1  | Строка 1  | Строка 1  |\n| Строка 2  | Строка 2  | Строка 2  |",
 				"xml": "| Столбец 1 | Столбец 2 | Столбец 3 |\n|-----------|-----------|-----------|\n| Строка 1  | Строка 1  | Строка 1  |\n| Строка 2  | Строка 2  | Строка 2  |"
 			},
-			"renderTree": {
-				"attrs": {
-					"header": "row",
-					"sortingOrder": null
-				},
-				"content": [
-					{
-						"attrs": {
-							"initialOrder": null
-						},
-						"content": [
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Столбец 1"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							},
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Столбец 2"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							},
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Столбец 3"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							}
-						],
-						"type": "tableRow"
-					},
-					{
-						"attrs": {
-							"initialOrder": null
-						},
-						"content": [
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 1"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							},
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 1"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							},
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 1"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							}
-						],
-						"type": "tableRow"
-					},
-					{
-						"attrs": {
-							"initialOrder": null
-						},
-						"content": [
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 2"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							},
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 2"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							},
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 2"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							}
-						],
-						"type": "tableRow"
-					}
-				],
-				"type": "table"
-			},
 			"html": "<table data-component=\"table\"><tbody><tr><td colspan=\"1\" rowspan=\"1\"><p>Столбец 1</p></td><td colspan=\"1\" rowspan=\"1\"><p>Столбец 2</p></td><td colspan=\"1\" rowspan=\"1\"><p>Столбец 3</p></td></tr><tr><td colspan=\"1\" rowspan=\"1\"><p>Строка 1</p></td><td colspan=\"1\" rowspan=\"1\"><p>Строка 1</p></td><td colspan=\"1\" rowspan=\"1\"><p>Строка 1</p></td></tr><tr><td colspan=\"1\" rowspan=\"1\"><p>Строка 2</p></td><td colspan=\"1\" rowspan=\"1\"><p>Строка 2</p></td><td colspan=\"1\" rowspan=\"1\"><p>Строка 2</p></td></tr></tbody></table>"
 		},
 		{
 			"text": {
 				"legacy": "{% table header=\"row\" %}\n\n---\n\n*  {% colspan=2 %}\n\n   Объединённая ячейка по горизонтали\n\n*  Строка 1 Ячейка 2\n\n---\n\n*  Строка 2 Ячейка 1\n\n*  Строка 2 Ячейка 2\n\n*  {% rowspan=2 %}\n\n   Строка 2 Ячейка 3\n\n   -  Объединённая\n\n   -  ячейка\n\n   -  по вертикали\n\n---\n\n*  Строка 3 Ячейка 1\n\n*  Строка 3 Ячейка 2\n\n{% /table %}",
 				"xml": "<table header=\"row\">\n<tr>\n<td colspan=\"2\">\n\nОбъединённая ячейка по горизонтали\n\n</td>\n<td>\n\nСтрока 1 Ячейка 2\n\n</td>\n</tr>\n<tr>\n<td>\n\nСтрока 2 Ячейка 1\n\n</td>\n<td>\n\nСтрока 2 Ячейка 2\n\n</td>\n<td rowspan=\"2\">\n\nСтрока 2 Ячейка 3\n\n-  Объединённая\n\n-  ячейка\n\n-  по вертикали\n\n</td>\n</tr>\n<tr>\n<td>\n\nСтрока 3 Ячейка 1\n\n</td>\n<td>\n\nСтрока 3 Ячейка 2\n\n</td>\n</tr>\n</table>"
-			},
-			"renderTree": {
-				"attrs": {
-					"header": "row",
-					"sortingOrder": null
-				},
-				"content": [
-					{
-						"attrs": {
-							"initialOrder": null
-						},
-						"content": [
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 2,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Объединённая ячейка по горизонтали"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							},
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 1 Ячейка 2"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							}
-						],
-						"type": "tableRow"
-					},
-					{
-						"attrs": {
-							"initialOrder": null
-						},
-						"content": [
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 2 Ячейка 1"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							},
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 2 Ячейка 2"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							},
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 2,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 2 Ячейка 3"],
-										"name": "p"
-									},
-									{
-										"attrs": {
-											"containTaskList": false,
-											"depth": 0,
-											"tight": false
-										},
-										"content": [
-											{
-												"type": "listItem",
-												"attrs": {
-													"checked": null,
-													"isTaskItem": null
-												},
-												"content": [
-													{
-														"$$mdtype": "Tag",
-														"attributes": {},
-														"children": ["Объединённая"],
-														"name": "p"
-													}
-												]
-											},
-											{
-												"type": "listItem",
-												"attrs": {
-													"checked": null,
-													"isTaskItem": null
-												},
-												"content": [
-													{
-														"$$mdtype": "Tag",
-														"attributes": {},
-														"children": ["ячейка"],
-														"name": "p"
-													}
-												]
-											},
-											{
-												"type": "listItem",
-												"attrs": {
-													"checked": null,
-													"isTaskItem": null
-												},
-												"content": [
-													{
-														"$$mdtype": "Tag",
-														"attributes": {},
-														"children": ["по вертикали"],
-														"name": "p"
-													}
-												]
-											}
-										],
-										"type": "bulletList"
-									}
-								],
-								"type": "tableCell"
-							}
-						],
-						"type": "tableRow"
-					},
-					{
-						"attrs": {
-							"initialOrder": null
-						},
-						"content": [
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 3 Ячейка 1"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							},
-							{
-								"attrs": {
-									"aggregation": null,
-									"align": null,
-									"colspan": 1,
-									"colwidth": null,
-									"rowspan": 1,
-									"filter": null,
-									"sort": null
-								},
-								"content": [
-									{
-										"$$mdtype": "Tag",
-										"attributes": {},
-										"children": ["Строка 3 Ячейка 2"],
-										"name": "p"
-									}
-								],
-								"type": "tableCell"
-							}
-						],
-						"type": "tableRow"
-					}
-				],
-				"type": "table"
 			},
 			"html": "<table data-component=\"table\"><tbody><tr><td colspan=\"2\" rowspan=\"1\"><p>Объединённая ячейка по горизонтали</p></td><td colspan=\"1\" rowspan=\"1\"><p>Строка 1 Ячейка 2</p></td></tr><tr><td colspan=\"1\" rowspan=\"1\"><p>Строка 2 Ячейка 1</p></td><td colspan=\"1\" rowspan=\"1\"><p>Строка 2 Ячейка 2</p></td><td colspan=\"1\" rowspan=\"2\"><p>Строка 2 Ячейка 3</p><ul data-component=\"bullet-list\"><li data-component=\"list-item\"><p>Объединённая</p></li><li data-component=\"list-item\"><p>ячейка</p></li><li data-component=\"list-item\"><p>по вертикали</p></li></ul></td></tr><tr><td colspan=\"1\" rowspan=\"1\"><p>Строка 3 Ячейка 1</p></td><td colspan=\"1\" rowspan=\"1\"><p>Строка 3 Ячейка 2</p></td></tr></tbody></table>"
 		}
@@ -1190,25 +239,6 @@
 				"legacy": ":::quote Цитата\n\nТекст заметки\n\n:::",
 				"xml": "<note type=\"quote\" title=\"Цитата\" collapsed=\"false\">\n\nТекст заметки\n\n</note>"
 			},
-			"renderTree": {
-				"attrs": {
-					"collapsed": false,
-					"comment": {
-						"id": null
-					},
-					"title": "Цитата",
-					"type": "quote"
-				},
-				"content": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {},
-						"children": ["Текст заметки"],
-						"name": "p"
-					}
-				],
-				"type": "note"
-			},
 			"html": "<div data-component=\"note\" data-type=\"quote\"><div class=\"admonition-heading\"><div class=\"admonition-icon\"><i><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-quote\" aria-hidden=\"true\"><path d=\"M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z\"></path><path d=\"M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z\"></path></svg></i></div><div class=\"titleWrapper\" contenteditable=\"false\">Цитата</div></div><div class=\"admonition-content\"><p>Текст заметки</p></div></div>"
 		},
 		{
@@ -1216,75 +246,12 @@
 				"legacy": ":::danger:true Предупреждение\n\nТекст заметки\n\n:::",
 				"xml": "<note type=\"danger\" title=\"Предупреждение\" collapsed=\"true\">\n\nТекст заметки\n\n</note>"
 			},
-			"renderTree": {
-				"attrs": {
-					"collapsed": true,
-					"comment": {
-						"id": null
-					},
-					"title": "Предупреждение",
-					"type": "danger"
-				},
-				"content": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {},
-						"children": ["Текст заметки"],
-						"name": "p"
-					}
-				],
-				"type": "note"
-			},
 			"html": "<div data-component=\"note\" data-type=\"danger\"><div class=\"admonition-heading\"><div class=\"admonition-icon\"><i><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-octagon-alert\" aria-hidden=\"true\"><path d=\"M12 16h.01\"></path><path d=\"M12 8v4\"></path><path d=\"M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z\"></path></svg></i></div><div class=\"titleWrapper\" contenteditable=\"false\">Предупреждение</div></div><div class=\"admonition-content\"><p>Текст заметки</p></div></div>"
 		},
 		{
 			"text": {
 				"legacy": ":::info Внешняя заметка\n\nВнешний текст\n\n:::note Вложенная заметка\n\nТекст внутренней заметки\n\n:::\n\nЕще текст внешней заметки\n\n:::",
 				"xml": "<note type=\"info\" title=\"Внешняя заметка\" collapsed=\"false\">\n\nВнешний текст\n\n<note type=\"note\" title=\"Вложенная заметка\" collapsed=\"false\">\n\nТекст внутренней заметки\n\n</note>\n\nЕще текст внешней заметки\n\n</note>"
-			},
-			"renderTree": {
-				"attrs": {
-					"collapsed": false,
-					"comment": {
-						"id": null
-					},
-					"title": "Внешняя заметка",
-					"type": "info"
-				},
-				"content": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {},
-						"children": ["Внешний текст"],
-						"name": "p"
-					},
-					{
-						"attrs": {
-							"collapsed": false,
-							"comment": {
-								"id": null
-							},
-							"title": "Вложенная заметка",
-							"type": "note"
-						},
-						"content": [
-							{
-								"$$mdtype": "Tag",
-								"attributes": {},
-								"children": ["Текст внутренней заметки"],
-								"name": "p"
-							}
-						],
-						"type": "note"
-					},
-					{
-						"$$mdtype": "Tag",
-						"attributes": {},
-						"children": ["Еще текст внешней заметки"],
-						"name": "p"
-					}
-				],
-				"type": "note"
 			},
 			"html": "<div data-component=\"note\" data-type=\"info\"><div class=\"admonition-heading\"><div class=\"admonition-icon\"><i><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-info\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"M12 16v-4\"></path><path d=\"M12 8h.01\"></path></svg></i></div><div class=\"titleWrapper\" contenteditable=\"false\">Внешняя заметка</div></div><div class=\"admonition-content\"><p>Внешний текст</p><div data-component=\"note\" data-type=\"note\"><div class=\"admonition-heading\"><div class=\"admonition-icon\"><i><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-triangle-alert\" aria-hidden=\"true\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"></path><path d=\"M12 9v4\"></path><path d=\"M12 17h.01\"></path></svg></i></div><div class=\"titleWrapper\" contenteditable=\"false\">Вложенная заметка</div></div><div class=\"admonition-content\"><p>Текст внутренней заметки</p></div></div><p>Еще текст внешней заметки</p></div></div>"
 		}
@@ -1295,25 +262,6 @@
 				"legacy": "[Gramax](https://ics-it.gram.ax/)",
 				"xml": "[Gramax](https://ics-it.gram.ax/)"
 			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {},
-				"children": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {
-							"hash": "",
-							"href": "https://ics-it.gram.ax/",
-							"isFile": false,
-							"resourcePath": "",
-							"title": null
-						},
-						"children": ["Gramax"],
-						"name": "Link"
-					}
-				],
-				"name": "p"
-			},
 			"html": "<p><a data-component=\"link\" href=\"https://ics-it.gram.ax/\">Gramax</a></p>"
 		},
 		{
@@ -1321,50 +269,12 @@
 				"legacy": "[Очень важный файл](./1718261246743-2.log)",
 				"xml": "[Очень важный файл](./1718261246743-2.log)"
 			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {},
-				"children": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {
-							"hash": "",
-							"href": "/testBasePath/api/article/resource/get?catalogName=MarkdownCatalog&articlePath=MarkdownCatalog%2Fcategory%2FemptyArticle.md&src=.%2F1718261246743-2.log",
-							"isFile": true,
-							"resourcePath": "./1718261246743-2.log",
-							"title": null
-						},
-						"children": ["Очень важный файл"],
-						"name": "Link"
-					}
-				],
-				"name": "p"
-			},
 			"html": "<p><a data-component=\"link\" href=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/resources/.%2F1718261246743-2.log\">Очень важный файл</a></p>"
 		},
 		{
 			"text": {
 				"legacy": "[Ссылка](./emptyArticle#какой-то-там-заголовок)",
 				"xml": "[Ссылка](./emptyArticle#какой-то-там-заголовок)"
-			},
-			"renderTree": {
-				"$$mdtype": "Tag",
-				"attributes": {},
-				"children": [
-					{
-						"$$mdtype": "Tag",
-						"attributes": {
-							"hash": "#какой-то-там-заголовок",
-							"href": "/MarkdownCatalog/category/emptyArticle",
-							"isFile": false,
-							"resourcePath": "./emptyArticle.md",
-							"title": null
-						},
-						"children": ["Ссылка"],
-						"name": "Link"
-					}
-				],
-				"name": "p"
 			},
 			"html": "<p><a data-component=\"link\" href=\"requestURL.com/testBasePath/api/catalogs/MarkdownCatalog/articles/category%2FemptyArticle/html#какой-то-там-заголовок\">Ссылка</a></p>"
 		}

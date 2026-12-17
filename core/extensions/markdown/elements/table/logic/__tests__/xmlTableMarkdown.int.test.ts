@@ -5,7 +5,7 @@ type Node = { type: string; attrs?: Record<string, unknown>; content?: Node[]; t
 const parse = async (markdown: string) => {
 	const { parser, parseContext } = await getParserTestData();
 	const content = await parser.parse(markdown, parseContext, "requestURL.com");
-	return (content.editTree as unknown as Node).content?.[0];
+	return (content.tree as unknown as Node).content?.[0];
 };
 
 const cellTexts = (row: Node) =>
@@ -96,5 +96,51 @@ describe("xml table markdown", () => {
 		const { parser, parseContext } = await getParserTestData();
 
 		await expect(parser.parse(`text\n\n</table>\n`, parseContext, "requestURL.com")).resolves.toBeDefined();
+	});
+
+	it.each([
+		["- Parent", "  - Child", "<table>", null],
+		["10. Parent", "    1. Child", '<table><colgroup><col width="180" /><col /></colgroup>', [180]],
+	])("keeps a list and a hard break in a table nested under %s", async (parent, child, openTable, width) => {
+		const indent = " ".repeat(child.lastIndexOf("Child"));
+		const list = await parse(
+			[
+				parent,
+				child,
+				"",
+				...[
+					openTable,
+					"  <tr>",
+					"    <td>",
+					"      - First item",
+					"      - Second item",
+					"    </td>",
+					"    <td>",
+					"      First line\\",
+					"      Second line",
+					"    </td>",
+					"  </tr>",
+					"  <tr><td>Other</td><td>Row</td></tr>",
+					"</table>",
+				].map((line) => indent + line),
+			].join("\n"),
+		);
+
+		const table = list.content[0].content[1].content[0].content[1];
+		expect(table.type).toBe("table");
+		expect(table.content).toHaveLength(2);
+		const [listCell, breakCell] = table.content[0].content;
+		expect(listCell.content[0].type).toBe("bulletList");
+		expect(listCell.content[0].content.map((item) => item.content[0].content[0].text)).toEqual([
+			"First item",
+			"Second item",
+		]);
+		expect(breakCell.content[0].content.map((inline) => inline.text ?? inline.type)).toEqual([
+			"First line",
+			"hard_break",
+			"Second line",
+		]);
+		expect(cellTexts(table.content[1])).toEqual(["Other", "Row"]);
+		expect(listCell.attrs.colwidth).toEqual(width);
 	});
 });

@@ -4,8 +4,6 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
-import type FileStructure from "@core/FileStructue/FileStructure";
-import type { FSEvents } from "@core/FileStructue/FileStructure";
 import type { ItemEvents } from "@core/FileStructue/Item/Item";
 import type { RepositoryEvents } from "@ext/git/core/Repository/Repository";
 import type CommentProvider from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
@@ -28,15 +26,13 @@ describe.each([
 	["CommentsSearchCache", CommentsSearchCache],
 ])("%s", (_name, Cache) => {
 	test("stores every comment of an article after its content changes", async () => {
-		const fsEvents = createEventEmitter<FSEvents>();
-		const fs = { events: fsEvents } as unknown as FileStructure;
 		const fp = { exists: jest.fn(async () => false) } as unknown as FileProvider;
 		const catalog = {
 			basePath: new Path("notes"),
 			events: createEventEmitter<CatalogEvents>(),
 			repo: { events: createEventEmitter<RepositoryEvents>() },
 		} as unknown as Catalog;
-		const cache = new Cache(fp, fs, catalog, commentProvider);
+		const cache = new Cache(fp, catalog, commentProvider);
 		const updateArticle = jest.spyOn(cache, "updateArticle").mockResolvedValue();
 
 		const events = createEventEmitter<ItemEvents>();
@@ -45,11 +41,11 @@ describe.each([
 			ref: { path: new Path("notes/article.md") },
 			parsedContent: {
 				isNull: async () => false,
-				read: async (fn: (p: unknown) => unknown) => fn({ editTree: {} }),
+				read: async (fn: (p: unknown) => unknown) => fn({ tree: {} }),
 			},
 			getContent: async () => "text",
 		} as unknown as Article;
-		fsEvents.emitSync("before-item-create", { catalog, mutableItem: { item: article } });
+		catalog.events.emitSync("item-attached", { catalog, item: article });
 		await events.emit("item-update-content", { item: article } as never);
 
 		expect(updateArticle).toHaveBeenCalledTimes(1);

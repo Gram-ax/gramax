@@ -30,8 +30,8 @@ export const DiscussInChatButton = ({ getText, disabled }: DiscussInChatButtonPr
 	}, [getText, openCatalogName, openItemPath]);
 
 	return (
-		<GlassToolbarToggleButton disabled={disabled} onClick={onClick} tooltipText={t("editor.ai.discuss")}>
-			<GlassToolbarIcon icon="wand-sparkles" />
+		<GlassToolbarToggleButton disabled={disabled} onClick={onClick} tooltipText={t("agent.ask-agent")}>
+			<GlassToolbarIcon icon="sparkles" />
 		</GlassToolbarToggleButton>
 	);
 };

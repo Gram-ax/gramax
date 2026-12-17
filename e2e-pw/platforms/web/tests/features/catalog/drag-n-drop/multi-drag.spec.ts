@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { dragInto, navItem, reveal, startDrag, sweepOver } from "@utils/catalogTree";
+import { articleActionsButton, dragInto, navItem, reveal, startDrag, sweepOver } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 
 declare global {
@@ -80,6 +80,30 @@ const failNavigationSaveOnDemand = (page: Page) =>
 	});
 
 catalogTest.describe("Dragging several rows of the navigation tree", () => {
+	catalogTest("a nested section expands while its hover actions are open", async ({ sharedPage: page, basePage }) => {
+		const previousWidth = await page.evaluate(() => {
+			const previous = localStorage.getItem("SidebarsWidth");
+			localStorage.setItem("SidebarsWidth", JSON.stringify({ state: { leftWidth: 285 }, version: 0 }));
+			return previous;
+		});
+		try {
+			await page.reload();
+			await basePage.waitForLoad();
+			await revealPath(page, ["Раздел 2 уровня", "Первый раздел 3 уровня", "Раздел 4 уровня", "Раздел 5 уровня"]);
+			await articleActionsButton(page, "Раздел 5 уровня").hover();
+			await reveal(page, "Раздел 5 уровня", "Статья 5 уровня");
+
+			await articleActionsButton(page, "Раздел 5 уровня").click();
+			await expect(page.getByRole("menu")).toBeVisible();
+			await page.keyboard.press("Escape");
+		} finally {
+			await page.evaluate((previous) => {
+				if (previous === null) localStorage.removeItem("SidebarsWidth");
+				else localStorage.setItem("SidebarsWidth", previous);
+			}, previousWidth);
+		}
+	});
+
 	catalogTest("selects rows in two sections and drops them into a third", async ({ sharedPage: page }) => {
 		await revealPath(page, ["Раздел 2 уровня", "Первый раздел 3 уровня", "Раздел 4 уровня"]);
 		await reveal(page, "Раздел 2 уровня", "Второй раздел 3 уровня");
@@ -223,6 +247,9 @@ catalogTest.describe("Dragging several rows of the navigation tree", () => {
 		await startDrag(page, navItem(page, "Статья 2 уровня"));
 		await page.keyboard.press("Escape");
 		await expect(navItem(page, "Статья 2 уровня")).not.toHaveAttribute("aria-pressed", "true");
+		// A person lets go of the button well after Escape, past the 50 ms in which dnd-kit swallows the click.
+		// biome-ignore lint/plugin: the elapsed time is the condition under test — dnd-kit's click guard after a drag
+		await page.waitForTimeout(200);
 		await page.mouse.up();
 
 		await expectSelected(page, ["Статья 2 уровня", "Раздел 4 уровня"]);

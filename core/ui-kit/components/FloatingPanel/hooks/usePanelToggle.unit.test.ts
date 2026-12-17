@@ -152,4 +152,44 @@ describe("usePanelToggle", () => {
 
 		expect(useFloatingPanelStore.getState().panels[PANEL_ID].isOpen).toBe(true);
 	});
+
+	it("does not recenter an already-open panel when a triggerless consumer mounts after the trigger unmounted", () => {
+		const frames: FrameRequestCallback[] = [];
+		jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+
+		const trigger = document.createElement("button");
+		document.body.append(trigger);
+		trigger.getBoundingClientRect = () => ({ left: 24, right: 88, top: 100, bottom: 140 }) as DOMRect;
+
+		const opener = renderHook(() => usePanelToggle(PANEL_ID, { current: trigger } as RefObject<HTMLButtonElement>));
+		act(() => opener.result.current.open());
+		expect(useFloatingPanelStore.getState().panels[PANEL_ID].position).toEqual({ x: 24, y: 152 });
+
+		// Simulates a dropdown menu closing after opening the panel.
+		opener.unmount();
+		trigger.remove();
+		frames.length = 0;
+
+		renderHook(() => usePanelToggle(PANEL_ID));
+		for (const frame of frames) act(() => frame(0));
+
+		expect(useFloatingPanelStore.getState().panels[PANEL_ID].position).toEqual({ x: 24, y: 152 });
+	});
+
+	it("centers a panel opened directly through the store without a prior position", () => {
+		const frames: FrameRequestCallback[] = [];
+		jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+			frames.push(callback);
+			return frames.length;
+		});
+
+		renderHook(() => usePanelToggle(PANEL_ID));
+		act(() => useFloatingPanelStore.getState().setIsOpen(PANEL_ID, true));
+		for (const frame of frames) act(() => frame(0));
+
+		expect(useFloatingPanelStore.getState().panels[PANEL_ID].position).toEqual({ x: 340, y: 160 });
+	});
 });

@@ -9,6 +9,7 @@ import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceSe
 import useObjectUrl from "@core-ui/hooks/useObjectUrl";
 import { cn } from "@core-ui/utils/cn";
 import getAdjustedSize from "@core-ui/utils/getAdjustedSize";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import {
 	type ComponentProps,
 	type MouseEvent,
@@ -137,29 +138,31 @@ const GifImage = (props: GifImageProps) => {
 								onClick={onPlayButtonClick}
 								ref={buttonRef}
 							/>
-							<canvas
-								className={cn("ff-canvas absolute w-full h-full select-none", {
-									"!hidden": isPlaying,
-								})}
-								data-focusable="true"
-								ref={canvasRef}
-							/>
-							<div
-								className={cn("ff-gif rounded-[var(--radius-small)]", {
-									"z-[var(--z-index-background)]": !isPlaying,
-								})}
-								data-focusable={true}
-								onClick={onImageClick}
-							>
-								<img
-									alt={alt}
-									className="select-none pointer-events-none"
-									onError={onError}
-									onLoad={preOnLoad}
-									ref={gifRef}
-									src={isPlaying || !thumbnail ? src : thumbnail}
+							<BlockFrame asChild>
+								<canvas
+									className={cn("ff-canvas absolute w-full h-full select-none", {
+										"!hidden": isPlaying,
+									})}
+									ref={canvasRef}
 								/>
-							</div>
+							</BlockFrame>
+							<BlockFrame asChild>
+								<div
+									className={cn("ff-gif rounded-[var(--radius-small)]", {
+										"z-[var(--z-index-background)]": !isPlaying,
+									})}
+									onClick={onImageClick}
+								>
+									<img
+										alt={alt}
+										className="select-none pointer-events-none"
+										onError={onError}
+										onLoad={preOnLoad}
+										ref={gifRef}
+										src={isPlaying || !thumbnail ? src : thumbnail}
+									/>
+								</div>
+							</BlockFrame>
 						</ImageSkeleton>
 					</div>
 				</div>

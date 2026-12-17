@@ -17,7 +17,7 @@ import type { StashInfo } from "@ext/git/core/GitCommands/LibGit2IntermediateCom
 import type { DiffTree2TreeFile } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import collectIncomingMoves from "@ext/git/core/GitConflict/logic/collectIncomingMoves";
 import hasOpenConflicts from "@ext/git/core/GitConflict/logic/hasOpenConflicts";
-import { isDeletionOpen } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import { isDeletionOpen, isFileConflict } from "@ext/git/core/GitConflict/logic/isOpenConflict";
 import { openDisputes } from "@ext/git/core/GitConflict/logic/mergeProperties";
 import partitionStagedPaths, { type StagingPartition } from "@ext/git/core/GitConflict/logic/partitionStagedPaths";
 import replayStash from "@ext/git/core/GitMergeConflictResolver/Stash/replayStash";
@@ -44,7 +44,7 @@ import RepositoryStateProvider, {
 } from "@ext/git/core/Repository/state/RepositoryState";
 import { withRepositoryLock } from "@ext/git/core/Repository/withRepositoryLock";
 import t from "@ext/localization/locale/translate";
-import { Level, span, trace } from "@ext/loggers/opentelemetry";
+import { Level, logError, span, trace } from "@ext/loggers/opentelemetry";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import type Storage from "@ext/storage/logic/Storage";
@@ -87,8 +87,9 @@ export default class WorkdirRepository extends Repository {
 
 	@trace({ level: Level.Full })
 	subscribeFpEvents() {
+		if (this._unsubscribeTokens.length > 0) return;
 		if (!(this._fp instanceof MountFileProvider && this._fp.default() instanceof DiskFileProvider)) return;
-		if (!this._gvc) return;
+		if (!this._gvc || this._unsubscribeTokens.length) return;
 
 		this._unsubscribeTokens.push(
 			DiskFileProvider.events.on("write", (e) => this._gitIndexAddFiles([e.path])),
@@ -100,6 +101,7 @@ export default class WorkdirRepository extends Repository {
 
 	unsubscribeEvents() {
 		this._unsubscribeTokens.forEach((token) => DiskFileProvider.events.off(token));
+		this._unsubscribeTokens = [];
 	}
 
 	pauseGitStaging() {
@@ -327,7 +329,11 @@ export default class WorkdirRepository extends Repository {
 
 	async validateMerge(): Promise<void> {
 		if ((await this.gvc.getChanges("workdir")).length > 0)
-			throw new GitError(GitErrorCode.WorkingDirNotEmpty, null, { repositoryPath: this.gvc.getPath().value });
+			// Expected: the dialog asks to publish or discard the changes, so it carries no technical details.
+			throw new GitError(GitErrorCode.WorkingDirNotEmpty, null, {
+				repositoryPath: this.gvc.getPath().value,
+				showCause: false,
+			});
 	}
 
 	@trace({ level: Level.Internal })
@@ -338,10 +344,18 @@ export default class WorkdirRepository extends Repository {
 		squash,
 		validateMerge = true,
 		isMergeRequest,
+		mergeTargetOnConflict,
 	}: MergeOptions): Promise<GitMergeResultContent[]> {
 		if (validateMerge) await this.validateMerge();
 
 		const branchNameBefore = (await this.gvc.getCurrentBranch()).toString();
+		const shouldMergeTargetOnConflict = Boolean(mergeTargetOnConflict && branchNameBefore !== targetBranch);
+		if (shouldMergeTargetOnConflict) {
+			const targetRef = await this._fetchTargetRef(targetBranch, data);
+			const conflicts = await this.gvc.hasMergeConflictsWithRemoteBranch(targetRef, data as GitSourceData);
+			if (conflicts.length) return await this._mergeIntoCurrent(targetRef, data);
+		}
+
 		const beforeMergeCommit = await this.gvc.getHeadCommit(targetBranch);
 		await this.checkout({ data, branch: targetBranch });
 
@@ -358,6 +372,13 @@ export default class WorkdirRepository extends Repository {
 			return [];
 		}
 
+		if (shouldMergeTargetOnConflict) {
+			await this.gvc.reset({ mode: "hard" });
+			await this.checkout({ data, branch: branchNameBefore, restoring: true });
+			const targetRef = await this._fetchTargetRef(targetBranch, data);
+			return await this._mergeIntoCurrent(targetRef, data);
+		}
+
 		const state: RepositoryMergeConflictState = {
 			value: "mergeConflict",
 			data: {
@@ -368,6 +389,45 @@ export default class WorkdirRepository extends Repository {
 				reverseMerge: true,
 				squash,
 				isMergeRequest,
+			},
+		};
+		await this._state.saveState(state);
+
+		const mutable = { mergeData: await this._state.mergeConflictResolver.convertToMergeResultContent(mergeResult) };
+		await this._events.emit("conflicts-detected", { mutable, repo: this, sourceData: data });
+		return mutable.mergeData;
+	}
+
+	private async _fetchTargetRef(targetBranch: string, data: SourceData): Promise<string> {
+		if (data.isInvalid || !this.storage) return targetBranch;
+		await this.storage.fetch(data);
+		const remoteName = await this.storage.getRemoteName();
+		return remoteName ? `${remoteName}/${targetBranch}` : targetBranch;
+	}
+
+	private async _mergeIntoCurrent(theirs: string, data: SourceData): Promise<GitMergeResultContent[]> {
+		const commitHeadBefore = await this.gvc.getCurrentVersion();
+		const mergeResult = await this.gvc.mergeBranch(data as GitSourceData, {
+			theirs,
+			squash: false,
+			isMergeRequest: false,
+		});
+
+		if (!mergeResult.length) {
+			if (!data.isInvalid) await this.publish({ data, onlyPush: true, restoreIfFail: false });
+			return [];
+		}
+
+		const state: RepositoryMergeConflictState = {
+			value: "mergeConflict",
+			data: {
+				theirs,
+				commitHeadBefore: commitHeadBefore.toString(),
+				conflictFiles: mergeResult,
+				deleteAfterMerge: false,
+				reverseMerge: false,
+				squash: false,
+				isMergeRequest: false,
 			},
 		};
 		await this._state.saveState(state);
@@ -606,8 +666,8 @@ export default class WorkdirRepository extends Repository {
 	}
 
 	/** Waits for every write seen so far to have reached the index. */
-	async flushGitStaging(): Promise<void> {
-		if (this._stagingPaused) await this.resumeGitStaging();
+	async flushGitStaging({ resume = true }: { resume?: boolean } = {}): Promise<void> {
+		if (resume && this._stagingPaused) await this.resumeGitStaging();
 		await this._staging;
 	}
 
@@ -656,7 +716,7 @@ export default class WorkdirRepository extends Repository {
 		try {
 			await this.gvc.add(gitPaths);
 		} catch (e) {
-			console.error(e);
+			logError("git-add-failed", e);
 		}
 		// Not awaited: this write emits a file event that comes back into this very chain.
 		if (resolved.length)
@@ -680,7 +740,8 @@ export default class WorkdirRepository extends Repository {
 			// would never reach the index. Nothing left to hold: a file that is gone carries no markers.
 			content: await this._fp.read(path).catch(() => ""),
 			hasDisputedProperties: openDisputes(records[repoPath]!.properties).length > 0,
-			deletionUndecided: !!records[repoPath] && isDeletionOpen(records[repoPath]),
+			deletionUndecided:
+				!!records[repoPath] && (isFileConflict(records[repoPath]) || isDeletionOpen(records[repoPath])),
 			path,
 			repoPath,
 		}));

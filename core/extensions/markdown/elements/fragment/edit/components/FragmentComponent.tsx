@@ -6,6 +6,7 @@ import FragmentUpdateService, {
 	type ShownFragment,
 } from "@ext/markdown/elements/fragment/edit/components/FragmentUpdateService";
 import FragmentService from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentService";
+import useFragmentSelectionBounds from "@ext/markdown/elements/fragment/edit/logic/useFragmentSelectionBounds";
 import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
 import Fragment from "@ext/markdown/elements/fragment/render/components/Fragment";
 import type { NodeViewProps } from "@tiptap/react";
@@ -13,10 +14,14 @@ import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } 
 
 /** The service's last update, until the article is read back: the block is updated in place, not mounted again. */
 const useShownFragment = (node: NodeViewProps["node"]) => {
-	const parsed: ShownFragment = { content: node.attrs.content, error: node.attrs.error };
+	const { content, error, owner, path, material, reference } = node.attrs;
+	const parsed: ShownFragment = useMemo(
+		() => ({ content, error, owner, path, material, reference }),
+		[content, error, owner, path, material, reference],
+	);
 	const [update, setUpdate] = useState<ShownFragment | null>(null);
 	const [updatedOver, setUpdatedOver] = useState(parsed);
-	if (updatedOver.content !== parsed.content || updatedOver.error !== parsed.error) {
+	if (updatedOver !== parsed) {
 		setUpdatedOver(parsed);
 		setUpdate(null);
 	}
@@ -27,6 +32,7 @@ const FragmentComponent = (props: NodeViewProps): ReactElement => {
 	const { node } = props;
 	const { shown, show } = useShownFragment(node);
 	const hoverElementRef = useRef<HTMLDivElement>(null);
+	useFragmentSelectionBounds(hoverElementRef, props.selected, shown.content);
 	const isEditable = useMemo(
 		() => node.attrs.id && node.attrs.title && !node.attrs.foreign,
 		[node.attrs.id, node.attrs.title, node.attrs.foreign],
@@ -52,7 +58,10 @@ const FragmentComponent = (props: NodeViewProps): ReactElement => {
 						content={shown.content}
 						error={shown.error}
 						id={node.attrs.id}
-						owner={node.attrs.owner}
+						material={shown.material}
+						owner={shown.owner}
+						path={shown.path}
+						reference={shown.reference}
 						type={node.attrs.type}
 					/>
 				</BlockCommentView>

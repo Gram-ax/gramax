@@ -21,8 +21,10 @@ export const FIELD_WIDTH_CLASS: Record<FieldWidth, string> = {
 	"1/4": "basis-full sm:basis-[calc((100%-2.25rem)/4)]",
 };
 
-const inputClassName =
-	"border border-secondary-border bg-secondary-bg hover:bg-secondary-bg-hover transition-colors text-primary-fg hover:border-primary-border disabled:cursor-not-allowed disabled:bg-primary-bg disabled:shadow-soft-sm disabled:pointer-events-none";
+const fieldClassName =
+	"border border-secondary-border bg-secondary-bg hover:bg-secondary-bg-hover transition-colors text-primary-fg hover:border-primary-border";
+const inputClassName = `${fieldClassName} has-[input:disabled]:cursor-not-allowed has-[input:disabled]:bg-primary-bg has-[input:disabled]:shadow-soft-sm has-[input:disabled]:pointer-events-none`;
+const textareaClassName = `${fieldClassName} data-[disabled]:cursor-not-allowed data-[disabled]:bg-primary-bg data-[disabled]:shadow-soft-sm data-[disabled]:pointer-events-none`;
 
 export const isFieldRequired = (question: Pick<StoredQuestion, "isRequired">, field: StoredAnswer) =>
 	!!question.isRequired && field.required !== false;
@@ -112,7 +114,7 @@ export const TextFieldsInput = ({ questionId }: { questionId: string }) => {
 		return (
 			<AutogrowTextarea
 				aria-label={question.title}
-				className={inputClassName}
+				className={textareaClassName}
 				disabled={disabled}
 				minRows={1}
 				onChange={(event) => change(field.id, event.target.value)}

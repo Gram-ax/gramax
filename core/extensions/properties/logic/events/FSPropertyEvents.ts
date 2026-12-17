@@ -1,9 +1,9 @@
-import type { EventArgs } from "@core/Event/EventEmitter";
+import type { EventArgs, UnsubscribeToken } from "@core/Event/EventEmitter";
 import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import type { FSEvents } from "@core/FileStructue/FileStructure";
-import type { ItemEvents } from "@core/FileStructue/Item/Item";
+import type { Item, ItemEvents } from "@core/FileStructue/Item/Item";
 import {
 	normalizeArticleProperties,
 	normalizeCatalogProperties,
@@ -12,7 +12,8 @@ import {
 type ItemPreSaveEventArgs = EventArgs<ItemEvents, "item-pre-save"> & { catalog: Catalog };
 
 export default class FSPropertyEvents implements EventHandlerCollection {
-	private _refs = [];
+	private _refs: UnsubscribeToken[] = [];
+	private _itemRefs = new WeakMap<Item, UnsubscribeToken[]>();
 
 	constructor(private _fs: FileStructure) {}
 
@@ -36,10 +37,14 @@ export default class FSPropertyEvents implements EventHandlerCollection {
 	}
 
 	private _onBeforeItemCreate({ mutableItem, catalog }: EventArgs<FSEvents, "before-item-create">) {
-		mutableItem.item.events.on(
-			"item-pre-save",
-			async (args: ItemPreSaveEventArgs) => await this._onItemPreSave({ ...args, catalog: catalog }),
-		);
+		if (this._itemRefs.has(mutableItem.item)) return;
+
+		this._itemRefs.set(mutableItem.item, [
+			mutableItem.item.events.on(
+				"item-pre-save",
+				async (args: ItemPreSaveEventArgs) => await this._onItemPreSave({ ...args, catalog: catalog }),
+			),
+		]);
 	}
 
 	private async _onItemPreSave({ mutable, catalog }: ItemPreSaveEventArgs) {

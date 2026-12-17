@@ -17,9 +17,9 @@ describe("A tag left open ends with the element that holds it", () => {
 	test("an unclosed <div> in a table cell keeps every row and cell in its place", async () => {
 		const content = ["|  |  |  |", "|---|---|---|", '| <div id="..."> |  |  |', "|  |  |  |", ""].join("\n");
 
-		const { editTree } = await new MarkdownParser().parse(content);
+		const { tree } = await new MarkdownParser().parse(content);
 
-		const [table] = editTree.content;
+		const [table] = tree.content;
 		expect(childTypes(table)).toEqual(["tableRow", "tableRow", "tableRow"]);
 		for (const row of table.content) {
 			expect(childTypes(row)).toEqual(["tableCell", "tableCell", "tableCell"]);
@@ -31,9 +31,9 @@ describe("A tag left open ends with the element that holds it", () => {
 	test("an unclosed <div> in a note does not pull the text after the note into it", async () => {
 		const content = [":::note", "", 'Текст <div id="x">', "", ":::", "", "После", ""].join("\n");
 
-		const { editTree } = await new MarkdownParser().parse(content);
+		const { tree } = await new MarkdownParser().parse(content);
 
-		expect(childTypes(editTree)).toEqual(["note", "paragraph"]);
-		expect(JSON.stringify(editTree.content[1])).toContain("После");
+		expect(childTypes(tree)).toEqual(["note", "paragraph"]);
+		expect(JSON.stringify(tree.content[1])).toContain("После");
 	});
 });

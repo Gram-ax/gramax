@@ -53,4 +53,18 @@ describe("createNativeCall", () => {
 		expect(error).toBeInstanceOf(LibGit2Error);
 		expect(error.code).toBe(GitErrorCode.FileNotFoundError);
 	});
+
+	it("rejects a clone when Bun resolves the native promise with a Git error", async () => {
+		const call = createNativeCall({
+			clone: async () =>
+				stacklessError({
+					subset: 1,
+					class: 34,
+					code: 16,
+					message: "server requires authentication that we do not support",
+				}),
+		});
+
+		await expect(call("git.clone")).rejects.toMatchObject({ code: GitErrorCode.RemoteRepositoryNotFoundError });
+	});
 });

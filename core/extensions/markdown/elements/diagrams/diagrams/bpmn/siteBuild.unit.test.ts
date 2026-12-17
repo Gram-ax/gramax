@@ -1,7 +1,7 @@
 import type Path from "@core/FileProvider/Path/Path";
 import getComponents from "@ext/markdown/core/render/components/getComponents/getComponents";
 import getComponentsHTML from "@ext/markdown/core/render/components/getComponents/getComponentsHTML";
-import getTagElementRenderModels from "@ext/markdown/core/render/logic/getRenderElements/getTagElementRenderModels";
+import bpmnToken from "@ext/markdown/elements/diagrams/diagrams/bpmn/bpmnToken";
 
 const parserContext = {
 	getCatalog: () => ({ name: "catalog" }),
@@ -17,12 +17,12 @@ const contextRegistering = (registered: string[]) =>
 describe("A site built without a browser carries the BPMN diagram", () => {
 	test("the .bpmn file is registered as an article resource, so a static build ships it next to the page", () => {
 		const registered: string[] = [];
-		const schema = getTagElementRenderModels(contextRegistering(registered)).bpmn;
+		const token = bpmnToken(contextRegistering(registered));
 
-		const tag = schema.transform({ attributes: { path: "./process.bpmn", title: "Согласование" } } as never, {});
+		const attrs = token.getAttrs({ attrs: { path: "./process.bpmn", title: "Согласование" } });
 
 		expect(registered).toEqual(["./process.bpmn"]);
-		expect(tag).toMatchObject({ name: "Bpmn", attributes: { src: "./process.bpmn", title: "Согласование" } });
+		expect(attrs).toMatchObject({ title: "Согласование" });
 	});
 
 	test("the reading view draws every diagram through one component, so bpmn needs no entry of its own", () => {

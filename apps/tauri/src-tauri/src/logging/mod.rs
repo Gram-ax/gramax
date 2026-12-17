@@ -88,10 +88,28 @@ fn last_write(entry: &std::fs::DirEntry) -> Option<chrono::NaiveDateTime> {
 	Some(chrono::DateTime::<chrono::Local>::from(modified).naive_local())
 }
 
+/// A long session rotates through several files, and their names sort by start time.
+fn session_files(logs_dir: &Path, first: &Path) -> std::io::Result<Vec<PathBuf>> {
+	let mut files = Vec::new();
+	for entry in std::fs::read_dir(logs_dir)? {
+		let path = entry?.path();
+		let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+		let is_log = name != LATEST_FILE && name.starts_with(FILE_PREFIX) && name.ends_with(FILE_SUFFIX);
+		if is_log && first.file_name().is_some_and(|f| path.file_name().is_some_and(|n| n >= f)) {
+			files.push(path);
+		}
+	}
+	files.sort();
+	Ok(files)
+}
+
 fn scoped_files(logs_dir: &Path, scope: LogScope, current: Option<&Path>) -> std::io::Result<Vec<PathBuf>> {
 	if let LogScope::Session = scope {
-		let session = current.map(Path::to_path_buf).unwrap_or_else(|| logs_dir.join(LATEST_FILE));
-		return Ok(if session.exists() { vec![session] } else { vec![] });
+		let Some(first) = current else {
+			let latest = logs_dir.join(LATEST_FILE);
+			return Ok(if latest.exists() { vec![latest] } else { vec![] });
+		};
+		return session_files(logs_dir, first);
 	}
 
 	let start = scope.window_days().map(window_start);
@@ -128,10 +146,56 @@ fn scoped_files(logs_dir: &Path, scope: LogScope, current: Option<&Path>) -> std
 	Ok(files)
 }
 
-fn archive_files(logs_dir: &Path, scope: LogScope, current: Option<&Path>) -> std::io::Result<Vec<PathBuf>> {
-	let mut files = scoped_files(logs_dir, scope, current)?;
+/// The log files of a scope as text, for an archive the app builds and sends itself.
+// The whole answer crosses IPC as one string per file: two files at the size a log rotates at.
+const READ_LOGS_LIMIT: u64 = 64 * 1024 * 1024;
+
+pub fn read_logs<R: Runtime>(app: &AppHandle<R>, scope: LogScope) -> tauri::Result<Vec<(String, String)>> {
+	logs_of(app, scope, Some(READ_LOGS_LIMIT))?
+		.into_iter()
+		.map(|file| {
+			let name = file.file_name().and_then(|name| name.to_str()).unwrap_or("log.ndjson").to_string();
+			Ok((name, String::from_utf8_lossy(&std::fs::read(&file)?).into_owned()))
+		})
+		.collect()
+}
+
+/// `files` go oldest first, as their names sort. A crash is in the newest ones, so the oldest are what a limit drops.
+fn newest_within(files: Vec<PathBuf>, limit: u64) -> Vec<PathBuf> {
+	let mut total = 0;
+	let mut kept: Vec<PathBuf> = files
+		.into_iter()
+		.rev()
+		.take_while(|file| {
+			total += std::fs::metadata(file).map(|meta| meta.len()).unwrap_or(0);
+			total <= limit
+		})
+		.collect();
+	kept.reverse();
+	kept
+}
+
+/// The session files of a scope, the newest within `limit` when there is one, and the updater's logs.
+fn archive_files(logs_dir: &Path, scope: LogScope, current: Option<&Path>, limit: Option<u64>) -> std::io::Result<Vec<PathBuf>> {
+	let files = scoped_files(logs_dir, scope, current)?;
+	let mut files = match limit {
+		Some(limit) => newest_within(files, limit),
+		None => files,
+	};
 	files.extend(gramax_opentelemetry::updater_log::log_files(logs_dir));
 	Ok(files)
+}
+
+/// The log files of a scope, once what the writer holds is on disk.
+fn logs_of<R: Runtime>(app: &AppHandle<R>, scope: LogScope, limit: Option<u64>) -> tauri::Result<Vec<PathBuf>> {
+	let logs_dir = app.path().app_data_dir()?.join("logs");
+	if !logs_dir.exists() {
+		return Ok(vec![]);
+	}
+
+	self::opentelemetry::flush_log_writer();
+
+	Ok(archive_files(&logs_dir, scope, self::tracing::current_log_file(), limit)?)
 }
 
 pub fn collect_logs<R: Runtime>(app: &AppHandle<R>, scope: LogScope) -> tauri::Result<()> {
@@ -139,14 +203,7 @@ pub fn collect_logs<R: Runtime>(app: &AppHandle<R>, scope: LogScope) -> tauri::R
 	use std::io::BufWriter;
 	use tauri_plugin_dialog::DialogExt;
 
-	let logs_dir = app.path().app_data_dir()?.join("logs");
-	if !logs_dir.exists() {
-		return Ok(());
-	}
-
-	self::opentelemetry::flush_log_writer();
-
-	let files = archive_files(&logs_dir, scope, self::tracing::current_log_file())?;
+	let files = logs_of(app, scope, None)?;
 	if files.is_empty() {
 		return Ok(());
 	}
@@ -186,6 +243,23 @@ pub fn collect_logs<R: Runtime>(app: &AppHandle<R>, scope: LogScope) -> tauri::R
 mod tests {
 	use super::*;
 	use std::time::SystemTime;
+
+	#[test]
+	fn read_limit_drops_the_oldest_files_first() {
+		let dir = temp_dir("read-limit");
+		let files: Vec<PathBuf> = ["old", "middle", "new"]
+			.iter()
+			.map(|name| {
+				let file = dir.join(name);
+				std::fs::write(&file, [0u8; 10]).unwrap();
+				file
+			})
+			.collect();
+
+		assert_eq!(newest_within(files.clone(), 20), files[1..].to_vec());
+		assert_eq!(newest_within(files.clone(), 30), files);
+		assert!(newest_within(files, 5).is_empty());
+	}
 
 	fn temp_dir(name: &str) -> PathBuf {
 		let dir = std::env::temp_dir().join(format!("gramax-logs-test-{}", std::process::id())).join(name);
@@ -280,6 +354,19 @@ mod tests {
 	}
 
 	#[test]
+	fn session_takes_every_file_it_rotated_through() {
+		let dir = temp_dir("session-rotated");
+		let before = log_file(&dir, 3, 0);
+		let first = log_file(&dir, 2, 0);
+		let rotated = log_file(&dir, 1, 0);
+
+		let files = scoped_files(&dir, LogScope::Session, Some(&first)).unwrap();
+
+		assert_eq!(names(&files), names(&[first, rotated]));
+		assert!(!names(&files).contains(&names(&[before])[0]));
+	}
+
+	#[test]
 	fn session_falls_back_to_latest_link() {
 		let dir = temp_dir("session-fallback");
 		std::fs::write(dir.join(LATEST_FILE), "{}\n").unwrap();
@@ -299,10 +386,10 @@ mod tests {
 		log_file(&dir, 5, 5);
 		let expected = vec![UPDATER_LOG_FILE.to_string(), INSTALLER_LOG_FILE.to_string()];
 
-		let today = archive_files(&dir, LogScope::Today, None).unwrap();
+		let today = archive_files(&dir, LogScope::Today, None, None).unwrap();
 		assert_eq!(names(&today), expected);
 
-		let session = archive_files(&dir, LogScope::Session, None).unwrap();
+		let session = archive_files(&dir, LogScope::Session, None, None).unwrap();
 		assert_eq!(names(&session), expected);
 	}
 }

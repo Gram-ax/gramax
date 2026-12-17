@@ -7,6 +7,13 @@ import saveSectionsCommand from "./saveSections";
 const mockCalls: string[] = [];
 const mockLayouts: unknown[][] = [];
 let mockGesFailure: Error | undefined;
+const mockStageWidgetResource = jest.fn(async (_token: string, _id: string, _name: string, _data: Buffer) => {
+	mockCalls.push("stage");
+	return "upload-ticket";
+});
+const mockRefreshConfig = jest.fn(async (_force: boolean) => {
+	mockCalls.push("refresh");
+});
 const mockLocalSave = jest.fn(async () => {
 	mockCalls.push("local");
 });
@@ -15,6 +22,7 @@ jest.mock("@ext/enterprise/EnterpriseApi", () => ({
 	// biome-ignore lint/style/useNamingConvention: the marker jest needs to hand back an ES-module mock
 	__esModule: true,
 	default: jest.fn().mockImplementation(() => ({
+		stageWidgetResource: mockStageWidgetResource,
 		saveWorkspaceLayout: async (...args: unknown[]) => {
 			mockCalls.push("layout");
 			if (mockGesFailure) throw mockGesFailure;
@@ -40,13 +48,15 @@ describe("enterprise/saveSections", () => {
 		mockCalls.length = 0;
 		mockLayouts.length = 0;
 		mockGesFailure = undefined;
+		mockStageWidgetResource.mockClear();
+		mockRefreshConfig.mockClear();
 		mockLocalSave.mockReset().mockImplementation(async () => {
 			mockCalls.push("local");
 		});
 		Reflect.set(saveSectionsCommand, "_commands", { workspace: { saveSections: { do: mockLocalSave } } });
 		Reflect.set(saveSectionsCommand, "_app", {
 			wm: {
-				current: () => ({ path: () => "/ws" }),
+				current: () => ({ path: () => "/ws", config: mockRefreshConfig }),
 				getWorkspaceConfig: () => ({ config: { inner: () => config } }),
 				getWorkspaceAssets: () => ({ widgets: {} }),
 			},
@@ -56,7 +66,7 @@ describe("enterprise/saveSections", () => {
 
 	const gesConfig = (items: WorkspaceConfig["layout"]["items"]): WorkspaceConfig => ({
 		name: "W",
-		enterprise: { gesUrl: "https://ges.test" },
+		enterprise: { gesUrl: "https://ges.test", widgetResourcesEnabled: true },
 		layout: { items },
 	});
 
@@ -82,13 +92,15 @@ describe("enterprise/saveSections", () => {
 		]);
 	});
 
-	test("exports Markdown and attachments before saving the layout locally", async () => {
+	test("stages binary attachments before saving the layout locally", async () => {
 		const id = "12345678-1234-1234-1234-123456789abc";
 		setup(gesConfig([]));
 		const app = Reflect.get(saveSectionsCommand, "_app");
+		const bytes = Buffer.from([0, 255]);
 		const setMarkdown = jest.fn();
+		const deleteResources = jest.fn();
 		app.wm.getWorkspaceAssets = () => ({
-			widgets: { getResource: async () => Buffer.from([0, 255]), setMarkdown },
+			widgets: { getLocalResource: async () => bytes, setMarkdown, deleteResources },
 		});
 		app.parserContextFactory = {
 			fromHomeWidget: async () => ({ formatter: { render: async () => "**Shared**" } }),
@@ -119,10 +131,13 @@ describe("enterprise/saveSections", () => {
 		expect(mockLayouts[0]).toEqual([
 			"token",
 			[{ type: "widget", widget: "content", id, w: 2, h: 4, props: {} }],
-			[{ id, markdown: "**Shared**", resources: { "file.png": "AP8=" } }],
+			[{ id, markdown: "**Shared**", resources: { "file.png": "upload:upload-ticket" } }],
 		]);
+		expect(mockStageWidgetResource).toHaveBeenCalledWith("token", id, "file.png", bytes);
 		expect(setMarkdown).not.toHaveBeenCalled();
-		expect(mockCalls).toEqual(["layout", "local"]);
+		expect(deleteResources).toHaveBeenCalledWith(id, ["file.png"]);
+		expect(mockRefreshConfig).toHaveBeenCalledWith(true);
+		expect(mockCalls).toEqual(["stage", "layout", "local", "refresh"]);
 		expect(mockLocalSave).toHaveBeenCalledWith({ ctx: {}, sections: expect.any(Array), scope: "global" });
 	});
 
@@ -156,6 +171,15 @@ describe("enterprise/saveSections", () => {
 		).rejects.toBeInstanceOf(DefaultError);
 		expect(mockCalls).toEqual([]);
 	});
+	test("sends nothing to GES when its workspace config lacks binary protocol support", async () => {
+		const config = gesConfig([]);
+		delete config.enterprise.widgetResourcesEnabled;
+		setup(config);
+
+		await expect(saveSectionsCommand.do({ ctx: {} as never, sections: [] })).rejects.toBeInstanceOf(DefaultError);
+		expect(mockCalls).toEqual([]);
+	});
+
 	test("does not save locally after GES rejects the layout", async () => {
 		setup(gesConfig([]));
 		mockGesFailure = new Error("GES failed");

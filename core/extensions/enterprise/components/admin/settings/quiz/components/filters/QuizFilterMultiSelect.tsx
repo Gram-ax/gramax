@@ -21,6 +21,8 @@ interface FilterMultiSelectProps {
 	loadOptions: (params: { searchQuery: string }) => Promise<LoadOptionsResult<SearchSelectOption>>;
 	onAdd: (tests: string[]) => void;
 	onRemove: (tests: string[]) => void;
+	/** Draws an option other than as one line of text: a person as `PersonLabel`. */
+	renderOption?: (option: SearchSelectOption) => ReactNode;
 }
 
 export const FilterMultiSelect = (props: FilterMultiSelectProps) => {
@@ -35,6 +37,7 @@ export const FilterMultiSelect = (props: FilterMultiSelectProps) => {
 		emptyPlaceholder = t("empty"),
 		disabled,
 		icon = "book-check",
+		renderOption,
 	} = props;
 	const [isLoading, setIsLoading] = useState(false);
 	const [options, setOptions] = useState<SearchSelectOption[]>([]);
@@ -88,7 +91,11 @@ export const FilterMultiSelect = (props: FilterMultiSelectProps) => {
 						{trigger} {existingOptions.length > 0 ? `(${existingOptions.length})` : ""}
 					</Button>
 				</PopoverTrigger>
-				<PopoverContent align="start" className="p-0">
+				<PopoverContent
+					align="start"
+					className="w-80 p-0"
+					style={{ maxWidth: "var(--radix-popover-content-available-width)" }}
+				>
 					<Command shouldFilter={false}>
 						<CommandInput
 							autoFocus
@@ -110,9 +117,13 @@ export const FilterMultiSelect = (props: FilterMultiSelectProps) => {
 								options.map((option) => (
 									<CommandItem key={option.value} onSelect={() => handleTestsChange(option)}>
 										<Checkbox checked={existingOptions.includes(String(option.value))} />
-										<TextOverflowTooltip className="max-w-full truncate w-full">
-											{option.label}
-										</TextOverflowTooltip>
+										{renderOption ? (
+											renderOption(option)
+										) : (
+											<TextOverflowTooltip className="max-w-full w-full">
+												{option.label}
+											</TextOverflowTooltip>
+										)}
 									</CommandItem>
 								))}
 						</CommandList>

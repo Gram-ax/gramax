@@ -36,6 +36,7 @@ test("indexes recommendations before text indexing finishes and waits for the se
 	const workspace = {
 		path: () => "/ws",
 		getContextlessCatalog: async () => catalog,
+		getAllCatalogs: () => new Map([["docs", catalog]]),
 		getFileProvider: () => ({}),
 	};
 	const searchBatch = jest.fn(async () => [
@@ -76,6 +77,7 @@ test("indexes recommendations before text indexing finishes and waits for the se
 	jest.spyOn(internals, "_updateSearchArticles").mockImplementation(async () => {
 		started.open();
 		await finish.opened;
+		return { incomplete: false } as never;
 	});
 
 	const args = { items: [{ query, articleRefPaths: new Set(articles.map((article) => article.ref.path.value)) }] };

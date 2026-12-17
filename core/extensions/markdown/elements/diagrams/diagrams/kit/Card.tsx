@@ -1,6 +1,6 @@
 import { cn } from "@core-ui/utils/cn";
 import type { ReactNode, SVGProps } from "react";
-import { type Box, cylinderPaths, type Point } from "./geometry";
+import { type Box, cylinderPaths, type Point, questionPath } from "./geometry";
 import { CYLINDER_CAP, DOUBLE_CIRCLE_GAP, NODE, SUBROUTINE_BAR, type Tone } from "./tokens";
 
 export type CardShape = "rect" | "stadium" | "question" | "circle" | "doublecircle" | "cylinder" | "subroutine";
@@ -29,8 +29,9 @@ const Outline = ({ shape, points, radius, className, x, y, width, height }: Card
 	if (points) return <polygon className={className} points={points.map(([px, py]) => `${px},${py}`).join(" ")} />;
 	switch (shape) {
 		case "stadium":
-		case "question":
 			return <rect className={className} height={height} rx={height / 2} width={width} x={x} y={y} />;
+		case "question":
+			return <path className={className} d={questionPath({ x, y, width, height })} />;
 		case "circle":
 			return <circle className={className} cx={x + width / 2} cy={y + height / 2} r={width / 2} />;
 		case "doublecircle":

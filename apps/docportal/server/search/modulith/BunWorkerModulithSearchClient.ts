@@ -11,7 +11,7 @@ export class BunWorkerModulithSearchClient extends WorkerModulithSearchClientBas
 
 	static async create(options: WorkerModulithSearchClientBaseOptions): Promise<BunWorkerModulithSearchClient> {
 		const client = new BunWorkerModulithSearchClient(options);
-		await client._init();
+		await client._ensureStarted();
 		return client;
 	}
 

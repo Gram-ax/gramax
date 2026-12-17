@@ -1,12 +1,13 @@
 import Button from "@components/Atoms/Button/Button";
 import { ButtonStyle } from "@components/Atoms/Button/ButtonStyle";
-import Icon from "@components/Atoms/Icon";
+import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import type { ArticlePageData } from "@core/SitePresenter/types/ArticlePage";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
 import t from "@ext/localization/locale/translate";
+import { Icon } from "@ui-kit/Icon";
 import { useState } from "react";
 import { useRouter } from "../../../logic/Api/useRouter";
 
@@ -38,7 +39,7 @@ const CreateFirstArticle = (props: CreateArticleProps) => {
 
 	return (
 		<Button buttonStyle={ButtonStyle.default} className={className} onClick={onClickHandler}>
-			<Icon code="plus" isLoading={isLoading} viewBox="3 3 18 18" />
+			{isLoading ? <SpinnerLoader height={16} lineWidth={1.5} width={16} /> : <Icon icon="plus" size="em" />}
 			<span>{t("article.create.title")}</span>
 		</Button>
 	);

@@ -22,9 +22,7 @@ const CollapsedEdgeHandle = () => (
 				data-testid="collapsed-navigation-edge"
 			/>
 		</TooltipTrigger>
-		<TooltipContent focus="high" side="right">
-			{t("left-navigation.expand")}
-		</TooltipContent>
+		<TooltipContent side="right">{t("left-navigation.expand")}</TooltipContent>
 	</Tooltip>
 );
 

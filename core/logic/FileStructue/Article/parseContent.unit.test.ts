@@ -140,7 +140,7 @@ describe("parseContent and a parse marked stale", () => {
 });
 
 test("adds incoming author metadata to a conflict parsed before its manifest was persisted", async () => {
-	const editTree = {
+	const tree = {
 		type: "doc",
 		content: [
 			{
@@ -155,7 +155,7 @@ test("adds incoming author metadata to a conflict parsed before its manifest was
 			},
 		],
 	};
-	const article = makeArticle("conflicted.md", { editTree });
+	const article = makeArticle("conflicted.md", { tree });
 	const catalog = {
 		...fakeCatalog,
 		getRepositoryRelativePath: () => ({ value: "conflicted.md" }),
@@ -190,7 +190,7 @@ test("adds incoming author metadata to a conflict parsed before its manifest was
 	);
 
 	expect(parseCalled).toBe(false);
-	expect(editTree.content[0].content[1].attrs).toMatchObject({
+	expect(tree.content[0].content[1].attrs).toMatchObject({
 		author: "Incoming Author",
 		date: new Date(1_789_761_600 * 1000).toISOString(),
 	});
@@ -211,7 +211,7 @@ test("does not delete frozen conflict data when raw markers survive a lossy pars
 			getState: async () => ({ inner: { value: "default" } }),
 		},
 	} as unknown as ReadonlyCatalog;
-	const parser = makeFakeParser({ editTree: { type: "doc", content: [{ type: "paragraph" }] } });
+	const parser = makeFakeParser({ tree: { type: "doc", content: [{ type: "paragraph" }] } });
 
 	await parseContent(article as unknown as Article, catalog, fakeCtx, parser, fakeParserContextFactory);
 
@@ -233,7 +233,7 @@ test("does not delete frozen conflict data when a read observes stale content wi
 			getState: async () => ({ inner: { value: "default" } }),
 		},
 	} as unknown as ReadonlyCatalog;
-	const parser = makeFakeParser({ editTree: { type: "doc", content: [{ type: "paragraph" }] } });
+	const parser = makeFakeParser({ tree: { type: "doc", content: [{ type: "paragraph" }] } });
 
 	await parseContent(article as unknown as Article, catalog, fakeCtx, parser, fakeParserContextFactory);
 
@@ -256,23 +256,23 @@ test("ignores conflict metadata when a diff article is outside the scoped catalo
 		},
 	} as unknown as ReadonlyCatalog;
 
-	const editTree = { type: "doc", content: [{ type: "paragraph" }] };
+	const tree = { type: "doc", content: [{ type: "paragraph" }] };
 
 	await expect(
 		parseContent(
 			article as unknown as Article,
 			catalog,
 			fakeCtx,
-			makeFakeParser({ editTree }),
+			makeFakeParser({ tree }),
 			fakeParserContextFactory,
 		),
-	).resolves.toMatchObject({ editTree });
+	).resolves.toMatchObject({ tree });
 	expect(removeConflict).not.toHaveBeenCalled();
 });
 
 test("adds incoming author metadata while a mixed repository conflict is still active", async () => {
 	const article = makeArticle("conflicted.md");
-	const editTree = {
+	const tree = {
 		type: "doc",
 		content: [
 			{
@@ -316,11 +316,11 @@ test("adds incoming author metadata while a mixed repository conflict is still a
 		article as unknown as Article,
 		catalog,
 		fakeCtx,
-		makeFakeParser({ editTree }),
+		makeFakeParser({ tree }),
 		fakeParserContextFactory,
 	);
 
-	expect(editTree.content[0].content[1].attrs).toMatchObject({
+	expect(tree.content[0].content[1].attrs).toMatchObject({
 		author: "Incoming Author",
 		date: new Date(1_789_761_600 * 1000).toISOString(),
 	});
@@ -328,22 +328,22 @@ test("adds incoming author metadata while a mixed repository conflict is still a
 
 test("parses an article of a catalog that has no repository at all", async () => {
 	const article = makeArticle("no-repo.md");
-	const editTree = { content: [], type: "doc" };
+	const tree = { content: [], type: "doc" };
 
 	await expect(
 		parseContent(
 			article as unknown as Article,
 			{ name: CATALOG_NAME, props: { language: "ru" } } as unknown as ReadonlyCatalog,
 			fakeCtx,
-			makeFakeParser({ editTree }),
+			makeFakeParser({ tree }),
 			fakeParserContextFactory,
 		),
-	).resolves.toMatchObject({ editTree });
+	).resolves.toMatchObject({ tree });
 });
 
 describe("an article whose title is the first heading of its body", () => {
 	const headingTree = () => ({
-		editTree: {
+		tree: {
 			type: "doc",
 			content: [
 				{
@@ -376,7 +376,7 @@ describe("an article whose title is the first heading of its body", () => {
 		const parsed = await open(target, headingTree());
 
 		expect(target.props.title).toBe("Team documentation workspace");
-		expect(parsed.editTree.content[0].type).toBe("paragraph");
+		expect(parsed.tree.content[0].type).toBe("paragraph");
 	});
 
 	test("leaves a heading of its own alone when the file declares the same title", async () => {
@@ -392,7 +392,7 @@ describe("an article whose title is the first heading of its body", () => {
 
 		const parsed = await open(target, headingTree());
 
-		expect(parsed.editTree.content[0].type).toBe("heading");
+		expect(parsed.tree.content[0].type).toBe("heading");
 	});
 
 	test("does it again on the next parse, instead of keeping the heading in the body", async () => {
@@ -403,6 +403,6 @@ describe("an article whose title is the first heading of its body", () => {
 		const reparsed = await open(target, headingTree());
 
 		expect(target.props.title).toBe("Team documentation workspace");
-		expect(reparsed.editTree.content[0].type).toBe("paragraph");
+		expect(reparsed.tree.content[0].type).toBe("paragraph");
 	});
 });

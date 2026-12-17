@@ -1,79 +1,26 @@
+import { cn } from "@core-ui/utils/cn";
 import type { SortByColumn, SortOrder } from "@ext/enterprise/components/admin/settings/metrics/filters";
-import { MetricsTooltipHelper } from "@ext/enterprise/components/admin/settings/metrics/search/helpers/TooltipHelper";
 import { Icon } from "@ui-kit/Icon";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ui-kit/Tooltip";
-import { useEffect, useRef, useState } from "react";
+import { TextLink } from "@ui-kit/TextLink";
+import { TextOverflowTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 
-export const TruncatedText = ({
-	text,
-	className = "",
-	lines = 1,
-	showTooltip = true,
-}: {
-	text: string;
-	className?: string;
-	lines?: number;
-	showTooltip?: boolean;
-}) => {
-	const textRef = useRef<HTMLSpanElement>(null);
-	const [isTruncated, setIsTruncated] = useState(false);
-	const isSingleLine = lines === 1;
+export const TruncatedText = ({ text, className }: { text: string; className?: string }) => (
+	<TextOverflowTooltip className={cn("block", className)} tooltipClassName="max-w-md break-words">
+		{text}
+	</TextOverflowTooltip>
+);
 
-	useEffect(() => {
-		const element = textRef.current;
-		if (!element) return;
-
-		const truncated = isSingleLine
-			? element.scrollWidth > element.clientWidth
-			: element.scrollHeight > element.clientHeight;
-
-		setIsTruncated(truncated);
-	}, [isSingleLine]);
-
-	const content = isSingleLine ? (
-		<span
-			className={`${className} truncate block`}
-			ref={textRef}
-			style={{
-				overflow: "hidden",
-				textOverflow: "ellipsis",
-				whiteSpace: "nowrap",
-			}}
-		>
-			{text}
-		</span>
-	) : (
-		<span
-			className={`${className} block`}
-			ref={textRef}
-			style={{
-				display: "-webkit-box",
-				WebkitLineClamp: lines,
-				WebkitBoxOrient: "vertical",
-				overflow: "hidden",
-				wordBreak: "break-word",
-				overflowWrap: "break-word",
-			}}
-		>
-			{text}
-		</span>
-	);
-
-	if (!isTruncated || !showTooltip) {
-		return content;
-	}
-
-	return (
-		<TooltipProvider>
-			<Tooltip>
-				<TooltipTrigger asChild>{content}</TooltipTrigger>
-				<TooltipContent className="font-sans font-normal">
-					<p className="max-w-md break-words">{text}</p>
-				</TooltipContent>
-			</Tooltip>
-		</TooltipProvider>
-	);
-};
+export const TruncatedLink = ({ href, text }: { href: string; text: string }) => (
+	<TextLink
+		className="block [&&]:text-link [&&]:no-underline [&&]:hover:underline"
+		href={href}
+		onClick={(e) => e.stopPropagation()}
+		rel="noopener noreferrer"
+		target="_blank"
+	>
+		<TruncatedText text={text} />
+	</TextLink>
+);
 
 interface SortableHeaderProps<T extends string = SortByColumn> {
 	label: string;
@@ -95,52 +42,33 @@ export const SortableHeader = <T extends string = SortByColumn>({
 	align = "center",
 }: SortableHeaderProps<T>) => {
 	const isActive = currentSortBy === columnKey;
-	const justifyClass = align === "left" ? "justify-start" : align === "right" ? "justify-end" : "justify-center";
 
-	return (
+	const button = (
 		<button
-			className={`flex items-center ${justifyClass} gap-1 w-full hover:opacity-80 cursor-pointer select-none`}
+			className={cn(
+				"w-full cursor-pointer select-none hover:opacity-80",
+				align === "left" ? "text-left" : align === "right" ? "text-right" : "text-center",
+			)}
 			onClick={() => onSortChange(columnKey)}
 			type="button"
 		>
-			{tooltip ? (
-				<MetricsTooltipHelper label={label} text={tooltip} />
-			) : (
-				<span className="text-muted">{label}</span>
-			)}
+			{label}
 			<Icon
-				className={`flex-shrink-0 text-muted ${isActive ? "" : "opacity-40"}`}
+				className={cn("ml-1 inline-block align-text-bottom text-muted", !isActive && "opacity-40")}
 				icon={isActive ? (sortOrder === "asc" ? "arrow-up" : "arrow-down") : "arrow-up-down"}
 				size="sm"
 			/>
 		</button>
 	);
-};
 
-interface ColumnHeaderWithTooltipProps {
-	label: string;
-	tooltip: string;
-	align?: "left" | "center" | "right";
-}
-
-export const ColumnHeaderWithTooltip = ({ label, tooltip, align = "center" }: ColumnHeaderWithTooltipProps) => {
-	const textAlignClass = align === "left" ? "text-left" : align === "right" ? "text-right" : "text-center";
+	if (!tooltip) return button;
 
 	return (
-		<div
-			className={`${textAlignClass} px-2 flex items-center gap-1 ${align === "left" ? "justify-start" : align === "right" ? "justify-end" : "justify-center"}`}
-		>
-			<span>{label}</span>
-			<TooltipProvider>
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<Icon className="flex-shrink-0 cursor-help" icon="help-circle" size="sm" />
-					</TooltipTrigger>
-					<TooltipContent className="font-sans font-normal">
-						<p className="max-w-xs">{tooltip}</p>
-					</TooltipContent>
-				</Tooltip>
-			</TooltipProvider>
-		</div>
+		<Tooltip>
+			<TooltipTrigger asChild>{button}</TooltipTrigger>
+			<TooltipContent className="font-sans font-normal">
+				<p className="max-w-xs">{tooltip}</p>
+			</TooltipContent>
+		</Tooltip>
 	);
 };

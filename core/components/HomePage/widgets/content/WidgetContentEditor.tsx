@@ -4,6 +4,7 @@ import {
 	ExistingResourceStoreProvider,
 	ResourceServiceContext,
 } from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
+import { cn } from "@core-ui/utils/cn";
 import {
 	subscribeToInlineToolbarChanges,
 	useShouldShowInlineToolbar,
@@ -14,12 +15,16 @@ import type { ContentWidgetLayoutItem, ContentWidgetProps } from "@ext/workspace
 import { type Editor, EditorContent, EditorContext } from "@tiptap/react";
 import { columnResizingPluginKey } from "prosemirror-tables";
 import type { SyntheticEvent } from "react";
+import { useHomepageLayoutStore } from "../../store/homepageLayoutStore";
 import { stopDragStart, type WidgetEdit, widgetPopoverProps } from "../widgetEdit";
 import { CONTENT_FILE_NAME } from "./contentFile";
 import { useContentWidgetEditor } from "./useContentWidgetEditor";
 import { useTextBlockResources } from "./useTextBlockResources";
 
 const EDITOR_CONTROLS = ".column-resize-handle, button, input, textarea, select, [role=slider]";
+const NO_FILE_BUTTONS = { inlineGroup: { file: false } };
+// ProseMirror.css is unlayered, so lifting its `.focus-pointer-events` block from `@layer utilities` requires `!important`.
+const READ_MODE_EMBEDDED_POINTER_EVENTS = "[&_.ProseMirror_.focus-pointer-events]:!pointer-events-auto";
 
 // PointerSensor starts before the table's mousedown resize handler.
 const isResizingTableColumn = (editor: Editor | null, target: Element) => {
@@ -34,9 +39,10 @@ const stopDragStartFromControls = (editor: Editor | null) => (event: SyntheticEv
 };
 
 type Props = { widget: ContentWidgetLayoutItem; edit?: WidgetEdit<ContentWidgetProps> };
-const EditorBody = ({ widget, edit }: Props) => {
-	const { editor, articleRef, containerRef } = useContentWidgetEditor({ widget, edit });
+const EditorBody = ({ widget, edit, allowResources }: Props & { allowResources: boolean }) => {
+	const { editor, articleRef, containerRef } = useContentWidgetEditor({ widget, edit, allowResources });
 	const shouldShow = useShouldShowInlineToolbar();
+	const isEditMode = useHomepageLayoutStore((state) => state.editScope !== null) || Boolean(edit);
 	return (
 		<div
 			className="article article-content-wrapper flex min-h-0 min-w-0 flex-1 flex-col"
@@ -50,6 +56,7 @@ const EditorBody = ({ widget, edit }: Props) => {
 						<>
 							<InlineToolbar
 								boundaryRef={containerRef}
+								buttons={allowResources ? undefined : NO_FILE_BUTTONS}
 								constrainToScrollArea
 								editor={editor}
 								pluginKey={`${CONTENT_FILE_NAME}-${widget.id}`}
@@ -74,7 +81,11 @@ const EditorBody = ({ widget, edit }: Props) => {
 					>
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 							<EditorContent
-								className="article-body prose-compact min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto text-[0.85rem]"
+								className={cn(
+									"article-body prose-compact min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto text-[0.85rem]",
+									!isEditMode && READ_MODE_EMBEDDED_POINTER_EVENTS,
+								)}
+								data-iseditable={Boolean(edit?.selected)}
 								editor={editor}
 							/>
 						</div>
@@ -85,7 +96,7 @@ const EditorBody = ({ widget, edit }: Props) => {
 	);
 };
 const WidgetContentEditor = (props: Props) => {
-	const { service, store } = useTextBlockResources(
+	const { service, store, allowResources } = useTextBlockResources(
 		props.widget.id,
 		props.widget.props.resources,
 		props.edit ? (resources) => props.edit.update({ resources }) : undefined,
@@ -95,7 +106,11 @@ const WidgetContentEditor = (props: Props) => {
 			<ExistingResourceStoreProvider store={store}>
 				<ResourceServiceContext.Provider value={service}>
 					{/* Node views retain their controls when only editor.setEditable changes. */}
-					<EditorBody {...props} key={props.edit ? "edit" : "read"} />
+					<EditorBody
+						{...props}
+						allowResources={allowResources}
+						key={`${Boolean(props.edit)}:${allowResources}`}
+					/>
 				</ResourceServiceContext.Provider>
 			</ExistingResourceStoreProvider>
 		</ArticleRefService.Provider>

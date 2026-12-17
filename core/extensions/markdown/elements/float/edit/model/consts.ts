@@ -1,6 +1,6 @@
 import type { FloatAlign } from "@ext/markdown/elements/float/edit/model/types";
 
-export const FLOAT_NODES = ["image", "diagrams", "mermaid", "plant-uml"];
+export const FLOAT_NODES = ["image", "diagrams", "mermaid", "plant-uml", "video"];
 
 export const NON_FLOATING_PARENTS = ["gallery"];
 

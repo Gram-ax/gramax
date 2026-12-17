@@ -1,4 +1,5 @@
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
+import { getBrowserLocalStorage } from "@core/utils/getBrowserLocalStorage";
 import t from "@ext/localization/locale/translate";
 import {
 	AlertDialog,
@@ -15,7 +16,7 @@ import { Button } from "@ui-kit/Button";
 import { CheckboxField } from "@ui-kit/Checkbox";
 import { cloneElement, useCallback, useState } from "react";
 
-const localStorage = typeof window !== "undefined" ? window.localStorage : null;
+const localStorage = getBrowserLocalStorage();
 
 export type ActionConfirmProps = {
 	children?: JSX.Element;
@@ -38,7 +39,7 @@ export type ActionConfirmProps = {
 
 export type ActionWarningProps = {
 	children?: JSX.Element;
-	action: (...args: any[]) => void;
+	action: (...args: unknown[]) => void;
 	catalogProps: ClientCatalogProps;
 	isDelete?: boolean;
 	onClose?: () => void;

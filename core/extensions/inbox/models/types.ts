@@ -12,7 +12,7 @@ export type InboxProps = ItemProps & {
 };
 
 export type InboxArticle = ProviderItemProps & {
-	editTree: JSONContent;
+	tree: JSONContent;
 	props: {
 		date: string;
 		author: Author;

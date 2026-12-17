@@ -2,6 +2,7 @@ import type Style from "@components/HomePage/Cards/model/Style";
 import type { ItemType } from "@core/FileStructue/Item/ItemType";
 import type { ClientItemRef } from "@core/SitePresenter/SitePresenter";
 import type { PropertyID } from "@ext/properties/models";
+import type CloneArgs from "@ext/storage/models/CloneArgs";
 import type { FileStatus } from "@ext/Watchers/model/FileStatus";
 
 export interface NavigationGroupLevel {
@@ -43,6 +44,8 @@ export interface CatalogLink extends BaseLink {
 	status: CatalogLinkStatus;
 	cloneCancelDisabled?: boolean;
 	redirectOnClone?: string;
+	/** Set while the catalog is being cloned; the failed-clone card retries with it. */
+	cloneArgs?: CloneArgs;
 	isFavorite?: boolean;
 	repo?: string;
 	branch?: string;
@@ -89,6 +92,9 @@ export interface TitledLink {
 	url?: string;
 	title?: string;
 	icon?: string;
+	count?: number;
+	/** The count asks for action: red, as the unread count of the notifications. */
+	countAlert?: boolean;
 	target?: "_self" | "_blank" | "_parent" | "_top";
 	private?: boolean;
 	onClick?: () => void;

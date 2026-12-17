@@ -1,4 +1,5 @@
 import clearSelectedNoteContent from "@ext/markdown/elements/note/edit/logic/clearSelectedNoteContent";
+import { copyNoteFragment } from "@ext/markdown/elements/note/edit/logic/copyNoteFragment";
 import type NoteAttrs from "@ext/markdown/elements/note/edit/model/NoteAtrrs";
 import note from "@ext/markdown/elements/note/edit/model/noteSchema";
 import { NOTE_TITLE_NODE } from "@ext/markdown/elements/note/logic/noteTitleNode";
@@ -37,6 +38,10 @@ const Note = Node.create({
 
 	addNodeView() {
 		return ReactNodeViewRenderer(EditNote);
+	},
+
+	addCopyFragmentHandler() {
+		return copyNoteFragment;
 	},
 
 	addInputRules() {

@@ -4,6 +4,7 @@
 description = "Default permissions for Gramax application commands on local app windows."
 permissions = [
   "allow-read-env",
+  "allow-total-memory",
   "allow-quit",
   "allow-get-user-language",
   "allow-http-listen-once",
@@ -16,7 +17,7 @@ permissions = [
   "allow-show-logs",
   "allow-new-window",
   "allow-open-directory",
-  "allow-open-in-explorer",
+  "allow-open-in-default-app",
   "allow-open-window-with-url",
   "allow-move-to-trash",
   "allow-update-check",
@@ -38,12 +39,17 @@ permissions = [
   "allow-show-in-folder",
   "allow-set-badge",
   "allow-collect-logs",
+  "allow-read-logs",
   "allow-set-otel-level",
 ]
 
 [[permission]]
 identifier = "allow-read-env"
 commands.allow = ["read_env"]
+
+[[permission]]
+identifier = "allow-total-memory"
+commands.allow = ["total_memory"]
 
 [[permission]]
 identifier = "allow-quit"
@@ -94,8 +100,8 @@ identifier = "allow-open-directory"
 commands.allow = ["open_directory"]
 
 [[permission]]
-identifier = "allow-open-in-explorer"
-commands.allow = ["open_in_explorer"]
+identifier = "allow-open-in-default-app"
+commands.allow = ["open_in_default_app"]
 
 [[permission]]
 identifier = "allow-open-window-with-url"
@@ -180,6 +186,10 @@ commands.allow = ["set_badge"]
 [[permission]]
 identifier = "allow-collect-logs"
 commands.allow = ["collect_logs"]
+
+[[permission]]
+identifier = "allow-read-logs"
+commands.allow = ["read_logs"]
 
 [[permission]]
 identifier = "allow-set-otel-level"

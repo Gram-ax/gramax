@@ -45,7 +45,7 @@ const RankingRow = ({ item, index, count, counted, disabled, isCorrect, onMove }
 				"m-0 flex items-center gap-2 rounded-lg border bg-secondary-bg p-0.5 px-2 leading-[1.8em] text-primary-fg shadow-soft-sm before:!hidden",
 				counted ? "border-secondary-border" : "border-dashed border-secondary-border text-muted shadow-none",
 				isCorrect === true && "border-status-success-secondary-border bg-status-success-bg",
-				isCorrect === false && "border-status-error-border bg-status-error-bg",
+				isCorrect === false && "border-status-error-secondary-border bg-status-error-bg",
 				isDragging && "relative z-10 opacity-80",
 			)}
 			onKeyDown={onKeyDown}

@@ -87,10 +87,14 @@ export class WorkspaceState {
 
 		this._catalogReindexPending.add(catalogName);
 
+		const release = await this.lockCatalogIndexing(catalogName);
+		this._catalogReindexPending.delete(catalogName);
+		return release;
+	}
+
+	async lockCatalogIndexing(catalogName: string): Promise<() => void> {
 		const semaphoreRelease = await this._catalogIndexingSemaphore.lock();
 		const catalogRelease = await this._catalogIndexingLock.lock(catalogName);
-		this._catalogReindexPending.delete(catalogName);
-
 		return () => {
 			catalogRelease();
 			semaphoreRelease();
@@ -116,6 +120,10 @@ export class WorkspaceState {
 	resetIndexedCatalog(catalogName: string): void {
 		this._indexedCatalogs.delete(catalogName);
 		this._catalogChanges.set(catalogName, this.catalogChanges(catalogName) + 1);
+	}
+
+	resetIndexedCatalogs(): void {
+		for (const catalogName of [...this._indexedCatalogs]) this.resetIndexedCatalog(catalogName);
 	}
 
 	startCatalogHealthcheck(catalogName: string): void {

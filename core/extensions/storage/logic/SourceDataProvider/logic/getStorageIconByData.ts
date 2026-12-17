@@ -11,6 +11,7 @@ export const STORAGE_GET_ICON: { [type in SourceType]: IconCode } = {
 	"Confluence Cloud": "confluence cloud",
 	"Confluence self-hosted server": "confluence cloud",
 	Notion: "notion",
+	"GES Cloud site": "globe",
 };
 
 const getStorageIconByData = (data: SourceData): IconCode => {

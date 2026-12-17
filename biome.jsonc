@@ -27,6 +27,7 @@
 			"!**/dist/**/*",
 			"!**/playwright-report/**/*", // generated Playwright HTML report; its minified bundles crash the biome 2.4.12+ scanner (biomejs/biome#10492)
 			"!**/out/**/*",
+			"!**/__golden__/**/*", // recorded renderer output compared byte for byte; reformatting breaks the comparison
 			"!apps/build/**/*",
 			"!services/build/**/*",
 			"!**/gen/**/*",
@@ -225,6 +226,28 @@
 	},
 	"overrides": [
 		{
+			// В продукте логи идут через logError/logWarn: console не попадает ни в файл, ни в отчёт об ошибке.
+			// Исключения — сами приёмники логов, консольный window.debug, воркеры без логгера и чужой Markdoc.
+			"includes": [
+				"core/**",
+				"app/**",
+				"apps/web/**",
+				"apps/tauri/src/**",
+				"!core/extensions/loggers/**",
+				"!core/extensions/markdown/core/render/logic/Markdoc/src/**",
+				"!core/public/**",
+				// Правка файла требует снять с него @emotion/styled: lint:ref судит файл целиком.
+				"!core/extensions/markdown/elements/find/edit/components/FindReplaceModal.tsx",
+				"!apps/tauri/src/logging.ts",
+				"!apps/web/src/debug.ts",
+				"!**/*.worker.ts",
+				"!**/*.test.*",
+				"!**/*.stories.*",
+				"!**/*.js"
+			],
+			"linter": { "rules": { "suspicious": { "noConsole": "error" } } }
+		},
+		{
 			// Ожидание в e2e должно опираться на наблюдаемое состояние, а не на угаданную паузу.
 			// В продуктовом коде пауза бывает уместна (backoff, интервал опроса), поэтому только здесь.
 			// Элемент в e2e ищется так, как его видит пользователь: по роли, тексту, подписи — не по CSS.
@@ -250,6 +273,26 @@
 				"!core/extensions/confluence/core/server/logic/HTMLElements/time.ts"
 			],
 			"plugins": ["./scripts/biome/use-date-utils.grit"]
+		},
+		{
+			"includes": [
+				"core/**",
+				"app/**",
+				"apps/**",
+				"!**/*.test.*",
+				"!**/*.stories.*",
+				"!core/ui-kit/**",
+				// Always dark, over a video rather than over the app.
+				"!core/extensions/markdown/elements/video/render/components/player/playerMaterial.ts",
+				// Blur only, so that text scrolling under a sticky header stays out of the way: no surface of its own.
+				"!core/extensions/enterpriseCommon/components/SettingsMainContext/MainContentBodyHeader.tsx",
+				"!core/extensions/markdown/elements/tabs/render/component/Tabs.tsx",
+				"!core/extensions/serach/components/SearchFooter.tsx",
+				// A dark hint over a diagram that follows the cursor.
+				"!core/extensions/markdown/elements/diagrams/component/DiagramRender.tsx",
+				"!core/extensions/markdown/elements/view/render/components/Displays/Gantt.tsx"
+			],
+			"plugins": ["./scripts/biome/use-glass-material.grit"]
 		},
 		{
 			// The feature imports its own parts freely; everyone else goes through its entry.

@@ -116,10 +116,11 @@ test("an archived group gives no access until it is restored", async ({ sharedPa
 
 		await admin.getByRole("button", { name: "Users", exact: true }).click();
 		await admin
-			.getByRole("row", { name: /reader@test.com/ })
+			.getByRole("row")
+			.filter({ has: sharedPage.getByText("Reader", { exact: true }) })
 			.getByRole("button", { name: "Edit" })
 			.click();
-		const userCard = sharedPage.getByRole("dialog", { name: /Edit user.*reader@test.com/ });
+		const userCard = sharedPage.getByRole("dialog", { name: /Edit user.*\bReader\b/ });
 		await expect(userCard.getByRole("row", { name: new RegExp(GROUP_NAME) })).toContainText("Archived");
 		await userCard.getByRole("button", { name: "Add", exact: true }).last().click();
 		const groupPicker = sharedPage.getByRole("dialog", { name: "Add groups" });

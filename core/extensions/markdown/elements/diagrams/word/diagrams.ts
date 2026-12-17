@@ -11,7 +11,7 @@ import { plantUMLWordLayout } from "../diagrams/plantUml/word/plantUml";
  * flow of screens is PlantUML the diagram service draws: a picture, as any PlantUML diagram.
  */
 const saltWordLayout: WordBlockChild = async (props) => {
-	const node = "attributes" in props.tag ? props.tag.attributes : props.tag.attrs;
+	const node = props.tag.attrs;
 	if (parseSaltFlow(node.content)) return await plantUMLWordLayout(props);
 	return getCodeBlock(node.content ?? "", undefined, props.addOptions);
 };
@@ -24,7 +24,7 @@ const DIAGRAMS_LAYOUTS = {
 };
 
 export const diagramsWordLayout: WordBlockChild = async ({ tag, wordRenderContext, ...props }) => {
-	const node = "attributes" in tag ? tag.attributes : tag.attrs;
+	const node = tag.attrs;
 	const layout = DIAGRAMS_LAYOUTS[node.diagramName as DiagramType];
 	if (!layout) return [];
 	return await layout({ ...props, tag, wordRenderContext });

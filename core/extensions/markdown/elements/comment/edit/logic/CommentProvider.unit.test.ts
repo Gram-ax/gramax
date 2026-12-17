@@ -3,7 +3,6 @@ import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
-import type FileStructure from "@core/FileStructue/FileStructure";
 import type { CommentBlock } from "@core-ui/CommentBlock";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import * as yaml from "js-yaml";
@@ -30,7 +29,7 @@ const createProvider = (initialFile: Record<string, CommentBlock<string>>) => {
 		}),
 	} as unknown as FileProvider;
 	const catalog = { events: createEventEmitter<CatalogEvents>() } as unknown as Catalog;
-	const provider = new CommentProvider(fp, {} as FileStructure, catalog, false);
+	const provider = new CommentProvider(fp, catalog, false);
 	const context = {
 		parser: { editParse: async (content: string) => ({ content: [{ type: "text", text: content }] }) },
 		formatter: { render: async (doc: { content: { text: string }[][] }) => doc.content[0][0].text },
@@ -72,11 +71,13 @@ describe("CommentProvider.getCommentsByAuthors", () => {
 
 	const articleOf = (path: string, getContent: () => Promise<string>) => ({
 		ref: { path: new Path(path) },
+		props: {},
+		diskSignatureOf: () => undefined,
 		getContent,
 		parsedContent: {
 			isNull: async () => true,
 			write: async () => undefined,
-			read: async (fn: (p: unknown) => Promise<void>) => fn({ editTree: { type: "doc" } }),
+			read: async (fn: (p: unknown) => Promise<void>) => fn({ tree: { type: "doc" } }),
 		},
 	});
 
@@ -112,9 +113,8 @@ describe("CommentProvider.getCommentsByAuthors", () => {
 		const contextual = catalog as unknown as Catalog;
 		(catalog as unknown as { ctx: () => Catalog }).ctx = () => contextual;
 
-		const fs = { events: createEventEmitter() } as unknown as FileStructure;
-		const provider = new CommentProvider(fp, fs, contextual, true);
-		const parser = { parse: async () => ({ editTree: { type: "doc" } }) };
+		const provider = new CommentProvider(fp, contextual, true);
+		const parser = { parse: async () => ({ tree: { type: "doc" } }) };
 		const parserContextFactory = { fromArticle: async () => ({}) };
 
 		return { provider, parser, parserContextFactory, files };
@@ -141,7 +141,12 @@ describe("CommentProvider.getCommentsByAuthors", () => {
 	});
 
 	test("counts the comments when the missing article is still in the comments cache from an earlier run", async () => {
-		const cached = JSON.stringify({ "docs/missing.md": { comments: [], hash: 1 } });
+		const cached = JSON.stringify({
+			"docs/missing.md": {
+				comments: [],
+				dependencies: [{ kind: "article", key: "docs/missing.md", fingerprint: "1" }],
+			},
+		});
 		const { provider, parser, parserContextFactory } = createCatalogWithMissingArticle({
 			".storage/docs/comments-count.json": cached,
 			".storage/docs/comments-search.json": cached,

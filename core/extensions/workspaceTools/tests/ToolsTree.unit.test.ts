@@ -1,4 +1,10 @@
+import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
+import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
+import { ItemType } from "@core/FileStructue/Item/ItemType";
+import { FileStatus } from "@ext/Watchers/model/FileStatus";
+import ToolsReader from "../logic/ToolsReader";
+import type ToolsRuntime from "../logic/ToolsRuntime";
 import {
 	buildToolsTree,
 	plainText,
@@ -183,5 +189,109 @@ describe("The text of a tool", () => {
 	test("is empty for a tool that cannot be read", async () => {
 		const unreadable = { hasContent: () => true, getContent: async () => Promise.reject(new Error("io")) };
 		expect(await readToolContent(unreadable as unknown as Article)).toEqual({ hasContent: false, description: "" });
+	});
+});
+
+describe("Material source identity in the published and working tree", () => {
+	const catalog = (name: string, basePath: string): Catalog => {
+		const item = (path: string, title: string, children?: unknown[]) => ({
+			type: children ? ItemType.category : ItemType.article,
+			ref: { path: new Path(basePath).join(new Path(path)) },
+			getFileName: () => path.split("/").at(-1).replace(/\.md$/, ""),
+			getTitle: () => title,
+			hasContent: () => !children && !path.endsWith("empty.md"),
+			getContent: async () => "Material text",
+			items: children,
+		});
+		const files = [
+			item("fragments/group/shared.md", "Nested"),
+			item("fragments/shared.md", "Root"),
+			item("fragments/empty.md", "Empty"),
+			{
+				type: ItemType.category,
+				ref: { path: new Path(basePath).join(new Path("fragments/leaf/_index.md")) },
+				getFileName: () => "leaf",
+				getTitle: () => "Leaf category",
+				hasContent: () => true,
+				getContent: async () => "Leaf material text",
+				items: [],
+			},
+		];
+		const group = item("fragments", "Fragments", [item("fragments/group", "Group", [files[0]]), ...files.slice(1)]);
+		return {
+			name,
+			basePath: new Path(basePath),
+			getRootCategory: () => ({ items: [group] }),
+			findItemByItemPath: (path: Path) => files.find((file) => file.ref.path.value === path.value),
+		} as unknown as Catalog;
+	};
+
+	test("keeps actual published owners, empty files, leaf categories and duplicate paths when an overlay changes and disappears", async () => {
+		const publishedCatalog = catalog("tools:published", ".workspace/tools:published");
+		const workingCatalog = catalog("tools-working", ".workspace/tools");
+		const status = jest.fn(async () => []);
+		const repo = {
+			gvc: {
+				isBare: async () => false,
+				getReferencesByGlob: async () => ["origin/master"],
+				getCommitHash: async () => "published",
+			},
+			scopedCatalogs: { getScopedCatalog: async () => publishedCatalog, invalidateCache: jest.fn() },
+			getState: async () => undefined,
+			status,
+		};
+		const runtime = {
+			repository: {},
+			read: (run: () => Promise<unknown>) => run(),
+			isOnDisk: async () => true,
+			entry: () => ({ repo, basePath: workingCatalog.basePath }),
+			workspace: { getFileStructure: () => ({}) },
+			workingTree: async () => workingCatalog,
+			clearError: jest.fn(),
+		} as unknown as ToolsRuntime;
+		const reader = new ToolsReader(runtime);
+		const first = await reader.tree("fragment");
+		expect(first[0].material).toBeUndefined();
+		expect(first[0].children[0].material).toEqual({
+			kind: "fragment",
+			owner: publishedCatalog.name,
+			path: ".workspace/tools:published/fragments/group/shared.md",
+		});
+		expect(first[1].material).toEqual({
+			kind: "fragment",
+			owner: publishedCatalog.name,
+			path: ".workspace/tools:published/fragments/shared.md",
+		});
+		expect(first[2]).toMatchObject({
+			selectable: false,
+			material: {
+				kind: "fragment",
+				owner: publishedCatalog.name,
+				path: ".workspace/tools:published/fragments/empty.md",
+			},
+		});
+		expect(first[3]).toMatchObject({
+			selectable: true,
+			material: {
+				kind: "fragment",
+				owner: publishedCatalog.name,
+				path: ".workspace/tools:published/fragments/leaf/_index.md",
+			},
+		});
+
+		const nested = await reader.resolveByPath("fragment", ".workspace/tools:published/fragments/group/shared.md");
+		const root = await reader.resolveByPath("fragment", ".workspace/tools:published/fragments/shared.md");
+		expect(nested?.article.ref.path.value).toBe(".workspace/tools:published/fragments/group/shared.md");
+		expect(root?.article.ref.path.value).toBe(".workspace/tools:published/fragments/shared.md");
+
+		status.mockResolvedValueOnce([{ path: new Path("fragments/shared.md"), status: FileStatus.modified }]);
+		const edited = await reader.tree("fragment");
+		expect(edited[1].material).toEqual({
+			kind: "fragment",
+			owner: workingCatalog.name,
+			path: ".workspace/tools/fragments/shared.md",
+		});
+		expect(edited[0].children[0].material).toEqual(first[0].children[0].material);
+		expect((await reader.tree("fragment"))[1].material).toEqual(first[1].material);
 	});
 });

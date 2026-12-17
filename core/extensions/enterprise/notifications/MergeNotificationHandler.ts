@@ -11,7 +11,7 @@ import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import { addEvent, Level, trace } from "@ext/loggers/opentelemetry";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
-import extractPreviewFromEditTree from "@ext/markdown/elementsUtils/extractPreviewFromEditTree";
+import extractPreviewFromTree from "@ext/markdown/elementsUtils/extractPreviewFromTree";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 
@@ -167,7 +167,7 @@ export default class MergeNotificationHandler implements EventHandlerCollection 
 		const language = convertContentToUiLanguage(catalog.props?.language);
 		const context = await parserContextFactory.fromArticle(article, catalog, language);
 		const content = await parser.parse(await article.getContent(), context);
-		return extractPreviewFromEditTree(content.editTree, 101);
+		return extractPreviewFromTree(content.tree, 101);
 	}
 
 	private async _dispatchNotifications(

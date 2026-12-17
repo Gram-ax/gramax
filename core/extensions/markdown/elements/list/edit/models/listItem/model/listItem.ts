@@ -1,6 +1,7 @@
 import inputRuleHandler from "@ext/markdown/elements/list/edit/logic/inputRuleHandler";
 import { handleBackspace } from "@ext/markdown/elements/list/edit/logic/keymaps/handleBackspace";
 import { handleDelete } from "@ext/markdown/elements/list/edit/logic/keymaps/handleDelete";
+import { copyListItemFragment } from "@ext/markdown/elements/list/edit/models/listItem/logic/copyListItemFragment";
 import taskListPlugin from "@ext/markdown/elements/list/edit/models/listItem/logic/taskListPlugin";
 import { listItem } from "@ext/markdown/elements/list/edit/models/listItem/model/listItemSchema";
 import getExtensionOptions from "@ext/markdown/logic/getExtensionOptions";
@@ -37,6 +38,10 @@ const CustomListItem = ListItem.extend<ListItemOptions>({
 		return (props) => {
 			if (props.node.attrs.isTaskItem) return TaskItem.config.addNodeView.call(this)(props);
 		};
+	},
+
+	addCopyFragmentHandler() {
+		return copyListItemFragment;
 	},
 
 	addInputRules() {

@@ -1,14 +1,15 @@
 import type Context from "@core/Context/Context";
+import type { UnsubscribeToken } from "@core/Event/EventEmitter";
 import { isNotFound } from "@core/FileProvider/DiskFileProvider/DFPIOError";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
-import type FileStructure from "@core/FileStructue/FileStructure";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import generateUniqueID from "@core/utils/generateUniqueID";
 import { type Comment, type CommentBlock, type CommentUser, NO_AUTHOR } from "@core-ui/CommentBlock";
 import type { GitVersionRange } from "@ext/git/core/model/GitVersion";
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import getFormatterType from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/getFormatterType";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
@@ -40,23 +41,25 @@ class CommentProvider {
 	private _writes: Map<string, Promise<unknown>> = new Map();
 	private _commentCountCache: CommentsCountCache;
 	private _commentSearchCache: CommentsSearchCache;
+	// The emitter holds tokens weakly: a dropped one stops the listener after the next GC.
+	private readonly _subscriptions: UnsubscribeToken[] = [];
 
 	constructor(
 		private _fp: FileProvider,
-		fs: FileStructure,
 		private _catalog: Catalog,
 		private _useCache: boolean,
 	) {
-		this._commentCountCache = this._useCache ? new CommentsCountCache(_fp, fs, _catalog, this) : null;
-		this._commentSearchCache = this._useCache ? new CommentsSearchCache(_fp, fs, _catalog, this) : null;
+		this._commentCountCache = this._useCache ? new CommentsCountCache(_fp, _catalog, this) : null;
+		this._commentSearchCache = this._useCache ? new CommentsSearchCache(_fp, _catalog, this) : null;
 
-		_catalog.events.on("author-resolved", ({ user }) => this.fillMissingAuthors(user));
-		_catalog.events.on("checkout", () => this._onCheckout());
-		_catalog.events.on("sync", () => this._onCheckout());
-		_catalog.events.on("files-changed", ({ items, versions }) => this._onFilesChanged(items, versions));
-
-		_catalog.events.on("item-moved", ({ from, to }) => this._onItemMoved(from.path, to.path));
-		_catalog.events.on("item-props-updated", ({ ref, item }) => this._onItemMoved(ref.path, item.ref.path));
+		this._subscriptions.push(
+			_catalog.events.on("author-resolved", ({ user }) => this.fillMissingAuthors(user)),
+			_catalog.events.on("checkout", () => this._onCheckout()),
+			_catalog.events.on("sync", () => this._onCheckout()),
+			_catalog.events.on("files-changed", ({ items, versions }) => this._onFilesChanged(items, versions)),
+			_catalog.events.on("item-moved", ({ from, to }) => this._onItemMoved(from.path, to.path)),
+			_catalog.events.on("item-props-updated", ({ ref, item }) => this._onItemMoved(ref.path, item.ref.path)),
+		);
 	}
 
 	getNewCommentId(): string {
@@ -151,9 +154,9 @@ class CommentProvider {
 		);
 		this._comments.set(articlePathString, allComments);
 
-		const newContent = await this._write(articlePath, allStringifiedComments);
-		await this._commentCountCache?.updateArticle(articlePath, allComments, newContent);
-		await this._commentSearchCache?.updateArticle(articlePath, allStringifiedComments, newContent);
+		await this._write(articlePath, allStringifiedComments);
+		await this._commentCountCache?.updateArticle(articlePath, allComments);
+		await this._commentSearchCache?.updateArticle(articlePath, allStringifiedComments);
 	}
 
 	/** `copyPath` and `articlePath` are workspace file paths, not URL paths. */
@@ -216,11 +219,10 @@ class CommentProvider {
 			Object.entries(allComments).map(([id, comment]) => [id, comment.stringifiedData]),
 		);
 
-		let newContent: string;
-		if (Object.keys(allComments).length) newContent = await this._write(articlePath, allStringifiedComments);
+		if (Object.keys(allComments).length) await this._write(articlePath, allStringifiedComments);
 		else await this._delete(articlePath);
-		await this._commentCountCache?.updateArticle(articlePath, allComments, newContent);
-		await this._commentSearchCache?.updateArticle(articlePath, allStringifiedComments, newContent);
+		await this._commentCountCache?.updateArticle(articlePath, allComments);
+		await this._commentSearchCache?.updateArticle(articlePath, allStringifiedComments);
 	}
 
 	async parseCatalogComments(
@@ -234,18 +236,18 @@ class CommentProvider {
 	}
 
 	async countCommentsRecursively(
-		editTree: JSONContent,
+		tree: JSONContent,
 		articlePath: Path,
 		pushArticleComment: PushArticleCommentFn,
 		parserContext?: ParserContext,
 	) {
 		const existedCommentIds = new Set<string>();
 
-		const countCommentsInTree = async (editTree: JSONContent) => {
-			if (!editTree) return;
+		const countCommentsInTree = async (tree: JSONContent) => {
+			if (!tree) return;
 
-			const mark = editTree.marks?.find?.((m) => m.type === "comment");
-			const attrs = editTree.attrs;
+			const mark = tree.marks?.find?.((m) => m.type === "comment");
+			const attrs = tree.attrs;
 			const id = attrs?.comment?.id || mark?.attrs?.id;
 
 			if (id) {
@@ -256,10 +258,10 @@ class CommentProvider {
 				existedCommentIds.add(id);
 			}
 
-			await editTree.content?.forEachAsync(countCommentsInTree);
+			await tree.content?.forEachAsync(countCommentsInTree);
 		};
 
-		await countCommentsInTree(editTree);
+		await countCommentsInTree(tree);
 	}
 
 	async searchComments(
@@ -452,12 +454,7 @@ class CommentProvider {
 				}
 
 				await article.parsedContent.read(async (p) => {
-					await this.countCommentsRecursively(
-						p?.editTree,
-						article.ref.path,
-						pushArticleComment,
-						parserContext,
-					);
+					await this.countCommentsRecursively(p?.tree, article.ref.path, pushArticleComment, parserContext);
 				});
 			} catch (error) {
 				if (!isNotFound(error)) throw error;
@@ -534,7 +531,7 @@ class CommentProvider {
 			try {
 				result = (yaml.load(data) as { [id: string]: CommentBlock<string> }) ?? {};
 			} catch (e) {
-				console.error(e);
+				logError("comment-file-invalid", e);
 				result = {};
 			}
 			return result;
@@ -543,9 +540,7 @@ class CommentProvider {
 	}
 
 	private async _write(articlePath: Path, strCommentBlocks: Record<string, CommentBlock<string>>) {
-		const content = yaml.dump(strCommentBlocks);
-		await this._fp.write(this.getFilePath(articlePath), content);
-		return content;
+		await this._fp.write(this.getFilePath(articlePath), yaml.dump(strCommentBlocks));
 	}
 
 	private async _delete(articlePath: Path) {

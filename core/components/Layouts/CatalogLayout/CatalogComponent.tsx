@@ -3,9 +3,11 @@ import RightNavigationComponent from "@components/Layouts/CatalogLayout/RightNav
 import type { ArticlePageData } from "@core/SitePresenter/types/ArticlePage";
 import { useSidebarsPinStore } from "@core-ui/ContextServices/Sidebars/SidebarsPinStore";
 import useArticleScrollPosition from "@core-ui/hooks/useArticleScrollPosition";
+import { useIsEditorApp } from "@core-ui/hooks/useIsEditorApp";
 import { useNativeTitlebarOffset } from "@core-ui/hooks/useNativeTitlebarOffset";
 import { useWindowControlsSide } from "@core-ui/hooks/useWindowControlsSide";
 import { ArticleConflictProvider } from "@ext/git/core/GitConflict/components/ArticleConflictProvider";
+import { OpenFragmentFromQuery } from "@ext/markdown/elements/fragment/edit/components/OpenFragmentFromQuery";
 import { SidebarInset, SidebarProvider } from "@ui-kit/Sidebar";
 import type { CSSProperties } from "react";
 import ArticleComponent from "./ArticleLayout/ArticleComponent";
@@ -22,6 +24,7 @@ const pinLeftOnOpen = (open: boolean) => {
 const CatalogComponent = ({ data, children }: { data: ArticlePageData; children: JSX.Element }) => {
 	useNativeTitlebarOffset(useWindowControlsSide());
 	useArticleScrollPosition(data);
+	const isEditorApp = useIsEditorApp();
 
 	return (
 		<CatalogLayout>
@@ -39,6 +42,7 @@ const CatalogComponent = ({ data, children }: { data: ArticlePageData; children:
 						</CatalogViewportLayout>
 					</ArticleConflictProvider>
 					<CatalogFloatingPanels />
+					{isEditorApp && <OpenFragmentFromQuery />}
 				</SidebarInset>
 			</SidebarProvider>
 		</CatalogLayout>

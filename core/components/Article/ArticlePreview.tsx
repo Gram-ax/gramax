@@ -11,6 +11,7 @@ import {
 	useApiUrlCreator,
 } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import { QuestionsProvider } from "@ext/markdown/elements/question/render/logic/QuestionsProvider";
 import { useEffect, useMemo, useState } from "react";
 
 export type ArticlePreviewProps = {
@@ -54,7 +55,13 @@ const ArticlePreview = ({ logicPath, className }: ArticlePreviewProps) => {
 					<ResourceService.Provider>
 						<ArticleTooltipService.Provider>
 							<div className="article tooltip-size">
-								<MiniArticle content={data.content} title={data.title} />
+								<QuestionsProvider
+									initialStateType="answering"
+									path={data.articlePath ?? ""}
+									questions={data.questions ?? {}}
+								>
+									<MiniArticle content={data.content} title={data.title} />
+								</QuestionsProvider>
 							</div>
 						</ArticleTooltipService.Provider>
 					</ResourceService.Provider>

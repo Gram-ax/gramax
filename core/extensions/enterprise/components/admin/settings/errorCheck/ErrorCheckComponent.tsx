@@ -7,8 +7,8 @@ import { useSettingsWriteLock } from "@ext/enterprise/components/admin/contexts/
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useAlertMessage } from "@ext/enterprise/components/admin/hooks/useAlertMessage";
 import { useTabGuard } from "@ext/enterprise/components/admin/hooks/useTabGuard";
+import { errorCheckSettingId } from "@ext/enterprise/components/admin/search/adminSettingsRegistry";
 import { SettingsPageLayout } from "@ext/enterprise/components/admin/ui-kit/SettingsPageLayout";
-import { SettingsSection } from "@ext/enterprise/components/admin/ui-kit/SettingsSection";
 import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { getGesErrorBadgeText, getGesErrorTitle, getSaveErrorText } from "@ext/enterprise/errors/getGesErrorText";
 import { Page } from "@ext/enterprise/types/Page";
@@ -20,6 +20,7 @@ import {
 } from "@ext/healthcheck/logic/errorCheckLevels";
 import { getGroupName, getGroupRule } from "@ext/healthcheck/logic/groupLabels";
 import t from "@ext/localization/locale/translate";
+import { SettingsGroup, SettingsRow, settingsLabelClassName } from "@ext/settings/components/shared";
 import { Icon } from "@ui-kit/Icon";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
 import { useCallback, useEffect, useState } from "react";
@@ -48,28 +49,35 @@ interface RuleRowProps {
 	onChange: (level: ErrorCheckLevel) => void;
 }
 
-const RuleRow = ({ group, level, disabled, onChange }: RuleRowProps) => (
-	<li className="flex items-center justify-between gap-6 py-3" data-qa={`error-check-rule-${group}`}>
-		<div className={cn("min-w-0 space-y-0.5", level === "ignore" && "opacity-60")}>
-			<div className="text-sm font-medium text-primary-fg">{getGroupName(group)}</div>
-			<div className="text-sm text-muted">{getGroupRule(group)}</div>
-		</div>
-		<Select disabled={disabled} onValueChange={(value) => onChange(value as ErrorCheckLevel)} value={level}>
-			<SelectTrigger aria-label={getGroupName(group)} className="w-52 shrink-0">
-				<SelectValue>
-					<LevelLabel level={level} />
-				</SelectValue>
-			</SelectTrigger>
-			<SelectContent>
-				{errorCheckLevels.map((option) => (
-					<SelectItem key={option} value={option}>
-						<LevelLabel level={option} />
-					</SelectItem>
-				))}
-			</SelectContent>
-		</Select>
-	</li>
-);
+const RuleRow = ({ group, level, disabled, onChange }: RuleRowProps) => {
+	const dimmed = level === "ignore" ? "opacity-60" : undefined;
+
+	return (
+		<SettingsRow
+			control={
+				<Select disabled={disabled} onValueChange={(value) => onChange(value as ErrorCheckLevel)} value={level}>
+					<SelectTrigger aria-label={getGroupName(group)}>
+						<SelectValue>
+							<LevelLabel level={level} />
+						</SelectValue>
+					</SelectTrigger>
+					<SelectContent>
+						{errorCheckLevels.map((option) => (
+							<SelectItem key={option} value={option}>
+								<LevelLabel level={option} />
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			}
+			controlWidth="field"
+			description={<span className={dimmed}>{getGroupRule(group)}</span>}
+			label={<span className={cn(settingsLabelClassName, dimmed)}>{getGroupName(group)}</span>}
+			layout="inline"
+			settingId={errorCheckSettingId(group)}
+		/>
+	);
+};
 
 const ErrorCheckComponent = () => {
 	const { settings, gesUrl, update, ensureLoaded, isRefreshing, getTabError, isInitialLoading } = useSettings();
@@ -118,22 +126,20 @@ const ErrorCheckComponent = () => {
 			saveError={saveError}
 			tabError={tabError}
 		>
-			<SettingsSection
+			<SettingsGroup
 				description={t("enterprise.admin.error-check.description")}
 				title={t("enterprise.admin.error-check.rules")}
 			>
-				<ul className="divide-y divide-secondary-border border-y border-secondary-border">
-					{groups.map((group) => (
-						<RuleRow
-							disabled={isSaving || locked}
-							group={group}
-							key={group}
-							level={levels[group]}
-							onChange={(level) => setLevels((prev) => ({ ...prev, [group]: level }))}
-						/>
-					))}
-				</ul>
-			</SettingsSection>
+				{groups.map((group) => (
+					<RuleRow
+						disabled={isSaving || locked}
+						group={group}
+						key={group}
+						level={levels[group]}
+						onChange={(level) => setLevels((prev) => ({ ...prev, [group]: level }))}
+					/>
+				))}
+			</SettingsGroup>
 		</SettingsPageLayout>
 	);
 };

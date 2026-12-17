@@ -1,4 +1,4 @@
-import { buildLlmStreamError } from "../agentLlmChatError";
+import { buildLlmStreamError, isOpenAiLikeBalanceExhausted } from "../agentLlmChatError";
 import type { ChatCompletionUsage, ChatIterationResult } from "../agentLlmContracts";
 import type { AgentStreamHandler } from "../streamHandler/agentLlmStreamHandler";
 import { type ToolCallAccumulator, toolCallAccsToCalls } from "../streamHandler/agentLlmToolCallAccumulator";
@@ -53,9 +53,17 @@ export class OpenAiResponsesStreamHandler implements AgentStreamHandler {
 					finishReason = event.response.incomplete_details?.reason ?? event.response.status ?? null;
 					break;
 				case "response.failed":
-					throw buildLlmStreamError(event.response.error ?? undefined, "OpenAI response failed");
+					throw buildLlmStreamError(
+						event.response.error ?? undefined,
+						"OpenAI response failed",
+						isOpenAiLikeBalanceExhausted,
+					);
 				case "error":
-					throw buildLlmStreamError(event, "OpenAI stream error");
+					throw buildLlmStreamError(
+						event.error ?? event,
+						"OpenAI stream error",
+						isOpenAiLikeBalanceExhausted,
+					);
 				default:
 					break;
 			}

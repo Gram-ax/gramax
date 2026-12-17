@@ -2,7 +2,7 @@ import type { AppConfig } from "@app/config/AppConfig";
 import { WORKSPACE_CONFIG_FILENAME } from "@app/config/const";
 import resolveModule from "@app/resolveModule/backend";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
-import { createEventEmitter, type Event } from "@core/Event/EventEmitter";
+import { createEventEmitter, type Event, type UnsubscribeToken } from "@core/Event/EventEmitter";
 import { isPermissionDenied } from "@core/FileProvider/DiskFileProvider/DFPIOError";
 import { sweepStaleParts } from "@core/FileProvider/DiskFileProvider/writeFileInChunks";
 import type MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
@@ -22,6 +22,7 @@ import namedCause from "@ext/errorHandlers/logic/namedCause";
 import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import t from "@ext/localization/locale/translate";
 import { Level, trace, traced } from "@ext/loggers/opentelemetry";
+import { filterWorkspaceSettings } from "@ext/settings/logic/SettingsResolver";
 import { migrateWorkspaceConfig } from "@ext/settings/migration/workspaceMigration";
 import NoActiveWorkspace from "@ext/workspace/error/NoActiveWorkspaceError";
 import WorkspaceMissingPath from "@ext/workspace/error/UnknownWorkspace";
@@ -76,6 +77,8 @@ export default class WorkspaceManager {
 	private _addingRules: CatalogAddedCallback[] = [];
 	private _removingRules: CatalogRemovedCallback[] = [];
 	private _events = createEventEmitter<WorkspaceManagerEvents>();
+	private _repositorySubscription: UnsubscribeToken;
+	private _workspaceSubscriptions: { workspace: Workspace; tokens: UnsubscribeToken[] };
 
 	constructor(
 		private _makeFileProvider: FSFileProviderFactory,
@@ -85,8 +88,8 @@ export default class WorkspaceManager {
 		private _config: AppConfig,
 		private _workspacesConfig: YamlFileConfig<WorkspaceManagerConfig>,
 	) {
-		this._rp.events.on("before-connect-repository", ({ catalog }) => {
-			void this._current.events.emit("before-connect-repository", { catalog });
+		this._repositorySubscription = this._rp.events.on("before-connect-repository", ({ catalog }) => {
+			void this._current?.events.emit("before-connect-repository", { catalog });
 		});
 	}
 
@@ -145,7 +148,7 @@ export default class WorkspaceManager {
 				rp: this._rp,
 				path,
 				config: init,
-				assets: this.getWorkspaceAssets(path),
+				assets: this._createWorkspaceAssets(path, init),
 				appConfig: this._config,
 				onInit: (workspace) => this._onInit?.(workspace),
 			};
@@ -163,29 +166,7 @@ export default class WorkspaceManager {
 			}
 		});
 
-		this._current.events.on("catalog-changed", (catalog) => {
-			this._rules?.forEach((fn) => fn(catalog));
-		});
-
-		this._current.events.on("catalog-fs-changed", (change) => {
-			this._fsRules.forEach((fn) => fn(change));
-		});
-
-		this._current.events.on("add-catalog", (catalog) => {
-			const current = this._workspaces.get(this._current.path());
-			this._addingRules?.forEach((fn) => fn(catalog));
-			if (!current || current.catalogNames.includes(catalog.catalog.name)) return;
-
-			current.catalogNames.push(catalog.catalog.name);
-		});
-
-		this._current.events.on("remove-catalog", (catalog) => {
-			const current = this._workspaces.get(this._current.path());
-			this._removingRules?.forEach((fn) => fn(catalog));
-			if (!current) return;
-
-			current.catalogNames = current.catalogNames.filter((name) => name !== catalog.name);
-		});
+		this._bindWorkspaceEvents(this._current);
 
 		const latest = this._getLatestWorkspace();
 		this._setLatestWorkspace(this._current.path());
@@ -196,6 +177,38 @@ export default class WorkspaceManager {
 
 		if (!this._config.isReadOnly) this._sweepLeftovers();
 		await this._events.emit("workspace-changed", { workspace: this._current });
+	}
+
+	private _bindWorkspaceEvents(workspace: Workspace) {
+		this._unbindWorkspaceEvents();
+		const tokens = [
+			workspace.events.on("catalog-changed", (catalog) => {
+				this._rules.forEach((fn) => fn(catalog));
+			}),
+			workspace.events.on("catalog-fs-changed", (change) => {
+				this._fsRules.forEach((fn) => fn(change));
+			}),
+			workspace.events.on("add-catalog", (catalog) => {
+				const current = this._workspaces.get(workspace.path());
+				this._addingRules.forEach((fn) => fn(catalog));
+				if (!current || current.catalogNames.includes(catalog.catalog.name)) return;
+				current.catalogNames.push(catalog.catalog.name);
+			}),
+			workspace.events.on("remove-catalog", (catalog) => {
+				const current = this._workspaces.get(workspace.path());
+				this._removingRules.forEach((fn) => fn(catalog));
+				if (!current) return;
+				current.catalogNames = current.catalogNames.filter((name) => name !== catalog.name);
+			}),
+		];
+		this._workspaceSubscriptions = { workspace, tokens };
+	}
+
+	private _unbindWorkspaceEvents() {
+		const subscription = this._workspaceSubscriptions;
+		if (!subscription) return;
+		for (const token of subscription.tokens) subscription.workspace.events.off(token);
+		this._workspaceSubscriptions = undefined;
 	}
 
 	private _sweepLeftovers() {
@@ -273,7 +286,8 @@ export default class WorkspaceManager {
 			return null;
 		}
 
-		if (!this._workspaces.get(path))
+		const workspace = this._workspaces.get(path);
+		if (!workspace)
 			throw new DefaultError(
 				t("errors.workspace-path-not-found", { path }),
 				// Known paths expose the usual culprit: a mismatch in separator or case.
@@ -286,8 +300,7 @@ export default class WorkspaceManager {
 					titleTemplate: { key: "errors.workspace-path-not-found-title", values: {} },
 				},
 			);
-		const fp = this._makeFileProvider(this._getAssetsPath(path).value);
-		return new WorkspaceAssets(fp);
+		return this._createWorkspaceAssets(path, workspace.config);
 	}
 
 	@trace({ level: Level.Important })
@@ -302,9 +315,12 @@ export default class WorkspaceManager {
 		if (getExecutingEnvironment() === "web") await fp.delete(Path.empty);
 		this._workspaces.delete(path);
 		await this.saveWorkspaces();
-		if (this.current().path() === path && this.workspaces()?.[0]?.path) {
-			await this.setWorkspace(this.workspaces()[0].path);
-		} else this._current = null;
+		if (this._current?.path() !== path) return;
+
+		this._unbindWorkspaceEvents();
+		this._current = null;
+		const next = this.workspaces()[0]?.path;
+		if (next) await this.setWorkspace(next);
 	}
 
 	defaultPath() {
@@ -317,7 +333,11 @@ export default class WorkspaceManager {
 
 	workspaces(): ClientWorkspaceConfig[] {
 		return Array.from(this._workspaces.entries())
-			.map(([path, val]) => ({ path, ...val.config.inner() }))
+			.map(([path, val]) => {
+				const config = val.config.inner();
+				if (!config.settings) return { path, ...config };
+				return { path, ...config, settings: filterWorkspaceSettings(config.settings) };
+			})
 			.sort((a, b) =>
 				a.name.localeCompare(b.name, undefined, {
 					sensitivity: "variant",
@@ -526,9 +546,10 @@ export default class WorkspaceManager {
 		return path;
 	}
 
-	private _getAssetsPath(path: WorkspacePath): Path {
+	private _createWorkspaceAssets(path: WorkspacePath, config: YamlFileConfig<WorkspaceConfig>) {
 		const isStatic = getExecutingEnvironment() === "static";
 		const assetsDir = isStatic ? [getSiteDirectoryName(), ".gramax"] : [".workspace"];
-		return new Path([path, ...assetsDir, "assets"]);
+		const assetsPath = new Path([path, ...assetsDir, "assets"]);
+		return new WorkspaceAssets(this._makeFileProvider(assetsPath.value), config);
 	}
 }

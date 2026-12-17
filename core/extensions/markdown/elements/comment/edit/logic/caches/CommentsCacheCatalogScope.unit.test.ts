@@ -4,8 +4,6 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
-import type FileStructure from "@core/FileStructue/FileStructure";
-import type { FSEvents } from "@core/FileStructue/FileStructure";
 import type { ItemEvents } from "@core/FileStructue/Item/Item";
 import type { RepositoryEvents } from "@ext/git/core/Repository/Repository";
 import type CommentProvider from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
@@ -31,23 +29,20 @@ describe.each([
 	["CommentsCountCache", CommentsCountCache],
 	["CommentsSearchCache", CommentsSearchCache],
 ])("%s", (_name, Cache) => {
-	test("tracks the content of articles created in its own catalog or its reloaded copy only", async () => {
-		const fsEvents = createEventEmitter<FSEvents>();
-		const fs = { events: fsEvents } as unknown as FileStructure;
+	test("tracks the content of articles attached to its own catalog only", async () => {
 		const fp = { exists: jest.fn(async () => false) } as unknown as FileProvider;
 		const own = catalogOf("own");
-		new Cache(fp, fs, own, {} as CommentProvider);
+		new Cache(fp, own, {} as CommentProvider);
 
 		const created = [
 			{ catalog: own, ...createArticle("own/article.md") },
 			{ catalog: catalogOf("other"), ...createArticle("other/article.md") },
-			{ catalog: catalogOf("own"), ...createArticle("own/reloaded.md") },
 		];
 		for (const { catalog, article, events } of created) {
-			fsEvents.emitSync("before-item-create", { catalog, mutableItem: { item: article } });
+			catalog.events.emitSync("item-attached", { catalog, item: article });
 			await events.emit("item-update-content", { item: article } as never);
 		}
 
-		expect(created.map(({ isNull }) => isNull.mock.calls.length)).toEqual([1, 0, 1]);
+		expect(created.map(({ isNull }) => isNull.mock.calls.length)).toEqual([1, 0]);
 	});
 });

@@ -18,6 +18,7 @@ interface ArticleRatingsTableProps {
 	tableKey: string;
 	selectedCatalogs?: string[];
 	selectedUserEmails?: string[];
+	isLoading: boolean;
 }
 
 const getRowId = (row: ArticleRatingRow, index: number) => `${row.catalogName}-${row.articleTitle}-${index}`;
@@ -37,6 +38,7 @@ const ArticleRatingsTableInner = ({
 	tableKey,
 	selectedCatalogs,
 	selectedUserEmails,
+	isLoading,
 }: ArticleRatingsTableProps) => {
 	const { getArticleRatings } = useSettings();
 
@@ -87,7 +89,7 @@ const ArticleRatingsTableInner = ({
 			dependencies={dependencies}
 			getRowId={getRowId}
 			initialData={emptyInitialData}
-			responsive={false}
+			isLoading={isLoading}
 			sorting={sorting}
 			title={t("metrics.search.article-ratings-title")}
 		/>

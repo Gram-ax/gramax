@@ -41,36 +41,36 @@ describe("A fragment whose file is taken away under the provider", () => {
 	// Not every deletion goes through `remove`: the sync, a branch switch or a reset takes the file
 	// away, and reading again used to add what is there without letting go of what is not.
 	test("is gone from the provider and from the catalog after the next read", async () => {
-		expect(provider().getArticle("note")).toBeDefined();
-		expect(foundByPath(".gramax/fragments/note.md")).not.toBeNull();
+		expect(await provider().getArticle("note")).toBeDefined();
+		expect(await foundByPath(".gramax/fragments/note.md")).not.toBeNull();
 
 		rmSync(join(root, "docs/.gramax/fragments/note.md"));
 		await provider().readArticles();
 
-		expect(provider().getArticle("note")).toBeUndefined();
-		expect(foundByPath(".gramax/fragments/note.md")).toBeNull();
+		expect(await provider().getArticle("note")).toBeUndefined();
+		expect(await foundByPath(".gramax/fragments/note.md")).toBeNull();
 	});
 
 	// The fragments provider reads two roots, the old OPFS one among them: a read of one root says
 	// nothing about the articles of the other.
 	test("leaves the articles of a root the read did not walk alone", async () => {
-		expect(provider().getArticle("legacy")).toBeDefined();
+		expect(await provider().getArticle("legacy")).toBeDefined();
 
 		await provider().readArticles();
 
-		expect(provider().getArticle("legacy")).toBeDefined();
+		expect(await provider().getArticle("legacy")).toBeDefined();
 	});
 
 	test("takes the whole directory with it when that is what went away", async () => {
 		writeFileSync(join(root, "docs/.gramax/fragments/note.md"), fragment("Note"));
 		await provider().readArticles();
-		expect(provider().getArticle("note")).toBeDefined();
+		expect(await provider().getArticle("note")).toBeDefined();
 
 		rmSync(join(root, "docs/.gramax/fragments"), { force: true, recursive: true });
 		await provider().readArticles();
 
-		expect(provider().getArticle("note")).toBeUndefined();
-		expect(provider().getArticle("legacy")).toBeDefined();
-		expect(foundByPath(".gramax/fragments/note.md")).toBeNull();
+		expect(await provider().getArticle("note")).toBeUndefined();
+		expect(await provider().getArticle("legacy")).toBeDefined();
+		expect(await foundByPath(".gramax/fragments/note.md")).toBeNull();
 	});
 });

@@ -18,18 +18,25 @@ import { expect, type Page } from "playwright/test";
 // The preview is a bottom view that outlives the test unless dismissed -- nothing reloads the page between
 // scenarios in a worker. Left standing, the next test's `setMarkdown` runs against a document the export is
 // still rewriting, and dies with "execution context was destroyed" long before its own assertions.
+const printPreview = (sharedPage: Page) => sharedPage.getByRole("region", { name: "Print preview" });
+const closePreviewButton = (sharedPage: Page) =>
+	printPreview(sharedPage).getByRole("button", { name: "Close", exact: true });
+const printedPages = (sharedPage: Page) => printPreview(sharedPage).getByRole("group", { name: "Page", exact: true });
+
 editorTest.afterEach(async ({ sharedPage }) => {
-	const close = sharedPage.locator(".print-debug-close");
+	const close = closePreviewButton(sharedPage);
 	if (await close.count()) await close.click();
-	await expect(sharedPage.locator(".print-body")).toHaveCount(0);
+	await expect(printPreview(sharedPage)).toHaveCount(0);
 });
 
 const exportCatalogToPdf = async (sharedPage: Page) => {
-	await sharedPage.getByTestId("catalog-actions").click();
-	await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
-	await sharedPage.getByRole("menuitem", { name: /Catalog to PDF/i }).click();
-	await sharedPage.getByRole("button", { name: /Open print dialog/i }).click();
-	await expect(sharedPage.locator(".print-debug-preview")).toBeVisible({ timeout: PRINT_PREVIEW });
+	await sharedPage.getByRole("button", { name: "Share", exact: true }).click();
+	const exportPopover = sharedPage.getByRole("dialog");
+	await exportPopover.getByRole("radio", { name: "Export", exact: true }).click();
+	await exportPopover.getByRole("tab", { name: "Catalog", exact: true }).click();
+	await exportPopover.getByRole("radio", { name: "PDF", exact: true }).click();
+	await sharedPage.getByRole("button", { name: /^Download PDF$/ }).click();
+	await expect(printPreview(sharedPage)).toBeVisible({ timeout: PRINT_PREVIEW });
 };
 
 // A printed page box is 1350px tall; the window has to show all of it for a shot of the page.
@@ -37,8 +44,8 @@ const PAGE_WINDOW = 1700;
 
 /** The first printed page a card of this kind lands on. */
 const pageWithCard = (sharedPage: Page, card = ".op-card") =>
-	sharedPage
-		.locator(".print-body .page")
+	printedPages(sharedPage)
+		// biome-ignore lint/plugin: operation cards of @gramax/openapi-viewer carry no role or name
 		.filter({ has: sharedPage.locator(card) })
 		.first();
 
@@ -74,12 +81,12 @@ editorTest.describe("OpenApi in the PDF export", () => {
 	editorTest("prints an OpenAPI block inserted from the toolbar", async ({ editor, sharedPage }) => {
 		await editor.clickToolbar("semiBlocks");
 		await sharedPage.getByRole("menuitemradio", { name: "OpenAPI" }).click();
-		await expect(sharedPage.locator('[data-testid="open-api"]')).toBeVisible();
+		await expect(sharedPage.getByTestId("open-api")).toBeVisible();
 
 		await exportCatalogToPdf(sharedPage);
 
 		await editorTest.step("pages end up on screen, not merely in the document", async () => {
-			await expect.soft(sharedPage.locator(".print-body .page").first()).toBeVisible();
+			await expect.soft(printedPages(sharedPage).first()).toBeVisible();
 			// Ретраем весь замер, а не ждём общей тишины: оверлей диалога экспорта уходит только со
 			// стилем печати, и одноразовое hit-тестирование ловит кадр, где он ещё сверху. Ждём
 			// наблюдаемую картинку — она и есть предмет проверки.
@@ -94,14 +101,18 @@ editorTest.describe("OpenApi in the PDF export", () => {
 			// to it open. The count of bodies is asserted first on purpose: this pair of locators named the
 			// viewer's old custom elements for a while, matched nothing, and the emptiness alone made the check
 			// below pass.
+			// biome-ignore lint/plugin: operation cards of @gramax/openapi-viewer carry no role or name
 			await expect.soft(sharedPage.locator(".print-body .op-card").first()).toBeVisible();
+			// biome-ignore lint/plugin: operation bodies of @gramax/openapi-viewer carry no role or name
 			expect.soft(await sharedPage.locator(".print-body .op-body").count()).toBeGreaterThan(0);
+			// biome-ignore lint/plugin: operation bodies of @gramax/openapi-viewer carry no role or name
 			const hiddenBodies = await sharedPage
 				.locator(".print-body .op-body")
 				.evaluateAll((nodes) => nodes.filter((node) => getComputedStyle(node).display === "none").length);
 			expect.soft(hiddenBodies).toBe(0);
 
 			// The search field is the screen's: the print layout leaves it out of the markup altogether.
+			// biome-ignore lint/plugin: the search field of @gramax/openapi-viewer has no accessible name
 			await expect.soft(sharedPage.locator(".print-body .search-field")).toHaveCount(0);
 		});
 
@@ -143,10 +154,10 @@ editorTest.describe("OpenApi in the PDF export", () => {
 		});
 
 		await editorTest.step("the debug preview can be dismissed", async () => {
-			await sharedPage.locator(".print-debug-close").click();
+			await closePreviewButton(sharedPage).click();
 
-			await expect.soft(sharedPage.locator(".print-body")).toHaveCount(0);
-			await expect.soft(sharedPage.locator('[data-testid="open-api"]')).toBeVisible();
+			await expect.soft(printPreview(sharedPage)).toHaveCount(0);
+			await expect.soft(sharedPage.getByTestId("open-api")).toBeVisible();
 		});
 	});
 });

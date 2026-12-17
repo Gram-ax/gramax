@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import parseStorageUrl from "@core/utils/parseStorageUrl";
 import PageDataContext from "@core-ui/ContextServices/PageDataContext";
 import { useBusyCheck } from "@core-ui/hooks/useBusyCheck";
@@ -21,7 +20,8 @@ import {
 	FormSectionTitle,
 	FormStack,
 } from "@ui-kit/Form";
-import { Input, SecretInput, TextInput } from "@ui-kit/Input";
+import { Icon } from "@ui-kit/Icon";
+import { Input } from "@ui-kit/Input";
 import { Skeleton } from "@ui-kit/Skeleton";
 import { Tooltip, TooltipContent, TooltipLinkButton, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -189,9 +189,11 @@ const EditGitea = ({ onSubmit, data }: EditGiteaProps) => {
 							>
 								{`${t("create")} ${t("token")}`}
 							</a>
-							<Tooltip>
+							<Tooltip interactive>
 								<TooltipTrigger asChild>
-									<Icon code="info" />
+									<span className="inline-flex">
+										<Icon icon="info" size="em" />
+									</span>
 								</TooltipTrigger>
 								<TooltipContent>
 									<span
@@ -216,7 +218,8 @@ const EditGitea = ({ onSubmit, data }: EditGiteaProps) => {
 					<FormFieldSet style={{ marginTop: 0 }}>
 						<FormField
 							control={({ field }) => (
-								<SecretInput
+								<Input
+									secret
 									{...field}
 									data-qa="qa-gitea-token"
 									onChange={(value) => {
@@ -254,7 +257,7 @@ const EditGitea = ({ onSubmit, data }: EditGiteaProps) => {
 								isLoading ? (
 									<Skeleton className="w-full" style={{ height: "36px" }} />
 								) : (
-									<TextInput
+									<Input
 										{...field}
 										placeholder={
 											isLoading
@@ -275,7 +278,7 @@ const EditGitea = ({ onSubmit, data }: EditGiteaProps) => {
 								isLoading ? (
 									<Skeleton className="w-full" style={{ height: "36px" }} />
 								) : (
-									<TextInput
+									<Input
 										{...field}
 										placeholder={
 											isLoading

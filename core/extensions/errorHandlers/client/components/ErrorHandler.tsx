@@ -1,4 +1,5 @@
 import AlertError from "@components/AlertError";
+import t from "@ext/localization/locale/translate";
 import React, { type ReactNode } from "react";
 import sendBug from "../../../bugsnag/logic/sendBug";
 
@@ -32,8 +33,8 @@ class ErrorHandler<
 		if (this.state.error && previousProps.resetKey !== this.props.resetKey) this.setState({ error: null } as S);
 	}
 
-	renderError() {
-		return <AlertError error={this.state.error} />;
+	renderError(): ReactNode {
+		return <AlertError cause={this.state.error} error={{ message: t("app.error.command-failed.body") }} />;
 	}
 
 	override render() {

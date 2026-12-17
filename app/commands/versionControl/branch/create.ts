@@ -2,6 +2,7 @@ import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
+import getCatalogNameWithoutCommitOid from "@ext/git/actions/Revisions/logic/utils/getCatalogNameWithoutCommitOid";
 import { Command } from "../../../types/Command";
 
 const create: Command<{ catalogName: string; branch: string }, string> = Command.create({
@@ -13,7 +14,7 @@ const create: Command<{ catalogName: string; branch: string }, string> = Command
 
 	async do({ catalogName, branch }) {
 		const workspace = this._app.wm.current();
-		const catalog = await workspace.getContextlessCatalog(catalogName);
+		const catalog = await workspace.getContextlessCatalog(getCatalogNameWithoutCommitOid(catalogName));
 		if (!catalog) return;
 		const vc = catalog.repo.gvc;
 		await vc.createNewBranch(branch);

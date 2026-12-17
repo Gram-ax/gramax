@@ -12,7 +12,7 @@ describe("isEmbeddableAddress", () => {
 	});
 
 	test("rejects the origin of Gramax itself", () => {
-		expect(isEmbeddableAddress("https://app.gram.ax/gitlab.ics-it.ru/x/y")).toBe(false);
+		expect(isEmbeddableAddress("https://app.gram.ax/gitlab.example.com/x/y")).toBe(false);
 	});
 
 	test.each(["http://example.com", "javascript:alert(1)", "data:text/html,hello", "not a url", ""])(

@@ -1,21 +1,16 @@
-import { useSettingsWriteLock } from "@ext/enterprise/components/admin/contexts/ConfigStorageStatusContext";
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
-import { useAdminHeader } from "@ext/enterprise/components/admin/hooks/useAdminHeader";
 import { useAlertMessage } from "@ext/enterprise/components/admin/hooks/useAlertMessage";
 import { useHealthCheck } from "@ext/enterprise/components/admin/settings/HealthCheck";
 import { QuizTestsTable } from "@ext/enterprise/components/admin/settings/quiz/components/QuizTestsTable";
-import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
-import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
+import { QuizFormsTab } from "@ext/enterprise/components/admin/settings/quiz/forms/QuizFormsTab";
+import { QuizFormView } from "@ext/enterprise/components/admin/settings/quiz/QuizFormView";
+import { QuizPageHeader } from "@ext/enterprise/components/admin/settings/quiz/QuizPageHeader";
+import { QuizTabs } from "@ext/enterprise/components/admin/settings/quiz/QuizTabs";
+import { useQuizView } from "@ext/enterprise/components/admin/settings/quiz/useQuizView";
+import { ServiceUnavailableState } from "@ext/enterprise/components/admin/ui-kit/ServiceUnavailableState";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
-import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
-import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip";
 import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import { getGesErrorBadgeText, getGesErrorTitle, getSaveErrorText } from "@ext/enterprise/errors/getGesErrorText";
-import { Page } from "@ext/enterprise/types/Page";
-import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
-import t from "@ext/localization/locale/translate";
-import { SwitchField } from "@ui-kit/Switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useCallback, useEffect, useState } from "react";
 
 export interface QuizSettings {
@@ -33,12 +28,13 @@ const QuizComponent = () => {
 		getTabError,
 		healthcheckDataProvider,
 	} = useSettings();
-	const { isHealthy, healthCheckLoader } = useHealthCheck({
+	const { isHealthy, recheck } = useHealthCheck({
 		healthcheckDataProvider,
 	});
 	const [localSettings, setLocalSettings] = useState<QuizSettings>({ enabled: false });
 	const [isSaving, setIsSaving] = useState(false);
 	const saveError = useAlertMessage();
+	const { view, openForm, back, setTab } = useQuizView();
 
 	useEffect(() => {
 		setLocalSettings(settings?.quiz || { enabled: false });
@@ -61,66 +57,63 @@ const QuizComponent = () => {
 	);
 
 	const tabError = getTabError("quiz");
-	const isContentUnavailable = isInitialLoading("quiz") || Boolean(tabError) || Boolean(healthCheckLoader);
+	const pending = isInitialLoading("quiz") || isHealthy === undefined;
+	const isContentUnavailable = pending || Boolean(tabError) || isHealthy === false;
 
-	const { locked, hint } = useSettingsWriteLock();
-	useAdminHeader({
-		alert: saveError,
-		title: (
+	const tabs = view.tab === "form" ? null : <QuizTabs onChange={setTab} value={view.tab} />;
+
+	const header =
+		view.tab === "form" ? null : (
+			<QuizPageHeader
+				alert={saveError}
+				enabled={localSettings.enabled}
+				isContentUnavailable={isContentUnavailable}
+				isHealthy={isHealthy}
+				isRefreshing={isRefreshing("quiz")}
+				isSaving={isSaving}
+				onToggle={handleSave}
+			/>
+		);
+
+	if (tabError)
+		return (
 			<>
-				{getAdminPageTitle(Page.QUIZ)} <Spinner show={isRefreshing("quiz")} size="small" />
-				{isHealthy === false && (
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<Button
-								className="p-0 h-auto"
-								size="sm"
-								startIcon="circle-alert"
-								status="error"
-								variant="text"
-							/>
-						</TooltipTrigger>
-						<TooltipContent className="font-sans font-normal">
-							{t("enterprise.admin.errors.database-unavailable")}
-						</TooltipContent>
-					</Tooltip>
-				)}
+				{header}
+				<TabErrorBlock code={tabError} onRetry={() => ensureLoaded("quiz", true)} />
 			</>
-		),
-		actions: isContentUnavailable ? undefined : (
-			<WithTooltip tooltip={hint}>
-				<SwitchField
-					alignment="right"
-					checked={localSettings.enabled}
-					className="gap-2"
-					disabled={isSaving || isHealthy === false || locked}
-					label={
-						localSettings.enabled
-							? t("enterprise.admin.quiz.switch.on")
-							: t("enterprise.admin.quiz.switch.off")
-					}
-					onCheckedChange={handleSave}
-				/>
-			</WithTooltip>
-		),
-	});
+		);
 
-	if (isInitialLoading("quiz")) return <TabInitialLoader />;
-
-	if (tabError) return <TabErrorBlock code={tabError} onRetry={() => ensureLoaded("quiz", true)} />;
-
-	if (healthCheckLoader) return healthCheckLoader;
+	if (isHealthy === false) return <ServiceUnavailableState onRetry={recheck} service="database" />;
 
 	return (
-		<>
-			<div className="flex flex-col h-full">
-				{localSettings.enabled && (
-					<div className="flex-1 min-h-0">
-						<QuizTestsTable isHealthy={isHealthy} />
+		<div className="flex flex-col h-full gap-3">
+			{header}
+			{(pending || localSettings.enabled) && (
+				<>
+					<div className="flex flex-col flex-1 min-h-0">
+						{view.tab === "forms" && (
+							<QuizFormsTab
+								isHealthy={isHealthy === true}
+								isLoading={pending}
+								onOpen={openForm}
+								tabs={tabs}
+							/>
+						)}
+						{view.tab === "answers" && (
+							<QuizTestsTable isHealthy={isHealthy === true} isLoading={pending} leading={tabs} />
+						)}
+						{view.tab === "form" && (
+							<QuizFormView
+								articleId={view.articleId}
+								onBack={back}
+								title={view.title}
+								version={view.version}
+							/>
+						)}
 					</div>
-				)}
-			</div>
-		</>
+				</>
+			)}
+		</div>
 	);
 };
 

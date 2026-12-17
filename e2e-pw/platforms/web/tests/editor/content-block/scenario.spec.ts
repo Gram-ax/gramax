@@ -46,6 +46,18 @@ editorTest.describe("Scenario in the editor", () => {
 		await expect(row).toHaveCount(0);
 	});
 
+	editorTest("the add-answer button stands on the left edge of the answers", async ({ editor, sharedPage }) => {
+		await editor.setMarkdown(talk);
+		const answer = sharedPage.getByPlaceholder("Client's answer").filter({ visible: true }).first();
+		const add = sharedPage.getByRole("button", { name: "Answer", exact: true }).filter({ visible: true });
+		await answer.hover();
+		const answerEdge = await answer.evaluate(
+			(input) => input.closest("[data-qa='qa-scenario-choice']").getBoundingClientRect().x,
+		);
+		const plusEdge = await add.evaluate((button) => button.querySelector("svg").getBoundingClientRect().x);
+		expect(plusEdge).toBeCloseTo(answerEdge, 0);
+	});
+
 	editorTest("pasted Markdown stays in its step and brings no heading", async ({ editor, sharedPage }) => {
 		await editor.setMarkdown(talk);
 		await editor.pasteText("## Pasted heading\n\nPasted text");
@@ -78,8 +90,10 @@ editorTest.describe("Scenario in the editor", () => {
 		},
 	);
 
-	editorTest("an answer without a step gets a new step named after it", async ({ editor, sharedPage }) => {
-		await editor.setMarkdown(md`
+	editorTest(
+		"an answer without a step gets a new step named after it, and the editor opens it",
+		async ({ editor, sharedPage }) => {
+			await editor.setMarkdown(md`
 			<scenario>
 			  <step id="card" title="Card type">
 			    Ask which card it is.(*)
@@ -88,14 +102,18 @@ editorTest.describe("Scenario in the editor", () => {
 			  </step>
 			</scenario>
 		`);
-		await sharedPage.getByRole("button", { name: "Choose a step" }).click();
-		await sharedPage.getByRole("option", { name: "Create step «Stolen card»" }).click();
+			await sharedPage.getByRole("button", { name: "Choose a step" }).click();
+			await sharedPage.getByRole("option", { name: "Create step «Stolen card»" }).click();
 
-		await editor.assertMarkdownContains(
-			/<choice to="([^"]+)" text="Stolen card" \/>[\s\S]*<step id="\1" title="Stolen card">/,
-		);
-		await expect(sharedPage.getByPlaceholder("Step title").filter({ visible: true })).toHaveValue("Card type");
-	});
+			await editor.assertMarkdownContains(
+				/<choice to="([^"]+)" text="Stolen card" \/>[\s\S]*<step id="\1" title="Stolen card">/,
+			);
+			// The editor goes on to the step just created
+			await expect(sharedPage.getByPlaceholder("Step title").filter({ visible: true })).toHaveValue(
+				"Stolen card",
+			);
+		},
+	);
 
 	editorTest("renaming a step keeps the answers that lead to it", async ({ editor, sharedPage }) => {
 		await editor.setMarkdown(talk);
@@ -110,7 +128,7 @@ editorTest.describe("Scenario in the editor", () => {
 	editorTest("the scenario toolbar shows the answers of every step as a list", async ({ editor, sharedPage }) => {
 		await editor.setMarkdown(talk);
 		await sharedPage.getByPlaceholder("Scenario title").click();
-		await sharedPage.getByRole("button", { name: "Answers as a list" }).click();
+		await sharedPage.getByRole("radio", { name: "Answers as a list" }).click();
 
 		await editor.assertMarkdownContains('<scenario display="list">');
 	});

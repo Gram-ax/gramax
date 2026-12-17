@@ -3,7 +3,7 @@ import validateBranchError from "@ext/git/actions/Branch/components/logic/valida
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { Collapsible, CollapsibleContent } from "@ui-kit/Collapsible";
-import { PopoverInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { useEffect, useRef, useState } from "react";
 
 type CreateBranchFormProps = {
@@ -35,14 +35,15 @@ export const CreateBranchForm = ({ isOpen, existingBranches, isDisabled, onCreat
 		<Collapsible open={isOpen}>
 			<CollapsibleContent>
 				<div className="flex flex-col gap-2 px-1 pt-2">
-					<PopoverInput
+					<Input
 						data-qa="input-new-branch"
 						error={error}
-						onChange={(value) => setBranchName(value ?? "")}
+						onChange={(event) => setBranchName(event.target.value)}
 						onKeyDown={(event) => event.key === "Enter" && create()}
 						placeholder={t("enter-branch-name")}
 						ref={inputRef}
 						value={branchName}
+						variant="panel"
 					/>
 					{error && <span className="text-destructive text-xs">{error}</span>}
 					<Button

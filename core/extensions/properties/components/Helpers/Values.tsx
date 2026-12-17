@@ -1,4 +1,3 @@
-import Input from "@components/Atoms/Input";
 import {
 	closestCenter,
 	DndContext,
@@ -16,6 +15,7 @@ import t from "@ext/localization/locale/translate";
 import { IconButton } from "@ui-kit/Button";
 import { type ColumnDef, flexRender, getCoreRowModel, type Row, useReactTable } from "@ui-kit/DataTable";
 import { EmptyState } from "@ui-kit/EmptyState";
+import { Input } from "@ui-kit/Input";
 import { Table, TableBody, TableCell, TableRow } from "@ui-kit/Table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
@@ -147,9 +147,10 @@ export const Values = ({ data: initialData, onChange }: ValuesProps) => {
 				cell: ({ row }) => (
 					<Input
 						autoFocus={!row.original.length}
-						className="text-primary-fg"
+						className="w-full text-primary-fg"
 						defaultValue={row.original}
 						onBlur={(e) => onBlur(e, row.original)}
+						variant="plain"
 					/>
 				),
 			},

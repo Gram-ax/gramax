@@ -1,0 +1,14 @@
+{
+	"toc": [],
+	"questions": {},
+	"links": [
+		"./new-article/_index"
+	],
+	"resources": [
+		"./dochernyaya-statya.mermaid"
+	],
+	"dependencies": {
+		"list": [],
+		"complete": true
+	}
+}

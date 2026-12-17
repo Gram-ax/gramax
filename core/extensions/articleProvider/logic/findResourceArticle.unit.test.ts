@@ -6,10 +6,10 @@ import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import ResourceManager from "@core/Resource/ResourceManager";
 import ArticleScopes, { type ResolvedArticle } from "@ext/articleProvider/logic/ArticleScopes";
-import { type RenderableTreeNode, Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import Permission from "@ext/security/logic/Permission/Permission";
 import { readPermission } from "@ext/security/logic/Permission/Permissions";
 import User from "@ext/security/logic/User/User";
+import type { JSONContent } from "@tiptap/core";
 import findResourceArticle, {
 	holdsFragment,
 	isShownBy,
@@ -53,10 +53,12 @@ const memberOf = (group: string) => {
 	return user;
 };
 
-const shownFragment = (id: string, owner: string, content: RenderableTreeNode[] = []) =>
-	new Tag("Fragment", { id, owner, content }, content);
+const shownFragment = (id: string, owner: string, content: JSONContent[] = []): JSONContent => ({
+	type: "fragment",
+	attrs: { id, owner, content },
+});
 
-const hostTree = (...children: RenderableTreeNode[]) => new Tag("article", {}, children);
+const hostTree = (...content: JSONContent[]): JSONContent => ({ type: "doc", content });
 
 const fragmentResources = (articlePath: Path) => {
 	const resourceManager = new ResourceManager(null, articlePath.parentDirectoryPath);
@@ -74,7 +76,7 @@ const fakeArticle = (path: string, parsed: object, props: { hidden?: boolean; pr
 	beginParse: () => () => {},
 	isParseStale: () => false,
 	parsedContent: {
-		isNull: async () => !("renderTree" in parsed),
+		isNull: async () => !("tree" in parsed),
 		write: async (writer: () => unknown) => writer(),
 		read: async (reader: (content: object) => unknown) => reader(parsed),
 	},
@@ -98,7 +100,7 @@ const setup = (ownerBasePath = "tools", host?: Host) => {
 		"./.git/config",
 	]);
 	const privateArticle = showingArticle("docs/private.md", { private: ["writers"] });
-	const hostArticle = host && fakeArticle("docs/host.md", { renderTree: host.tree }, host);
+	const hostArticle = host && fakeArticle("docs/host.md", { tree: host.tree }, host);
 
 	const articleScopes = new ArticleScopes();
 	const owner = {
@@ -141,7 +143,7 @@ const setup = (ownerBasePath = "tools", host?: Host) => {
 	const getBaseCatalogByPath = (path: Path) => (path.startsWith(new Path("other/")) ? other : undefined);
 	const app = {
 		parser: {
-			parse: async (_: string, parsedContext: object) => ({ editTree: {}, renderTree: {}, parsedContext }),
+			parse: async (_: string, parsedContext: object) => ({ tree: {}, parsedContext }),
 		},
 		parserContextFactory: { fromArticle },
 		wm: { current: () => ({ getCatalog, getBaseCatalogByPath }) },
@@ -167,7 +169,9 @@ const viaHost = { catalogName: "docs", articlePath: new Path("docs/host.md") };
 describe("holdsFragment", () => {
 	it("finds a fragment tag of that id and owner, at any depth of the render tree", () => {
 		expect(holdsFragment(hostTree(shownFragment("qqqq", "tools")), "qqqq", "tools")).toBe(true);
-		expect(holdsFragment(hostTree(new Tag("p", {}, [shownFragment("qqqq", "tools")])), "qqqq", "tools")).toBe(true);
+		expect(
+			holdsFragment(hostTree({ type: "paragraph", content: [shownFragment("qqqq", "tools")] }), "qqqq", "tools"),
+		).toBe(true);
 	});
 
 	it("finds a fragment nested in the content of another fragment", () => {
@@ -198,7 +202,7 @@ describe("holdsFragment", () => {
 	});
 
 	it("does not take text or an empty tree", () => {
-		expect(holdsFragment("qqqq", "qqqq", "tools")).toBe(false);
+		expect(holdsFragment({ type: "text", text: "qqqq" }, "qqqq", "tools")).toBe(false);
 		expect(holdsFragment(null, "qqqq", "tools")).toBe(false);
 		expect(holdsFragment(hostTree(), "qqqq", "tools")).toBe(false);
 	});

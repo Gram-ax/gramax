@@ -5,4 +5,5 @@ export {
 	ResourceLoadError,
 	ResourceNotFoundError,
 	type ResourceResult,
+	WidgetResourceUnavailableError,
 } from "./ResourceError";

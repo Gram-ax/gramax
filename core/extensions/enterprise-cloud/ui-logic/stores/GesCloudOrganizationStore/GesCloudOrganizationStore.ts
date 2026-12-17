@@ -6,6 +6,8 @@ export interface GesCloudOrganizationStore {
 	isLoading: boolean;
 	error: string | null;
 	fetchOrganizationsFromApi: (api: GesCloudApi) => Promise<void>;
+	upsertOrganization: (organization: OrganizationListItem) => void;
+	removeOrganization: (organizationId: string) => void;
 	setOrganizations: (organizations: OrganizationListItem[]) => void;
 	clearAll: () => void;
 }
@@ -40,8 +42,29 @@ export const createGesCloudOrganizationStore = (initState = defaultInitState) =>
 			}
 		},
 
+		upsertOrganization: (organization: OrganizationListItem) => {
+			set((state) => ({
+				organizations: [
+					organization,
+					...state.organizations.filter(
+						(item) =>
+							item.type !== organization.type ||
+							item.organizationInfo.id !== organization.organizationInfo.id,
+					),
+				].sort(compareOrganizations),
+			}));
+		},
+
+		removeOrganization: (organizationId: string) => {
+			set((state) => ({
+				organizations: state.organizations.filter(
+					(item) => item.type !== "organization" || item.organizationInfo.id !== organizationId,
+				),
+			}));
+		},
+
 		setOrganizations: (organizations: OrganizationListItem[]) => {
-			set({ organizations });
+			set({ organizations: [...organizations].sort(compareOrganizations) });
 		},
 
 		clearAll: () => {

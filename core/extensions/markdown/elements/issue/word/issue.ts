@@ -5,11 +5,14 @@ import type { WordInlineChild } from "../../../../wordExport/options/WordTypes";
 import getIssueLink from "../logic/getIssueLink";
 
 export const issueWordLayout: WordInlineChild = async ({ tag, addOptions }) => {
+	const content = await createContent(tag.attrs.id, { ...addOptions, style: WordFontStyles.issue });
+	const link = getIssueLink(tag.attrs.id);
+	if (!link.startsWith("http")) return [content];
 	const { ExternalHyperlink } = await docx();
-	return await Promise.resolve([
+	return [
 		new ExternalHyperlink({
-			children: [await createContent(tag.attributes.id, { ...addOptions, style: WordFontStyles.issue })],
-			link: getIssueLink(tag.attributes.id),
+			children: [content],
+			link,
 		}),
-	]);
+	];
 };

@@ -1,0 +1,25 @@
+{
+	"code": "orders",
+	"title": { "default": "Заказы" },
+	"description": { "default": "Заказы на швартовку" },
+	"tags": [],
+	"refs": {},
+	"fields": [
+		{
+			"code": "berth",
+			"sqlType": "int",
+			"title": { "default": "Причал" },
+			"description": { "default": "Номер причала" },
+			"refObject": "",
+			"tags": []
+		},
+		{
+			"code": "vessel",
+			"sqlType": "text",
+			"title": { "default": "Судно" },
+			"description": { "default": "Имя судна" },
+			"refObject": "",
+			"tags": []
+		}
+	]
+}

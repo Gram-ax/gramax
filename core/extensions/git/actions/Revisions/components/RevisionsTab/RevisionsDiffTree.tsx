@@ -1,5 +1,9 @@
 import { TooltipIconButton } from "@components/Atoms/TooltipIconButton";
-import { buildDiffTreeItems, type DiffTreeItem } from "@ext/git/core/Diff/components/Changes/diffTreeItems";
+import {
+	buildDiffTreeItems,
+	type DiffTreeItem,
+	serviceRowsStartId,
+} from "@ext/git/core/Diff/components/Changes/diffTreeItems";
 import { Overview } from "@ext/git/core/Diff/components/Changes/Overview";
 import { useDiffExtendedMode } from "@ext/git/core/Diff/components/store/DiffExtendedModeStore";
 import { isDiffEntryVisible } from "@ext/git/core/Diff/logic/utils/visibleDiffEntries";
@@ -13,12 +17,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ui-ki
 import {
 	Tree,
 	TreeActions,
-	TreeIcon,
 	TreeIndicator,
 	TreeIndicatorBar,
+	TreeLabel,
 	TreeMeta,
 	TreeRow,
-	TreeTitle,
 	TreeTrailing,
 } from "@ui-kit/Tree";
 import { useMemo, useState } from "react";
@@ -66,7 +69,7 @@ const RestoreAction = ({ entry, rowsBelow, restore }: RestoreActionProps) => {
 	return (
 		<TreeActions>
 			<TooltipIconButton
-				className="shrink-0 h-auto p-0"
+				className="shrink-0"
 				data-qa="qa-restore-from-revision"
 				disabled={!enabled}
 				disabledReason={enabled ? undefined : t(`git.restore.disabled.${state.reason}`)}
@@ -75,7 +78,7 @@ const RestoreAction = ({ entry, rowsBelow, restore }: RestoreActionProps) => {
 					event.stopPropagation();
 					if (enabled) restore.onRestore(state.items);
 				}}
-				size="sm"
+				size="xs"
 				tooltip={t(enabled && state.items.length > 1 ? "git.restore.tooltip-section" : "git.restore.tooltip")}
 				variant="text"
 			/>
@@ -119,15 +122,16 @@ const RevisionsDiffTreeRow = ({
 					</TooltipProvider>
 				</TreeIndicator>
 			)}
-			<TreeIcon icon={item.icon} />
-			<TreeTitle>{item.title}</TreeTitle>
+			<TreeLabel icon={item.icon} muted={item.isService}>
+				{item.title}
+			</TreeLabel>
 			{!isGroup && overview && (
 				<TreeTrailing>
+					{restore && <RestoreAction entry={entry} restore={restore} rowsBelow={rowsBelow} />}
 					<CommentCount className="ml-1" count={commentsCount} />
 					<TreeMeta>
 						<Overview {...overview} />
 					</TreeMeta>
-					{restore && <RestoreAction entry={entry} restore={restore} rowsBelow={rowsBelow} />}
 				</TreeTrailing>
 			)}
 		</TreeRow>
@@ -142,6 +146,7 @@ export const RevisionsDiffTree = ({ entries, onOpen, restore }: RevisionsDiffTre
 		[entries, extendedMode],
 	);
 	const { items } = useMemo(() => buildDiffTreeItems(visibleEntries), [visibleEntries]);
+	const serviceRowsStart = serviceRowsStartId(items);
 	const rowsBelowOf = useMemo(
 		() => new Map(visibleEntries.map((entry, index) => [entry, rowsUnder(visibleEntries, index)])),
 		[visibleEntries],
@@ -156,14 +161,16 @@ export const RevisionsDiffTree = ({ entries, onOpen, restore }: RevisionsDiffTre
 	return (
 		<Tree className="px-2 py-1" items={items}>
 			{({ item, depth }) => (
-				<RevisionsDiffTreeRow
-					depth={depth}
-					isActive={item.id === activePath}
-					item={item}
-					onOpen={handleOpen}
-					restore={restore}
-					rowsBelow={rowsBelowOf.get(item.entry) ?? []}
-				/>
+				<div className={item.id === serviceRowsStart ? "pt-2" : undefined}>
+					<RevisionsDiffTreeRow
+						depth={depth}
+						isActive={item.id === activePath}
+						item={item}
+						onOpen={handleOpen}
+						restore={restore}
+						rowsBelow={rowsBelowOf.get(item.entry) ?? []}
+					/>
+				</div>
 			)}
 		</Tree>
 	);

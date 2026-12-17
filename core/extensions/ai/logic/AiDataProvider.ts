@@ -1,6 +1,6 @@
 import type Context from "@core/Context/Context";
 import { Encoder } from "@ext/encoder/Encoder";
-import { Level, trace } from "@ext/loggers/opentelemetry";
+import { Level, logError, trace } from "@ext/loggers/opentelemetry";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
 import type { AiServerConfig } from "../models/types";
 
@@ -22,7 +22,7 @@ export class AiDataProvider {
 		try {
 			return this._decode(ctx.cookie.get(name));
 		} catch (error) {
-			console.error(error);
+			logError("ai-data-decode-failed", error);
 			return { apiUrl: "", token: "", instanceName: "" };
 		}
 	}

@@ -2,7 +2,10 @@ import Date from "@components/Atoms/Date";
 import { RevisionBadge } from "@ext/git/actions/Revisions/components/RevisionsTab/Helpers/RevisionBadge";
 import RevisionsDiffView from "@ext/git/actions/Revisions/components/RevisionsTab/RevisionsDiffView";
 import { useGotoRevision } from "@ext/git/actions/Revisions/logic/hooks/useGotoRevision";
-import { useRevisionListItemPopover } from "@ext/git/actions/Revisions/logic/hooks/useRevisionListItemPopover";
+import {
+	REVISION_CARD_WIDTH_REM,
+	useRevisionListItemPopover,
+} from "@ext/git/actions/Revisions/logic/hooks/useRevisionListItemPopover";
 import { useRevisionCatalogStore } from "@ext/git/actions/Revisions/logic/store/RevisionCatalogStore";
 import { DiffBar } from "@ext/git/core/Diff/components/helpers/DiffBar";
 import { DiffCount } from "@ext/git/core/Diff/components/helpers/DiffCount";
@@ -180,6 +183,7 @@ export const RevisionListItem = memo((props: RevisionListItemProps) => {
 		open,
 		close,
 		frozenRect,
+		side,
 		triggerRef,
 		contentRef,
 		handleOpenChange,
@@ -195,8 +199,8 @@ export const RevisionListItem = memo((props: RevisionListItemProps) => {
 		onClick?.();
 		if (status === "comparing") return;
 		close();
-		void gotoRevision(revision.oid);
-	}, [gotoRevision, revision.oid, status, onClick, close]);
+		void gotoRevision(revision.oid, undefined, revision.parents?.[0]);
+	}, [gotoRevision, revision.oid, revision.parents, status, onClick, close]);
 
 	return (
 		<ComponentVariantProvider variant="glass">
@@ -224,16 +228,17 @@ export const RevisionListItem = memo((props: RevisionListItemProps) => {
 					}}
 				/>
 				<PopoverContent
-					align="start"
-					className="p-0 w-[20rem] max-w-[var(--radix-popover-content-available-width)] max-h-[min(var(--radix-popper-available-height),45dvh)] overflow-hidden"
+					align={side === "bottom" ? "end" : "start"}
+					className="p-0 max-w-[var(--radix-popover-content-available-width)] max-h-[min(var(--radix-popper-available-height),45dvh)] overflow-hidden"
 					onFocusOutside={onFocusOutside}
 					onInteractOutside={onInteractOutside}
 					onMouseEnter={handleContentMouseEnter}
 					onMouseLeave={handleContentMouseLeave}
 					onOpenAutoFocus={(e) => e.preventDefault()}
 					ref={contentRef}
-					side="right"
+					side={side}
 					sideOffset={0}
+					style={{ width: `${REVISION_CARD_WIDTH_REM}rem` }}
 				>
 					<RevisionsDiffView
 						commitData={revision}

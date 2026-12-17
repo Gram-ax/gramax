@@ -104,6 +104,7 @@ export default class Navigation implements HasEvents<NavigationEvents> {
 			pathname: await catalog.getPathname(),
 			lastVisited: lastVisited?.getLastVisitedArticle(catalog) ?? null,
 			logo: catalog.props[navProps.logo] ?? null,
+			logoDark: catalog.props.logo_dark ?? null,
 			title: catalog.props[navProps.title] ?? t("article.no-name"),
 			query: {},
 			group: catalog.props[navProps.group] ?? null,
@@ -113,6 +114,7 @@ export default class Navigation implements HasEvents<NavigationEvents> {
 			status: getCatalogLinkStatus(catalog),
 			cloneCancelDisabled: catalog.props?.cloneCancelDisabled ?? false,
 			redirectOnClone: catalog.props?.redirectOnClone ?? null,
+			cloneArgs: catalog.props?.cloneArgs ?? null,
 		};
 
 		const filter = await this.events.emit("filter-catalog", { entry: catalog, link });
@@ -192,7 +194,7 @@ export default class Navigation implements HasEvents<NavigationEvents> {
 			query: {},
 			isCurrentLink: false,
 		};
-		const options = this._getItemLinkOptions(catalog, item as Article);
+		const options = await this._getItemLinkOptions(catalog, item as Article);
 		if (options) link.options = options;
 
 		if (item.type === ItemType.category) {
@@ -242,8 +244,8 @@ export default class Navigation implements HasEvents<NavigationEvents> {
 		return category;
 	}
 
-	private _getItemLinkOptions(catalog: ReadonlyCatalog, item: Article): ItemLinkOptions {
-		const catalogTemplate = usesCatalogTemplate(catalog, item);
+	private async _getItemLinkOptions(catalog: ReadonlyCatalog, item: Article): Promise<ItemLinkOptions> {
+		const catalogTemplate = await usesCatalogTemplate(catalog, item);
 		const isHasErrorCode = Boolean(item.error);
 		if (!catalogTemplate && !isHasErrorCode) return;
 

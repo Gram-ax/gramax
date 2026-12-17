@@ -17,8 +17,8 @@ describe("a filled template", () => {
 
 		const content = await parser.parse(fillMarkdownTemplate(null, properties, TEMPLATE), parseContext);
 
-		expect(findNode(content.editTree, "block-property")).toBe(true);
-		expect(findNode(content.editTree, "table")).toBe(true);
-		expect(JSON.stringify(content.editTree)).not.toContain("|---|");
+		expect(findNode(content.tree, "block-property")).toBe(true);
+		expect(findNode(content.tree, "table")).toBe(true);
+		expect(JSON.stringify(content.tree)).not.toContain("|---|");
 	});
 });

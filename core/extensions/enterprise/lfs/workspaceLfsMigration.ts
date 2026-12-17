@@ -6,6 +6,7 @@ import {
 	getLfsMigrationStats,
 	type LfsAffected,
 	type LfsDivergence,
+	type LfsMigrationOptions,
 } from "@core/GitLfs/logic/lfsMigration";
 import { workspaceLfsPolicy } from "@core/GitLfs/logic/workspaceManagedLfs";
 import WorkdirRepository from "@ext/git/core/Repository/WorkdirRepository";
@@ -50,6 +51,7 @@ export const applyWorkspaceLfsMigration = async (
 	catalog: Catalog,
 	data: SourceData,
 	pending: string[] = [],
+	{ leavePublish }: Pick<LfsMigrationOptions, "leavePublish"> = {},
 ) =>
 	applyLfsMigration(
 		workspace,
@@ -57,4 +59,5 @@ export const applyWorkspaceLfsMigration = async (
 		data,
 		await targetPatterns(workspace, catalog, pending),
 		LFS_MIGRATION_COMMIT_MESSAGE,
+		{ leavePublish },
 	);

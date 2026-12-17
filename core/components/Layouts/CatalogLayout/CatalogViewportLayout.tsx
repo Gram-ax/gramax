@@ -28,7 +28,7 @@ export const CatalogViewportLayout = ({ children, rightNavigation }: CatalogView
 				} as CSSProperties
 			}
 		>
-			{/* At 1024 + LEFT_NAV_MAX_WIDTH (480), both navigation breakpoints always match.
+			{/* At 1024 + LEFT_NAV_MAX_WIDTH (480), both panels fit even with the widest left navigation.
 			    Keep the query size stable here to avoid restyling the article on dock/undock. */}
 			<div
 				className="h-full min-h-0 min-w-0 w-full [container-name:catalog-viewport] [container-type:inline-size] [html[data-left-sidebar-pinned=true]_&]:w-[calc(100%_-_var(--left-nav-width))] [@container_catalog-layout_(min-width:_1504px)]:!w-full"
@@ -40,10 +40,8 @@ export const CatalogViewportLayout = ({ children, rightNavigation }: CatalogView
 							"catalog-viewport-content [&_.article-layout]:pl-0 [&_.article-layout]:pr-0",
 							"lg:[html[data-left-sidebar-pinned=true]_&]:[&_.article-layout]:pl-[var(--left-nav-width)]",
 							"[@container_catalog-viewport_(min-width:_1024px)]:[html[data-left-sidebar-pinned=true]_&]:[&_.article-layout]:pr-[var(--catalog-right-navigation-width)]",
-							"[@container_catalog-viewport_(min-width:_1284px)]:[html[data-left-sidebar-pinned=false]_&]:[&_.article-layout]:px-[var(--catalog-right-navigation-width)]",
-							"[@container_catalog-viewport_(min-width:_1284px)]:[html[data-left-sidebar-pinned=false]_&]:[--article-free-left-space:calc(var(--catalog-right-navigation-width)_-_16px)]",
 							"[@container_catalog-viewport_(max-width:_1023.98px)]:[&_.article-content-wrapper]:pt-[calc(4.375rem+var(--catalog-titlebar-offset,0rem))]",
-							"[@container_catalog-viewport_(max-width:_1283.98px)]:[html[data-left-sidebar-pinned=false]_&]:[&_.article-content-wrapper]:pt-[calc(4.375rem+var(--catalog-titlebar-offset,0rem))]",
+							"[html[data-left-sidebar-pinned=false]_&]:[&_.article-content-wrapper]:pt-[calc(4.375rem+var(--catalog-titlebar-offset,0rem))]",
 						)}
 						rightDockedZoneClassName={EXPANDED_RIGHT_NAVIGATION_CLASS_NAME}
 						rightDockedZoneInset={RIGHT_NAVIGATION_PANEL_INSET}

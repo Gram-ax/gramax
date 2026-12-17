@@ -4,6 +4,7 @@ import type { Article } from "@core/FileStructue/Article/Article";
 import { CatalogErrorGroups } from "@core/FileStructue/Catalog/CatalogErrorGroups";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
+import { RwLock } from "@core/utils/rwlock";
 import Healthcheck from "@ext/healthcheck/logic/Healthcheck";
 import MarkdownParser from "@ext/markdown/core/Parser/Parser";
 
@@ -11,13 +12,13 @@ const EDITOR_URL = "https://app.gram.ax";
 
 type Links = { resources: Path[]; linkResources: { resource: Path; hash?: string }[] };
 
-const parsed = (links: Links = { resources: [], linkResources: [] }, renderTree: unknown = null) => ({
+const parsed = (links: Links = { resources: [], linkResources: [] }, tree: unknown = null) => ({
 	parsedContext: {
 		getLinkManager: () => links,
 		getResourceManager: () => ({ resources: [], exists: () => true, getAbsolutePath: (path: Path) => path }),
 		icons: [],
 	},
-	renderTree,
+	tree,
 });
 
 const makeItem = (logicPath: string, props: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) =>
@@ -55,6 +56,92 @@ const titleErrors = async (items: Article[], root?: unknown) =>
 	(await new Healthcheck({} as FileProvider, makeCatalog(items, root), EDITOR_URL).checkCatalog()).title.map(
 		(e) => e.args.logicPath,
 	);
+
+test.each(["attachments", "links"])(
+	"finishes checking %s when an article refresh queues a write between resource probes",
+	async (kind) => {
+		let startProbe: () => void;
+		let finishProbe: () => void;
+		const started = new Promise<void>((resolve) => {
+			startProbe = resolve;
+		});
+		const probe = new Promise<boolean>((resolve) => {
+			finishProbe = () => resolve(true);
+		});
+		const exists = jest
+			.fn()
+			.mockImplementationOnce(() => {
+				startProbe();
+				return probe;
+			})
+			.mockResolvedValue(true);
+		const resources = [new Path("first.png"), new Path("second.png")];
+		const content = {
+			...parsed(kind === "links" ? { resources, linkResources: [] } : undefined),
+			parsedContext: {
+				getLinkManager: () => ({ resources: kind === "links" ? resources : [], linkResources: [] }),
+				getResourceManager: () => ({ resources: kind === "attachments" ? resources : [], exists }),
+				icons: [],
+			},
+		};
+		const store = RwLock.store(content);
+		const item = makeItem("cat/article", { title: "Article" }, { parsedContent: store });
+		const check = new Healthcheck({} as FileProvider, makeCatalog([item]), EDITOR_URL).checkCatalog();
+
+		await started;
+		const refresh = store.write(() => content);
+		finishProbe();
+
+		const [errors] = await Promise.all([check, refresh]);
+		expect(errors.images).toEqual([]);
+		expect(errors.links).toEqual([]);
+		expect(exists).toHaveBeenCalledTimes(2);
+	},
+	2000,
+);
+
+test.each(["attachments", "links"])(
+	"keeps checking %s on the article it read when a refresh resets it between resource probes",
+	async (kind) => {
+		let startProbe: () => void;
+		let finishProbe: () => void;
+		const started = new Promise<void>((resolve) => {
+			startProbe = resolve;
+		});
+		const probe = new Promise<boolean>((resolve) => {
+			finishProbe = () => resolve(true);
+		});
+		const exists = jest
+			.fn()
+			.mockImplementationOnce(() => {
+				startProbe();
+				return probe;
+			})
+			.mockResolvedValue(true);
+		const resources = [new Path("first.png"), new Path("second.png")];
+		const content = {
+			...parsed(kind === "links" ? { resources, linkResources: [] } : undefined),
+			parsedContext: {
+				getLinkManager: () => ({ resources: kind === "links" ? resources : [], linkResources: [] }),
+				getResourceManager: () => ({ resources: kind === "attachments" ? resources : [], exists }),
+				icons: [],
+			},
+		};
+		const store = RwLock.store(content);
+		const item = makeItem("cat/article", { title: "Article" }, { parsedContent: store });
+		const check = new Healthcheck({} as FileProvider, makeCatalog([item]), EDITOR_URL).checkCatalog();
+
+		await started;
+		const reset = store.write(() => null);
+		finishProbe();
+
+		const [errors] = await Promise.all([check, reset]);
+		expect(errors.images).toEqual([]);
+		expect(errors.links).toEqual([]);
+		expect(exists).toHaveBeenCalledTimes(2);
+	},
+	2000,
+);
 
 describe("Missing title rule", () => {
 	test("a new article without a title is an error", async () => {
@@ -149,7 +236,7 @@ describe("check by a list of files", () => {
 				ref: { path: { value: "target.md" } },
 				parsedContent: {
 					read: async (fn: (content: unknown) => unknown) =>
-						fn(targetParsed ? parsed(undefined, headingH.renderTree) : null),
+						fn(targetParsed ? parsed(undefined, headingH.tree) : null),
 				},
 			},
 		);

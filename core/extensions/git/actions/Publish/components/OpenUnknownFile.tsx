@@ -6,6 +6,7 @@ import Workspace from "@core-ui/ContextServices/Workspace";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import { Button } from "@ui-kit/Button";
 import { toast } from "@ui-kit/Toast";
 import { useCallback } from "react";
@@ -47,10 +48,10 @@ export const OpenUnknownFile = ({ resourcePath }: OpenUnknownFileProps) => {
 
 		const absolutePath = await res.text();
 		try {
-			await resolveModule("openInExplorer")?.(new Path(workspace.path).join(new Path(absolutePath)).value);
+			await resolveModule("openInDefaultApp")?.(new Path(workspace.path).join(new Path(absolutePath)).value);
 		} catch (error) {
 			onError(error === "lfs-pointer" ? new LfsPointerError(path.value) : null);
-			console.error(error);
+			logError("open-unknown-file-failed", error);
 		}
 	}, [apiUrlCreator, catalogName, path, workspace]);
 

@@ -2,6 +2,11 @@ import safeDecode from "@core/utils/safeDecode";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
+const prefersReducedMotion = () => !!window.matchMedia?.(REDUCED_MOTION_QUERY).matches;
+
+/** How the article moves to a block it was sent to: smoothly, unless the reader asked the system for less motion. */
+export const articleScrollBehavior = (): ScrollBehavior => (prefersReducedMotion() ? "auto" : "smooth");
+
 const isPlainClick = (event: MouseEvent) =>
 	!event.defaultPrevented &&
 	event.button === 0 &&
@@ -26,7 +31,7 @@ export const smoothAnchorJumps = (scroller: HTMLElement) => {
 			return;
 
 		const target = document.getElementById(safeDecode(link.hash.substring(1)));
-		if (!target || !scroller.contains(target) || window.matchMedia?.(REDUCED_MOTION_QUERY).matches) return;
+		if (!target || !scroller.contains(target) || prefersReducedMotion()) return;
 
 		scroller.style.scrollBehavior = "smooth";
 		// WebKit scrolls with the behaviour of the last computed style, and the inline one set above is not in it yet.

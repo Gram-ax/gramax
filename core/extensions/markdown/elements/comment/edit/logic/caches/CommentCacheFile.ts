@@ -1,3 +1,4 @@
+import { deleteParseCache, readParseCache, writeParseCache } from "@core/ContentCache/ParseCacheStorage";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import { RwLock } from "@core/utils/rwlock";
 import Cache from "@ext/cache/Cache";
@@ -17,22 +18,33 @@ export class CommentCacheFile {
 
 	read() {
 		return this._withLock(async () => {
+			const stored = await readParseCache(this.absolutePath);
+			if (stored != null) return stored;
 			if (await this._cache.exists(this._key)) return this._cache.get(this._key);
 		});
 	}
 
 	write(data: string) {
-		return this._withLock(() => this._cache.set(this._key, data));
+		return this._withLock(async () => {
+			if (await writeParseCache(this.absolutePath, data)) {
+				if (await this._cache.exists(this._key)) await this._cache.delete(this._key);
+			} else await this._cache.set(this._key, data);
+		});
 	}
 
 	remove() {
 		return this._withLock(async () => {
+			await deleteParseCache(this.absolutePath);
 			if (await this._cache.exists(this._key)) await this._cache.delete(this._key);
 		});
 	}
 
+	private get absolutePath(): string {
+		return this._cache.getAbsoluteKeyPath(this._key).value;
+	}
+
 	private async _withLock<T>(operation: () => Promise<T>): Promise<T> {
-		const path = this._cache.getAbsoluteKeyPath(this._key).value;
+		const path = this.absolutePath;
 		const locks = CommentCacheFile._locks;
 		// Different catalog instances can share this file.
 		const lock = locks.get(path) ?? new RwLock();

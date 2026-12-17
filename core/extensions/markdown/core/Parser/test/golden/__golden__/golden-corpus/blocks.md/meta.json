@@ -1,0 +1,67 @@
+{
+	"toc": [
+		{
+			"level": 2,
+			"title": "Included part",
+			"url": "#included-part",
+			"items": []
+		},
+		{
+			"level": 2,
+			"title": "Included heading",
+			"url": "#included-heading",
+			"items": [
+				{
+					"url": "#tag-example",
+					"title": "Example",
+					"items": [
+						{
+							"url": "#operation-listversionsv2",
+							"title": "List API versions",
+							"items": []
+						},
+						{
+							"url": "#operation-getversiondetailsv2",
+							"title": "Show API version details",
+							"items": []
+						}
+					],
+					"level": 0,
+					"isEmbedded": true
+				}
+			]
+		}
+	],
+	"questions": {},
+	"links": [
+		"./included/part.md",
+		"./diagrams/missing.yaml"
+	],
+	"resources": [
+		"./diagrams/export.svg",
+		"./diagrams/export.mermaid",
+		"./diagrams/export.puml",
+		"./diagrams/export.yaml",
+		"./diagrams/export.png"
+	],
+	"dependencies": {
+		"list": [
+			{
+				"kind": "article",
+				"key": "golden-corpus/included/part.md",
+				"fingerprint": "210dfdd3df3143f5"
+			},
+			{
+				"kind": "prop",
+				"key": "golden-corpus/blocks.md\nvariables",
+				"fingerprint": "cdfb06e760542cca"
+			},
+			{
+				"kind": "file",
+				"key": "golden-corpus/diagrams/missing.yaml",
+				"fingerprint": null
+			}
+		],
+		"complete": true
+	}
+}

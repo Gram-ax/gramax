@@ -86,7 +86,7 @@ export const WorkspaceToolsPicker = ({
 
 // Not sticky: a sticky heading needs a background of its own, and none matches a translucent glass menu.
 const GroupLabel = ({ children }: { children: ReactNode }) => (
-	<DropdownMenuLabel className="text-muted">{children}</DropdownMenuLabel>
+	<DropdownMenuLabel variant="group">{children}</DropdownMenuLabel>
 );
 
 const NothingFound = () => <DropdownEmpty>{t("list.no-results-found")}</DropdownEmpty>;
@@ -99,22 +99,41 @@ type WorkspaceGroupProps = {
 	onSelect: OnToolSelect;
 };
 
-const WorkspaceGroup = ({ type, view, query, found, onSelect }: WorkspaceGroupProps) => {
+const WorkspaceGroup = (props: WorkspaceGroupProps) => {
 	return (
 		<DropdownMenuGroup data-testid="picker-group-workspace">
 			<GroupLabel>{t("workspace-tools.scope.workspace")}</GroupLabel>
-			{view.kind === "loading" ? (
-				<ProviderPickerLoading />
-			) : view.kind === "unavailable" ? (
-				<UnavailableItem reason={view.reason} />
-			) : !view.nodes.length ? (
-				<DropdownMenuItem disabled>{t(`workspace-tools.none.${type}`)}</DropdownMenuItem>
-			) : found?.length ? (
-				<ToolRows nodes={view.nodes} onSelect={onSelect} query={query} type={type} />
-			) : (
-				<NothingFound />
-			)}
+			<WorkspaceItems {...props} />
 		</DropdownMenuGroup>
+	);
+};
+
+const WorkspaceItems = ({ type, view, query, found, onSelect }: WorkspaceGroupProps) =>
+	view.kind === "loading" ? (
+		<ProviderPickerLoading />
+	) : view.kind === "unavailable" ? (
+		<UnavailableItem reason={view.reason} />
+	) : !view.nodes.length ? (
+		<DropdownMenuItem disabled>{t(`workspace-tools.none.${type}`)}</DropdownMenuItem>
+	) : found?.length ? (
+		<ToolRows nodes={view.nodes} onSelect={onSelect} query={query} type={type} />
+	) : (
+		<NothingFound />
+	);
+
+type WorkspaceOnlyToolsPickerProps = Pick<WorkspaceToolsPickerProps, "type" | "query" | "onSelect">;
+
+export const WorkspaceOnlyToolsPicker = ({ type, query, onSelect }: WorkspaceOnlyToolsPickerProps) => {
+	const view = useToolsView(type);
+	const found = useMemo(() => (view.kind === "tree" ? filterToolsTree(view.nodes, query) : null), [view, query]);
+
+	return (
+		<>
+			<PickerList tall>
+				<WorkspaceItems found={found} onSelect={onSelect} query={query} type={type} view={view} />
+			</PickerList>
+			{view.kind === "unavailable" && <ReloadItem />}
+		</>
 	);
 };
 

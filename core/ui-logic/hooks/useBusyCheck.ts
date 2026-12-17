@@ -18,7 +18,7 @@ interface BusyCheckProps<Args extends unknown[]> {
 	 */
 	check: (isCurrent: () => boolean, ...args: Args) => Promise<void>;
 	/** Runs once the newest check settles, however it ends. Typically clears the loading state. */
-	onSettled: () => void;
+	onSettled?: () => void;
 	delayMs?: number;
 }
 
@@ -50,7 +50,7 @@ export const useBusyCheck = <Args extends unknown[]>({
 				await check(() => versionRef.current === version, ...args);
 			} finally {
 				if (versionRef.current === version) {
-					onSettled();
+					onSettled?.();
 					release();
 				}
 			}

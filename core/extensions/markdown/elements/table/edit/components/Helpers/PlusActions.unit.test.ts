@@ -1,10 +1,9 @@
 import { fireEvent, render } from "@testing-library/react";
 import PlusActions from "./PlusActions";
 
-jest.mock("@components/Atoms/Icon", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: () => null,
+jest.mock("@ui-kit/Icon", () => ({
+	...jest.requireActual("@ui-kit/Icon"),
+	Icon: () => null,
 }));
 
 const React = require("react");

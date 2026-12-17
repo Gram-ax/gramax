@@ -1,8 +1,7 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { OnLoadCallback, PluginConstraints } from "bun";
-import ts from "typescript";
 import { reactSSRLayoutEffectPlugin } from "./reactSSRLayoutEffectPlugin";
 
 jest.mock(
@@ -13,42 +12,54 @@ jest.mock(
 	{ virtual: true },
 );
 
-test("keeps multiline imports valid when inserting the SSR layout effect helper", async () => {
-	const directory = await mkdtemp(path.join(tmpdir(), "react-ssr-layout-effect-"));
-	const sourcePath = path.join(directory, "component.ts");
-	await writeFile(
-		sourcePath,
-		`import { useLayoutEffect } from "react";
-import type { Options } from "./options";
-import {
-  createValue,
-  type Value,
-} from "./values";
+const setUpPlugin = () => {
+	let filter = /$^/;
+	let load: ((args: { path: string }) => Promise<{ contents: string }>) | undefined;
+	reactSSRLayoutEffectPlugin().setup({
+		onLoad: (options: PluginConstraints, callback: OnLoadCallback) => {
+			filter = options.filter;
+			load = callback as typeof load;
+		},
+	} as never);
+	return { filter, load };
+};
 
-export const useValue = () => useLayoutEffect(() => createValue<Value>(), []);
-`,
-	);
+describe("React on the server", () => {
+	test.each([
+		"/repo/node_modules/react/cjs/react.development.js",
+		"/repo/node_modules/react/cjs/react.production.min.js",
+		"/repo/node_modules/ics-ui-kit/node_modules/react/cjs/react.development.js",
+	])("swaps useLayoutEffect in %s", (file) => {
+		expect(setUpPlugin().filter.test(file)).toBe(true);
+	});
 
-	try {
-		let transform:
-			| ((args: { path: string }) => Promise<{ contents: string; loader: string } | undefined>)
-			| undefined;
-		const plugin = reactSSRLayoutEffectPlugin();
-		plugin.setup({
-			onLoad: (_options: PluginConstraints, callback: OnLoadCallback) => {
-				transform = callback as typeof transform;
-			},
-		} as never);
+	test.each([
+		"/repo/node_modules/react/index.js",
+		"/repo/node_modules/react/cjs/react-jsx-runtime.development.js",
+		"/repo/node_modules/react-dom/cjs/react-dom-server-legacy.node.development.js",
+		"/repo/node_modules/preact/cjs/react.development.js",
+		"/repo/core/components/react/cjs/widget.ts",
+	])("leaves %s alone", (file) => {
+		expect(setUpPlugin().filter.test(file)).toBe(false);
+	});
 
-		const result = await transform?.({ path: sourcePath });
-		expect(result).toBeDefined();
-		const compiled = ts.transpileModule(result?.contents ?? "", {
-			compilerOptions: { module: ts.ModuleKind.ESNext },
-			reportDiagnostics: true,
-		});
-		expect(compiled.diagnostics).toEqual([]);
-		expect(result?.contents).toContain("useIsomorphicLayoutEffect(()");
-	} finally {
-		await rm(directory, { recursive: true });
-	}
+	test("useLayoutEffect of the loaded module is its useEffect", async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), "react-ssr-layout-effect-"));
+		const file = path.join(directory, "react/cjs/react.development.js");
+		await mkdir(path.dirname(file), { recursive: true });
+		await writeFile(
+			file,
+			"exports.useEffect = () => 'effect';\nexports.useLayoutEffect = () => 'layout effect';\n",
+		);
+
+		try {
+			const loaded = await setUpPlugin().load?.({ path: file });
+			const react: Record<string, () => string> = {};
+			new Function("exports", loaded?.contents ?? "")(react);
+
+			expect(react.useLayoutEffect()).toBe("effect");
+		} finally {
+			await rm(directory, { recursive: true });
+		}
+	});
 });

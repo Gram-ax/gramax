@@ -30,8 +30,8 @@ const ctx = new TestContext();
 /** The images of a render tree, the fragments' among them, as the page gets them from the server. */
 const imagesOf = (node: unknown, found: ImageAttrs[] = []): ImageAttrs[] => {
 	if (!node || typeof node !== "object") return found;
-	const { name, attributes } = node as { name?: string; attributes?: ImageAttrs };
-	if (name === "Image") found.push(attributes);
+	const { type, attrs } = node as { type?: string; attrs?: ImageAttrs };
+	if (type === "image") found.push(attrs);
 	for (const value of Object.values(node)) imagesOf(value, found);
 	return found;
 };
@@ -41,7 +41,7 @@ const pageImages = async () => {
 	const docs = await fixture.current.getContextlessCatalog("docs");
 	const article = docs.findItemByItemPath<Article>(new Path("docs/a.md"));
 	await parseContent(article, docs, ctx, parser, parserContextFactory);
-	const images = await article.parsedContent.read((content) => imagesOf(content.renderTree));
+	const images = await article.parsedContent.read((content) => imagesOf(content.tree));
 	return new Map(images.map((image) => [image.src, image]));
 };
 

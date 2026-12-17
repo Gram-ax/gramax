@@ -1,16 +1,14 @@
-import { cn } from "@core-ui/utils/cn";
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useAdminHeader } from "@ext/enterprise/components/admin/hooks/useAdminHeader";
 import { useHealthCheck } from "@ext/enterprise/components/admin/settings/HealthCheck";
 import SearchQueryDetailsTable from "@ext/enterprise/components/admin/settings/metrics/search/details/SearchQueryDetailsTable";
 import ArticleRatingsTable from "@ext/enterprise/components/admin/settings/metrics/search/ratings/ArticleRatingsTable";
-import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
+import { ServiceUnavailableState } from "@ext/enterprise/components/admin/ui-kit/ServiceUnavailableState";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
-import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
 import { Page } from "@ext/enterprise/types/Page";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
 import t from "@ext/localization/locale/translate";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 import { useCallback, useMemo, useRef, useState } from "react";
 import MetricsChart from "../components/chart/MetricsChart";
 import MetricsDateFilter from "../components/filters/MetricsDateFilter";
@@ -19,7 +17,6 @@ import type { SortOrder } from "../filters";
 import useMetricsFilters from "../filters";
 import { searchChartConfig } from "./chart/searchMetricsConfig";
 import SearchMetricsFilterDropdown from "./filters/SearchMetricsFilterDropdown";
-import SearchCards from "./SearchCards";
 import SearchMetricsTable from "./table/SearchMetricsTable";
 import type { SearchMetricsTableRow } from "./table/SearchMetricsTableConfig";
 
@@ -39,7 +36,7 @@ const SearchMetricsComponent = () => {
 		exportSearchStatistics,
 	} = useSettings();
 	const { filters, setFilters } = useMetricsFilters("search");
-	const { isHealthy, healthCheckLoader } = useHealthCheck({
+	const { isHealthy, recheck } = useHealthCheck({
 		healthcheckDataProvider,
 	});
 	const searchMetricsSettings = settings?.searchMetrics;
@@ -95,34 +92,16 @@ const SearchMetricsComponent = () => {
 		[setFilters, ensureLoaded],
 	);
 
-	const isContentUnavailable = isInitialLoading("metrics") || Boolean(tabError) || Boolean(healthCheckLoader);
+	const isContentUnavailable = Boolean(tabError) || isHealthy === false;
+	const pending = isInitialLoading("metrics") || isHealthy === undefined;
+	const filtersDisabled = pending || isRefreshing("metrics");
 
 	useAdminHeader({
-		title: (
-			<div className="flex gap-2">
-				{getAdminPageTitle(Page.SEARCH_METRICS)}
-				{isHealthy === false && (
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<Button
-								className="p-0 h-auto"
-								size="sm"
-								startIcon="circle-alert"
-								status="error"
-								variant="text"
-							/>
-						</TooltipTrigger>
-						<TooltipContent className="font-sans font-normal">
-							{t("enterprise.admin.errors.database-unavailable")}
-						</TooltipContent>
-					</Tooltip>
-				)}
-			</div>
-		),
+		title: <div className="flex gap-2">{getAdminPageTitle(Page.SEARCH_METRICS)}</div>,
 		actions: isContentUnavailable ? undefined : (
-			<div className={cn("flex items-center gap-2", !isHealthy && "opacity-50 pointer-events-none")}>
+			<div className="flex items-center gap-2">
 				<SearchMetricsFilterDropdown
-					disabled={isRefreshing("metrics")}
+					disabled={filtersDisabled}
 					getMetricsCatalogs={getSearchMetricsCatalogs}
 					getMetricsUsers={getMetricsUsers}
 					onCatalogChange={(catalogs) => handleFilterChange({ selectedCatalogs: catalogs })}
@@ -135,14 +114,14 @@ const SearchMetricsComponent = () => {
 						startDate: filters.startDate,
 						endDate: filters.endDate,
 					}}
-					disabled={isRefreshing("metrics")}
+					disabled={filtersDisabled}
 					interval={filters.interval}
 					onChange={(newInterval, startDate, endDate) =>
 						handleFilterChange({ interval: newInterval, startDate, endDate })
 					}
 				/>
 				<MetricsExportActionsMenu
-					disabled={isRefreshing("metrics")}
+					disabled={filtersDisabled}
 					fileName={`search-statistics-${filters.startDate}-${filters.endDate}`}
 					onExport={(format, locale, signal) =>
 						exportSearchStatistics(
@@ -162,80 +141,88 @@ const SearchMetricsComponent = () => {
 		),
 	});
 
-	if (isInitialLoading("metrics")) return <TabInitialLoader />;
-
 	if (tabError) return <TabErrorBlock code={tabError} onRetry={() => ensureLoaded("searchMetrics")} />;
 
-	if (healthCheckLoader) return healthCheckLoader;
+	if (isHealthy === false)
+		return (
+			<ServiceUnavailableState
+				onRetry={() => {
+					recheck();
+					void ensureLoaded("searchMetrics");
+				}}
+				service="database"
+			/>
+		);
+
+	const hasPeriodData = (searchMetricsSettings?.chartData ?? []).length > 0;
+	if (!pending && !hasPeriodData)
+		return (
+			<SettingsEmptyState
+				description={t("settings-empty.metrics-no-data.description")}
+				icon="chart-column"
+				title={t("settings-empty.metrics-no-data.title")}
+			/>
+		);
 
 	return (
-		<div>
-			<div
-				className={`flex flex-col flex-1 min-h-0 gap-8 overflow-auto ${!isHealthy ? "opacity-50 pointer-events-none" : ""}`}
-			>
-				<div className="flex gap-8" style={{ minHeight: 440 }}>
-					<div className="flex-1 min-w-0">
-						<MetricsChart
-							axisLabelFormat={filters.chart.axisLabelFormat}
-							config={searchChartConfig}
-							data={searchMetricsSettings?.chartData ?? []}
-							onAxisLabelFormatChange={(format) => {
-								setFilters({ chart: { ...filters.chart, axisLabelFormat: format } });
-							}}
-							onVisibleFieldsChange={(updated) => {
-								setFilters({ chart: { ...filters.chart, visibleMetrics: updated } });
-							}}
-							showFilters={true}
-							title={t("metrics.searchChart.title")}
-							visibleFields={filters.chart.visibleMetrics}
-						/>
-					</div>
-					<SearchCards data={searchMetricsSettings?.chartData ?? []} />
-				</div>
-				<div className="flex flex-col" style={{ height: TABLES_HEIGHT }}>
-					<div className="overflow-x-auto flex-1 min-h-0">
-						<SearchMetricsTable
-							endDate={filters.endDate}
-							getSearchTableData={stableGetSearchTableData}
-							initialData={initialData}
-							onRowClick={handleTableRowClick}
-							onSortChange={createTableSortHandler}
-							selectedCatalogs={filters.selectedCatalogs}
-							selectedQuery={selectedQuery}
-							selectedUserEmails={filters.selectedUserEmails}
-							sortBy={filters.queriesTable.sortBy}
-							sortOrder={filters.queriesTable.sortOrder}
-							startDate={filters.startDate}
-							tableKey="queriesTable"
-						/>
-					</div>
-				</div>
-				<div className="flex gap-6" style={{ height: TABLES_HEIGHT }}>
-					<div className="flex flex-col flex-1 min-w-0">
-						<SearchQueryDetailsTable
-							endDate={filters.endDate}
-							onSortChange={createTableSortHandler}
-							selectedQuery={selectedQuery}
-							selectedUserEmails={filters.selectedUserEmails}
-							sortBy={filters.queriesDetailsTable.sortBy}
-							sortOrder={filters.queriesDetailsTable.sortOrder}
-							startDate={filters.startDate}
-							tableKey="queriesDetailsTable"
-						/>
-					</div>
-					<div className="flex flex-col flex-1 min-w-0" ref={queryDetailsRef}>
-						<ArticleRatingsTable
-							endDate={filters.endDate}
-							onSortChange={createTableSortHandler}
-							selectedCatalogs={filters.selectedCatalogs}
-							selectedUserEmails={filters.selectedUserEmails}
-							sortBy={filters.articleRatingTable.sortBy}
-							sortOrder={filters.articleRatingTable.sortOrder}
-							startDate={filters.startDate}
-							tableKey="articleRatingTable"
-						/>
-					</div>
-				</div>
+		<div className="flex flex-col gap-6">
+			{!pending && (
+				<MetricsChart
+					axisLabelFormat={filters.chart.axisLabelFormat}
+					config={searchChartConfig}
+					data={searchMetricsSettings?.chartData ?? []}
+					onAxisLabelFormatChange={(format) => {
+						setFilters({ chart: { ...filters.chart, axisLabelFormat: format } });
+					}}
+					onVisibleFieldsChange={(updated) => {
+						setFilters({ chart: { ...filters.chart, visibleMetrics: updated } });
+					}}
+					title={t("metrics.searchChart.title")}
+					visibleFields={filters.chart.visibleMetrics}
+				/>
+			)}
+			<div className="flex flex-col" style={{ maxHeight: TABLES_HEIGHT }}>
+				<SearchMetricsTable
+					endDate={filters.endDate}
+					getSearchTableData={stableGetSearchTableData}
+					initialData={initialData}
+					isLoading={pending}
+					onRowClick={handleTableRowClick}
+					onSortChange={createTableSortHandler}
+					selectedCatalogs={filters.selectedCatalogs}
+					selectedQuery={selectedQuery}
+					selectedUserEmails={filters.selectedUserEmails}
+					sortBy={filters.queriesTable.sortBy}
+					sortOrder={filters.queriesTable.sortOrder}
+					startDate={filters.startDate}
+					tableKey="queriesTable"
+				/>
+			</div>
+			<div className="flex flex-col" style={{ maxHeight: TABLES_HEIGHT }}>
+				<SearchQueryDetailsTable
+					endDate={filters.endDate}
+					isLoading={pending}
+					onSortChange={createTableSortHandler}
+					selectedQuery={selectedQuery}
+					selectedUserEmails={filters.selectedUserEmails}
+					sortBy={filters.queriesDetailsTable.sortBy}
+					sortOrder={filters.queriesDetailsTable.sortOrder}
+					startDate={filters.startDate}
+					tableKey="queriesDetailsTable"
+				/>
+			</div>
+			<div className="flex flex-col" ref={queryDetailsRef} style={{ maxHeight: TABLES_HEIGHT }}>
+				<ArticleRatingsTable
+					endDate={filters.endDate}
+					isLoading={pending}
+					onSortChange={createTableSortHandler}
+					selectedCatalogs={filters.selectedCatalogs}
+					selectedUserEmails={filters.selectedUserEmails}
+					sortBy={filters.articleRatingTable.sortBy}
+					sortOrder={filters.articleRatingTable.sortOrder}
+					startDate={filters.startDate}
+					tableKey="articleRatingTable"
+				/>
 			</div>
 		</div>
 	);

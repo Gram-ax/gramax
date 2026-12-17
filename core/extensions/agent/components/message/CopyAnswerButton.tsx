@@ -38,7 +38,7 @@ export const CopyAnswerButton = ({ text }: CopyAnswerButtonProps) => {
 					<IconButton
 						className={cn(
 							"opacity-60 transition-opacity duration-150 motion-reduce:transition-none",
-							"hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+							"hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
 							isCopied && "opacity-100",
 						)}
 						icon={isCopied ? "Check" : "Copy"}

@@ -1,0 +1,19 @@
+title: Golden corpus
+variables:
+    product: "Gramax"
+    version: "2026.11"
+terms:
+    api:
+        title: API
+        summary: Application programming interface
+    nested:
+        title: Nested
+        summary: Term with markdown in its description
+        description: |
+            ## Same
+
+            ## Same
+
+            ```ts
+            const x = 1;
+            ```

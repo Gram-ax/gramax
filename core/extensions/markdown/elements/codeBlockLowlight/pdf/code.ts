@@ -22,7 +22,7 @@ const codeBlockLayout = {
 } as const;
 
 export function codeBlockHandler(node: JSONContent): ContentTable {
-	const raw = ((node.content[0] as never as string) ?? "").replace(/\r\n/g, "\n");
+	const raw = (node.content?.[0]?.text ?? "").replace(/\r\n/g, "\n");
 	const lines = raw.split("\n");
 
 	const body: TableCell[][] = lines.map((l) => [

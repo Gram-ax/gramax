@@ -1,5 +1,3 @@
-use std::io::BufWriter;
-use std::io::Write;
 use std::sync::mpsc;
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -36,7 +34,7 @@ pub fn flush_log_writer() {
 	let _ = flushed.recv_timeout(std::time::Duration::from_secs(2));
 }
 
-pub fn spawn_log_writer(mut file: BufWriter<std::fs::File>) -> LogSender {
+pub fn spawn_log_writer(mut file: super::tracing::RotatingLogFile) -> LogSender {
 	let (tx, rx) = mpsc::channel::<LogMessage>();
 
 	std::thread::Builder::new()
@@ -46,15 +44,17 @@ pub fn spawn_log_writer(mut file: BufWriter<std::fs::File>) -> LogSender {
 				match msg {
 					LogMessage::SerializedSpan { stderr, json } => {
 						eprintln!("{stderr}");
-						let _ = writeln!(file, "{json}");
+						file.write_line(&json);
 					}
 					LogMessage::JsSerializedSpan(lines) => {
 						for json in lines {
-							let _ = writeln!(file, "{json}");
+							file.write_line(&json);
 						}
+						// A batch arrives a few times a second, so a crash loses a fraction of a second.
+						file.flush();
 					}
 					LogMessage::Flush(ack) => {
-						let _ = file.flush();
+						file.flush();
 						let _ = ack.send(());
 					}
 				}
@@ -67,22 +67,34 @@ pub fn spawn_log_writer(mut file: BufWriter<std::fs::File>) -> LogSender {
 	LogSender(tx)
 }
 
+/// Rust spans record paths as they are, and the home directory names the person. JS scrubs its own spans.
+fn without_home_dir(json: String) -> String {
+	static HOME: OnceLock<Option<String>> = OnceLock::new();
+	let home = HOME.get_or_init(|| {
+		let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok()?;
+		let escaped = serde_json::to_string(home.trim_end_matches(['/', '\\'])).ok()?;
+		Some(escaped.trim_matches('"').to_string()).filter(|home| !home.is_empty())
+	});
+	match home {
+		Some(home) if json.contains(home.as_str()) => json.replace(home.as_str(), "~"),
+		_ => json,
+	}
+}
+
 #[derive(Debug)]
-pub struct OTelMultiExporter<R: Runtime> {
-	app: AppHandle<R>,
+pub struct OTelFileExporter {
 	log_tx: mpsc::Sender<LogMessage>,
 }
 
-impl<R: Runtime> opentelemetry_sdk::trace::SpanExporter for OTelMultiExporter<R> {
+impl opentelemetry_sdk::trace::SpanExporter for OTelFileExporter {
 	async fn export(&self, batch: Vec<SpanData>) -> opentelemetry_sdk::error::OTelSdkResult {
 		for span in &batch {
 			let otel_span = OtelSpan::from(span);
 
 			let stderr = format!("{}", StderrFmt(span));
-			let json = serde_json::to_string(&otel_span).unwrap_or_default();
+			let json = without_home_dir(serde_json::to_string(&otel_span).unwrap_or_default());
 
 			let _ = self.log_tx.send(LogMessage::SerializedSpan { stderr, json });
-			let _ = self.app.emit("otel-rust", &otel_span);
 		}
 		Ok(())
 	}
@@ -197,12 +209,9 @@ pub fn register_js_listener<R: Runtime>(app: &AppHandle<R>, log_sender: LogSende
 	});
 }
 
-pub fn open_telemetry<R: Runtime, S: Send + Sync + for<'span> LookupSpan<'span> + Subscriber>(
-	app: AppHandle<R>,
-	log_sender: LogSender,
-) -> impl Layer<S> {
+pub fn open_telemetry<S: Send + Sync + for<'span> LookupSpan<'span> + Subscriber>(log_sender: LogSender) -> impl Layer<S> {
 	let provider = SdkTracerProvider::builder()
-		.with_simple_exporter(OTelMultiExporter { app, log_tx: log_sender.0 })
+		.with_simple_exporter(OTelFileExporter { log_tx: log_sender.0 })
 		.build();
 
 	opentelemetry::global::set_tracer_provider(provider);
@@ -212,4 +221,19 @@ pub fn open_telemetry<R: Runtime, S: Send + Sync + for<'span> LookupSpan<'span> 
 		.with_threads(false)
 		.with_tracked_inactivity(false)
 		.with_tracer(opentelemetry::global::tracer("app"))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::without_home_dir;
+
+	#[test]
+	fn a_path_in_a_span_loses_the_home_directory() {
+		let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap();
+		let escaped = serde_json::to_string(&format!("{home}/docs")).unwrap();
+
+		let json = without_home_dir(format!("{{\"path\":{escaped}}}"));
+
+		assert_eq!(json, r#"{"path":"~/docs"}"#);
+	}
 }

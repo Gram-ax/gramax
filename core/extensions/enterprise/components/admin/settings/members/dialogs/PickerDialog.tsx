@@ -34,8 +34,7 @@ export const PickerDialog = (props: PickerDialogProps) => {
 		<Dialog onOpenChange={(o) => !o && onClose()} open={open}>
 			{/* <DialogTrigger></DialogTrigger> */}
 			<DialogContent
-				className="font-sans font-normal focus-visible:outline-none"
-				overlayType="dimmed"
+				className="font-sans font-normal focus-visible:outline-hidden"
 				showCloseButton={false}
 				size="L"
 			>
@@ -52,7 +51,7 @@ export const PickerDialog = (props: PickerDialogProps) => {
 							<Button disabled={count === 0} onClick={picked}>
 								{t("add")}{" "}
 								{count > 0 && (
-									<Counter className="tabular-nums p-0 min-w-0 text-inverse-muted" variant="text">
+									<Counter className="tabular-nums p-0 min-w-0" variant="text">
 										{count}
 									</Counter>
 								)}

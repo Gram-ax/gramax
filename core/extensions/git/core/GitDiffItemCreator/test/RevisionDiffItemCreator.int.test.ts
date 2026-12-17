@@ -16,6 +16,7 @@ import repTestUtils from "@ext/git/core/GitDiffItemCreator/test/repTestUtils";
 import GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
 import type { GitVersion } from "@ext/git/core/model/GitVersion";
 import { TEST_GIT_CATALOG_PATH } from "@ext/git/test/testGitCatalogPath";
+import t from "@ext/localization/locale/translate";
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import GitTreeFileProvider from "@ext/versioning/GitTreeFileProvider";
@@ -352,6 +353,82 @@ describe("GitDiffItemCreator ", () => {
 					resources: [{ filePath: { path: "1.comments.yaml", oldPath: "1.comments.yaml" } }],
 				});
 			});
+		});
+
+		test("puts what the settings window wrote under one row named by the catalog settings", async () => {
+			const { catalog, dfp, git, fs, sitePresenter, articleParser } = await getGitDiffItemCreatorData();
+			const oldRef = await git.getHeadCommit();
+			const docRoot = new Path(".doc-root.yaml");
+			await dfp.write(docRoot, `${await dfp.read(docRoot)}logo: logo.svg\nportal:\n    comments: true\n`);
+			await dfp.write(new Path("logo.svg"), "<svg/>");
+			await dfp.write(new Path(".gitattributes"), "*.mp4 filter=lfs diff=lfs merge=lfs -text\n");
+			await git.add();
+			await git.commit("", mockUserData);
+
+			const newRef = await git.getHeadCommit();
+			const { oldCatalog, newCatalog } = await getRefCatalogs(catalog, oldRef, newRef, fs);
+			const gitDiffItemCreator = new RevisionDiffItemCreator(
+				catalog,
+				sitePresenter,
+				fs,
+				articleParser,
+				{ type: "tree", old: oldRef.toString(), new: newRef.toString() },
+				oldCatalog,
+				newCatalog,
+			);
+			await catalog.update();
+
+			const res = await gitDiffItemCreator.getDiffItems();
+
+			expect(
+				res.resources.map((r) => ({
+					path: r.filePath.path,
+					title: r.title,
+					files: r.resources?.map((owned) => owned.filePath.path).sort(),
+				})),
+			).toEqual([
+				{
+					path: ".doc-root.yaml",
+					title: t("forms.catalog-edit-props.name"),
+					files: [".gitattributes", "logo.svg"],
+				},
+			]);
+		});
+
+		test("keeps an old commit's logo under the catalog settings after the catalog changed its logo", async () => {
+			const { catalog, dfp, git, fs, sitePresenter, articleParser } = await getGitDiffItemCreatorData();
+			const docRoot = new Path(".doc-root.yaml");
+			const docRootContent = await dfp.read(docRoot);
+			const oldRef = await git.getHeadCommit();
+			await dfp.write(docRoot, `${docRootContent}logo: logo.png\n`);
+			await dfp.write(new Path("logo.png"), "png");
+			await git.add();
+			await git.commit("", mockUserData);
+			const newRef = await git.getHeadCommit();
+			// The catalog names another logo now; `afterEach` takes back one commit, so this change stays uncommitted.
+			await dfp.write(docRoot, `${docRootContent}logo: logo.svg\n`);
+
+			const { oldCatalog, newCatalog } = await getRefCatalogs(catalog, oldRef, newRef, fs);
+			const gitDiffItemCreator = new RevisionDiffItemCreator(
+				catalog,
+				sitePresenter,
+				fs,
+				articleParser,
+				{ type: "tree", old: oldRef.toString(), new: newRef.toString() },
+				oldCatalog,
+				newCatalog,
+			);
+			await catalog.update();
+
+			const res = await gitDiffItemCreator.getDiffItems();
+
+			expect(
+				res.resources.map((r) => ({
+					path: r.filePath.path,
+					title: r.title,
+					files: r.resources?.map((owned) => owned.filePath.path).sort(),
+				})),
+			).toEqual([{ path: ".doc-root.yaml", title: t("forms.catalog-edit-props.name"), files: ["logo.png"] }]);
 		});
 	});
 });

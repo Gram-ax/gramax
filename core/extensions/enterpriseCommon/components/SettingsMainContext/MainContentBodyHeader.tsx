@@ -4,10 +4,10 @@ import { DialogClose } from "@ui-kit/Dialog";
 import { Divider } from "@ui-kit/Divider";
 import { SidebarTrigger, useSidebar } from "@ui-kit/Sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
-import type { MutableRefObject } from "react";
+import type { Ref } from "react";
 
 interface MainContentBodyHeaderProps {
-	headerRef: MutableRefObject<HTMLElement>;
+	headerRef: Ref<HTMLDivElement>;
 }
 
 export const MainContentBodyHeader = (props: MainContentBodyHeaderProps) => {
@@ -31,7 +31,7 @@ export const MainContentBodyHeader = (props: MainContentBodyHeaderProps) => {
 					</TooltipTrigger>
 				</Tooltip>
 				<Divider className="h-5" orientation="vertical" />
-				<div className="flex-1 min-w-0" ref={headerRef as MutableRefObject<HTMLDivElement>}></div>
+				<div className="flex-1 min-w-0" ref={headerRef}></div>
 				<DialogClose asChild>
 					<IconButton className="p-2.5 -ml-1" icon="X" variant="link" />
 				</DialogClose>

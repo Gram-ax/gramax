@@ -93,6 +93,18 @@ afterEach(async () => {
 });
 
 describe("Correctly export", () => {
+	let prevIssueTrackerUrl: string | undefined;
+
+	beforeAll(() => {
+		prevIssueTrackerUrl = process.env.ISSUE_TRACKER_URL;
+		process.env.ISSUE_TRACKER_URL = "https://tracker.example.com/issue";
+	});
+
+	afterAll(() => {
+		if (prevIssueTrackerUrl === undefined) delete process.env.ISSUE_TRACKER_URL;
+		else process.env.ISSUE_TRACKER_URL = prevIssueTrackerUrl;
+	});
+
 	test("Article", async () => {
 		const exportData = await getExportData("category/article/_index.md", false);
 		const filePath = await saveBufferToFile(exportData, "article.docx");

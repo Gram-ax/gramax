@@ -49,10 +49,9 @@ const Step = (props: StepProps): ReactElement => {
 			data-step-id={step.id}
 			id={step.id || undefined}
 		>
-			<div className="mb-2 flex items-start gap-2">
-				<div className="mt-1">
-					<StepNumber current number={props.number ?? context.number} />
-				</div>
+			{/* The same distance as the answers keep from the text: mt-3 there, collapsing with the paragraph's own margin */}
+			<div className="mb-3 flex items-center gap-2">
+				<StepNumber current number={props.number ?? context.number} />
 				<div className="min-w-0 flex-1">
 					{titleSlot ?? (
 						<div className="scenario-step-title text-lg font-semibold text-primary-fg">{step.title}</div>

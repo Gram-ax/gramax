@@ -1,8 +1,8 @@
 import { useCatalogActionsContext } from "@components/Actions/CatalogActions/CatalogActionsContext";
 import CatalogItem from "@components/Actions/CatalogItems/Base";
-import Icon from "@components/Atoms/Icon";
 import { LeftNavigationTab } from "@components/Layouts/LeftNavigationTabs/LeftNavigationTab";
 import t from "@ext/localization/locale/translate";
+import { Icon } from "@ui-kit/Icon";
 import type { ReactNode } from "react";
 
 interface AiPromptItemProps {
@@ -16,7 +16,7 @@ const AiPromptItem = ({ children }: AiPromptItemProps) => {
 		<CatalogItem
 			renderLabel={(Item) => (
 				<Item onSelect={() => onToggleTab(LeftNavigationTab.Prompt)}>
-					<Icon code="square-chevron-right" />
+					<Icon icon="square-chevron-right" />
 					{t("ai.ai-prompts")}
 				</Item>
 			)}

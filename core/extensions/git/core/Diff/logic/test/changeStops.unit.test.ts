@@ -54,13 +54,13 @@ describe("changeStops", () => {
 		expect(stops.filter((stop) => stop.isDeleted)).toHaveLength(1);
 	});
 
-	it("counts a deleted tab once, as the edited tabs block", () => {
+	it("counts a deleted tab once, as a deleted block", () => {
 		const fixture = loadDiffFixtures().find((item) => item.name === "tab-deleted");
 		const before = Node.fromJSON(schema, fixture.before as JSONContent);
 		const after = Node.fromJSON(schema, fixture.after as JSONContent);
 		const stops = changeStops(compareDocuments(before, after, schema, OPTIONS));
 		expect(stops).toHaveLength(1);
-		expect(stops[0].isDeleted).toBe(false);
+		expect(stops[0].isDeleted).toBe(true);
 	});
 
 	it("gives a stop to every mark the gutter draws", () => {

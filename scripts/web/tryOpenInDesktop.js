@@ -15,11 +15,19 @@ void (async () => {
 		}
 	};
 
+	const prefersDesktop = () => {
+		try {
+			return !window.localStorage.getItem("NO_DESKTOP");
+		} catch {
+			return false;
+		}
+	};
+
 	if (
 		typeof window.opener !== "undefined" &&
 		window.location.pathname.length > 1 &&
 		!window.location.search.includes("?web") &&
-		!window.localStorage.getItem("NO_DESKTOP")
+		prefersDesktop()
 	) {
 		// The desktop reads `linkHost` to tell which storage (e.g. which GES Cloud organization) the link belongs to.
 		const linkHost = encodeURIComponent(window.location.hostname);

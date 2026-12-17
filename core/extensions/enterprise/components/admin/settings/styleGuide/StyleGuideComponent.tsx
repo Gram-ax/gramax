@@ -9,6 +9,7 @@ import {
 	type StyleGuideUIContextValue,
 } from "@ext/enterprise/components/admin/settings/styleGuide/helpers/StyleGuideContext";
 import { useTestManager } from "@ext/enterprise/components/admin/settings/styleGuide/helpers/useTestManager";
+import { ServiceUnavailableState } from "@ext/enterprise/components/admin/ui-kit/ServiceUnavailableState";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
 import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
@@ -63,6 +64,13 @@ const StyleGuideComponent = ({ className }: { className?: string }) => {
 		setLocalSettings(checkSettings || { enabled: false, lgt: { rules: [] } });
 	}, [checkSettings, isSaving]);
 
+	const [healthcheckAttempt, setHealthcheckAttempt] = useState(0);
+	const recheckHealth = useCallback(() => {
+		setIsHealthy(null);
+		setHealthcheckAttempt((count) => count + 1);
+	}, []);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: healthcheckAttempt reruns the check on retry
 	useEffect(() => {
 		const runHealthcheck = async () => {
 			try {
@@ -77,7 +85,7 @@ const StyleGuideComponent = ({ className }: { className?: string }) => {
 			}
 		};
 		void runHealthcheck();
-	}, [healthcheckStyleGuide]);
+	}, [healthcheckStyleGuide, healthcheckAttempt]);
 
 	const handleRetry = useCallback(async () => {
 		setError(null);
@@ -217,6 +225,8 @@ const StyleGuideComponent = ({ className }: { className?: string }) => {
 	if (isInitialLoading("styleGuide") || isHealthy === null) return <TabInitialLoader />;
 
 	if (tabError) return <TabErrorBlock code={tabError} onRetry={() => ensureLoaded("styleGuide", true)} />;
+
+	if (isHealthy === false) return <ServiceUnavailableState onRetry={recheckHealth} service="styleguide" />;
 
 	return (
 		<div className={className}>

@@ -129,8 +129,12 @@ export interface WorkspaceConfig {
 		refreshInterval?: number;
 		modules?: ModuleOptions;
 		lfs?: WorkspaceLfsConfig;
+		/** Plugins hidden until GES can sync them again. "all" means the local inventory could not be verified. */
+		pluginSyncFailures?: string[] | "all";
 		/** Hash of the shared text blocks last received from GES; files written by an unsaved edit don't change it. */
 		widgetsHash?: number;
+		widgetResourcesEnabled?: boolean;
+		widgetResourceVersions?: Record<string, Record<string, string>>;
 	};
 	enterpriseCloud?: {
 		widgetStorageConfigured?: boolean;

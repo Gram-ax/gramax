@@ -14,9 +14,9 @@ describe("A closing tag whose opening tag is gone", () => {
 	});
 
 	test.each(["</note>", "{% /cut %}", ":::"])("%s does not stop the article from opening", async (close) => {
-		const { editTree } = await new MarkdownParser().parse(withStrayClose(close));
+		const { tree } = await new MarkdownParser().parse(withStrayClose(close));
 
-		const text = JSON.stringify(editTree);
+		const text = JSON.stringify(tree);
 		expect(text).toContain("Текст");
 		expect(text).toContain("Хвост");
 	});
@@ -39,9 +39,9 @@ describe("A closing tag whose opening tag is gone", () => {
 			"",
 		].join("\n");
 
-		const { editTree } = await new MarkdownParser().parse(content);
+		const { tree } = await new MarkdownParser().parse(content);
 
-		const text = JSON.stringify(editTree);
+		const text = JSON.stringify(tree);
 		expect(text).toContain("Updated upstream");
 		expect(text).toContain("Хвост");
 	});

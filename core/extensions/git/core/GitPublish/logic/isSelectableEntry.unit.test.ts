@@ -18,6 +18,10 @@ describe("isSelectableEntry", () => {
 		expect(isSelectableEntry(entry({ type: "resource", parentPath: { path: null, oldPath: null } }))).toBe(true);
 	});
 
+	test("a settings file goes with its settings row", () => {
+		expect(isSelectableEntry(entry({ type: "resource", ownerPath: ".doc-root.yaml" }))).toBe(false);
+	});
+
 	test("a group is not selected", () => {
 		expect(isSelectableEntry(entry({ type: "node" }))).toBe(false);
 	});

@@ -1,5 +1,5 @@
-import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/NotificationCenterStore";
-import { formatNotificationsCount } from "@ext/enterprise/notifications/center/notificationCenterLogic";
+import { formatNotificationsCount } from "@ext/enterprise/notifications/center/logic/notificationCenterLogic";
+import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
 import type { NotificationsTab } from "@ext/enterprise/notifications/center/types";
 import t from "@ext/localization/locale/translate";
 import { Counter } from "@ui-kit/Counter";

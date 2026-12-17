@@ -30,6 +30,7 @@ export const MemberAccessFields = ({ form, emailField, canManageAdmins, showAcce
 				{emailField}
 
 				<WithTooltip
+					align="end"
 					tooltip={
 						data.isOwner
 							? t("enterprise-cloud.org-settings.users.owner-always-editor-hint")
@@ -60,6 +61,7 @@ export const MemberAccessFields = ({ form, emailField, canManageAdmins, showAcce
 				</WithTooltip>
 
 				<WithTooltip
+					align="end"
 					tooltip={
 						data.isOwner
 							? t("enterprise-cloud.org-settings.users.admin.owner-cant-be-admin-hint")
@@ -83,6 +85,7 @@ export const MemberAccessFields = ({ form, emailField, canManageAdmins, showAcce
 				</WithTooltip>
 
 				<WithTooltip
+					align="end"
 					tooltip={
 						data.isOwner
 							? t("enterprise-cloud.org-settings.users.ai-agent.owner-always-has-access-hint")

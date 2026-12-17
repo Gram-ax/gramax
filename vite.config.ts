@@ -7,6 +7,7 @@ import { createHtmlPlugin } from "vite-plugin-html";
 import { nodePolyfills as polyfills } from "vite-plugin-node-polyfills";
 import env from "./scripts/compileTimeEnv.mjs";
 import isProductionFunc from "./scripts/isProduction.mjs";
+import { asyncContextPlugin } from "./scripts/plugins/asyncContextPlugin";
 import ViteSourceMapUploader from "./scripts/sourceMaps/ViteSourceMapUploader.mjs";
 import { desktopHandoffScript } from "./scripts/web/desktopHandoff";
 
@@ -96,9 +97,6 @@ export default (app: string, htmlPages: string[] = ["index.html"]): UserConfig =
 
 	esbuild: {
 		keepNames: true,
-		supported: {
-			"async-await": false,
-		},
 	},
 
 	plugins: [
@@ -112,6 +110,7 @@ export default (app: string, htmlPages: string[] = ["index.html"]): UserConfig =
 		}),
 		isProduction && process.env.BUGSNAG_API_KEY && process.env.BUILD_VERSION && ViteSourceMapUploader(),
 		createHtmlPlugin(htmlPluginOptions(htmlPages)),
+		asyncContextPlugin(),
 	],
 
 	clearScreen: false,
@@ -166,6 +165,8 @@ export default (app: string, htmlPages: string[] = ["index.html"]): UserConfig =
 		// ES2023 is what WebKit 16.4 runs: the WKWebView of macOS 13.3, the desktop app's minimumSystemVersion.
 		// Below esnext Vite adds an esbuild pass over every chunk (+0.5 GB heap), which only the minified build runs anyway
 		target: isProduction ? "es2023" : "esnext",
+		// Tailwind 4's own browser floor. Prefixes CSS outside Tailwind (`-webkit-user-select` for WebKit): autoprefixer is gone.
+		cssTarget: ["safari16.4", "chrome111", "firefox128"],
 		emptyOutDir: true,
 		modulePreload: true,
 		chunkSizeWarningLimit: 5000,

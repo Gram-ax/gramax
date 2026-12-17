@@ -1,7 +1,7 @@
 import type Context from "@core/Context/Context";
 import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import Permission from "@ext/security/logic/Permission/Permission";
-import { editWorkspaceToolsPermission } from "@ext/security/logic/Permission/Permissions";
+import { configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
 import SecurityRules from "@ext/security/logic/SecurityRules";
 import type User from "@ext/security/logic/User/User";
 import type { Workspace } from "@ext/workspace/Workspace";
@@ -57,10 +57,10 @@ export const getLink = async (
 	return (await ToolsRuntime.find(workspace)?.reader.link(type, id)) ?? null;
 };
 
-/** A read-only app, such as a portal, clones the tools with its own token: only someone who can edit them reloads. */
-export const canEditTools = (workspace: Workspace, user: User): boolean =>
+/** A read-only app, such as a portal, clones the tools with its own token: only a workspace administrator reloads. */
+export const canReloadTools = (workspace: Workspace, user: User): boolean =>
 	!!ToolsRuntime.find(workspace)?.repository &&
-	user.workspacePermission.enough(workspace.path(), editWorkspaceToolsPermission);
+	user.workspacePermission.enough(workspace.path(), configureWorkspacePermission);
 
 export const reload = async (
 	workspace: Workspace,

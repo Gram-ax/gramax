@@ -1,10 +1,10 @@
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
 import t from "@ext/localization/locale/translate";
-import {
-	IconPicker,
-	type IconPickerColor,
-	type OnChangeCallback,
+import type {
+	IconPickerColor,
+	OnChangeCallback,
 } from "@ext/markdown/elements/icon/edit/components/IconPicker/IconPicker";
+import { LazyIconPicker } from "@ext/markdown/elements/icon/edit/components/IconPicker/LazyIconPicker";
 import type { Editor } from "@tiptap/core";
 import { DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
@@ -77,7 +77,7 @@ const IconMenuButton = ({ editor }: IconMenuButtonProps) => {
 				ref={contentRef}
 				sideOffset={8}
 			>
-				<IconPicker className="max-h-96" disable={["file-input"]} onChange={handleChange} size="sm" />
+				<LazyIconPicker className="max-h-96" disable={["file-input"]} onChange={handleChange} size="sm" />
 			</DropdownMenuSubContent>
 		</DropdownMenuSub>
 	);

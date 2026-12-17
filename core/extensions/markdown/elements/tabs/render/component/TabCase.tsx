@@ -142,7 +142,6 @@ export default styled(TabCase)`
 
 	.read {
 		overflow: hidden;
-		text-overflow: ellipsis;
 		white-space: nowrap !important;
 		flex: 1;
 	}

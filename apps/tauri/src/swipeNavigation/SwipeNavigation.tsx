@@ -11,8 +11,8 @@ const ARROW_TRANSLATE: Record<SwipeDirection, string> = {
 const ARROW_CLASS_NAME = [
 	"pointer-events-none fixed top-1/2 z-[var(--z-index-swipe-navigation)] -mt-5 flex size-10 items-center justify-center rounded-full",
 	"bg-secondary-bg text-primary-fg shadow-soft-md opacity-[var(--swipe-progress,0)]",
-	"motion-safe:transition-[translate,opacity,transform,background-color,color] motion-safe:duration-200 motion-safe:ease-out",
-	"motion-safe:data-[state=tracking]:transition-[transform,background-color,color] motion-safe:data-[state=tracking]:duration-200 motion-safe:data-[state=tracking]:ease-out",
+	"motion-safe:transition-[translate,opacity,scale,background-color,color] motion-safe:duration-200 motion-safe:ease-out",
+	"motion-safe:data-[state=tracking]:transition-[scale,background-color,color] motion-safe:data-[state=tracking]:duration-200 motion-safe:data-[state=tracking]:ease-out",
 	"data-[armed=true]:scale-110 data-[armed=true]:bg-primary-accent data-[armed=true]:text-primary-bg",
 	"data-[state=committed]:opacity-0",
 ].join(" ");

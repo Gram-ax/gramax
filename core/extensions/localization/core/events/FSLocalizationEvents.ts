@@ -12,6 +12,7 @@ import { ItemType } from "@core/FileStructue/Item/ItemType";
 import { addExternalItems } from "@ext/localization/core/addExternalItems";
 import { hideUntranslatedItems } from "@ext/localization/core/hideUntranslatedItems";
 import { markUntranslatedItems } from "@ext/localization/core/markUntranslatedItems";
+import { logWarn } from "@ext/loggers/opentelemetry";
 import assert from "assert";
 import type FileStructure from "../../../../logic/FileStructue/FileStructure";
 import type { FSEvents } from "../../../../logic/FileStructue/FileStructure";
@@ -100,16 +101,14 @@ export default class FSLocalizationEvents implements EventHandlerCollection {
 			let dirty = false;
 
 			if (category && !hasLanguage) {
-				const msg = `'${code}' (which is language) exist but catalog not supports that language; adding to .doc-root.yaml`;
-				console.warn(msg);
+				logWarn("language-missing-from-catalog", undefined, { code });
 
 				catalog.props.supportedLanguages.push(code);
 				dirty = true;
 			}
 
 			if (!category && hasLanguage) {
-				const msg = `category associated with '${code}' doesn't exists but catalog still supports that language; removing from .doc-root.yaml`;
-				console.warn(msg);
+				logWarn("language-without-category", undefined, { code });
 
 				catalog.props.supportedLanguages = catalog.props.supportedLanguages.filter((l) => l !== code);
 				dirty = true;
@@ -187,11 +186,8 @@ export default class FSLocalizationEvents implements EventHandlerCollection {
 	}: EventArgs<FSEvents, "item-props-updated">) => {
 		if (!catalog.props.language) return;
 
-		await this._applyAll(catalog, true, originalRef, async (ref, item) => {
-			if (!item) {
-				const msg = `Item '${ref.path.value}' (original was '${originalRef.path.value}') not found`;
-				throw new Error(msg);
-			}
+		await this._applyAll(catalog, false, originalRef, async (_, item) => {
+			if (!item) return;
 
 			setItemProp(item.props, "order", originalItem.order);
 			if (!item.props.title?.trim()) item.props.external = originalItem.props.title;
@@ -207,6 +203,10 @@ export default class FSLocalizationEvents implements EventHandlerCollection {
 				true,
 			);
 		});
+
+		// A missing translation is mirrored from the article as it is now: after a rename it appears under
+		// the new name, so looking for it by the old one finds nothing.
+		await this._applyAll(catalog, true, originalItem.ref, () => {});
 	};
 
 	private _onItemOrderUpdated = async ({

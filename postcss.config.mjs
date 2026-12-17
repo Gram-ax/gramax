@@ -1,11 +1,9 @@
-import { dirname, resolve } from "path";
+import tailwindcss from "@tailwindcss/postcss";
+import { dirname } from "path";
 import { fileURLToPath } from "url";
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
 
 export default {
-	plugins: {
-		tailwindcss: { config: resolve(rootDir, "tailwind.config.js") },
-		autoprefixer: {},
-	},
+	plugins: [tailwindcss({ base: rootDir })],
 };

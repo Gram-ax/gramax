@@ -1,3 +1,6 @@
+import WorkspaceService from "@core-ui/ContextServices/Workspace";
+import { InlineToolbar } from "@ext/markdown/elements/article/edit/helpers/InlineToolbar";
+import imageHandlePaste from "@ext/markdown/elements/image/edit/logic/imageHandlePaste";
 import { validContentNode } from "@ext/workspace/layout/validateContentWidget";
 import { validateWidget } from "@ext/workspace/layout/validateWidget";
 import type { ContentNode, ContentWidgetLayoutItem } from "@ext/workspace/WorkspaceConfig";
@@ -5,13 +8,14 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Editor, getSchema } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import { columnResizingPluginKey } from "prosemirror-tables";
-import { contentExtensions } from "./contentExtensions";
+import { useHomepageLayoutStore } from "../../store/homepageLayoutStore";
+import { getContentExtensions } from "./contentExtensions";
 import { useTextBlockEditor } from "./TextBlockEditorContext";
 import { TextBlockTestHost } from "./TextBlockTestHost";
 import WidgetContentEditor from "./WidgetContentEditor";
 
 test("the widget supports article nodes while rejecting raw HTML component payloads", () => {
-	const schema = getSchema(contentExtensions);
+	const schema = getSchema(getContentExtensions(true));
 	const unsupported = Object.values(schema.nodes)
 		.filter(
 			(type) =>
@@ -60,7 +64,9 @@ test("tabs render without an article and hide editing controls in read mode", as
 jest.mock("@ext/markdown/elements/link/edit/logic/LinkHoverTooltipManager", () => ({
 	LinkHoverTooltipManager: jest.fn(),
 }));
-jest.mock("@ext/markdown/elements/article/edit/helpers/InlineToolbar", () => ({ InlineToolbar: () => null }));
+jest.mock("@ext/markdown/elements/article/edit/helpers/InlineToolbar", () => ({ InlineToolbar: jest.fn(() => null) }));
+jest.mock("@ext/markdown/elements/image/edit/logic/imageHandlePaste");
+afterEach(() => jest.restoreAllMocks());
 jest.mock("@ext/markdown/elements/link/edit/components/LinkMenu/InlineLinkMenu", () => ({
 	InlineLinkMenu: () => null,
 }));
@@ -104,7 +110,7 @@ const widget = (): ContentWidgetLayoutItem => ({
 
 test("mixed content survives serialization and displays in read mode", async () => {
 	const value = widget();
-	const schema = getSchema(contentExtensions);
+	const schema = getSchema(getContentExtensions(true));
 	const doc = Node.fromJSON(schema, value.props.document);
 	doc.check();
 	expect(Node.fromJSON(schema, doc.toJSON()).eq(doc)).toBe(true);
@@ -114,6 +120,59 @@ test("mixed content survives serialization and displays in read mode", async () 
 	expect((await screen.findByAltText("Team")).getAttribute("src")).toBe("blob:picture");
 	expect(screen.getByRole("listitem").textContent).toBe("Start here");
 	expect(screen.getByRole("textbox").getAttribute("contenteditable")).toBe("false");
+});
+
+test("classic GES opens old pictures and blocks attachment paste and drop while preserving pasted text", async () => {
+	jest.spyOn(WorkspaceService, "current").mockReturnValue({
+		path: "workspace",
+		name: "GES",
+		enterprise: { gesUrl: "https://ges.example" },
+	});
+	const value = widget();
+	const view = render(<WidgetContentEditor widget={value} />, { wrapper: TextBlockTestHost });
+	expect(await screen.findByAltText("Team")).toBeTruthy();
+	expect(screen.getByRole("textbox").getAttribute("contenteditable")).toBe("false");
+
+	const update = jest.fn();
+	view.rerender(<WidgetContentEditor edit={{ selected: true, error: null, update }} widget={value} />);
+	expect(await screen.findByAltText("Team")).toBeTruthy();
+	const props = jest.mocked(InlineToolbar).mock.lastCall[0];
+	expect(props.buttons).toEqual({ inlineGroup: { file: false } });
+	const { editor } = props;
+	expect(editor.extensionManager.extensions.map(({ name }) => name)).not.toContain("fileHandler");
+	expect(editor.extensionManager.extensions.map(({ name }) => name)).not.toContain("copyMsO");
+	const textbox = screen.getByRole("textbox");
+	const files = [new File(["png"], "clipboard.png", { type: "image/png" })];
+	expect(fireEvent.paste(textbox, { clipboardData: { files, getData: () => "" } })).toBe(false);
+	expect(
+		fireEvent.paste(textbox, {
+			clipboardData: {
+				files,
+				getData: (type: string) =>
+					type === "text/html" ? '<p><img src="data:image/png;base64,cG5n"></p>' : "",
+			},
+		}),
+	).toBe(false);
+	expect(fireEvent.drop(textbox, { dataTransfer: { files } })).toBe(false);
+	expect(imageHandlePaste).not.toHaveBeenCalled();
+	expect(update).not.toHaveBeenCalled();
+
+	fireEvent.paste(textbox, {
+		clipboardData: {
+			files,
+			getData: (type: string) =>
+				({
+					"text/html":
+						'<p><strong>Pasted text</strong> <gr-file resourcepath="./old.txt">file label</gr-file></p><image-react-component src="./clipboard.png"></image-react-component>',
+					"text/plain": "Pasted text file label",
+				})[type] ?? "",
+		},
+	});
+	expect(screen.getByText("Pasted text").tagName).toBe("STRONG");
+	expect(textbox.textContent).toContain("file label");
+	expect(textbox.querySelector("gr-file")).toBeNull();
+	expect(textbox.querySelectorAll("img")).toHaveLength(1);
+	expect(update).toHaveBeenCalled();
 });
 
 test("changes heading in place and restores externally supplied content", () => {
@@ -184,14 +243,14 @@ test("resizing a table column keeps pointer events away from the widget drag sen
 
 test("article table commands create editable tables that survive save and reload", () => {
 	const editor = new Editor({
-		extensions: contentExtensions,
+		extensions: getContentExtensions(true),
 		content: { type: "doc", content: [{ type: "paragraph" }] },
 	});
 	expect(editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false })).toBe(true);
 	expect(editor.commands.addRowAfter()).toBe(true);
 	const json = editor.getJSON();
 	expect(validateWidget({ ...widget(), props: { document: json as ContentNode } })).toBeNull();
-	const schema = getSchema(contentExtensions);
+	const schema = getSchema(getContentExtensions(true));
 	const restored = Node.fromJSON(schema, json);
 	restored.check();
 	expect(restored.firstChild.type.name).toBe("table");
@@ -261,5 +320,78 @@ describe("a block that ends the document", () => {
 		const captured = renderWith();
 		act(() => captured.editor.view.dispatch(captured.editor.state.tr));
 		expect(captured.editor.state.doc.childCount).toBe(1);
+	});
+});
+
+describe("embedded video pointer events across view and edit modes", () => {
+	const ALLOW_EMBEDDED_POINTER_EVENTS = "[&_.ProseMirror_.focus-pointer-events]:!pointer-events-auto";
+
+	const videoWidget = (): ContentWidgetLayoutItem => ({
+		...widget(),
+		id: "video-pointer-events",
+		props: {
+			document: {
+				type: "doc",
+				content: [
+					{
+						type: "video",
+						attrs: { path: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "" },
+					},
+				],
+			},
+		},
+	});
+
+	afterEach(() => {
+		act(() => useHomepageLayoutStore.setState({ editScope: null }));
+	});
+
+	test("allows clicks on embedded video only outside homepage edit mode", () => {
+		const value = videoWidget();
+		const update = jest.fn();
+
+		const view = render(<WidgetContentEditor widget={value} />, { wrapper: TextBlockTestHost });
+		const editorWrapper = () => view.container.querySelector(".article-body") as HTMLElement;
+
+		// View mode (both own and shared widgets): iframe is inside .ProseMirror and clickable on first click.
+		expect(view.container.querySelector(".ProseMirror .focus-pointer-events")).toBeTruthy();
+		expect(editorWrapper().className.split(/\s+/)).toContain(ALLOW_EMBEDDED_POINTER_EVENTS);
+
+		// Edit mode, shared widget (edit = undefined): pointer-events stay none so dragging works over video.
+		act(() => useHomepageLayoutStore.setState({ editScope: "personal" }));
+		expect(editorWrapper().className.split(/\s+/)).not.toContain(ALLOW_EMBEDDED_POINTER_EVENTS);
+
+		// Edit mode, own widget unselected and selected: override stays off; ProseMirror controls pointer events.
+		view.rerender(<WidgetContentEditor edit={{ selected: false, error: null, update }} widget={value} />);
+		expect(editorWrapper().className.split(/\s+/)).not.toContain(ALLOW_EMBEDDED_POINTER_EVENTS);
+		view.rerender(<WidgetContentEditor edit={{ selected: true, error: null, update }} widget={value} />);
+		expect(editorWrapper().className.split(/\s+/)).not.toContain(ALLOW_EMBEDDED_POINTER_EVENTS);
+
+		// Leaving edit mode restores first-click video interaction.
+		act(() => useHomepageLayoutStore.setState({ editScope: null }));
+		view.rerender(<WidgetContentEditor widget={value} />);
+		expect(editorWrapper().className.split(/\s+/)).toContain(ALLOW_EMBEDDED_POINTER_EVENTS);
+	});
+
+	test("sets data-iseditable only while an editable text widget is selected", () => {
+		const value = videoWidget();
+		const update = jest.fn();
+
+		const view = render(<WidgetContentEditor widget={value} />, { wrapper: TextBlockTestHost });
+		const editorWrapper = () => view.container.querySelector(".article-body") as HTMLElement;
+
+		expect(editorWrapper().getAttribute("data-iseditable")).toBe("false");
+
+		act(() => useHomepageLayoutStore.setState({ editScope: "personal" }));
+		expect(editorWrapper().getAttribute("data-iseditable")).toBe("false");
+
+		view.rerender(<WidgetContentEditor edit={{ selected: false, error: null, update }} widget={value} />);
+		expect(editorWrapper().getAttribute("data-iseditable")).toBe("false");
+
+		view.rerender(<WidgetContentEditor edit={{ selected: true, error: null, update }} widget={value} />);
+		expect(editorWrapper().getAttribute("data-iseditable")).toBe("true");
+
+		view.rerender(<WidgetContentEditor edit={{ selected: false, error: null, update }} widget={value} />);
+		expect(editorWrapper().getAttribute("data-iseditable")).toBe("false");
 	});
 });

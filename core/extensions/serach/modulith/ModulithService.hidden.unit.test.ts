@@ -18,6 +18,7 @@ const makeService = () => {
 	};
 	const storage = { exists: async () => false, read: async () => "", write: async () => undefined };
 	const service = new ModulithService({
+		localClient: {},
 		wm: { current: () => workspace },
 		builtCatalogs: new BuiltCatalogs(storage),
 		caches: new SearchCaches(undefined),

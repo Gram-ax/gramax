@@ -34,7 +34,7 @@ export type ResponsesStreamEvent =
 	| { type: "response.function_call_arguments.delta"; output_index: number; delta: string }
 	| { type: "response.output_item.done"; output_index: number; item: ResponsesOutputItem }
 	| { type: "response.completed" | "response.incomplete" | "response.failed"; response: ResponsesSnapshot }
-	| { type: "error"; message?: string; code?: string };
+	| { type: "error"; message?: string; code?: string; error?: LlmProviderError | null };
 
 export async function* parseResponsesSseEvents(
 	body: ReadableStream<Uint8Array>,

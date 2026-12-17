@@ -37,7 +37,55 @@ async function mapEvents(events: AgentEvent[], catalogName?: string) {
 	return mapper.eventsToMessages(defaultApp, defaultCtx, defaultCommands, events, catalogName);
 }
 
+const STEERED_TURN: AgentEvent[] = [
+	{ type: "user_message", turnId: "turn-1", ts: 1, content: "find docs" },
+	{ type: "assistant_message", turnId: "turn-1", ts: 2, content: "Searching", contentPreview: "Searching" },
+	{
+		type: "tool_call_requested",
+		turnId: "turn-1",
+		ts: 3,
+		toolCallId: "call-1",
+		name: "search_catalogs",
+		arguments: { query: "docs" },
+	},
+	{
+		type: "tool_result",
+		turnId: "turn-1",
+		ts: 4,
+		toolCallId: "call-1",
+		name: "search_catalogs",
+		content: '{"hits":[]}',
+		contentPreview: '{"hits":[]}',
+		fullLength: 11,
+		isError: false,
+	},
+	{ type: "user_message", turnId: "turn-1", ts: 5, content: "only in Gramax" },
+	{ type: "assistant_message", turnId: "turn-1", ts: 6, content: "Found", contentPreview: "Found" },
+	{ type: "turn_finished", turnId: "turn-1", ts: 7, status: "completed" },
+];
+
 describe("mapAgentEventsToChatCompletionMessages", () => {
+	test("a user message pushed into a turn follows its tool results", async () => {
+		expect(await mapEvents(STEERED_TURN)).toEqual([
+			{ role: "system", content: await getSystemPrompt(defaultApp, defaultCtx) },
+			{ role: "user", content: withDate(1, "find docs") },
+			{
+				role: "assistant",
+				content: "Searching",
+				tool_calls: [
+					{
+						id: "call-1",
+						type: "function",
+						function: { name: "search_catalogs", arguments: '{"query":"docs"}' },
+					},
+				],
+			},
+			{ role: "tool", tool_call_id: "call-1", content: '{"hits":[]}' },
+			{ role: "user", content: "only in Gramax" },
+			{ role: "assistant", content: "Found" },
+		]);
+	});
+
 	test("prepends system message and keeps completed tool call pairs", async () => {
 		const events: AgentEvent[] = [
 			{ type: "user_message", turnId: "turn-1", ts: 1, content: "find docs" },

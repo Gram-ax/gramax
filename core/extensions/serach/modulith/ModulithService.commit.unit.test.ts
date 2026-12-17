@@ -4,12 +4,7 @@ import { SearchArticleParser } from "./parsing/SearchArticleParser";
 
 type Internals = { _beginUpdate(): void; _debounceCommitClient(): void };
 
-type Sap = Pick<SearchArticleParser, "withResourceParsingPaused">;
-
-const createService = (
-	localClient: { commit: () => Promise<void> },
-	options: { sap?: Sap; pauseResourceParsingOnCommit?: boolean } = {},
-) =>
+const createService = (localClient: { commit: () => Promise<void> }, options: object = {}) =>
 	new ModulithService({
 		localClient,
 		sap: new SearchArticleParser({} as never),
@@ -67,53 +62,49 @@ describe("Search index saving", () => {
 		expect(localClient.commit).toHaveBeenCalledTimes(2);
 	});
 
-	test("saves without waiting for attachments unless asked to", async () => {
-		const localClient = { commit: jest.fn(async () => {}) };
-		const sap = { withResourceParsingPaused: jest.fn((task) => task()) } as Sap;
-		const service = createService(localClient, { sap });
+	test("finishes a pending save before terminating the index client", async () => {
+		let finishCommit = () => {};
+		const pendingCommit = new Promise<void>((resolve) => (finishCommit = resolve));
+		const localClient = { commit: jest.fn(() => pendingCommit), terminate: jest.fn(async () => {}) };
+		const service = createService(localClient);
 		const internals = service as never as Internals;
 
 		internals._beginUpdate();
 		internals._debounceCommitClient();
-		await jest.advanceTimersByTimeAsync(20 * 1000);
-
-		expect(localClient.commit).toHaveBeenCalledTimes(1);
-		expect(sap.withResourceParsingPaused).not.toHaveBeenCalled();
-	});
-
-	test("saves once the attachments being parsed are done when asked to", async () => {
-		const localClient = { commit: jest.fn(async () => {}) };
-		const sap = { withResourceParsingPaused: jest.fn((task) => task()) } as Sap;
-		const service = createService(localClient, { sap, pauseResourceParsingOnCommit: true });
-		const internals = service as never as Internals;
-
-		internals._beginUpdate();
+		await jest.advanceTimersByTimeAsync(15 * 1000);
 		internals._debounceCommitClient();
-		await jest.advanceTimersByTimeAsync(20 * 1000);
-
-		expect(localClient.commit).toHaveBeenCalledTimes(1);
-		expect(sap.withResourceParsingPaused).toHaveBeenCalledTimes(1);
+		const termination = service.terminate();
+		try {
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(localClient.terminate).not.toHaveBeenCalled();
+		} finally {
+			finishCommit();
+			await termination;
+		}
+		expect(localClient.terminate).toHaveBeenCalledTimes(1);
+		expect(jest.getTimerCount()).toBe(0);
 	});
 
-	test("spaces out saves by how long they take, not by the wait for attachments before them", async () => {
-		const localClient = { commit: jest.fn(() => new Promise<void>((resolve) => setTimeout(resolve, 1000))) };
-		let parsingLeftMs = 60 * 1000;
-		const sap: Sap = {
-			withResourceParsingPaused: async (task) => {
-				await new Promise((resolve) => setTimeout(resolve, parsingLeftMs));
-				parsingLeftMs = 0;
-				return await task();
-			},
+	test("terminates the index client when the pending save fails", async () => {
+		let failCommit = (_: Error) => {};
+		const failingCommit = new Promise<void>((_, reject) => (failCommit = reject));
+		const localClient = {
+			commit: jest.fn().mockReturnValueOnce(failingCommit).mockResolvedValue(undefined),
+			terminate: jest.fn(async () => {}),
 		};
-		const service = createService(localClient, { sap, pauseResourceParsingOnCommit: true });
+		const service = createService(localClient);
 		const internals = service as never as Internals;
 
 		internals._beginUpdate();
 		internals._debounceCommitClient();
-		await jest.advanceTimersByTimeAsync(20 * 1000);
+		await jest.advanceTimersByTimeAsync(15 * 1000);
 		internals._debounceCommitClient();
-		await jest.advanceTimersByTimeAsync(75 * 1000);
+		const termination = service.terminate();
+		failCommit(new Error("disk full"));
 
-		expect(localClient.commit).toHaveBeenCalledTimes(2);
+		await expect(termination).rejects.toThrow("disk full");
+		expect(localClient.terminate).toHaveBeenCalledTimes(1);
+		expect(jest.getTimerCount()).toBe(0);
 	});
 });

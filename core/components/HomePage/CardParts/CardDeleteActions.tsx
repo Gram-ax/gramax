@@ -1,5 +1,4 @@
 import useCatalogDeleteOptions from "@components/Actions/useCatalogDeleteOptions";
-import Icon from "@components/Atoms/Icon";
 import { catalogDeleteConfirm } from "@ext/catalog/actions/propsEditor/components/catalogDeleteConfirm";
 import {
 	useDeleteCatalog,
@@ -8,6 +7,7 @@ import {
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
+import { Icon } from "@ui-kit/Icon";
 
 const CardDeleteActions = ({ catalogLink }: { catalogLink: CatalogLink }) => {
 	const { name } = catalogLink;
@@ -25,7 +25,7 @@ const CardDeleteActions = ({ catalogLink }: { catalogLink: CatalogLink }) => {
 					onConfirm={deleteCatalog}
 					type="danger"
 				>
-					<Icon code="trash" />
+					<Icon icon="trash" />
 					{t("catalog.delete.name")}
 				</ConfirmMenuItem>
 			)}
@@ -35,7 +35,7 @@ const CardDeleteActions = ({ catalogLink }: { catalogLink: CatalogLink }) => {
 					onClick={(e) => e.stopPropagation()}
 					onConfirm={deleteCatalog}
 				>
-					<Icon code="monitor-x" />
+					<Icon icon="monitor-x" />
 					{t("catalog.delete.device.name")}
 				</ConfirmMenuItem>
 			)}
@@ -46,7 +46,7 @@ const CardDeleteActions = ({ catalogLink }: { catalogLink: CatalogLink }) => {
 					onConfirm={deleteFromSpace}
 					type="danger"
 				>
-					<Icon code="trash" />
+					<Icon icon="trash" />
 					{t("catalog.delete.space.name")}
 				</ConfirmMenuItem>
 			)}

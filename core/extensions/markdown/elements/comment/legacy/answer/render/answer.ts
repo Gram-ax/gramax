@@ -7,5 +7,4 @@ export const answer: Schema = {
 		dateTime: { type: String },
 	},
 	selfClosing: false,
-	transform: () => null,
 };

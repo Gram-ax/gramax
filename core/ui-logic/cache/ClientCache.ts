@@ -11,18 +11,24 @@ export enum ClientCacheZone {
 	ViewRenderData = "view-render-data",
 	CatalogLogo = "catalog-logo",
 	QuizUsers = "quiz-users",
+	QuizForms = "quiz-forms",
+	QuizFormAnswers = "quiz-form-answers",
 }
 
 export interface ClientCacheLimits {
 	viewRenderData: number;
 	catalogLogo: number;
 	quizUsers: number;
+	quizForms: number;
+	quizFormAnswers: number;
 }
 
 export interface ClientCacheTtls {
 	viewRenderData: number;
 	catalogLogo: number;
 	quizUsers: number;
+	quizForms: number;
+	quizFormAnswers: number;
 }
 
 type CacheEntry = { state: "pending"; value: Promise<unknown> } | { state: "resolved"; value: unknown };
@@ -33,6 +39,8 @@ const DEFAULT_LIMITS: ClientCacheLimits = {
 	viewRenderData: 100,
 	catalogLogo: 1_000,
 	quizUsers: 50,
+	quizForms: 5,
+	quizFormAnswers: 10,
 };
 
 // A logo that expired would be loaded again by the next card to mount, and the home page remounts its cards on purpose.
@@ -40,6 +48,8 @@ const DEFAULT_TTLS: ClientCacheTtls = {
 	viewRenderData: 5 * 60 * 1_000,
 	catalogLogo: 0,
 	quizUsers: 5 * 60 * 1_000,
+	quizForms: 60 * 1_000,
+	quizFormAnswers: 60 * 1_000,
 };
 
 // A file logo is held as a blob URL, which the browser keeps alive until it is revoked.
@@ -108,6 +118,12 @@ export default class ClientCache {
 			),
 			[ClientCacheZone.CatalogLogo]: createZone(ClientCacheZone.CatalogLogo, max.catalogLogo, ttl.catalogLogo),
 			[ClientCacheZone.QuizUsers]: createZone(ClientCacheZone.QuizUsers, max.quizUsers, ttl.quizUsers),
+			[ClientCacheZone.QuizForms]: createZone(ClientCacheZone.QuizForms, max.quizForms, ttl.quizForms),
+			[ClientCacheZone.QuizFormAnswers]: createZone(
+				ClientCacheZone.QuizFormAnswers,
+				max.quizFormAnswers,
+				ttl.quizFormAnswers,
+			),
 		};
 	}
 

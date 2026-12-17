@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 // biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import BugsnagMessageDetails from "@ext/bugsnag/components/BugsnagMessageDetails";
@@ -10,6 +9,7 @@ import { Button } from "@ui-kit/Button";
 import { CheckboxField } from "@ui-kit/Checkbox";
 import { Dialog, DialogBody, DialogContent } from "@ui-kit/Dialog";
 import { Form, FormField, FormFooter, FormHeader, FormStack } from "@ui-kit/Form";
+import { Icon } from "@ui-kit/Icon";
 import { Textarea } from "@ui-kit/Textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useState } from "react";
@@ -39,7 +39,7 @@ const BugsnagModal = ({ itemLogicPath, onClose }: { itemLogicPath: string; onClo
 
 	const formSubmit = (e) => {
 		void form.handleSubmit((data) => {
-			onSubmit({
+			void onSubmit({
 				description: data.description,
 				bAttach: data.detail,
 			});
@@ -87,7 +87,9 @@ const BugsnagModal = ({ itemLogicPath, onClose }: { itemLogicPath: string; onClo
 										<Tooltip>
 											<TooltipContent>{t("bug-report.this-will-help-us")}</TooltipContent>
 											<TooltipTrigger asChild className="text-gray-500">
-												<Icon code="circle-question-mark" isAction />
+												<span className="action-icon inline-flex">
+													<Icon icon="circle-question-mark" size="em" />
+												</span>
 											</TooltipTrigger>
 										</Tooltip>
 										<BugsnagMessageDetails getDetails={getTechDetails} />

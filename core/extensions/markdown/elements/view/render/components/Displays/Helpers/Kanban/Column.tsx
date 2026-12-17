@@ -1,3 +1,4 @@
+// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import Card from "@ext/markdown/elements/view/render/components/Displays/Helpers/Kanban/Card";
 import { type Column as ColumnType, DragItems } from "@ext/properties/models/kanban";
@@ -34,7 +35,7 @@ const Column = ({ id, name, cards, className, onCardDrop, disabled, updateProper
 			}}
 		>
 			<div className="column-name">
-				<span>{name}</span>
+				<span className="truncate">{name}</span>
 			</div>
 			<div className="column-cards">
 				{cards?.map((card, index) => (
@@ -65,9 +66,6 @@ export default styled(Column)`
 
 		> span {
 			padding: 0.25em 12px;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: clip;
 			max-width: 19em;
 		}
 	}

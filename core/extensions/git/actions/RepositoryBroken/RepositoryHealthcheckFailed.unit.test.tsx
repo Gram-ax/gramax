@@ -1,4 +1,7 @@
-import { RepositoryHealthcheckDialog } from "@ext/git/actions/RepositoryBroken/RepositoryHealthcheckFailed";
+import {
+	RepositoryHealthcheckDialog,
+	visibleCause,
+} from "@ext/git/actions/RepositoryBroken/RepositoryHealthcheckFailed";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Dialog } from "@ui-kit/Dialog";
 
@@ -19,12 +22,21 @@ jest.mock("@ext/localization/locale/translate", () => ({
 	default: (key: string) => key,
 }));
 
-const renderDialog = (onRecover: () => void) => {
+jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+	__esModule: true,
+	default: { value: undefined },
+}));
+
+const renderDialog = (
+	onRecover: () => void,
+	{ cause }: { cause?: Error } = { cause: new Error("failed to lock file") },
+) => {
 	render(
 		<Dialog open>
 			<RepositoryHealthcheckDialog
 				body="Broken history"
-				cause={new Error("failed to lock file")}
+				cause={cause}
 				escapeHatch={{ text: "Download ZIP", onClick: () => {} }}
 				onIgnore={() => {}}
 				onRecover={onRecover}
@@ -54,5 +66,25 @@ describe("RepositoryHealthcheckDialog", () => {
 		const recover = renderDialog(() => {});
 
 		expect(document.activeElement).not.toBe(recover);
+	});
+
+	test("shows no technical details for a cause the installation hides", () => {
+		const hidden = Object.assign(new Error("Repository is broken"), {
+			cause: Object.assign(new Error("failed to lock file"), { stack: undefined }),
+			props: { causeHidden: true },
+		});
+		renderDialog(() => {}, { cause: visibleCause(hidden) });
+
+		expect(screen.queryByText("technical-details")).toBeNull();
+	});
+
+	test("shows the message of a visible cause that has no stack", () => {
+		const shown = Object.assign(new Error("Repository is broken"), {
+			cause: Object.assign(new Error("failed to lock file"), { stack: undefined }),
+		});
+		renderDialog(() => {}, { cause: visibleCause(shown) });
+
+		fireEvent.click(screen.getByText("technical-details"));
+		expect(screen.getByText(/Message: failed to lock file/)).toBeTruthy();
 	});
 });

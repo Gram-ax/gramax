@@ -10,17 +10,14 @@ export class WorkerPool<TWorker extends PoolWorker> {
 	private readonly _lock: SemaphoreLock;
 	private _workerTimers: Map<TWorker, NodeJS.Timeout | null> = new Map();
 	private _idleWorkers: TWorker[] = [];
-	private readonly _taskCounts = new Map<TWorker, number>();
 
 	/**
 	 * @param _idleTimeoutMs an idle worker is terminated after this long; `Infinity` keeps it
-	 * @param maxTasksPerWorker a worker is replaced after this many tasks, which frees whatever its heap has kept
 	 */
 	constructor(
 		maxWorkers: number,
 		private readonly _idleTimeoutMs: number,
 		private readonly _createWorker: () => TWorker | Promise<TWorker>,
-		private readonly _maxTasksPerWorker = Number.POSITIVE_INFINITY,
 	) {
 		this._lock = new SemaphoreLock(maxWorkers);
 	}
@@ -71,11 +68,7 @@ export class WorkerPool<TWorker extends PoolWorker> {
 			if (taskTimeout) clearTimeout(taskTimeout);
 			worker.removeEventListener("error", onWorkerError);
 
-			const tasks = (this._taskCounts.get(worker) ?? 0) + 1;
-			if (!failed && tasks >= this._maxTasksPerWorker) {
-				void this._terminateWorker(worker);
-			} else if (!failed) {
-				this._taskCounts.set(worker, tasks);
+			if (!failed) {
 				this._workerTimers.set(worker, this._startIdleTimer(worker));
 				this._idleWorkers.push(worker);
 			}
@@ -91,7 +84,6 @@ export class WorkerPool<TWorker extends PoolWorker> {
 		}
 
 		this._workerTimers.clear();
-		this._taskCounts.clear();
 		this._idleWorkers = [];
 	}
 
@@ -109,7 +101,6 @@ export class WorkerPool<TWorker extends PoolWorker> {
 
 		await worker.terminate();
 		this._workerTimers.delete(worker);
-		this._taskCounts.delete(worker);
 		this._idleWorkers = this._idleWorkers.filter((x) => x !== worker);
 	}
 }

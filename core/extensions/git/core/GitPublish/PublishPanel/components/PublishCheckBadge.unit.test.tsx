@@ -35,7 +35,7 @@ describe("PublishCheckBadge", () => {
 
 	test("the mark carries the error check's heart before the level marks", () => {
 		const { getByTestId } = render(<PublishCheckBadge problems={[problem("error")]} />);
-		expect(getByTestId("publish-check-badge").firstElementChild?.innerHTML).toContain("heart-pulse");
+		expect(getByTestId("publish-check-badge").firstElementChild?.outerHTML).toContain("heart-pulse");
 	});
 
 	test("the popover is the article's error check: its errors before its warnings", () => {

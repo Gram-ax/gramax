@@ -9,6 +9,7 @@ export interface AgentChatHealthcheckState {
 	status: AgentChatHealthcheckStatus;
 	target?: AgentChatTarget;
 	gesUrl?: string;
+	docportalEnabled?: boolean;
 	reason?: AgentChatHealthcheckReason;
 	models?: AiAgentModel[];
 	modelPickAvailable?: boolean;
@@ -33,4 +34,7 @@ export const useAgentChatNotReady = () =>
 export const setAgentChatHealthcheck = (state: AgentChatHealthcheckState) =>
 	useAgentChatHealthcheckStore.getState().setState(state);
 
-export const recheckAgentChatAvailability = () => setAgentChatHealthcheck({ status: "idle" });
+export const recheckAgentChatAvailability = () => {
+	const { target, docportalEnabled } = useAgentChatHealthcheckStore.getState().state;
+	setAgentChatHealthcheck(target === "docportal" ? { status: "idle", target, docportalEnabled } : { status: "idle" });
+};

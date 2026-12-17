@@ -1,4 +1,5 @@
 import StickyTableWrapper from "@components/StickyWrapper/StickyTableWrapper";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import AggregationFooter from "@ext/markdown/elements/table/edit/components/Helpers/AggregationFooter";
 import ColGroup, { type ColInfo } from "@ext/markdown/elements/table/edit/components/Helpers/ColGroup";
 import type { TableHeaderTypes } from "@ext/markdown/elements/table/edit/model/tableTypes";
@@ -8,6 +9,7 @@ import { TablePropsProvider } from "@ext/markdown/elements/table/render/componen
 import { useFilterAndSortRender } from "@ext/markdown/elements/table/render/components/FilterAndSort/useFilterAndSortRender";
 import reactModifyChildren from "@ext/markdown/elements/table/render/components/reactModifyChildren";
 import TableWrapper from "@ext/markdown/elements/table/render/components/TableWrapper";
+import isTopLevelTable from "@ext/markdown/elements/table/render/logic/isTopLevelTable";
 import markFixedColumns from "@ext/markdown/elements/table/render/logic/markFixedColumns";
 
 import { type ReactElement, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -77,26 +79,27 @@ const Table = (props: TableProps): ReactElement => {
 	const { active, aggregation, tableData } = filterAndSortProps;
 
 	const table = (
-		<table
-			data-focusable="true"
-			data-header={header}
-			ref={ref}
-			style={
-				isPrint
-					? {
-							maxWidth: printColGroupData?.totalTableWidth || "unset",
-							display: "table",
-						}
-					: {}
-			}
-		>
-			{ColGroupComponent}
-			<tbody>
-				{markedFirstRow}
-				{modifiedChildren && markedRows}
-			</tbody>
-			<AggregationFooter aggregation={aggregation} />
-		</table>
+		<BlockFrame asChild>
+			<table
+				data-header={header}
+				ref={ref}
+				style={
+					isPrint
+						? {
+								maxWidth: printColGroupData?.totalTableWidth || "unset",
+								display: "table",
+							}
+						: {}
+				}
+			>
+				{ColGroupComponent}
+				<tbody>
+					{markedFirstRow}
+					{modifiedChildren && markedRows}
+				</tbody>
+				<AggregationFooter aggregation={aggregation} />
+			</table>
+		</BlockFrame>
 	);
 
 	if (isPrint) {
@@ -111,8 +114,7 @@ const Table = (props: TableProps): ReactElement => {
 		const el = ref.current;
 		if (!el) return;
 
-		const wrapper = el.closest('[data-wrapper="table"]');
-		setIsEnabledWrapper(wrapper?.parentElement?.parentElement?.parentElement?.nodeName === "ARTICLE");
+		setIsEnabledWrapper(isTopLevelTable(el));
 	}, []);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected

@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import build from "./buildHandout";
@@ -136,5 +136,27 @@ describeOnPosix("the shell fixture a tester is handed", () => {
 
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain("чужой репозиторий");
+	});
+
+	test("requires --host when --remote is omitted and never calls curl with the token", () => {
+		const fakeBin = join(root, "fake-bin");
+		const marker = join(root, "curl-called");
+		mkdirSync(fakeBin, { recursive: true });
+		const fakeCurl = join(fakeBin, "curl");
+		writeFileSync(fakeCurl, `#!/bin/sh\necho "$@" > "${marker}"\nexit 0\n`);
+		chmodSync(fakeCurl, 0o755);
+
+		const result = spawnSync("bash", [script, "--catalog", join(root, "workspace", "conflict-catalog")], {
+			encoding: "utf8",
+			env: {
+				...process.env,
+				GX_FIXTURE_TOKEN: "secret-internal-token",
+				PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
+			},
+		});
+
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain("--host");
+		expect(existsSync(marker)).toBe(false);
 	});
 });

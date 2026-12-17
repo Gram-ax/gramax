@@ -3,6 +3,7 @@ import PublishButton from "@components/Layouts/CatalogLayout/LeftNavigation/Publ
 import { BranchButton } from "@components/Layouts/CatalogLayout/RightNavigation/BranchButton";
 import { HistoryButton } from "@components/Layouts/CatalogLayout/RightNavigation/HistoryButton";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import useIsOffline from "@ext/errorHandlers/hooks/useIsOffline";
 import Sync from "@ext/git/actions/Sync/components/Sync";
 import t from "@ext/localization/locale/translate";
@@ -12,12 +13,16 @@ import { VIEWPORT_PADDING } from "../../../ui-kit/lib/floating";
 
 interface MobileNavigationBottomProps {
 	closeNavigation: () => void;
+	syncOnly?: boolean;
 }
 
-const MobileNavigationBottom = ({ closeNavigation }: MobileNavigationBottomProps) => {
+const MobileNavigationBottom = ({ closeNavigation, syncOnly = false }: MobileNavigationBottomProps) => {
 	const isOffline = useIsOffline();
 	const { isDocportal } = usePlatform();
 	const isStorageConnected = useIsStorageConnected();
+	const repositoryError = useCatalogPropsStore((state) => state.data?.repositoryError);
+
+	if (syncOnly && (!isStorageConnected || repositoryError)) return null;
 
 	return (
 		<div
@@ -27,10 +32,17 @@ const MobileNavigationBottom = ({ closeNavigation }: MobileNavigationBottomProps
 			style={{ paddingInline: VIEWPORT_PADDING, paddingBottom: VIEWPORT_PADDING }}
 		>
 			{isStorageConnected ? (
-				<GlassToolbar className="relative w-fit max-w-full overflow-visible pr-1">
+				<GlassToolbar
+					className={
+						syncOnly
+							? "relative w-fit max-w-full overflow-visible"
+							: "relative w-fit max-w-full overflow-visible pr-1"
+					}
+					variant={syncOnly ? "single" : "default"}
+				>
 					<Sync disable={isOffline} />
-					<BranchButton disabled={isOffline} iconOnly onToggle={closeNavigation} />
-					{!isDocportal && (
+					{!syncOnly && <BranchButton disabled={isOffline} iconOnly onToggle={closeNavigation} />}
+					{!isDocportal && !syncOnly && (
 						<>
 							<HistoryButton onToggle={closeNavigation} />
 							<GlassToolbarSeparator />

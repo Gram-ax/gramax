@@ -1,4 +1,5 @@
 import GitIndexService from "@core-ui/ContextServices/GitIndexService";
+import { RequestStatus } from "@core-ui/hooks/useApi";
 import SyncService from "@ext/git/actions/Sync/logic/SyncService";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useFloatingPanelStore } from "@ui-kit/FloatingPanel";
@@ -38,6 +39,110 @@ describe("publish healthcheck", () => {
 		renderHook(() => usePublishHealth(true));
 
 		await waitFor(() => expect(mockFetcher).toHaveBeenCalledTimes(1));
+	});
+
+	it("coalesces changes during a running check and resolves recheck with the latest answer", async () => {
+		const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+		let settleFirst: (value: ReturnType<typeof answer>) => void = () => {};
+		let settleLast: (value: ReturnType<typeof answer>) => void = () => {};
+		mockFetcher
+			.mockImplementationOnce(() => new Promise((resolve) => (settleFirst = resolve)))
+			.mockImplementationOnce(() => new Promise((resolve) => (settleLast = resolve)));
+		try {
+			const { result } = renderHook(() => usePublishHealth(true));
+			await waitFor(() => expect(mockFetcher).toHaveBeenCalledTimes(1));
+			let settled = false;
+			let rechecked: ReturnType<typeof result.current.recheck>;
+			act(() => {
+				rechecked = result.current.recheck();
+				void result.current.waitForCurrentCheck().then(() => (settled = true));
+				GitIndexService.events.emitSync("index-changed", { catalogName: "docs", changed: 1 });
+				void SyncService.events.emit("conflict-resolved", {});
+				void SyncService.events.emit("conflict-aborted", {});
+			});
+			expect(mockFetcher).toHaveBeenCalledTimes(1);
+			await act(async () => settleFirst(answer("has-git-conflicts")));
+			await waitFor(() => expect(mockFetcher).toHaveBeenCalledTimes(2));
+			expect(result.current.status).toBe(RequestStatus.Loading);
+			expect(settled).toBe(false);
+			await act(async () => settleLast(answer("ok")));
+			await waitFor(() => expect(settled).toBe(true));
+			await expect(rechecked!).resolves.toEqual({ code: "ok" });
+			expect(result.current.hasGitConflicts).toBe(false);
+			expect(mockFetcher).toHaveBeenCalledTimes(2);
+			expect(warn).not.toHaveBeenCalled();
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("waits even before the queued request has rendered and releases publish on cancellation", async () => {
+		await setPanelOpen(false);
+		let respond: (value: ReturnType<typeof answer>) => void;
+		mockFetcher.mockImplementationOnce(() => new Promise((resolve) => (respond = resolve)));
+		const { result } = renderHook(() => usePublishHealth(true));
+		await expect(result.current.waitForCurrentCheck()).resolves.toBe(true);
+		expect(mockFetcher).not.toHaveBeenCalled();
+
+		let published = false;
+		let completion: Promise<void>;
+		act(() => {
+			void result.current.recheck();
+			completion = result.current.waitForCurrentCheck().then(() => {
+				published = true;
+			});
+		});
+		await waitFor(() => expect(mockFetcher).toHaveBeenCalledTimes(1));
+		expect(published).toBe(false);
+		await act(async () => respond({ ...answer(""), status: 499 }));
+		await completion!;
+		expect(published).toBe(true);
+		expect(mockFetcher).toHaveBeenCalledTimes(1);
+	});
+
+	it("settles a running recheck without starting queued work after unmount", async () => {
+		let settle: (value: ReturnType<typeof answer>) => void = () => {};
+		mockFetcher.mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)));
+		const { result, unmount } = renderHook(() => usePublishHealth(true));
+		await waitFor(() => expect(mockFetcher).toHaveBeenCalledTimes(1));
+		let rechecked: ReturnType<typeof result.current.recheck>;
+		act(() => {
+			rechecked = result.current.recheck();
+		});
+		const waitingToPublish = result.current.waitForCurrentCheck();
+		unmount();
+		settle(answer("ok"));
+		await expect(waitingToPublish).resolves.toBe(false);
+
+		await expect(rechecked!).resolves.toEqual({ code: "ok" });
+		expect(mockFetcher).toHaveBeenCalledTimes(1);
+	});
+
+	it("settles a captured recheck called after unmount without issuing a request", async () => {
+		const { result, unmount } = renderHook(() => usePublishHealth(true));
+		await waitFor(() => expect(result.current.healthcheckPending).toBe(false));
+		const recheck = result.current.recheck;
+		unmount();
+		let settled = false;
+		const completion = Promise.resolve(recheck()).then((answer) => {
+			settled = true;
+			return answer;
+		});
+		await Promise.resolve();
+
+		expect(settled).toBe(true);
+		await expect(completion).resolves.toBeUndefined();
+		expect(mockFetcher).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not start a scheduled check after immediate unmount", async () => {
+		const { unmount } = renderHook(() => usePublishHealth(true));
+		unmount();
+		await act(async () => {
+			await Promise.resolve();
+		});
+
+		expect(mockFetcher).not.toHaveBeenCalled();
 	});
 
 	it("drops the resolve button once a conflict is resolved in the merge window", async () => {

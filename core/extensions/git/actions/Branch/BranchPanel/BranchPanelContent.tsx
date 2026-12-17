@@ -36,8 +36,14 @@ export const BranchPanelContent = ({
 		await refresh();
 	}, [refresh, setIsCreating]);
 
-	const { switchBranch, createBranch, isProcessing, checkoutDialog } = useBranchActions({
-		onSwitched: refresh,
+	const {
+		switchBranch,
+		createBranch,
+		isProcessing,
+		isCreating: isCreatingBranch,
+		switchingBranch,
+		checkoutDialog,
+	} = useBranchActions({
 		onCreated: closeCreateForm,
 	});
 
@@ -57,7 +63,7 @@ export const BranchPanelContent = ({
 		<div className="flex min-h-0 flex-1 flex-col px-2 pb-2">
 			{checkoutDialog}
 			<BranchSearch onChange={setSearchValue} value={searchValue} />
-			{isLoading || isProcessing ? (
+			{isLoading || isCreatingBranch ? (
 				<PanelLoader size="md">{t("loading")}</PanelLoader>
 			) : (
 				<BranchList
@@ -67,6 +73,7 @@ export const BranchPanelContent = ({
 					onRefresh={refresh}
 					onSelect={(branchName) => void switchBranch(branchName)}
 					showMenu={allowActions}
+					switchingBranch={switchingBranch}
 				/>
 			)}
 			{allowCreate && (

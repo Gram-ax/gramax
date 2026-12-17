@@ -62,7 +62,7 @@ describe("A parse whose cached copy is dropped right after it is made", () => {
 
 		const parsed = await parseContent(article, catalog, ctx, app.parser, app.parserContextFactory);
 
-		expect(JSON.stringify(parsed.renderTree)).toContain("Article text");
+		expect(JSON.stringify(parsed.tree)).toContain("Article text");
 		expect(await article.parsedContent.read()).toBeNull();
 	});
 

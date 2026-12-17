@@ -2,7 +2,7 @@
 import tryOpenMergeConflict from "@ext/git/actions/MergeConflictHandler/logic/tryOpenMergeConflict";
 import MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { toast } from "@ui-kit/Toast";
 import { useBranchActions } from "./useBranchActions";
 
@@ -50,10 +50,11 @@ jest.mock("@core-ui/ContextServices/GitIndexService", () => ({
 beforeEach(() => {
 	mockIndex = new Map();
 	jest.clearAllMocks();
+	mockGetMergeData.mockResolvedValue({ ok: true });
 	mockCheckoutBranch.mockResolvedValue({ ok: true, text: async () => "/catalog/article" });
 });
 
-const renderActions = () => renderHook(() => useBranchActions({ onCreated: jest.fn(), onSwitched: jest.fn() }));
+const renderActions = () => renderHook(() => useBranchActions({ onCreated: jest.fn() }));
 
 test("hands the conflict the catalog is left in to the confirm", async () => {
 	const mergeData = {
@@ -119,4 +120,63 @@ test("refuses to switch or branch off while a merge waits to be published", asyn
 
 	expect(mockCheckoutBranch).not.toHaveBeenCalled();
 	expect(toast).toHaveBeenCalledTimes(2);
+});
+
+test("tracks switchingBranch while checkout is in flight and clears it on completion", async () => {
+	let resolveCheckout: (value: { ok: boolean; text: () => Promise<string> }) => void;
+	mockCheckoutBranch.mockImplementation(
+		() =>
+			new Promise((resolve) => {
+				resolveCheckout = resolve;
+			}),
+	);
+
+	const { result } = renderActions();
+	let pendingSwitch: Promise<void>;
+	act(() => {
+		pendingSwitch = result.current.switchBranch("feature");
+	});
+
+	await waitFor(() => expect(result.current.switchingBranch).toBe("feature"));
+	expect(result.current.isCreating).toBe(false);
+	expect(result.current.isProcessing).toBe(true);
+
+	await act(async () => {
+		resolveCheckout({ ok: true, text: async () => "/catalog/article" });
+		await pendingSwitch;
+	});
+
+	expect(result.current.switchingBranch).toBeNull();
+	expect(result.current.isProcessing).toBe(false);
+});
+
+test("ignores concurrent switchBranch calls while a switch is already in flight", async () => {
+	let resolveCheckout: (value: { ok: boolean; text: () => Promise<string> }) => void;
+	mockCheckoutBranch.mockImplementation(
+		() =>
+			new Promise((resolve) => {
+				resolveCheckout = resolve;
+			}),
+	);
+
+	const { result } = renderActions();
+	let firstSwitch: Promise<void>;
+	act(() => {
+		firstSwitch = result.current.switchBranch("feature-a");
+	});
+
+	await waitFor(() => expect(result.current.switchingBranch).toBe("feature-a"));
+
+	await act(async () => {
+		await result.current.switchBranch("feature-b");
+	});
+
+	expect(result.current.switchingBranch).toBe("feature-a");
+	expect(mockCheckoutBranch).toHaveBeenCalledTimes(1);
+	expect(mockCheckoutBranch).toHaveBeenCalledWith("feature-a");
+
+	await act(async () => {
+		resolveCheckout({ ok: true, text: async () => "/catalog/article" });
+		await firstSwitch;
+	});
 });

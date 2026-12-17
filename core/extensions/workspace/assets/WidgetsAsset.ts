@@ -6,7 +6,6 @@ import {
 	isWidgetResourceName,
 	toWidgetResourceName,
 } from "@ext/workspace/layout/widgetFiles";
-import type { WidgetDocument } from "../layout/widgetDocuments";
 import { Asset } from "./Asset";
 
 const FOLDER = new Path("widgets");
@@ -45,28 +44,9 @@ export class WidgetsAsset extends Asset {
 	 * Writes the shared text blocks GES sent and drops the blocks it no longer has. Other files of a block stay:
 	 * one may have been added by an edit not saved yet, and saving the home page prunes the rest.
 	 */
-	async sync(documents: WidgetDocument[], previousIds: string[], keptIds: string[]): Promise<void> {
-		// Check the whole batch before writing: different spellings can name the same file on another client.
-		for (const { id, resources } of documents) {
-			this._checkedId(id);
-			const incoming = new Set<string>();
-			for (const name of Object.keys(resources)) {
-				if (!isWidgetResourceName(name) || incoming.has(name.toLowerCase()))
-					throw new Error(`Widget file name '${name}' is not portable or unique`);
-				incoming.add(name.toLowerCase());
-			}
-		}
-		for (const { id, markdown, resources } of documents) {
-			const incoming = new Set(Object.keys(resources).map((name) => name.toLowerCase()));
-			// GES supplies the saved attachments. Remove stale spellings before writing on Windows too.
-			const aliases = (await this.resourceNames(id)).filter(
-				(name) => incoming.has(name.toLowerCase()) && !Object.hasOwn(resources, name),
-			);
-			await this.deleteResources(id, aliases);
-			for (const [name, data] of Object.entries(resources))
-				await this.setResource(id, name, Buffer.from(data, "base64"));
-			await this.setMarkdown(id, markdown);
-		}
+	async sync(documents: { id: string; markdown: string }[], previousIds: string[], keptIds: string[]): Promise<void> {
+		for (const { id } of documents) this._checkedId(id);
+		for (const { id, markdown } of documents) await this.setMarkdown(id, markdown);
 		const kept = new Set(keptIds);
 		for (const id of previousIds) if (!kept.has(id)) await this.delete(id);
 	}
@@ -130,12 +110,16 @@ export class WidgetsAsset extends Asset {
 	}
 
 	/** Stores a new file under a free name, or finds the same bytes already stored; answers with the name. */
-	async addResource(id: string, wanted: string, data: Buffer): Promise<string> {
+	async addResource(id: string, wanted: string, data: Buffer, sharedNames: string[] = []): Promise<string> {
 		const base = toWidgetResourceName(wanted);
 		const dot = base.lastIndexOf(".");
 		const [stem, extension] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
 		const taken = Array.from(
-			new Set([...(await this.resourceNames(id)), ...((await this.getCloudContent(id))?.resourceNames ?? [])]),
+			new Set([
+				...(await this.resourceNames(id)),
+				...((await this.getCloudContent(id))?.resourceNames ?? []),
+				...sharedNames,
+			]),
 		);
 		const conflicts: string[] = [];
 		for (;;) {

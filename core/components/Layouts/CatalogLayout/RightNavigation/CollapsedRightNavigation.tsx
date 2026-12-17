@@ -36,7 +36,7 @@ const CollapsedPopover = ({ icon, tooltip, children, testId }: CollapsedPopoverP
 						</GlassToolbarToggleButton>
 					</PopoverTrigger>
 				</TooltipTrigger>
-				<TooltipContent focus="high">{tooltip}</TooltipContent>
+				<TooltipContent>{tooltip}</TooltipContent>
 			</Tooltip>
 			<PopoverContent align="end" className={POPOVER_CLASS}>
 				{children}
@@ -61,7 +61,7 @@ export const CollapsedRightNavigation = ({ content }: { content: CollapsedRightN
 							</TooltipTrigger>
 						}
 					/>
-					<TooltipContent focus="high">{viewsTooltip}</TooltipContent>
+					<TooltipContent>{viewsTooltip}</TooltipContent>
 				</Tooltip>
 			)}
 			{showTableOfContents && (
@@ -78,7 +78,7 @@ export const CollapsedRightNavigation = ({ content }: { content: CollapsedRightN
 							</TooltipTrigger>
 						}
 					/>
-					<TooltipContent focus="high">{t("versions.switch")}</TooltipContent>
+					<TooltipContent>{t("versions.switch")}</TooltipContent>
 				</Tooltip>
 			)}
 			{showProperties && (

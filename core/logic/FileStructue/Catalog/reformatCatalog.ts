@@ -61,22 +61,22 @@ export const reformatCatalog = async (
 
 	// Null when the file is already standard: writing it anyway would put every file of the catalog in `git status`.
 	// The body is compared trimmed, so the line break the file has to end with is checked on the file itself.
-	const standardForm = async (article: Article, editTree: JSONContent) => {
-		const content = await formatter.render(editTree, await contextOf(article));
+	const standardForm = async (article: Article, tree: JSONContent) => {
+		const content = await formatter.render(tree, await contextOf(article));
 		if (content !== (await article.getContent())) return content;
 		const file = await article.readFile();
 		return file && !/[^\r\n]\r?\n$/.test(file) ? content : null;
 	};
 
 	// `parseAllItems` swallows what it cannot parse and never reaches the root category or service articles.
-	const editTreeOf = async (article: Article): Promise<JSONContent> => {
+	const treeOf = async (article: Article): Promise<JSONContent> => {
 		const parsed = await article.parsedContent?.read();
-		if (parsed?.editTree) return parsed.editTree;
+		if (parsed?.tree) return parsed.tree;
 
 		try {
 			const context = await contextOf(article);
 			await article.parsedContent.write(async () => parser.parse(await article.getContent(), context));
-			return (await article.parsedContent.read())?.editTree ?? null;
+			return (await article.parsedContent.read())?.tree ?? null;
 		} catch {
 			return null;
 		}
@@ -115,13 +115,13 @@ export const reformatCatalog = async (
 		result.read++;
 		result.tree.read++;
 
-		const editTree = await editTreeOf(article);
-		if (!editTree) {
+		const tree = await treeOf(article);
+		if (!tree) {
 			await skip(article);
 			continue;
 		}
 
-		const content = await standardForm(article, editTree);
+		const content = await standardForm(article, tree);
 		if (content === null) continue;
 
 		result.written++;
@@ -147,13 +147,13 @@ export const reformatCatalog = async (
 			result.read++;
 			count.read++;
 
-			const editTree = await editTreeOf(article);
-			if (!editTree) {
+			const tree = await treeOf(article);
+			if (!tree) {
 				await skip(article, true);
 				continue;
 			}
 
-			const content = await standardForm(article, editTree);
+			const content = await standardForm(article, tree);
 			if (content === null) continue;
 
 			result.written++;
@@ -161,7 +161,7 @@ export const reformatCatalog = async (
 			result.changed.push(await describe(article, true));
 			if (dryRun) continue;
 
-			await provider.updateContent(article.ref.path.name, editTree, formatter, parserContextFactory, parser, ctx);
+			await provider.updateContent(article.ref.path.name, tree, formatter, parserContextFactory, parser, ctx);
 		}
 	}
 

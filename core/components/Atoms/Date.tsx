@@ -5,22 +5,32 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 interface DateProps {
 	date: DateType;
 	tooltipDelay?: TooltipDelayTier;
+	tooltipLabel?: string;
 	className?: string;
 	/** «20.10» instead of the relative time. */
 	short?: boolean;
+	showTime?: boolean;
 }
 
-const Date = ({ date, className, tooltipDelay, short }: DateProps) => {
-	const relativeDate = short
-		? DateUtils.formatDate(date, { day: "2-digit", month: "2-digit" })
-		: DateUtils.getRelativeDateTime(date);
+const Date = ({ date, className, tooltipDelay, tooltipLabel, short, showTime }: DateProps) => {
+	const formattedDate =
+		short || showTime
+			? DateUtils.formatDate(date, {
+					day: "2-digit",
+					month: "2-digit",
+					...(showTime ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : {}),
+				})
+			: DateUtils.getRelativeDateTime(date);
 	const dateViewModel = DateUtils.getDateViewModel(date);
 	return (
 		<Tooltip delay={tooltipDelay}>
 			<TooltipTrigger asChild>
-				<span className={className}>{relativeDate}</span>
+				<span className={className}>{formattedDate}</span>
 			</TooltipTrigger>
-			<TooltipContent>{dateViewModel}</TooltipContent>
+			<TooltipContent>
+				{tooltipLabel && `${tooltipLabel} — `}
+				{dateViewModel}
+			</TooltipContent>
 		</Tooltip>
 	);
 };

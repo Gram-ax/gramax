@@ -22,6 +22,7 @@ export type AgentEvent =
 			openCatalogName?: string;
 			openItemPath?: string;
 			contextDescription?: string;
+			catalogSwitchDescription?: string;
 	  }
 	| {
 			type: "context_compacted";
@@ -80,7 +81,7 @@ export type AgentEvent =
 			refreshPage?: boolean;
 	  }
 	| { type: "turn_retried"; turnId: string; ts: number }
-	| { type: "catalog_snapshot"; turnId: string; ts: number; catalogName: string; content: string }
+	| { type: "catalog_snapshot"; turnId: string; ts: number; catalogName?: string; content: string }
 	| { type: "warning"; turnId: string; ts: number; message: string; warningType: AgentWarningType }
 	| { type: "error"; turnId: string; ts: number; message: string; errorType: AgentErrorType };
 
@@ -92,6 +93,17 @@ export const findLastCatalogSnapshot = (events: AgentEvent[]) =>
 	events.findLast(
 		(event): event is Extract<AgentEvent, { type: "catalog_snapshot" }> => event.type === "catalog_snapshot",
 	);
+
+export const findLastSeenCatalog = (events: AgentEvent[]): { catalogName?: string } | undefined => {
+	for (let i = events.length - 1; i >= 0; i--) {
+		const event = events[i];
+		if (event.type === "catalog_snapshot") return { catalogName: event.catalogName };
+		if (event.type === "user_message" && event.catalogSwitchDescription) {
+			return { catalogName: event.openCatalogName };
+		}
+	}
+	return undefined;
+};
 
 export const findCatalogSnapshot = (events: AgentEvent[]) => {
 	const lastCompactionIndex = events.findLastIndex((event) => event.type === "context_compacted");

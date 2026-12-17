@@ -17,3 +17,19 @@ export const FS_EXCLUDE_CATALOG_NAMES = [
 	".storage",
 	".workspace",
 ];
+
+export const isMarkdown = (name: string): boolean => name.endsWith(".md");
+
+export const DOC_ROOT_FILENAMES = [
+	".doc-root.yaml",
+	".docroot.yaml",
+	".doc-root.yml",
+	".docroot.yml",
+	"doc-root.yaml",
+	"docroot.yaml",
+	"doc-root.yml",
+	"docroot.yml",
+] as const;
+
+export const logicalArticlePath = (path: string): string =>
+	path.replace(/(?:^|\/)_index\.md$/, "").replace(/\.md$/, "");

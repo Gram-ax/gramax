@@ -429,9 +429,29 @@ describe("article/video/getUrl in the desktop", () => {
 			kind: "file" as const,
 			url: "gx-media://localhost/f/id",
 		}));
-		Reflect.set(getUrl, "_app", { ...app, portalMedia: undefined, inAppMedia: { stream, file } });
-		return { ask, stream, file, lfsObjectFile };
+		const getInAppMedia = jest.fn(async () => ({ stream, file }));
+		Reflect.set(getUrl, "_app", { ...app, portalMedia: undefined, getInAppMedia });
+		return { ask, stream, file, lfsObjectFile, getInAppMedia };
 	};
+
+	it("starts the media module for a video, not with the app", async () => {
+		const { ask, getInAppMedia } = await desktop();
+		withVideoOn(new DiskFileProvider(new Path("/data/workspace")));
+		expect(getInAppMedia).not.toHaveBeenCalled();
+
+		await ask(reader());
+
+		expect(getInAppMedia).toHaveBeenCalledTimes(1);
+	});
+
+	it("downloads a video whole when the media module fails to start", async () => {
+		const { ask } = await desktop();
+		const app = Reflect.get(getUrl, "_app");
+		Reflect.set(getUrl, "_app", { ...app, getInAppMedia: async () => undefined });
+		withVideoOn(new DiskFileProvider(new Path("/data/workspace")));
+
+		expect(await ask(reader())).toEqual({ kind: "download" });
+	});
 
 	it("reads a video file on its own disk by ranges through the app's media module, not whole", async () => {
 		const { ask, file } = await desktop();

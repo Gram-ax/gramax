@@ -21,10 +21,32 @@ export const stopAtStepEdge = (editor: Editor, direction: Direction): boolean =>
 	if (!edgeOfStep) return false;
 	const inEdgeBlock = selection.$head.sameParent(edgeOfStep.$head);
 	if (!inEdgeBlock || !view.endOfTextblock(direction)) return false;
-	const outside = backward
-		? Selection.findFrom(state.doc.resolve(around.scenarioPos), -1, true)
-		: Selection.findFrom(state.doc.resolve(around.scenarioPos + around.scenario.nodeSize), 1, true);
-	if (outside) view.dispatch(state.tr.setSelection(outside).scrollIntoView());
+	const boundaryPos = backward ? around.scenarioPos : around.scenarioPos + around.scenario.nodeSize;
+	const boundary = state.doc.resolve(boundaryPos);
+	const parent = boundary.parent;
+	const outside = Selection.findFrom(boundary, backward ? -1 : 1, true);
+	const staysInParent =
+		outside &&
+		(boundary.depth === 0 || (outside.$head.pos >= boundary.start() && outside.$head.pos <= boundary.end()));
+
+	if (staysInParent) {
+		view.dispatch(state.tr.setSelection(outside).scrollIntoView());
+		return true;
+	}
+
+	const paragraphType = state.schema.nodes.paragraph;
+	if (
+		(!backward || parent.type.spec.isolating) &&
+		paragraphType &&
+		parent.canReplaceWith(boundary.index(), boundary.index(), paragraphType)
+	) {
+		const tr = state.tr.insert(boundaryPos, paragraphType.create());
+		tr.setSelection(TextSelection.near(tr.doc.resolve(boundaryPos + 1))).scrollIntoView();
+		view.dispatch(tr);
+		return true;
+	}
+
+	if (outside && !parent.type.spec.isolating) view.dispatch(state.tr.setSelection(outside).scrollIntoView());
 	return true;
 };
 

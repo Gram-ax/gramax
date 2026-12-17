@@ -51,6 +51,8 @@ const clickToolbarButton = async (page: Page, name: string) => {
 		Promise.all(
 			document
 				.getAnimations()
+				// A scroll-driven animation (the text fade) never finishes in time.
+				.filter((animation) => animation.timeline instanceof DocumentTimeline)
 				.filter((animation) => animation.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY)
 				.map((animation) => animation.finished.catch(() => undefined)),
 		),

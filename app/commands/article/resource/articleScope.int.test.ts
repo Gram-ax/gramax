@@ -105,8 +105,8 @@ const parsed = async (catalogName: string, articlePath: string) => {
 /** The address the server gives the page for an image `src`, at any depth of the render tree. */
 const imageOf = (node: unknown, src: string): string | undefined => {
 	if (!node || typeof node !== "object") return;
-	const { name, attributes } = node as { name?: string; attributes?: { src: string; renderSrc?: string } };
-	if (name === "Image" && attributes?.src === src) return attributes.renderSrc;
+	const { type, attrs } = node as { type?: string; attrs?: { src: string; renderSrc?: string } };
+	if (type === "image" && attrs?.src === src) return attrs.renderSrc;
 	for (const value of Object.values(node)) {
 		const found = imageOf(value, src);
 		if (found) return found;
@@ -190,7 +190,7 @@ describe("Files of an article on a portal", () => {
 
 		test("serves a reader of a section the catalog's own fragment a page of it shows, through that page", async () => {
 			const page = await parsed("sect", "sect/open/page.md");
-			const renderSrc = imageOf(page.renderTree, "./frag.png");
+			const renderSrc = imageOf(page.tree, "./frag.png");
 			expect(renderSrc).toBeTruthy();
 
 			expect(await loadByUrl(sectionReader(), renderSrc)).toBe("fragment picture");

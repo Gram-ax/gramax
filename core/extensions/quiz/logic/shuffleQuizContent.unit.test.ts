@@ -1,10 +1,7 @@
-// biome-ignore-all lint/style/useNamingConvention: Markdoc tag protocol field
 import { shuffleQuizContent } from "./shuffleQuizContent";
 
-type TestNode =
-	| string
-	| { type?: string; $$mdtype?: string; name?: string; attrs?: Record<string, unknown>; content?: TestNode[] };
-type TestTree = { children: TestNode[] };
+type TestNode = { type: string; text?: string; attrs?: Record<string, unknown>; content?: TestNode[] };
+type TestTree = { type: string; content: TestNode[] };
 
 const answer = (answerId: string, showIf?: string[]): TestNode => ({
 	type: "questionAnswer",
@@ -13,16 +10,14 @@ const answer = (answerId: string, showIf?: string[]): TestNode => ({
 const question = (id: string, answers: TestNode[], attrs: Record<string, unknown> = {}): TestNode => ({
 	type: "question",
 	attrs: { id, ...attrs },
-	content: [{ $$mdtype: "Tag", name: "p", content: [id] }, ...answers],
+	content: [{ type: "p", content: [{ type: "text", text: id }] }, ...answers],
 });
-const article = (...children: TestNode[]): TestTree => ({ children });
+const article = (...content: TestNode[]): TestTree => ({ type: "article", content });
 
-const contentOf = (node: TestNode) => (typeof node === "string" ? [] : (node.content ?? []));
-const ids = (tree: TestTree) => tree.children.map((node) => (typeof node === "string" ? node : String(node.attrs?.id)));
+const contentOf = (node: TestNode) => node.content ?? [];
+const ids = (tree: TestTree) => tree.content.map((node) => node.text ?? String(node.attrs?.id));
 const answerIds = (node: TestNode) =>
-	contentOf(node).flatMap((child) =>
-		typeof child !== "string" && child.attrs?.answerId ? [String(child.attrs.answerId)] : [],
-	);
+	(node.content ?? []).flatMap((child) => (child.attrs?.answerId ? [String(child.attrs.answerId)] : []));
 
 const reverse = () => {
 	let calls = 0;
@@ -37,18 +32,23 @@ describe("shuffleQuizContent", () => {
 		);
 		const random = jest.fn(() => 0);
 		const result = shuffleQuizContent(tree, false, random);
-		expect(answerIds(result.children[0])).toEqual(["b", "c", "a"]);
-		expect(contentOf(result.children[0])[0]).toBe(contentOf(tree.children[0])[0]);
-		expect(result.children[1]).toBe(tree.children[1]);
+		expect(answerIds(result.content[0])).toEqual(["b", "c", "a"]);
+		expect(contentOf(result.content[0])[0]).toBe(contentOf(tree.content[0])[0]);
+		expect(result.content[1]).toBe(tree.content[1]);
 	});
 
 	test("a ranking with the correct order in the article is always shuffled", () => {
 		const tree = article(question("rank", [answer("a"), answer("b")], { type: "ranking", correctOrder: true }));
-		expect(answerIds(shuffleQuizContent(tree, false, () => 0).children[0])).toEqual(["b", "a"]);
+		expect(answerIds(shuffleQuizContent(tree, false, () => 0).content[0])).toEqual(["b", "a"]);
 	});
 
 	test("moves the questions between their slots and keeps the text between them", () => {
-		const tree = article(question("q1", []), "text", question("q2", []), question("q3", []));
+		const tree = article(
+			question("q1", []),
+			{ type: "text", text: "text" },
+			question("q2", []),
+			question("q3", []),
+		);
 		expect(ids(shuffleQuizContent(tree, true, () => 0))).toEqual(["q2", "text", "q3", "q1"]);
 	});
 

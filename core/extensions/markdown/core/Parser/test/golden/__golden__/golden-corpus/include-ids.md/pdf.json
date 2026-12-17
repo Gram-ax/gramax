@@ -1,0 +1,126 @@
+[
+	{
+		"text": "Heading ids across include",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Heading_ids_across_include"
+	},
+	{
+		"text": [
+			{
+				"text": [
+					{
+						"text": "Setup",
+						"preserveLeadingSpaces": true
+					}
+				],
+				"id": "Heading_ids_across_include_setup"
+			}
+		],
+		"style": "H2",
+		"font": "RobotoRegular",
+		"lineHeight": 1.015,
+		"headlineLevel": 2
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Article setup.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": [
+						{
+							"text": "Same heading",
+							"preserveLeadingSpaces": true
+						}
+					],
+					"id": "Heading_ids_across_include_sameheading"
+				}
+			],
+			"style": "H2",
+			"font": "RobotoRegular",
+			"lineHeight": 1.015,
+			"headlineLevel": 2
+		},
+		{
+			"text": "",
+			"margin": [
+				0,
+				20.002000000000002,
+				0,
+				0
+			]
+		},
+		{
+			"text": [
+				{
+					"text": [
+						{
+							"text": "Setup",
+							"preserveLeadingSpaces": true
+						}
+					],
+					"id": "Heading_ids_across_include_setup1"
+				}
+			],
+			"style": "H2",
+			"font": "RobotoRegular",
+			"lineHeight": 1.015,
+			"headlineLevel": 2
+		},
+		{
+			"text": "",
+			"margin": [
+				0,
+				13.002,
+				0,
+				0
+			]
+		},
+		[
+			{
+				"text": [
+					{
+						"text": "Included setup.",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					}
+				]
+			}
+		]
+	]
+]

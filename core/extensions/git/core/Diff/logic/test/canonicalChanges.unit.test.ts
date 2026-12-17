@@ -1,4 +1,10 @@
-import { createCanonicalChanges, IGNORED_ATTRS, IGNORED_MARKS } from "@ext/git/core/Diff/logic/canonicalChanges";
+import {
+	createCanonicalChanges,
+	DIFF_CONTAINERS,
+	IGNORED_ATTRS,
+	IGNORED_MARKS,
+	PAIR_BY_NODE,
+} from "@ext/git/core/Diff/logic/canonicalChanges";
 import compareDocuments from "@ext/git/core/Diff/logic/compareDocuments";
 import normalizeForDiff from "@ext/git/core/Diff/logic/normalizeForDiff";
 import DocCreator from "@ext/git/core/Diff/logic/test/utils/DocCreator";
@@ -17,6 +23,8 @@ const OPTIONS = {
 	minMatchLength: AppSettings.contentCompare.minMatchLength.default,
 	ignoreMarks: IGNORED_MARKS,
 	ignoreAttrs: IGNORED_ATTRS,
+	containers: DIFF_CONTAINERS,
+	pairBy: PAIR_BY_NODE,
 	normalize: normalizeForDiff,
 };
 const doc = (content: JSONContent[]) => Node.fromJSON(schema, { type: "doc", content });
@@ -126,6 +134,39 @@ describe("canonical change set", () => {
 			expect(changes).toHaveLength(1);
 			expect(changes[0].type).toBe("deleted");
 			expect(changes[0].nodeA?.attrs.content).toEqual(content);
+		});
+	});
+
+	describe("tab pairing by name", () => {
+		const tab = (idx: number, name: string, text: string): JSONContent => ({
+			type: "tab",
+			attrs: { idx, name },
+			content: [DocCreator.p(text)],
+		});
+		const tabs = (...items: JSONContent[]): JSONContent => ({
+			type: "tabs",
+			attrs: { childAttrs: items.map((item) => item.attrs) },
+			content: items,
+		});
+
+		it("pairs rewritten tabs with the same name instead of emitting duplicate deleted and inserted tabs", () => {
+			const shared = tab(2, "Open Source", "Unchanged shared tab content.");
+			const prev = doc([
+				DocCreator.p("Загрузка"),
+				tabs(tab(0, "Облако", "Старый текст."), tab(1, "Энтерпрайз", "Прежнее описание."), shared),
+			]);
+			const next = doc([
+				DocCreator.p("Загрузка"),
+				tabs(
+					tab(0, "Облако", "Совершенно новый абзац."),
+					tab(1, "Энтерпрайз", "Полностью переписано."),
+					shared,
+				),
+			]);
+			const changes = compareDocuments(prev, next, schema, OPTIONS);
+			expect(changes.some((c) => c.nodeA?.type.name === "tab" || c.nodeB?.type.name === "tab")).toBe(false);
+			expect(changes.some((c) => c.type === "deleted" && c.nodeA?.type.name === "paragraph")).toBe(true);
+			expect(changes.some((c) => c.type === "inserted" && c.nodeB?.type.name === "paragraph")).toBe(true);
 		});
 	});
 });

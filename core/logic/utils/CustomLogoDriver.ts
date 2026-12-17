@@ -1,3 +1,4 @@
+import { getBrowserLocalStorage } from "@core/utils/getBrowserLocalStorage";
 import Theme from "@ext/Theme/Theme";
 
 const base64phrase = "data:image/svg+xml;base64,";
@@ -8,7 +9,7 @@ export const svgToBase64 = (data: string) => {
 	return `${base64phrase}${Buffer.from(data).toString("base64")}`;
 };
 
-const getLogoByTheme = (theme: Theme): string | undefined => localStorage.getItem(getLogoKey(theme));
+const getLogoByTheme = (theme: Theme): string | undefined => getBrowserLocalStorage()?.getItem(getLogoKey(theme));
 
 const deleteImage = (theme: Theme): void => {
 	localStorage.removeItem(getLogoKey(theme));

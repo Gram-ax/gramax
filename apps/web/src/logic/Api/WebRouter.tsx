@@ -43,12 +43,16 @@ export default class WebRouter extends Router {
 	}
 
 	async pushPath(path: string, query?: Query, options?: PushPathOptions) {
-		const transformed = this._transform(path);
-		const sticky =
-			options?.keepSticky && !transformed.includes("?")
-				? getStickyParams(transformed, catalogOfPath(this._route))
-				: {};
-		this._setPath(Url.fromBasePath("", transformed, { ...sticky, ...query }).toString(), {
+		const [, pathname, search = "", hash = ""] = /^([^?#]*)(\?[^#]*)?(#[\s\S]*)?$/.exec(path);
+		const transformed = this._transform(pathname);
+		const sticky = options?.keepSticky && !search ? getStickyParams(transformed, catalogOfPath(this._route)) : {};
+		const targetPath = Url.fromBasePath("", transformed).pathname;
+		const extraSearch = Url.from({ pathname: "", query: { ...sticky, ...query } }).toString();
+		const targetSearch =
+			search && extraSearch.length > 1
+				? `${search}${search === "?" ? "" : "&"}${extraSearch.slice(1)}`
+				: search || extraSearch;
+		this._setPath(targetPath + targetSearch + hash, {
 			replace: options?.replace,
 		});
 	}

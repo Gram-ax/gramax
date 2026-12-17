@@ -3,9 +3,13 @@ import { Icon } from "@ui-kit/Icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 
 /** The mark an article wears wherever it is listed while it holds a conflict. */
-export const ConflictIndicator = ({ side = "right" }: { side?: "top" | "right" | "bottom" | "left" }) => {
-	const label = t("git.publish.article-has-conflicts");
-
+export const ConflictIndicator = ({
+	side = "right",
+	label = t("git.publish.article-has-conflicts"),
+}: {
+	side?: "top" | "right" | "bottom" | "left";
+	label?: string;
+}) => {
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild>

@@ -9,7 +9,7 @@ const isTemplateEditableBlock = (selection: Selection) => {
 	);
 
 	if (blockField) {
-		return selection.from >= blockField.start && selection.to <= blockField.start + blockField.node.nodeSize;
+		return selection.from >= blockField.start && selection.to <= blockField.start + blockField.node.content.size;
 	}
 
 	return false;

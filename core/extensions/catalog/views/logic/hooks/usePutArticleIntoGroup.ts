@@ -4,6 +4,7 @@ import applyGroupLevels from "@ext/catalog/views/logic/utils/applyGroupLevels";
 import putArticleIntoGroup, { type GroupLevel } from "@ext/catalog/views/logic/utils/putArticleIntoGroup";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import ErrorCode from "@ext/errorHandlers/model/ErrorCode";
 import { navigationTreeStore } from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
 import type { CategoryLink, ItemLink, NavigationGroupLevel } from "@ext/navigation/NavigationLinks";
 import PropertyServiceProvider from "@ext/properties/components/PropertyService";
@@ -33,7 +34,11 @@ class MoveRejected extends Error {}
 
 const notifyMoveFailed = (error: unknown) => {
 	if (error instanceof MoveRejected) return;
-	ErrorConfirmService.notify(new DefaultError(error instanceof Error ? error.message : String(error)));
+	ErrorConfirmService.notify(
+		new DefaultError(null, error instanceof Error ? error : new Error(String(error)), {
+			errorCode: ErrorCode.CommandFailed,
+		}),
+	);
 };
 
 export const usePutArticleIntoGroup = () => {

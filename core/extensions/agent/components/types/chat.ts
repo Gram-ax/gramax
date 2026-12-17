@@ -2,7 +2,7 @@ import type { AgentBrowserSessionMeta } from "@ext/agent/browser/browserHost";
 import type { AgentErrorType, AgentWarningType } from "@ext/agent/core/agentError";
 import type { ChatAttachment, StoredAttachment } from "@ext/agent/core/attachmentStore";
 import type { AgentEvent, AgentQuote } from "@ext/agent/core/events";
-import type { AgentUsage } from "@ext/agent/core/session";
+import type { AgentUsage, QueuedAgentMessageView } from "@ext/agent/core/session";
 import type { SelectedModel } from "@ext/agent/llm";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
@@ -148,6 +148,7 @@ export type SessionStatePayload = {
 	error?: string;
 	processing?: boolean;
 	events?: AgentEvent[];
+	queue?: QueuedAgentMessageView[];
 	openCatalogName?: string | null;
 	openItemPath?: string | null;
 	cancelled?: boolean;

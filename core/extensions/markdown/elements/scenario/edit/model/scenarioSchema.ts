@@ -8,6 +8,7 @@ const scenarioSchema = {
 	attrs: {
 		title: { default: "" },
 		display: { default: "buttons" },
+		scale: { default: null },
 	},
 };
 

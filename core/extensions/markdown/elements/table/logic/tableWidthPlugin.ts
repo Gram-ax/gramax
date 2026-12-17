@@ -3,10 +3,10 @@ import type MarkdownIt from "markdown-it";
 
 /** `| Элемент {width=180px} |`: the column width is markup in the header cell, read off into an attribute. */
 
-const WIDTH = /\s*\{width=(\d+)px\}\s*$/;
+const WIDTH = /\s*\{width=(\d+(?:\.\d+)?)px\}\s*$/;
 
 const readWidth = (value: string) => {
-	const width = Number(value);
+	const width = Math.round(Number(value));
 	return Number.isSafeInteger(width) && width > 0 ? String(width) : null;
 };
 

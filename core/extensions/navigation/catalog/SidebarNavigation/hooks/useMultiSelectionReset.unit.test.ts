@@ -11,8 +11,10 @@ panel.setAttribute("data-sidebar", "content");
 const container = document.createElement("div");
 const row = document.createElement("button");
 row.setAttribute(NAVIGATION_HOVER_ID_ATTR, "a");
+const insertionLine = document.createElement("div");
+insertionLine.setAttribute("data-sidebar", "sidebar-insertion-line");
 const gap = document.createElement("div");
-container.append(row, gap);
+container.append(row, insertionLine, gap);
 const belowTree = document.createElement("div");
 const control = document.createElement("button");
 panel.append(container, belowTree, control);
@@ -117,6 +119,13 @@ describe("useMultiSelectionReset", () => {
 
 	it("keeps the selection on a press on a control of the panel", () => {
 		press(control, pointerDown());
+
+		expect(selected()).toBe(2);
+	});
+
+	it("keeps the selection on a press on the insertion line between rows", () => {
+		// The line lies over the edges of the rows and passes them a click beside its «+»: a Cmd-click there selects
+		press(insertionLine, pointerDown());
 
 		expect(selected()).toBe(2);
 	});

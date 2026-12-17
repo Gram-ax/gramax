@@ -23,12 +23,29 @@ export const openCatalogMenu = async (page: Page, baseURL: string, title: string
 };
 
 /**
- * The stand clones the role's catalogs on the first sign-in; the card is usable once its menu exists.
- * A reload while that clone runs leaves a broken repository, so the page already home is not reloaded.
+ * The worker keeps its sign-in across files, but the workspace may have been reset: a listed catalog is
+ * not necessarily on the device. Load it before checking deletion of the local copy, without reloading a clone.
  */
 export const openHome = async (page: Page, title: string) => {
-	if (new URL(page.url()).pathname !== "/") await gotoWhenReady(page, "/");
-	await expect(actionsOf(loadedCard(page, title))).toBeAttached({ timeout: CATALOG_OPEN });
+	const isHome = () => new URL(page.url()).pathname === "/";
+	if (!isHome()) await gotoWhenReady(page, "/");
+	const actions = actionsOf(loadedCard(page, title));
+	const load = page
+		.getByRole("group", { name: title, exact: true })
+		.getByRole("button", { name: "Load", exact: true });
+	await expect(actions.or(load)).toBeAttached({ timeout: CATALOG_OPEN });
+	if (await load.isVisible()) {
+		await load.click();
+		await expect
+			.poll(async () => !isHome() || (await actions.count()) > 0, {
+				message: `The loaded catalog "${title}" appears on the home page or opens`,
+				timeout: CATALOG_OPEN,
+			})
+			.toBe(true);
+		// Load can still open the catalog if the clone already exists when the request arrives.
+		if (!isHome()) await gotoWhenReady(page, "/");
+	}
+	await expect(actions).toBeAttached({ timeout: CATALOG_OPEN });
 };
 
 export const openCardMenu = async (page: Page, title: string) => {

@@ -1,6 +1,14 @@
 import type GitMergeResult from "@ext/git/actions/MergeConflictHandler/model/GitMergeResult";
 import GitMergeStatus from "@ext/git/actions/MergeConflictHandler/model/GitMergeStatus";
-import type { MergeResult } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
+import type { MergeResult, SemanticMergeConflictInfo } from "@ext/git/core/GitCommands/LibGit2IntermediateCommands";
+
+const resolvedConflictPath = (r: SemanticMergeConflictInfo): string => {
+	if (r.base && r.mine && r.incoming) {
+		if (r.incoming.path !== r.base.path && r.mine.path === r.base.path) return r.incoming.path;
+		if (r.mine.path !== r.base.path && r.incoming.path === r.base.path) return r.mine.path;
+	}
+	return (r.mine ?? r.incoming ?? r.base).path;
+};
 
 const gitMergeConverter = (mergeResult: MergeResult): GitMergeResult[] => {
 	return mergeResult.map((r) => {
@@ -31,7 +39,7 @@ const gitMergeConverter = (mergeResult: MergeResult): GitMergeResult[] => {
 			incomingChange: r.incomingChange ?? undefined,
 			incomingCommit: r.incomingCommit,
 			mineFallback: r.mine,
-			path: (r.mine ?? r.incoming ?? r.base).path,
+			path: resolvedConflictPath(r),
 			status,
 		};
 	});

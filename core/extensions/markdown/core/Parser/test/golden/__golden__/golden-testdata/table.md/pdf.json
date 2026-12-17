@@ -1,0 +1,541 @@
+[
+	{
+		"text": "Table",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Table"
+	},
+	{
+		"table": {
+			"dontBreakRows": true,
+			"body": [
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Столбец 1",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": true,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Столбец 2",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": true,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Столбец 3",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": true,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				],
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 1",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 1",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 1",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				],
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 2",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 2",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 2",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				]
+			],
+			"widths": [
+				"auto",
+				"auto",
+				"auto"
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"dontBreakRows": true,
+			"body": [
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Объединённая ячейка по горизонтали",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": true,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"colSpan": 2,
+						"alignment": null
+					},
+					null,
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 1 Ячейка 2",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": true,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				],
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 2 Ячейка 1",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 2 Ячейка 2",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 2 Ячейка 3",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							],
+							{
+								"text": "",
+								"margin": [
+									0,
+									10.002,
+									0,
+									0
+								]
+							},
+							{
+								"ul": [
+									{
+										"stack": [
+											[
+												{
+													"text": [
+														{
+															"text": "Объединённая",
+															"lineHeight": 1.35,
+															"preserveLeadingSpaces": true,
+															"fontSize": 12
+														}
+													]
+												}
+											]
+										],
+										"margin": [
+											2,
+											0,
+											0,
+											0
+										]
+									},
+									{
+										"stack": [
+											[
+												{
+													"text": [
+														{
+															"text": "ячейка",
+															"lineHeight": 1.35,
+															"preserveLeadingSpaces": true,
+															"fontSize": 12
+														}
+													]
+												}
+											]
+										],
+										"margin": [
+											2,
+											6,
+											0,
+											0
+										]
+									},
+									{
+										"stack": [
+											[
+												{
+													"text": [
+														{
+															"text": "по вертикали",
+															"lineHeight": 1.35,
+															"preserveLeadingSpaces": true,
+															"fontSize": 12
+														}
+													]
+												}
+											]
+										],
+										"margin": [
+											2,
+											6,
+											0,
+											0
+										]
+									}
+								],
+								"margin": [
+									1,
+									0,
+									0,
+									0
+								]
+							}
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"rowSpan": 2,
+						"alignment": null
+					}
+				],
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 3 Ячейка 1",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Строка 3 Ячейка 2",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"text": " ",
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						]
+					}
+				]
+			],
+			"widths": [
+				"auto",
+				"auto",
+				"auto"
+			]
+		},
+		"layout": {}
+	}
+]

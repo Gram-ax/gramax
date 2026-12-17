@@ -58,7 +58,7 @@ const fragmentIn = async (path: string): Promise<FragmentAttrs> => {
 	const { parser, parserContextFactory } = fixture.app;
 	await parseContent(article, docs, ctx, parser, parserContextFactory);
 	return article.parsedContent.read(
-		(content) => content.editTree.content.find((node) => node.type === "fragment").attrs as FragmentAttrs,
+		(content) => content.tree.content.find((node) => node.type === "fragment").attrs as FragmentAttrs,
 	);
 };
 

@@ -15,7 +15,14 @@ describe("resources of a fragment", () => {
 	afterEach(() => jest.clearAllMocks());
 
 	test("a top-level fragment loads them from the article's catalog", () => {
-		render(createElement(Fragment, { id: "deep", type: "workspace", owner: "tools", content: ["Deep text"] }));
+		render(
+			createElement(Fragment, {
+				id: "deep",
+				type: "workspace",
+				owner: "tools",
+				content: [{ type: "text", text: "Deep text" }],
+			}),
+		);
 
 		expect(resourceArticles()).toEqual([
 			expect.objectContaining({ id: "deep", articleScope: "workspace", articleCatalog: undefined }),

@@ -11,6 +11,7 @@ import getScenarioErrors from "@ext/markdown/elements/scenario/logic/scenarioErr
 import { normalizeDisplay } from "@ext/markdown/elements/scenario/model/normalizeStepAttrs";
 import type { ScenarioDisplay } from "@ext/markdown/elements/scenario/model/types";
 import Scenario from "@ext/markdown/elements/scenario/render/component/Scenario";
+import useIsNodeSelected from "@ext/markdown/elementsUtils/useIsNodeSelected";
 import { NodeSelection } from "@tiptap/pm/state";
 import { NodeViewContent, type NodeViewProps } from "@tiptap/react";
 import { type ReactElement, useCallback, useMemo } from "react";
@@ -48,6 +49,12 @@ const EditScenario = (props: NodeViewProps): ReactElement => {
 		editor.view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)));
 	};
 
+	const selected = useIsNodeSelected(editor, getPos);
+	const setScale = (scale: string | null) => {
+		const pos = getPos();
+		if (typeof pos === "number") editor.view.dispatch(editor.state.tr.setNodeAttribute(pos, "scale", scale));
+	};
+
 	// An attribute step, not a new node: the block stays selected, and so does its toolbar, while the author types.
 	const setTitle = (title: string) => {
 		const pos = getPos();
@@ -64,7 +71,7 @@ const EditScenario = (props: NodeViewProps): ReactElement => {
 				{`${node.attrs.title || t("editor.scenario.scenario-title")} `}
 			</span>
 			<DraftInput
-				className="scenario-title-input col-start-1 row-start-1 w-full min-w-0 bg-transparent text-primary-fg outline-none [font:inherit] placeholder:text-muted"
+				className="scenario-title-input col-start-1 row-start-1 w-full min-w-0 bg-transparent text-primary-fg outline-hidden [font:inherit] placeholder:text-muted"
 				onFocus={selectScenario}
 				onValueChange={setTitle}
 				placeholder={t("editor.scenario.scenario-title")}
@@ -89,7 +96,10 @@ const EditScenario = (props: NodeViewProps): ReactElement => {
 						: undefined
 				}
 				onRunnerChange={onRunnerChange}
+				onScaleChange={editor.isEditable ? setScale : undefined}
 				runner={runner}
+				scale={node.attrs.scale ?? undefined}
+				selected={selected}
 				steps={steps}
 				title={node.attrs.title ?? ""}
 				titleSlot={titleSlot}

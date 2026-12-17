@@ -1,7 +1,8 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
-import type { Link } from "@ext/properties/logic/CatalogLinksProvider";
+import Path from "@core/FileProvider/Path/Path";
+import { type Link, linkedArticles } from "@ext/properties/logic/linkedArticles";
 
 const get: Command<{ ctx: Context; catalogName: string; articlePath: string }, Link[]> = Command.create({
 	path: "catalog/links/backlinks/get",
@@ -9,22 +10,19 @@ const get: Command<{ ctx: Context; catalogName: string; articlePath: string }, L
 	kind: ResponseKind.json,
 
 	async do({ catalogName, articlePath, ctx }) {
-		const { sitePresenterFactory } = this._app;
+		const { sitePresenterFactory, relations } = this._app;
 		const workspace = this._app.wm.current();
 		const catalog = await workspace.getCatalog(catalogName, ctx);
 
 		if (!catalog) return;
-		const provider = catalog.customProviders.linksProvider;
-
-		if (!provider.isParsed) {
-			const sp = sitePresenterFactory.fromContext(ctx);
-			await sp.parseAllItems(catalog);
-		}
-
-		const backlinks = await provider.getArticleBacklinks(articlePath);
-		const formattedBacklinks = await provider.getFormattedLinks(backlinks);
-
-		return formattedBacklinks;
+		const sp = sitePresenterFactory.fromContext(ctx);
+		const parse = sp.parseIfParsable.bind(sp, catalog);
+		const backlinks = await relations.backlinksOf(catalog, new Path(articlePath), parse);
+		return linkedArticles(
+			catalog,
+			backlinks.map((article) => article.ref.path.value),
+			parse,
+		);
 	},
 
 	params(ctx, q) {

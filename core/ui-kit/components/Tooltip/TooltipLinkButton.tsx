@@ -8,10 +8,10 @@ const StyledButton = styled(Button)`
     padding: 0;
     height: auto;
     border-radius: 0;
-    color: hsl(var(--inverse-muted));
+    color: hsl(var(--muted));
 
 	&:hover {
-        color: hsl(var(--inverse-primary-fg));
+        color: hsl(var(--primary-fg));
 	}
 `;
 

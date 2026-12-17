@@ -16,6 +16,7 @@ pub fn opts() -> ScanOpts {
 		max_concurrency: 8,
 		follow_symlinks: false,
 		known_workspace_paths: Vec::new(),
+		known_signatures: Default::default(),
 	}
 }
 

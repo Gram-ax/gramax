@@ -227,6 +227,7 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 		(closePanel = true) => {
 			if (closePanel) setShow(false);
 			diffTreeOidRef.current = null;
+			setLatestCommitOid(null);
 			resetStore();
 			setIsDiffTreeLoading(false);
 			setShowDiff(false);
@@ -237,7 +238,11 @@ export const useRevisionsCatalogTab = ({ show, setShow }: UseRevisionsCatalogTab
 
 	useEffect(() => {
 		const onUpdate: OnBranchUpdateListener = (_, caller) => {
-			const callers = [OnBranchUpdateCaller.Checkout, OnBranchUpdateCaller.Publish];
+			const callers = [
+				OnBranchUpdateCaller.Checkout,
+				OnBranchUpdateCaller.CheckoutToNewCreatedBranch,
+				OnBranchUpdateCaller.Publish,
+			];
 			if (!callers.includes(caller)) return;
 			reset(false);
 		};

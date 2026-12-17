@@ -19,12 +19,8 @@ import { dirname } from "path";
 import type { HtmlData } from "./ArticleTypes";
 import CliUserError from "./CliUserError";
 import { logStep, logStepWithErrorSuppression, logStepWithProgress } from "./cli/utils/logger";
-import {
-	type DirectoryInfoBasic,
-	type FileInfoBasic,
-	InitialDataKeys,
-	type StaticConfig,
-} from "./initialDataUtils/types";
+import { getStaticConfig } from "./getStaticConfig";
+import { type DirectoryInfoBasic, type FileInfoBasic, InitialDataKeys } from "./initialDataUtils/types";
 import renderDescriptionMetaTag from "./renderDescriptionMetaTag";
 import StaticContentCopier, {
 	type CopyTemplatesFunction,
@@ -108,21 +104,12 @@ class StaticSiteBuilder {
 
 		const { fp, app, videos, lfs } = this._params;
 		const directoryCopier = new StaticContentCopier(fp, app, videos, lfs);
-		const { zipFilename } = await logStepWithErrorSuppression("Copying directory", () =>
+		const { zipFilename, catalogFiles } = await logStepWithErrorSuppression("Copying directory", () =>
 			directoryCopier.copyCatalog(catalog, siteRoot, site.name),
 		);
 		const { directoryTree, wordTemplates, pdfTemplates } = await directoryCopier.copyWordTemplates(copyTemplate);
 
 		const aiConfig = this._getStaticPortalAiConfig(aiPublicToken);
-
-		const rendered = await logStepWithErrorSuppression("Rendering HTML pages", () =>
-			new StaticRenderer(this._params.app, {
-				wordTemplates,
-				pdfTemplates,
-				aiEnabled: aiConfig.enabled,
-				advertiseVersions,
-			}).render(catalog, site),
-		);
 
 		const searchDirectoryTree = await logStepWithProgress("Building search index", (onProgress) =>
 			this._createSearchIndexes(catalog, targetDir.join(sitePath), aiConfig.enabled, onProgress),
@@ -148,7 +135,14 @@ class StaticSiteBuilder {
 
 		await this._params.fp.write(targetDir.join(sitePath, new Path(dataJsFilename)), dataJsContent);
 
-		await logStep("Writing rendered HTML files", () =>
+		const rendered = new StaticRenderer(this._params.app, {
+			wordTemplates,
+			pdfTemplates,
+			aiEnabled: aiConfig.enabled,
+			advertiseVersions,
+		}).render(catalog, site);
+
+		await logStepWithErrorSuppression("Rendering HTML pages", () =>
 			this._writingRenderedHtmlFiles(rendered, targetDir, site, dataJsFilename, zipFilename, aiConfig),
 		);
 
@@ -156,6 +150,8 @@ class StaticSiteBuilder {
 		// used to write them there too, only for the unversioned site, built last, to overwrite them.
 		if (baseUrl && !site.prefix.value)
 			await logStep("Creating sitemap.xml & robots.txt", () => this._writeSEOFiles(baseUrl, catalog, targetDir));
+
+		return { catalogFiles };
 	}
 
 	private _createSearchIndexes = async (
@@ -208,7 +204,7 @@ class StaticSiteBuilder {
 	}
 
 	private _writingRenderedHtmlFiles = async (
-		htmlDatas: HtmlData[],
+		htmlDatas: AsyncIterable<HtmlData>,
 		targetDir: Path,
 		site: StaticSite,
 		dataJsFilename: string,
@@ -226,12 +222,7 @@ class StaticSiteBuilder {
 		config.isProduction = true;
 		config.isReadOnly = true;
 
-		const staticConfig: StaticConfig = {
-			...config,
-			versioning: { enabled: false },
-			features: getRawEnabledFeatures(),
-			portalAi: aiConfig,
-		};
+		const staticConfig = getStaticConfig(config, { features: getRawEnabledFeatures(), portalAi: aiConfig });
 
 		const templateHtml = this._params.html
 			.replace(
@@ -292,7 +283,7 @@ class StaticSiteBuilder {
 		if (!isWeb && !site.prefix.value)
 			await this._params.fp.write(targetDir.join(new Path("index.html")), this._getRedirectHTML(site.name));
 
-		for (const htmlData of htmlDatas) await generateHtmlFile(htmlData);
+		for await (const htmlData of htmlDatas) await generateHtmlFile(htmlData);
 	};
 
 	private async _writeSEOFiles(baseUrl: string, catalog: Catalog, targetDir: Path) {

@@ -45,6 +45,7 @@ export const DatePropertyValue = ({ disabled, isAssigned, onDelete, onSubmit, pr
 				{isAssigned && (
 					<div className="border-t p-1">
 						<MenuItem
+							animateIcons
 							className="w-full justify-start gap-2 rounded-lg bg-transparent hover:bg-secondary-bg-hover focus-visible:bg-secondary-bg-hover"
 							onClick={() => {
 								onDelete(property.id);

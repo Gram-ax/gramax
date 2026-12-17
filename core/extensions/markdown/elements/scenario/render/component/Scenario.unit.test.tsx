@@ -1,16 +1,22 @@
-import { buildElementTextIndex } from "@components/Article/SearchHandler/ArticleSearchFragmentHander";
+import { buildElementTextIndex } from "@components/Article/SearchHandler/logic/ArticleSearchFragmentHander";
 import t from "@ext/localization/locale/translate";
 import type { StepAttrs } from "@ext/markdown/elements/scenario/model/types";
 import Scenario from "@ext/markdown/elements/scenario/render/component/Scenario";
 import Step from "@ext/markdown/elements/scenario/render/component/Step";
+import { DEFAULT_MAP_ZOOM, scenarioMapZoom } from "@ext/markdown/elements/scenario/render/logic/scenarioMapViewStore";
 import { scenarioSearchHighlighter } from "@ext/markdown/elements/scenario/render/logic/scenarioSearchHighlighter";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@ui-kit/Tooltip";
+import { renderToString } from "react-dom/server";
 
-jest.mock("@components/Atoms/Icon", () => ({
+jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: () => null,
+	default: { value: { conf: { isReadOnly: true } } },
+}));
+jest.mock("@ui-kit/Icon", () => ({
+	...jest.requireActual("@ui-kit/Icon"),
+	Icon: () => null,
 }));
 
 const steps: StepAttrs[] = [
@@ -35,18 +41,19 @@ const steps: StepAttrs[] = [
 	{ id: "loss", title: "Утеря", choices: [] },
 ];
 
-const renderScenario = (isPrint = false) =>
-	render(
-		<TooltipProvider>
-			<Scenario isPrint={isPrint}>
-				{steps.map((step) => (
-					<Step isPrint={isPrint} key={step.id} {...step}>
-						<p>{`Текст шага ${step.title}`}</p>
-					</Step>
-				))}
-			</Scenario>
-		</TooltipProvider>,
-	);
+const scenario = (isPrint = false) => (
+	<TooltipProvider>
+		<Scenario isPrint={isPrint}>
+			{steps.map((step) => (
+				<Step isPrint={isPrint} key={step.id} {...step}>
+					<p>{`Текст шага ${step.title}`}</p>
+				</Step>
+			))}
+		</Scenario>
+	</TooltipProvider>
+);
+
+const renderScenario = (isPrint = false) => render(scenario(isPrint));
 
 const visibleStep = (container: HTMLElement) =>
 	[...container.querySelectorAll<HTMLElement>(".scenario-steps > .scenario-step:not(.hidden)")].map(
@@ -213,6 +220,89 @@ describe("Scenario on the portal", () => {
 			link.getAttribute("href"),
 		);
 		expect(links).toEqual(["#reason", "#search", "#reason", "#loss", "#type"]);
+	});
+});
+
+describe("Scenario map size", () => {
+	const mapShare = (container: HTMLElement) =>
+		container.querySelectorAll<HTMLElement>("[data-panel-size]")[1].getAttribute("data-panel-size");
+	const resizer = (container: HTMLElement) =>
+		container.querySelector<HTMLElement>("[data-qa='qa-scenario-map-resizer']");
+
+	beforeEach(() => {
+		localStorage.clear();
+		scenarioMapZoom.setState({ zoom: DEFAULT_MAP_ZOOM });
+	});
+
+	test("The kit's handle between the steps and the map widens the map up to its limit; a double click returns it", () => {
+		const { container } = renderScenario();
+		expect(mapShare(container)).toBe("45.0");
+		fireEvent.keyDown(resizer(container), { key: "ArrowLeft" });
+		expect(mapShare(container)).toBe("55.0");
+		fireEvent.keyDown(resizer(container), { key: "ArrowLeft" });
+		expect(mapShare(container)).toBe("60.0");
+		fireEvent.doubleClick(resizer(container));
+		expect(mapShare(container)).toBe("45.0");
+	});
+
+	test("A reader gets no handle to resize the block", () => {
+		const { container } = renderScenario();
+		expect(container.querySelector("[data-testid='component-resizer']")).toBeNull();
+	});
+
+	const widenAndZoomIn = async () => {
+		const first = renderScenario();
+		await waitFor(() => expect(mapSteps(first.container)).toHaveLength(4));
+		fireEvent.keyDown(resizer(first.container), { key: "ArrowLeft" });
+		fireEvent.click(
+			within(first.container.querySelector(".scenario-map")).getByRole("button", {
+				name: t("editor.scenario.map-zoom-in"),
+			}),
+		);
+		// The kit saves the split a moment after it moves.
+		await waitFor(() => expect(localStorage.getItem("react-resizable-panels:scenario-map")).toContain("55"));
+		first.unmount();
+	};
+
+	test("The width and the scale of the map stay for the next scenario", async () => {
+		const width = jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(200);
+		const height = jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+		try {
+			await widenAndZoomIn();
+
+			const { container } = renderScenario();
+			await waitFor(() => expect(mapSteps(container)).toHaveLength(4));
+			expect(mapShare(container)).toBe("55.0");
+			const layer = container.querySelector<HTMLElement>(".scenario-map-canvas > div > div").style.transform;
+			expect(layer).toContain(`scale(${DEFAULT_MAP_ZOOM * 1.25})`);
+		} finally {
+			width.mockRestore();
+			height.mockRestore();
+		}
+	});
+
+	test("The server's markup hydrates as it is, whatever width and scale the reader saved", async () => {
+		const width = jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(200);
+		const height = jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+		const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			// The server knows no reader: it draws the default width and scale.
+			const container = document.createElement("div");
+			container.innerHTML = renderToString(scenario());
+			await widenAndZoomIn();
+			errors.mockClear();
+
+			document.body.appendChild(container);
+			const hydrated = render(scenario(), { container, hydrate: true });
+			await waitFor(() => expect(mapShare(hydrated.container)).toBe("55.0"));
+			expect(
+				errors.mock.calls.map(([message]) => String(message)).filter((m) => /did not match|hydrat/i.test(m)),
+			).toEqual([]);
+		} finally {
+			errors.mockRestore();
+			width.mockRestore();
+			height.mockRestore();
+		}
 	});
 });
 

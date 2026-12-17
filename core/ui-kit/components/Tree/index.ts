@@ -6,6 +6,7 @@ export {
 	TreeIcon,
 	TreeIndicator,
 	TreeIndicatorBar,
+	TreeLabel,
 	TreeMeta,
 	TreeSpacer,
 	TreeTitle,

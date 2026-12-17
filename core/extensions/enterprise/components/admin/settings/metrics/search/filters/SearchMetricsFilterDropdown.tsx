@@ -1,6 +1,6 @@
 import FilterDropdownTrigger from "@ext/enterprise/components/admin/settings/metrics/components/filters/FilterDropdownTrigger";
 import FilterMultiSelectSubmenu from "@ext/enterprise/components/admin/settings/metrics/components/filters/FilterMultiSelectSubmenu";
-import type { PaginatedItemsResponse } from "@ext/enterprise/components/admin/settings/metrics/components/filters/hooks/useInfiniteSelectList";
+import { useMetricsUserOptions } from "@ext/enterprise/components/admin/settings/metrics/components/filters/hooks/useMetricsUserOptions";
 import { useSearchMetricsCatalogLabels } from "@ext/enterprise/components/admin/settings/metrics/search/filters/useSearchMetricsCatalogLabels";
 import type {
 	GetSearchMetricsCatalogs,
@@ -40,13 +40,7 @@ const SearchMetricsFilterDropdown: FC<SearchMetricsFilterDropdownProps> = ({
 		[loadLabels, selectedCatalogs],
 	);
 
-	const userFetcher = useCallback(
-		async (search?: string, limit?: number, cursor?: number): Promise<PaginatedItemsResponse | null> => {
-			const result = await getMetricsUsers(search, limit, cursor);
-			return result ? { items: result.users, hasMore: result.hasMore, nextCursor: result.nextCursor } : null;
-		},
-		[getMetricsUsers],
-	);
+	const users = useMetricsUserOptions(getMetricsUsers, selectedUserEmails);
 
 	const handleUserToggle = useCallback(
 		(email: string) =>
@@ -89,12 +83,13 @@ const SearchMetricsFilterDropdown: FC<SearchMetricsFilterDropdownProps> = ({
 				/>
 				<FilterMultiSelectSubmenu
 					clearText={t("metrics.filters.users.clear-selection")}
-					fetchItems={userFetcher}
+					fetchItems={users.fetchItems}
 					icon="users"
 					label={t("metrics.filters.users.users-filter")}
 					noResultsText={t("metrics.filters.users.no-users-found")}
 					onClear={() => onUserChange([])}
 					onToggle={handleUserToggle}
+					renderItem={users.renderItem}
 					searchPlaceholder={t("metrics.filters.users.search-users")}
 					selected={selectedUserEmails}
 				/>

@@ -8,6 +8,7 @@ import Card from "./Card";
 
 const mockCancelClone = jest.fn();
 const mockRemoveFailedClone = jest.fn();
+const mockShowCloneError = jest.fn();
 let mockCanManageClone = false;
 let mockCanCloneAvailable = false;
 let mockCardState: { state: CardState; isCloning: boolean; error: DefaultError | null };
@@ -44,7 +45,7 @@ jest.mock("@components/HomePage/CardParts/CardError", () => {
 	const { createElement } = require("react");
 	const { ProgressIconButton } = require("@ui-kit/Button");
 	return {
-		useCardError: () => ({ onClick: mockRemoveFailedClone }),
+		useCardError: () => ({ showError: mockShowCloneError, remove: mockRemoveFailedClone }),
 		// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 		__esModule: true,
 		default: ({ onRemove }: { onRemove?: () => void }) =>
@@ -52,7 +53,7 @@ jest.mock("@components/HomePage/CardParts/CardError", () => {
 				"div",
 				null,
 				createElement("span", null, "git.clone.error.title"),
-				onRemove && createElement(ProgressIconButton, { icon: "circle-x", onClick: onRemove, size: "sm" }),
+				onRemove && createElement(ProgressIconButton, { icon: "x", onClick: onRemove, size: "sm" }),
 			),
 	};
 });
@@ -119,6 +120,7 @@ describe("A catalog card on DocPortal", () => {
 	beforeEach(() => {
 		mockCancelClone.mockClear();
 		mockRemoveFailedClone.mockClear();
+		mockShowCloneError.mockClear();
 		mockCanCloneAvailable = false;
 	});
 
@@ -148,6 +150,7 @@ describe("A catalog card on DocPortal", () => {
 			expect(screen.getByText("git.clone.error.title")).toBeTruthy();
 			expect(controls()).toEqual([]);
 			fireEvent.click(container.querySelector("[data-card]"));
+			expect(mockShowCloneError).not.toHaveBeenCalled();
 			expect(mockRemoveFailedClone).not.toHaveBeenCalled();
 		});
 	});
@@ -174,12 +177,13 @@ describe("A catalog card on DocPortal", () => {
 			expect(controls().map((button) => button.textContent)).toEqual(["retry or remove"]);
 		});
 
-		test("drops the failed clone from its card", () => {
+		test("shows the failed clone's error from its card and keeps the card", () => {
 			const { container } = renderCard("clone-error", true);
 
 			fireEvent.click(container.querySelector("[data-card]"));
 
-			expect(mockRemoveFailedClone).toHaveBeenCalledTimes(1);
+			expect(mockShowCloneError).toHaveBeenCalledTimes(1);
+			expect(mockRemoveFailedClone).not.toHaveBeenCalled();
 		});
 
 		test("drops the failed clone from the button in its footer", () => {
@@ -188,8 +192,8 @@ describe("A catalog card on DocPortal", () => {
 			expect(controls()).toHaveLength(1);
 			fireEvent.click(controls()[0]);
 
-			// The click also bubbles to the card, which drops the clone too, so the count is not pinned.
-			expect(mockRemoveFailedClone).toHaveBeenCalled();
+			// The mocked footer does not stop the click as `CardError` does, so the card's own handler is not pinned.
+			expect(mockRemoveFailedClone).toHaveBeenCalledTimes(1);
 		});
 	});
 });

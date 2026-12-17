@@ -1,28 +1,7 @@
-import Icon from "@components/Atoms/Icon";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import ButtonLink from "@components/Molecules/ButtonLink";
-import { css } from "@emotion/react";
-import styled from "@emotion/styled";
-
-export const Header = styled.span<{ styles?: string; chevron?: boolean }>`
-	${({ styles }) => styles || ""}
-	display: flex;
-	align-items: center;
-	justify-content: center;
-
-	> div:first-of-type {
-		flex: 1;
-		${({ chevron }) =>
-			chevron
-				? css`
-						cursor: pointer;
-				  `
-				: css`
-						pointer-events: none;
-				  `}
-		text-transform: uppercase;
-	}
-`;
+import { cn } from "@core-ui/utils/cn";
+import { Icon } from "@ui-kit/Icon";
 
 export type SectionProps = {
 	title: string;
@@ -31,25 +10,12 @@ export type SectionProps = {
 	isLoading?: boolean;
 	isNotLoaded?: boolean;
 	onHeaderClick?: () => void;
-	headerStyles?: string;
+	headerClassName?: string;
 	chevron?: boolean;
 
 	right?: React.ReactNode;
 	children: React.ReactNode;
 };
-
-const Wrapper = styled.div`
-	margin: 1.15em 0;
-`;
-
-const Content = styled.div<{ hidden?: boolean }>`
-	display: ${({ hidden }) => (hidden ? "none" : "block")};
-`;
-
-const ShiftedIcon = styled(Icon)`
-	margin-left: -1em;
-	font-size: 1rem;
-`;
 
 const Section = (props: SectionProps) => {
 	const {
@@ -61,13 +27,21 @@ const Section = (props: SectionProps) => {
 		children,
 		isLoading,
 		isNotLoaded,
-		headerStyles,
+		headerClassName,
 	} = props;
 
 	return (
-		<Wrapper>
-			<Header chevron={chevron} styles={headerStyles}>
-				{chevron && <ShiftedIcon code={isCollapsed || isNotLoaded ? "chevron-right" : "chevron-down"} />}
+		<div className="my-[1.15em]">
+			<span
+				className={cn(
+					"flex items-center justify-center [&>div:first-of-type]:flex-1 [&>div:first-of-type]:uppercase",
+					chevron ? "[&>div:first-of-type]:cursor-pointer" : "[&>div:first-of-type]:pointer-events-none",
+					headerClassName,
+				)}
+			>
+				{chevron && (
+					<Icon className="-ml-4" icon={isCollapsed || isNotLoaded ? "chevron-right" : "chevron-down"} />
+				)}
 				<ButtonLink
 					iconStyle={{ fontSize: "1rem", marginLeft: "-0.4rem", marginRight: "-0.3rem" }}
 					onClick={onHeaderClick}
@@ -75,9 +49,9 @@ const Section = (props: SectionProps) => {
 					text={title}
 				/>
 				{right}
-			</Header>
-			<Content hidden={isCollapsed}>{children}</Content>
-		</Wrapper>
+			</span>
+			<div hidden={isCollapsed}>{children}</div>
+		</div>
 	);
 };
 

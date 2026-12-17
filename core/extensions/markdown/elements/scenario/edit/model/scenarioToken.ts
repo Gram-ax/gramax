@@ -4,8 +4,12 @@ import { normalizeDisplay } from "@ext/markdown/elements/scenario/model/normaliz
 const scenarioToken = {
 	block: "scenario",
 	getAttrs: (tok) => {
-		const { title, display } = tokenAttrs(tok);
-		return { title: typeof title === "string" ? title : "", display: normalizeDisplay(display) };
+		const { title, display, scale } = tokenAttrs(tok);
+		return {
+			title: typeof title === "string" ? title : "",
+			display: normalizeDisplay(display),
+			scale: typeof scale === "string" && scale ? scale : null,
+		};
 	},
 };
 

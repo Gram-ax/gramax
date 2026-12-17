@@ -7,7 +7,7 @@ type FakeTextItem = { str: string; hasEOL: boolean };
 let mockPages: FakeTextItem[][] = [];
 const mockDestroy = jest.fn(async () => {});
 
-jest.mock("@app/resolveModule/frontend", () => ({
+jest.mock("@app/resolveModule/backend", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
 	default: () => async () => ({

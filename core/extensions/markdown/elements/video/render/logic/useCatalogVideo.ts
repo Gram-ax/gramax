@@ -1,3 +1,8 @@
+import { WidgetResourceUnavailableError } from "@core-ui/ContextServices/ResourceService/errors";
+import {
+	type ResourceVideoStream,
+	useResourceStore,
+} from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
 import useCatalogVideoRequests from "@ext/markdown/elements/video/render/logic/useCatalogVideoRequests";
 import videoLinkAnswers from "@ext/markdown/elements/video/render/logic/videoLinkAnswers";
 import { forgetVideoSource } from "@ext/markdown/elements/video/render/logic/videoSourceCache";
@@ -7,14 +12,14 @@ import { type SyntheticEvent, useCallback, useEffect, useRef, useState } from "r
 
 export type CatalogVideoState =
 	| { status: "resolving" }
-	| { status: "idle"; source: VideoSource }
+	| { status: "idle"; source: VideoSource; stream?: ResourceVideoStream }
 	| { status: "preparing" }
 	| { status: "preparing-stream"; url: string; statusUrl: string; progress?: number }
-	| { status: "ready"; src: string; autoPlay: boolean }
-	| { status: "checking"; src: string }
+	| { status: "ready"; src: string; autoPlay: boolean; stream?: ResourceVideoStream }
+	| { status: "checking"; src: string; stream?: ResourceVideoStream; unplayable?: boolean }
 	| { status: "denied" }
 	| { status: "missing" }
-	| { status: "unavailable" }
+	| { status: "unavailable"; retryInHomeStatus?: boolean; stream?: ResourceVideoStream }
 	| { status: "unsupported" }
 	| { status: "failed" };
 
@@ -26,18 +31,30 @@ const isRenewedLately = (renewedAt: number) => Date.now() - renewedAt < RENEWAL_
 export const withPreviewFrame = (url: string): string => `${url}#t=0.1`;
 
 // A seek hides the cover: a video that has one shows it, not the first frame.
-const playerOf = (url: string, autoPlay: boolean, firstFrame: boolean): CatalogVideoState => ({
+const playerOf = (
+	url: string,
+	autoPlay: boolean,
+	firstFrame: boolean,
+	stream?: ResourceVideoStream,
+): CatalogVideoState => ({
 	status: "ready",
 	src: autoPlay || !firstFrame ? url : withPreviewFrame(url),
 	autoPlay,
+	...(stream && { stream }),
 });
 
-const stateOfSource = (source: VideoSource, wantsPlayback: boolean, firstFrame: boolean): CatalogVideoState => {
+const stateOfSource = (
+	source: VideoSource,
+	wantsPlayback: boolean,
+	firstFrame: boolean,
+	stream?: ResourceVideoStream,
+): CatalogVideoState => {
+	if (stream && !wantsPlayback) return { status: "idle", source, stream };
 	if (source.kind === "ticket") {
 		if (source.prepareOnPlay && !wantsPlayback) return { status: "idle", source };
 		return { status: "preparing-stream", url: source.url, statusUrl: source.statusUrl };
 	}
-	if (source.kind === "file") return playerOf(source.url, wantsPlayback, firstFrame);
+	if (source.kind === "file") return playerOf(source.url, wantsPlayback, firstFrame, stream);
 	if (source.kind === "download") return wantsPlayback ? { status: "preparing" } : { status: "idle", source };
 	return { status: source.kind };
 };
@@ -63,6 +80,7 @@ const useObjectUrl = () => {
 
 const useCatalogVideo = (path: string, hasCover: boolean) => {
 	const requests = useCatalogVideoRequests(path);
+	const hasAttachment = useResourceStore((state) => Boolean(state.data?.[path]));
 	const { create: createObjectUrl, isOwn: isOwnObjectUrl } = useObjectUrl();
 	const [state, setState] = useState<CatalogVideoState>({ status: "resolving" });
 	const [generation, setGeneration] = useState(0);
@@ -84,11 +102,11 @@ const useCatalogVideo = (path: string, hasCover: boolean) => {
 		setState({ status: "resolving" });
 		void requests
 			.getUrl(controller.signal)
-			.catch(() => ({ source: { kind: "unavailable" }, fromCache: false }) as const)
-			.then(({ source, fromCache }) => {
+			.catch(() => ({ source: { kind: "unavailable" }, fromCache: false, stream: undefined }) as const)
+			.then(({ source, fromCache, stream }) => {
 				if (controller.signal.aborted) return;
 				linkFromCache.current = fromCache;
-				setState(stateOfSource(source, wantsPlayback.current, firstFrame));
+				setState(stateOfSource(source, wantsPlayback.current, firstFrame, stream));
 			});
 		return () => controller.abort();
 	}, [requests, generation, createObjectUrl, firstFrame]);
@@ -98,6 +116,30 @@ const useCatalogVideo = (path: string, hasCover: boolean) => {
 		forgetVideoSource(requests.key);
 		setGeneration((value) => value + 1);
 	}, [requests.key]);
+
+	const unavailableStream = state.status === "unavailable" ? state.stream : undefined;
+	useEffect(() => {
+		if (!unavailableStream) return;
+		const controller = new AbortController();
+		unavailableStream.setRetry(async () => {
+			const status = await unavailableStream.check(controller.signal);
+			if (controller.signal.aborted || status === "unavailable") return;
+			setState(
+				status === "available"
+					? playerOf(unavailableStream.url, wantsPlayback.current, firstFrame, unavailableStream)
+					: { status },
+			);
+		});
+		return () => {
+			controller.abort();
+			unavailableStream.setRetry();
+		};
+	}, [unavailableStream, firstFrame]);
+
+	const retryDownload = state.status === "unavailable" && state.retryInHomeStatus && !state.stream;
+	useEffect(() => {
+		if (retryDownload && hasAttachment) setState({ status: "preparing" });
+	}, [retryDownload, hasAttachment]);
 
 	const isPreparing = state.status === "preparing";
 	useEffect(() => {
@@ -109,8 +151,13 @@ const useCatalogVideo = (path: string, hasCover: boolean) => {
 				if (!controller.signal.aborted)
 					setState(playerOf(createObjectUrl(blob), wantsPlayback.current, firstFrame));
 			})
-			.catch(() => {
-				if (!controller.signal.aborted) setState({ status: "unavailable" });
+			.catch((error: unknown) => {
+				if (!controller.signal.aborted)
+					setState(
+						error instanceof WidgetResourceUnavailableError
+							? { status: "unavailable", retryInHomeStatus: true }
+							: { status: "unavailable" },
+					);
 			});
 		return () => controller.abort();
 	}, [isPreparing, requests, createObjectUrl, firstFrame]);
@@ -143,10 +190,16 @@ const useCatalogVideo = (path: string, hasCover: boolean) => {
 		return () => controller.abort();
 	}, [streamUrl, streamStatusUrl, requests.key, renewLink, firstFrame]);
 
+	const streamOnPlay = state.status === "idle" && Boolean(state.stream);
 	const play = useCallback(() => {
 		wantsPlayback.current = true;
+		if (streamOnPlay) {
+			// A widget can have a local replacement for this path since the user opened the page.
+			setGeneration((value) => value + 1);
+			return;
+		}
 		setState((current) => (current.status === "idle" ? stateOfSource(current.source, true, firstFrame) : current));
-	}, [firstFrame]);
+	}, [firstFrame, streamOnPlay]);
 
 	const retry = useCallback(() => {
 		wantsPlayback.current = true;
@@ -155,15 +208,27 @@ const useCatalogVideo = (path: string, hasCover: boolean) => {
 		setGeneration((value) => value + 1);
 	}, [requests.key]);
 
-	const failedLink = state.status === "checking" ? state.src : null;
+	const failedVideo = state.status === "checking" ? state : null;
 	useEffect(() => {
-		if (!failedLink) return;
+		if (!failedVideo) return;
 		const controller = new AbortController();
-		void videoLinkAnswers(failedLink, controller.signal).then((answers) => {
-			if (!controller.signal.aborted) setState({ status: answers ? "unsupported" : "unavailable" });
-		});
+		const { stream, src, unplayable } = failedVideo;
+		if (stream) {
+			void stream.check(controller.signal).then((status) => {
+				if (controller.signal.aborted) return;
+				if (status === "denied" || status === "missing") setState({ status });
+				else if (status === "available" && unplayable) setState({ status: "unsupported" });
+				else setState({ status: "unavailable", retryInHomeStatus: true, stream });
+			});
+		} else {
+			void videoLinkAnswers(src, controller.signal).then((answers) => {
+				if (!controller.signal.aborted) setState({ status: answers ? "unsupported" : "unavailable" });
+			});
+		}
 		return () => controller.abort();
-	}, [failedLink]);
+	}, [failedVideo]);
+
+	const playingStream = state.status === "ready" ? state.stream : undefined;
 
 	const onError = useCallback(
 		(event: SyntheticEvent<HTMLVideoElement>) => {
@@ -172,6 +237,10 @@ const useCatalogVideo = (path: string, hasCover: boolean) => {
 			wantsPlayback.current = !video.paused;
 			// A link the server refused ends in this code too, so the format is blamed only once the link answers.
 			const unplayable = video.error?.code === video.error?.MEDIA_ERR_SRC_NOT_SUPPORTED;
+			if (playingStream) {
+				setState({ status: "checking", src: video.currentSrc, stream: playingStream, unplayable });
+				return;
+			}
 			if (isOwnObjectUrl(video.currentSrc)) {
 				setState({ status: unplayable ? "unsupported" : "failed" });
 				return;
@@ -187,7 +256,7 @@ const useCatalogVideo = (path: string, hasCover: boolean) => {
 			}
 			renewLink();
 		},
-		[renewLink, isOwnObjectUrl],
+		[renewLink, isOwnObjectUrl, playingStream],
 	);
 
 	const onLoadedMetadata = useCallback((event: SyntheticEvent<HTMLVideoElement>) => {

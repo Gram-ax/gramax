@@ -2,6 +2,7 @@ import type { CatalogNamesInUse } from "@app/commands/catalog/getBrotherFileName
 import { useRouter } from "@core/Api/useRouter";
 import Path from "@core/FileProvider/Path/Path";
 import type { ReservedCatalogName } from "@core/FileStructue/Catalog/CatalogRegistry";
+import { type PortalSettings, resolvePortalProps, toPortalProps } from "@core/FileStructue/Catalog/portalProps";
 import { useEditLfsOptions } from "@core/GitLfs/hooks/useEditLfsOptions";
 import { customLfsExclude } from "@core/GitLfs/logic/autoLfsAttachments";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
@@ -28,6 +29,7 @@ import {
 } from "@ext/catalog/logo/catalogLogoIcon";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import ErrorCode from "@ext/errorHandlers/model/ErrorCode";
 import tryOpenMergeConflict from "@ext/git/actions/MergeConflictHandler/logic/tryOpenMergeConflict";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
 import type { LfsAutoAttachmentsDialogProps } from "@ext/git/actions/Sync/components/LfsAutoAttachmentsDialog";
@@ -35,8 +37,14 @@ import {
 	requestAttachmentsMigrationStats,
 	requestEnableAutoLfsAttachments,
 } from "@ext/git/actions/Sync/logic/autoLfsAttachmentsRequests";
+import {
+	getCatalogSettingsChanges,
+	type PublishCatalogSettingsDialogProps,
+} from "@ext/git/core/GitPublish/PublishCatalogSettingsDialog";
+import { usePublishBlockedReason } from "@ext/git/core/GitPublish/usePublishBlockedReason";
 import type { IconPickerColor } from "@ext/markdown/elements/icon/edit/components/IconPicker/IconPicker";
 import type { IconEditorProps } from "@ext/markdown/elements/icon/edit/model/types";
+import { useIsRepoOk } from "@ext/storage/logic/utils/useStorage";
 import Theme from "@ext/Theme/Theme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
@@ -51,20 +59,15 @@ const logoToFormState = (logo: string, fallback: string): LogoState => {
 	return fallback ? { type: "file", preview: fallback, content: undefined, file: null } : null;
 };
 
-type ExtendedCatalogEditProps = Omit<CatalogEditProps, "logo" | "logo_dark" | "lfs"> & {
+type ExtendedCatalogEditProps = Omit<CatalogEditProps, "logo" | "logo_dark" | "lfs" | "portal"> & {
 	icons: { name: string; content: string; size: number; type: string }[];
 	logo?: {
 		light?: LogoState;
 		dark?: LogoState;
 	};
 	lfs?: { patterns?: string[]; lazy?: boolean; auto?: boolean; exclude?: string[] };
+	portal: PortalSettings;
 };
-
-const hasLogoField = (
-	logoData: ExtendedCatalogEditProps["logo"],
-	theme: "light" | "dark",
-): logoData is NonNullable<ExtendedCatalogEditProps["logo"]> =>
-	Boolean(logoData && Object.hasOwn(logoData, theme) && logoData[theme] !== undefined);
 
 interface UseCatalogPropsEditorActionsReturn {
 	allCatalogNames: string[];
@@ -87,6 +90,10 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 	const logicPath = useArticlePropsStore((s) => s.data.logicPath);
 	const { darkLogo, lightLogo, refreshState, refreshLogo } = CatalogLogoService.value();
 	const router = useRouter();
+	const isRepoOk = useIsRepoOk();
+	// The settings window sits on the import path of SyncService: the network watcher, which imports SyncService, must stay
+	// out of it, so the offer to publish leaves the offline check to the publish itself.
+	const canPublish = !usePublishBlockedReason() && isRepoOk;
 
 	const [open, setOpenInner] = useState(true);
 	const autoLfsModalId = useRef<string | null>(null);
@@ -104,9 +111,10 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 		const apiUrlCreator = getApiUrlCreator();
 		const res = await FetchService.fetch(apiUrlCreator.getCustomIconsList());
 		const { logo, logo_dark, lfs: _autoLfs, ...baseProps } = getCatalogEditProps(catalogProps.data);
+		const portal = resolvePortalProps(catalogProps.data.portal);
 		if (!res.ok) {
 			setLfsKnown(false);
-			return { ...baseProps, icons: [] };
+			return { ...baseProps, portal, icons: [] };
 		}
 		const icons = (await res.json()) ?? [];
 
@@ -126,6 +134,7 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 
 		return {
 			...baseProps,
+			portal,
 			logo: {
 				light: logoToFormState(logo, lightLogo),
 				dark: logoToFormState(logo_dark, darkLogo),
@@ -239,28 +248,22 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 				return fileName;
 			};
 
-			if (hasLogoField(logoData, "light") && !isUnchangedFileLogo(logoData.light)) {
-				if (originalLogoName) {
-					await FetchService.fetch(apiUrlCreator.deleteCatalogLogo(catalogName, Theme.light));
-				}
-				if (logoData.light) {
-					result.logo = await getLogo(logoData.light, Theme.light);
-				} else {
-					result.logo = "";
-				}
+			const light = logoData?.light;
+			const dark = logoData?.dark;
+			const replacesLight = light !== undefined && !isUnchangedFileLogo(light);
+			const replacesDark = dark !== undefined && !isUnchangedFileLogo(dark);
+
+			// One request for both themes: a file the two themes share goes only when both are replaced.
+			const themesToDelete = [
+				replacesLight && originalLogoName && Theme.light,
+				replacesDark && originalLogoDarkName && Theme.dark,
+			].filter((theme): theme is Theme => Boolean(theme));
+			if (themesToDelete.length) {
+				await FetchService.fetch(apiUrlCreator.deleteCatalogLogo(catalogName, themesToDelete));
 			}
 
-			if (hasLogoField(logoData, "dark") && !isUnchangedFileLogo(logoData.dark)) {
-				if (originalLogoDarkName) {
-					await FetchService.fetch(apiUrlCreator.deleteCatalogLogo(catalogName, Theme.dark));
-				}
-
-				if (logoData.dark) {
-					result.logo_dark = await getLogo(logoData.dark, Theme.dark);
-				} else {
-					result.logo_dark = "";
-				}
-			}
+			if (replacesLight) result.logo = light ? await getLogo(light, Theme.light) : "";
+			if (replacesDark) result.logo_dark = dark ? await getLogo(dark, Theme.dark) : "";
 
 			return result;
 		},
@@ -277,7 +280,7 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 				...newProps,
 			};
 
-			const { logo: logoFormData, icons, lfs, ...restMergedProps } = mergedProps;
+			const { logo: logoFormData, icons, lfs, portal, ...restMergedProps } = mergedProps;
 
 			// `getOriginalProps` omits `lfs` when it could not read the catalog's real LFS state, and the
 			// schema's zod default then fills that gap with empty lists — saving those would strip every mask.
@@ -305,6 +308,7 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 				const propsToSend = {
 					...restMergedProps,
 					...logoProps,
+					portal: toPortalProps(portal, catalogProps.data.portal),
 					// `patterns` lives in `.gitattributes`; only the switch and its exclusions belong in props.
 					...(lfsSavable ? { lfs: { auto: lfs?.auto ?? false, exclude: lfs?.exclude ?? [] } } : {}),
 				};
@@ -330,7 +334,17 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 					await refreshLogo();
 				}
 
-				setOpen(false);
+				// The save may have renamed the catalog, so the publish goes to the name it returned. The files decide,
+				// not the form: the LFS switch writes `.gitattributes` without making the form dirty.
+				const publishUrlCreator = apiUrlCreator.fromNewArticlePath("", newCatalogProps.name);
+				const files = canPublish ? await getCatalogSettingsChanges(publishUrlCreator) : [];
+				// Replaces the settings window instead of following it: its close resets the modal stack later.
+				if (files.length)
+					ModalToOpenService.setValue<PublishCatalogSettingsDialogProps>(ModalToOpen.PublishCatalogSettings, {
+						apiUrlCreator: publishUrlCreator,
+						files,
+					});
+				else setOpen(false);
 			} catch (err) {
 				setError(err instanceof Error ? err.message : "Unknown error occurred");
 			} finally {
@@ -351,6 +365,7 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 			refreshState,
 			refreshLogo,
 			getApiUrlCreator,
+			canPublish,
 		],
 	);
 
@@ -415,7 +430,11 @@ export const useCatalogPropsEditorActions = (onClose: () => void): UseCatalogPro
 						settleAutoLfs(form)(enabled, mergeData, patterns);
 					} catch (e) {
 						// `FetchService` only reports responses it received; a network throw would be silent.
-						ErrorConfirmService.notify(new DefaultError(e instanceof Error ? e.message : String(e)));
+						ErrorConfirmService.notify(
+							new DefaultError(null, e instanceof Error ? e : new Error(String(e)), {
+								errorCode: ErrorCode.CommandFailed,
+							}),
+						);
 					} finally {
 						autoLfsCheckingRef.current = false;
 						setAutoLfsChecking(false);

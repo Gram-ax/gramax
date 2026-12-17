@@ -1,6 +1,7 @@
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
 import { getGitErrorCode } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
+import isNetworkFailure from "@ext/git/core/GitCommands/errors/logic/isNetworkFailure";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { ToSpan } from "@ext/loggers/opentelemetry";
 import { InvalidSourceData } from "@ext/storage/logic/SourceDataProvider/error/InvalidSourceData";
@@ -14,11 +15,6 @@ export type IsGitServerUnderMaintenance = () => Promise<boolean>;
 export type ProxiedSourceDataCtx<T extends SourceData = SourceData> = {
 	[K in keyof T]: T[K];
 } & SourceDataCtx<T>;
-
-const isNetworkFailure = (error?: Error): boolean => {
-	const code = getGitErrorCode(error);
-	return code === GitErrorCode.NetworkConntectionError || code === GitErrorCode.NetworkTimeoutError;
-};
 
 const toGitServerMaintenanceError = (error?: Error): GitError => {
 	const gitError = error instanceof GitError ? error : undefined;

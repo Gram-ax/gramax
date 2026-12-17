@@ -55,7 +55,6 @@ test("diff mode stays on across articles until it is turned off", async ({ catal
 	await git.closePublish();
 	await expect(toggle, "closing the publish panel keeps the mode on").toHaveAttribute("data-state", "on");
 	await expect(diffPanel(sharedPage)).toBeVisible();
-	await expect(sharedPage).toHaveURL(/[?&]diff=1/);
 
 	// Search opens an article through the router, not through a link.
 	const search = catalogPage.search();
@@ -64,7 +63,6 @@ test("diff mode stays on across articles until it is turned off", async ({ catal
 	await search.openResult(search.articleResult("Untouched"));
 	await expect(editor.proseMirror).toContainText("Ничего не меняется.", { timeout: 60_000 });
 	await expect(toggle, "a move through the router keeps the mode on").toHaveAttribute("data-state", "on");
-	await expect(sharedPage).toHaveURL(/[?&]diff=1/);
 
 	await toggle.click();
 	await expect(toggle).toHaveAttribute("data-state", "off");

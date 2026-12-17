@@ -1,6 +1,5 @@
 export {
 	DropdownMenuGroup,
-	DropdownMenuLabel,
 	DropdownMenuPortal,
 	DropdownMenuSearchItem,
 	DropdownMenuSeparator,
@@ -14,6 +13,7 @@ export { DropdownMenuCheckboxItem } from "./DropdownMenuCheckboxItem";
 export { DropdownMenuContent } from "./DropdownMenuContent";
 export { DropdownMenuEmptyItem } from "./DropdownMenuEmptyItem";
 export { DropdownMenuItem } from "./DropdownMenuItem";
+export { DropdownMenuLabel } from "./DropdownMenuLabel";
 export { useDropdownMenuOpen } from "./DropdownMenuOpenContext";
 export { DropdownMenuRadioGroup } from "./DropdownMenuRadioGroup";
 export { DropdownMenuRadioItem } from "./DropdownMenuRadioItem";

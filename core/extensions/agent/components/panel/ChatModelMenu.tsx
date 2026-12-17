@@ -39,7 +39,9 @@ const ChatModelBadges = ({ badges }: { badges?: AiAgentModel["badges"] }) => {
 							<Icon className="size-3" icon={badge.icon as IconCode} />
 						</span>
 					</TooltipTrigger>
-					<TooltipContent>{language === "en" ? badge.tooltip.en : badge.tooltip.ru}</TooltipContent>
+					<TooltipContent className="whitespace-pre-line">
+						{language === "en" ? badge.tooltip.en : badge.tooltip.ru}
+					</TooltipContent>
 				</Tooltip>
 			))}
 		</span>

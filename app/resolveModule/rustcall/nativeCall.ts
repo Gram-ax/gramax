@@ -118,7 +118,8 @@ export const createNativeCall = (native: NativeModule): RustCallFn => {
 				? fn(stringifiedArgs, spanId, traceId)
 				: fn(...Object.values(args), spanId, traceId);
 			const result = await promise;
-			if (result?.stack) throw result;
+			// Bun can resolve a native promise with an Error that has no stack.
+			if (result instanceof Error || result?.stack) throw result;
 			return typeof result === "string" ? JSON.parse(result) : result;
 		} catch (err: any) {
 			const error = parseNativeError(err);

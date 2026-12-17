@@ -18,10 +18,10 @@ import type PrivateParserContext from "../../../Parser/ParserContext/PrivatePars
 import type { Schema } from "../Markdoc";
 
 export default function getNodeElementRenderModels(context?: PrivateParserContext): Record<string, Schema> {
-	const contextelements = context ? getContextNodeElementRenderModels(context) : {};
+	const contextelements = context ? { image } : {};
 
 	return {
-		link: link(context),
+		link: link,
 		strikethrough,
 		paragraph,
 		article,
@@ -43,11 +43,5 @@ export default function getNodeElementRenderModels(context?: PrivateParserContex
 		ol,
 		li,
 		...contextelements,
-	};
-}
-
-function getContextNodeElementRenderModels(context: PrivateParserContext): Record<string, Schema> {
-	return {
-		image: image(context),
 	};
 }

@@ -56,7 +56,9 @@ impl<C: Creds> Add for Repo<'_, C> {
 			false
 		};
 
-		let mut cb = |path: &Path, _: &[u8]| is_conflict(path) as i32;
+		let workdir = self.0.workdir().ok_or(crate::error::Error::NoWorkdir)?;
+		let mut skip = skip_unstageable(workdir);
+		let mut cb = |path: &Path, spec: &[u8]| if is_conflict(path) { 1 } else { skip(path, spec) };
 
 		if use_add_all {
 			info!(target: TAG, "using add_all since `.` or '*' was provided");
@@ -80,7 +82,8 @@ impl<C: Creds> Add for Repo<'_, C> {
 
 		if is_whole_workdir(&patterns) {
 			info!(target: TAG, "using add_all since `.` or `*` was provided");
-			index.add_all(patterns.into_iter(), IndexAddOption::DEFAULT, None)?;
+			let workdir = self.0.workdir().ok_or(crate::error::Error::NoWorkdir)?;
+			index.add_all(patterns.into_iter(), IndexAddOption::DEFAULT, Some(&mut skip_unstageable(workdir)))?;
 			unstage_new_ignored(self.repo(), &mut index)?;
 			index.write()?;
 			return Ok(());
@@ -127,6 +130,25 @@ pub(crate) fn stage_paths<S: AsRef<Path>>(repo: &Repository, index: &mut Index, 
 	}
 
 	Ok(())
+}
+
+/// Office keeps an owner file beside a document it has open — `~$Book.xlsx` for `Book.xlsx` — and on Windows
+/// holds it locked until the document is closed. Reading it fails, and that one read used to abort staging of the
+/// whole catalog: nothing was staged and publishing failed. The file is a lock, never content, so it is never staged.
+pub(crate) fn is_office_owner_file(path: &Path) -> bool {
+	path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("~$"))
+}
+
+/// The callback of `Index::add_all` that leaves out what is never staged: a positive value skips the path.
+/// A deletion goes through: an owner file committed before this check leaves the index once Office removes it.
+pub(crate) fn skip_unstageable(workdir: &Path) -> impl FnMut(&Path, &[u8]) -> i32 + '_ {
+	move |path: &Path, _: &[u8]| {
+		if !is_office_owner_file(path) || workdir.join(path).symlink_metadata().is_err() {
+			return 0;
+		}
+		info!(target: TAG, "skipping office owner file '{}'", path.display());
+		1
+	}
 }
 
 /// `.` and `*` mean "everything in the working copy" — the only case where a full
@@ -182,6 +204,11 @@ fn add_all_not_ignored(repo: &Repository, index: &mut Index, tracking: &Tracking
 		let Ok(relative_path) = path.strip_prefix(workdir_path) else {
 			return Ok(());
 		};
+
+		if is_office_owner_file(relative_path) {
+			info!(target: TAG, "skipping office owner file '{}'", relative_path.display());
+			return Ok(());
+		}
 
 		// Every stage, not only 0: a conflicted entry lives in stages 1-3 and has no stage 0 at all, so
 		// asking about 0 alone would call a conflicted file untracked — and an ignored one would then be

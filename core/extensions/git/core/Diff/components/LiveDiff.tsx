@@ -76,7 +76,7 @@ const LiveDiff = ({
 		scope: oldScope,
 	});
 
-	const revisionTree: JSONContent | null = on && session.revision ? session.revision.editTree : null;
+	const revisionTree: JSONContent | null = on && session.revision ? session.revision.tree : null;
 	const sessionId = session?.id;
 	// Saved state belongs to one editor instance; never restore it into a recreated editor.
 	const savedState = useRef<{ editor: Editor; state: EditorState; scroll: number } | null>(null);
@@ -158,12 +158,12 @@ const LiveDiff = ({
 	}, [editor, revisionTree, sessionId]);
 
 	const revisionReady = !revisionTree ? !swapped : swapped && !revisionContext?.isLoading;
-	const ready = on && !!session.baseline?.editTree && !isOldContextLoading && !swapping && revisionReady;
+	const ready = on && !!session.baseline?.tree && !isOldContextLoading && !swapping && revisionReady;
 	const oldContext = useMemo(
 		() => (ready ? { apiUrlCreator: oldApiUrlCreator, catalogProps: oldCatalogProps } : undefined),
 		[ready, oldApiUrlCreator, oldCatalogProps],
 	);
-	const rawBaselineTree = ready ? session.baseline.editTree : null;
+	const rawBaselineTree = ready ? session.baseline.tree : null;
 	const baselineTree = useMemo(
 		() => (rawBaselineTree ? alignResourceHrefs(rawBaselineTree, editor) : null),
 		[rawBaselineTree, editor],

@@ -1,7 +1,15 @@
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import FetchService from "@core-ui/ApiServices/FetchService";
+import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
+import { ObjectNotificationSettings } from "@ext/enterprise/notifications/subscriptions/ObjectNotificationSettings";
+import {
+	isObjectNotificationTab,
+	type ObjectNotificationTab,
+	useObjectNotificationAccess,
+} from "@ext/enterprise/notifications/subscriptions/objectNotificationsTab";
+import { useObjectSubscriptionDraft } from "@ext/enterprise/notifications/subscriptions/useObjectSubscriptionDraft";
 import { AliasesPropsSection } from "@ext/item/actions/propsEditor/components/sections/AliasesPropsSection";
 import { GeneralPropsSection } from "@ext/item/actions/propsEditor/components/sections/GeneralPropsSection";
 import type { PropsEditorFormValues } from "@ext/item/actions/propsEditor/logic/propsEditorFormSchema";
@@ -10,15 +18,18 @@ import { type PropsEditorTarget, usePropsEditorSubmit } from "@ext/item/actions/
 import { type PropsEditorTab, usePropsEditorTabs } from "@ext/item/actions/propsEditor/logic/usePropsEditorTabs";
 import OtherLanguagesPresentWarning from "@ext/localization/actions/OtherLanguagesPresentWarning";
 import t from "@ext/localization/locale/translate";
+import {
+	isReadOnlyGroup,
+	useNavigationTreeStore,
+} from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
 import { QuizPassingSection } from "@ext/quiz/components/QuizPassingSection";
 import { useShowQuizSettings } from "@ext/quiz/hooks/useShowQuizSettings";
-import AppSettingsEditorLayout from "@ext/settings/components/AppSettingsEditorLayout";
 import { AppSettingsSidebarTabsRenderer } from "@ext/settings/components/AppSettingsSidebarTabsRenderer";
 import { useSettingsCloseGuard } from "@ext/settings/components/useSettingsCloseGuard";
 import { Button } from "@ui-kit/Button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@ui-kit/Dialog";
-import { Form, FormFooter } from "@ui-kit/Form";
 import { Loader } from "@ui-kit/Loader";
+import { SettingsForm, SettingsWindow } from "@ui-kit/SettingsWindow";
 import { type FC, useEffect, useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import PropsEditorSkeleton from "./PropsEditorSkeleton";
@@ -40,9 +51,10 @@ interface SaveButtonProps {
 	item: ClientArticleProps;
 	isSaving: boolean;
 	onSubmit: () => void;
+	outsideForm?: boolean;
 }
 
-const SaveButton = ({ form, item, isSaving, onSubmit }: SaveButtonProps) => {
+const SaveButton = ({ form, item, isSaving, onSubmit, outsideForm }: SaveButtonProps) => {
 	const isOnlyTitleChanged = form.watch("title") !== item.title && form.watch("fileName") === item.fileName;
 	const content = (
 		<>
@@ -53,7 +65,12 @@ const SaveButton = ({ form, item, isSaving, onSubmit }: SaveButtonProps) => {
 
 	if (isOnlyTitleChanged)
 		return (
-			<Button disabled={isSaving} type="submit" variant="primary">
+			<Button
+				disabled={isSaving}
+				onClick={outsideForm ? onSubmit : undefined}
+				type={outsideForm ? "button" : "submit"}
+				variant="primary"
+			>
 				{content}
 			</Button>
 		);
@@ -77,38 +94,87 @@ export const PropsEditorView: FC<PropsEditorViewProps> = ({
 	initialTab,
 }) => {
 	const showQuiz = useShowQuizSettings(isCurrentItem);
-	const { items, activeTab, setActiveTab, revealError } = usePropsEditorTabs(showQuiz, initialTab);
-	const { form, onSubmit, isSaving } = usePropsEditorForm({ item, itemLink, submit, onInvalid: revealError });
+	const { showNotifications, showSubscribers } = useObjectNotificationAccess();
+	const isReadOnlyItem = useNavigationTreeStore((s) => isReadOnlyGroup(s, itemLink.ref.path));
+	const canEdit = !PageDataContextService.value?.conf?.isReadOnly && !isReadOnlyItem;
+	const { items, activeTab, setActiveTab, revealError } = usePropsEditorTabs(
+		showQuiz,
+		initialTab,
+		showNotifications,
+		showSubscribers,
+		canEdit,
+	);
+	const notificationsActive = isObjectNotificationTab(activeTab);
+	const draft = useObjectSubscriptionDraft(itemLink.ref.path, notificationsActive);
+	const { form, onSubmit, isSaving } = usePropsEditorForm({
+		item,
+		itemLink,
+		submit: async (data) => {
+			const onlySubscriptions = draft.dirty && !form.formState.isDirty;
+			if (!(await draft.saveChanges())) {
+				if (!notificationsActive) setActiveTab("notifications");
+				return;
+			}
+			if (onlySubscriptions) return onClose();
+			await submit(data);
+		},
+		onInvalid: revealError,
+	});
 	const guard = useSettingsCloseGuard({
-		isDirty: form.formState.isDirty,
+		isDirty: form.formState.isDirty || draft.dirty,
 		onClose,
 		onDiscard: () => form.reset(),
 	});
 
-	const sections: Record<PropsEditorTab, JSX.Element> = {
+	const saving = isSaving || draft.state.saving;
+	const saveButton =
+		!form.formState.isDirty && (notificationsActive || draft.dirty) ? (
+			<Button
+				disabled={draft.unavailable || !draft.dirty}
+				onClick={async () => {
+					if (await draft.saveChanges()) onClose();
+				}}
+				type="button"
+			>
+				{t("save")}
+			</Button>
+		) : (
+			<SaveButton
+				form={form}
+				isSaving={saving || (notificationsActive && draft.dirty && draft.unavailable)}
+				item={item}
+				onSubmit={onSubmit}
+				outsideForm={notificationsActive}
+			/>
+		);
+
+	const sections: Record<Exclude<PropsEditorTab, ObjectNotificationTab>, JSX.Element> = {
 		general: <GeneralPropsSection form={form} isCategory={isCategory} item={item} itemLink={itemLink} />,
 		quiz: <QuizPassingSection form={form} />,
 		aliases: <AliasesPropsSection form={form} item={item} />,
 	};
 
 	return (
-		<AppSettingsEditorLayout
+		<SettingsWindow
 			confirmationDialog={guard.confirmationDialog}
 			mainContent={
-				<Form asChild {...form}>
-					<form className="flex flex-col h-full min-h-0" onSubmit={onSubmit}>
+				notificationsActive ? (
+					<ObjectNotificationSettings
+						embeddedSaveButton={saveButton}
+						itemRefPath={itemLink.ref.path}
+						section={activeTab}
+						state={draft.state}
+					/>
+				) : (
+					<SettingsForm form={form} onSubmit={onSubmit} primaryButton={saveButton}>
 						{sections[activeTab]}
-						<FormFooter
-							className="flex-shrink-0"
-							primaryButton={
-								<SaveButton form={form} isSaving={isSaving} item={item} onSubmit={onSubmit} />
-							}
-						/>
-					</form>
-				</Form>
+					</SettingsForm>
+				)
 			}
 			onClose={guard.close}
-			onDialogOpenChange={guard.onDialogOpenChange}
+			onDialogOpenChange={(open) => {
+				if (!saving) guard.onDialogOpenChange(open);
+			}}
 			open={guard.open}
 			sidebarTabs={
 				<AppSettingsSidebarTabsRenderer
@@ -117,6 +183,7 @@ export const PropsEditorView: FC<PropsEditorViewProps> = ({
 					onChange={(key) => setActiveTab(key as PropsEditorTab)}
 				/>
 			}
+			startOnPage={!!initialTab}
 			title={t(`${isCategory ? "section" : "article"}.configure.title`)}
 		/>
 	);

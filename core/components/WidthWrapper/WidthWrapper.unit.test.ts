@@ -122,6 +122,29 @@ describe("WidthWrapper measurements", () => {
 		expect(height).toHaveBeenCalledTimes(1);
 	});
 
+	it("places a table before the first paint, without waiting for a frame", () => {
+		const getComputedStyle = window.getComputedStyle.bind(window);
+		jest.spyOn(window, "getComputedStyle").mockImplementation((element) => {
+			const style = getComputedStyle(element);
+			if (element.classList.contains("width-wrapper-container")) return { ...style, marginLeft: "-200px" };
+			if (element.hasAttribute("data-table-wrapper")) return { ...style, paddingLeft: "24px" };
+			return style;
+		});
+		const tableRef = { current: null as HTMLTableElement };
+		const { container } = render(
+			createElement(
+				WidthWrapper,
+				{ tableRef } as WidthWrapperProps,
+				createElement("div", { "data-table-wrapper": "" }, createElement("table")),
+			),
+		);
+
+		expect(frames.size).toBe(0);
+		expect(
+			container.querySelector<HTMLElement>(".width-wrapper-container").style.getPropertyValue("--table-start"),
+		).toBe("176px");
+	});
+
 	it("cancels pending measurements on unmount", () => {
 		const { unmount, child, height, resize } = mount();
 		flushFrame();

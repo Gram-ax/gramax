@@ -49,7 +49,7 @@ const openSearchSettings = async (page: Page): Promise<Locator> => {
 		await page.getByRole("menuitem", { name: workspace }).getByRole("button").click();
 		await expect(admin).toBeVisible({ timeout: 5000 });
 	}).toPass({ timeout: GES_ROUND_TRIP });
-	await admin.getByRole("button", { name: "Search", exact: true }).click();
+	await admin.getByRole("button", { name: "Portal search", exact: true }).click();
 	await expect(admin.getByText("Synonyms", { exact: true })).toBeVisible({ timeout: GES_ROUND_TRIP });
 	return admin;
 };

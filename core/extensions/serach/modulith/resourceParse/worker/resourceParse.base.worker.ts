@@ -1,6 +1,5 @@
 import type { ResourceReadTarget } from "@core/FileProvider/ResourceReadSource";
 import { XxHash } from "@core/Hash/Hasher";
-import SearchArticleContentParserHTML from "@ext/serach/modulith/parsing/SearchArticleContentParserHTML";
 import type {
 	ResourceParseParseResourceFileInMessage,
 	ResourceParseParseResourceInMessage,
@@ -8,31 +7,29 @@ import type {
 	ResourceParseWorkerOutMessage,
 } from "@ext/serach/modulith/resourceParse/worker/types";
 import { createSimpleError } from "@ext/serach/modulith/utils/SimpleError";
-import type { ArticleId, ArticleItems } from "@ics/article-search/article";
 import type { pdfToArticleItems } from "@ics/article-search-pdf-parse";
 import { AggregateProgress } from "@ics/article-search-utils";
-import { DOMParser } from "@xmldom/xmldom";
 import assert from "assert";
 import type { Buffer } from "buffer";
-import type mammoth from "mammoth";
 import type { TypedArray } from "pdfjs-dist/types/src/display/api";
-import type { presentationToArticleItems, spreadsheetToArticleItems } from "./officeToArticleItems";
+import type {
+	documentToArticleItems,
+	presentationToArticleItems,
+	spreadsheetToArticleItems,
+} from "./officeToArticleItems";
 
 type Awaitable<T> = T | Promise<T>;
 
 export interface HandlerContext {
-	isNode: boolean;
 	postMessage: (message: ResourceParseWorkerOutMessage) => void;
 	readFile?: (source: ResourceReadTarget) => Promise<Buffer | undefined>;
-	loadDocx: () => Awaitable<typeof mammoth.convertToHtml>;
 	loadPdf: () => Awaitable<typeof pdfToArticleItems>;
 	loadOffice: () => Awaitable<{
+		documentToArticleItems: typeof documentToArticleItems;
 		presentationToArticleItems: typeof presentationToArticleItems;
 		spreadsheetToArticleItems: typeof spreadsheetToArticleItems;
 	}>;
 }
-
-const domParser = new DOMParser();
 
 let hashInit: Promise<void> | undefined;
 
@@ -56,7 +53,7 @@ export async function handleMessage(msg: ResourceParseWorkerInMessage, ctx: Hand
 }
 
 async function handleParseResourceFile(
-	{ requestId, source, articleId, title, format, knownHash }: ResourceParseParseResourceFileInMessage,
+	{ requestId, source, articleId, title, format, knownHash, maxMemoryBytes }: ResourceParseParseResourceFileInMessage,
 	ctx: HandlerContext,
 ): Promise<void> {
 	assert(ctx.readFile, "Resource file reading is not supported in this worker");
@@ -78,7 +75,7 @@ async function handleParseResourceFile(
 	}
 
 	await handleParseResourceReportingFailure(
-		{ type: "parseResource", requestId, format, data, articleId, title },
+		{ type: "parseResource", requestId, format, data, articleId, title, maxMemoryBytes },
 		ctx,
 		String(hash),
 	);
@@ -106,19 +103,19 @@ async function handleParseResourceReportingFailure(
 }
 
 async function handleParseResource(
-	{ requestId, format, data, articleId, title }: ResourceParseParseResourceInMessage,
+	{ requestId, format, data, articleId, title, maxMemoryBytes }: ResourceParseParseResourceInMessage,
 	ctx: HandlerContext,
 	hash?: string,
 ): Promise<void> {
 	const { postMessage } = ctx;
 	const progress = (p: number) => postMessage({ type: "progress", requestId, progress: p });
 	if (format === "docx") {
-		const convertToHtml = await ctx.loadDocx();
-		const { value: html } = await convertToHtml(
-			ctx.isNode ? { buffer: data } : { arrayBuffer: data.buffer as ArrayBuffer },
+		const { documentToArticleItems } = await ctx.loadOffice();
+		const items = await documentToArticleItems(
+			articleId,
+			title,
+			new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
 		);
-		progress(0.5);
-		const items = await parseHtmlToArticleItems(articleId, title, html);
 		progress(1);
 		postMessage({ type: "result", requestId, items, hash });
 		return;
@@ -149,25 +146,11 @@ async function handleParseResource(
 		const { spreadsheetToArticleItems, presentationToArticleItems } = await ctx.loadOffice();
 		const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 		const parse = format === "spreadsheet" ? spreadsheetToArticleItems : presentationToArticleItems;
-		const items = await parse(articleId, title, bytes);
+		const items = await parse(articleId, title, bytes, maxMemoryBytes);
 		progress(1);
 		postMessage({ type: "result", requestId, items, hash });
 		return;
 	}
 
 	postMessage({ type: "error", requestId, error: createSimpleError(new Error(`Unknown format: ${format}`)) });
-}
-
-async function parseHtmlToArticleItems(
-	articleId: ArticleId,
-	title: string,
-	html: string,
-): Promise<ArticleItems<never> | undefined> {
-	const root = parseXml(html);
-	if (!root?.childNodes) return;
-	return await new SearchArticleContentParserHTML(articleId, title, root.childNodes).parse();
-}
-
-function parseXml(xml: string): Node | undefined {
-	return domParser.parseFromString(`<root>${xml}</root>`, "text/xml")?.firstChild as unknown as Node;
 }

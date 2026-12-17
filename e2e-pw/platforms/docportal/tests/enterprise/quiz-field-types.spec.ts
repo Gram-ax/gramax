@@ -8,8 +8,8 @@ const CATALOG = READER_CATALOG;
 const EDITOR = { name: "Editor", email: "editor@test.com" };
 const REVIEWER = { name: "Reviewer", email: "reviewer@test.com" };
 
-const CITY = `<question id="city" type="select" required="true">
-  Город
+const cityQuestion = (run: number) => `<question id="city" type="select" required="true">
+  Город ${run}
 
   <questionAnswer answerId="msk">
     Москва
@@ -77,12 +77,13 @@ test.describe("Quiz list, date and employee questions on a DocPortal", () => {
 
 	test.beforeAll(async () => {
 		test.setTimeout(120_000);
-		title = `Quiz field types ${Date.now()}`;
+		const run = Date.now();
+		title = `Quiz field types ${run}`;
 		server = await startDocportal(
 			{
 				[CATALOG]: {
 					".doc-root.yaml": "title: E2E Quiz\nsyntax: xml\n",
-					"quiz-field-types.md": article(title, CITY, AREAS, VISIT, OWNER, MEMBERS),
+					"quiz-field-types.md": article(title, cityQuestion(run), AREAS, VISIT, OWNER, MEMBERS),
 					"quiz-employee.md": article("Quiz employee", OWNER),
 				},
 			},
@@ -114,7 +115,7 @@ test.describe("Quiz list, date and employee questions on a DocPortal", () => {
 		await expect(members).toContainText(REVIEWER.name);
 
 		const submitted = page.waitForResponse(
-			(res) => res.url().includes("/api/quiz/answers/get") && res.request().method() === "POST",
+			(res) => res.url().includes("/api/enterprise/quiz/answers/get") && res.request().method() === "POST",
 			{ timeout: GES_ROUND_TRIP },
 		);
 		await page.getByRole("button", { name: "Send answers" }).click();
@@ -135,18 +136,18 @@ test.describe("Quiz list, date and employee questions on a DocPortal", () => {
 	});
 
 	test("shows the answers in the admin report", async ({ browser }) => {
-		await inQuizReport(browser, title, async (page) => {
-			await expect(page.getByRole("radio").nth(0)).toBeChecked();
-			await expect(page.getByRole("radio").nth(1)).not.toBeChecked();
-			await expect(page.getByRole("checkbox").nth(0)).toBeChecked();
-			await expect(page.getByRole("checkbox").nth(1)).toBeChecked();
+		await inQuizReport(browser, title, async (attempt) => {
+			await expect(attempt.getByText("Москва", { exact: true })).toBeVisible();
+			await expect(attempt.getByText("Казань", { exact: true })).toHaveCount(0);
+			await expect(attempt.getByText("Кредитование", { exact: true })).toBeVisible();
+			await expect(attempt.getByText("Комплаенс", { exact: true })).toBeVisible();
 			const visit = new Date().toLocaleDateString("en", { day: "2-digit", month: "2-digit", year: "numeric" });
-			await expect(page.getByText(visit, { exact: true })).toBeVisible();
+			await expect(attempt.getByText(visit, { exact: true })).toBeVisible();
 			// The report draws an employee as a name over an e-mail. The editor is the owner and one of the members.
-			await expect(page.getByText(EDITOR.name, { exact: true })).toHaveCount(2);
-			await expect(page.getByText(EDITOR.email, { exact: true })).toHaveCount(2);
-			await expect(page.getByText(REVIEWER.name, { exact: true })).toHaveCount(1);
-			await expect(page.getByText(REVIEWER.email, { exact: true })).toHaveCount(1);
+			await expect(attempt.getByText(EDITOR.name, { exact: true })).toHaveCount(2);
+			await expect(attempt.getByText(EDITOR.email, { exact: true })).toHaveCount(2);
+			await expect(attempt.getByText(REVIEWER.name, { exact: true })).toHaveCount(1);
+			await expect(attempt.getByText(REVIEWER.email, { exact: true })).toHaveCount(1);
 		});
 	});
 });

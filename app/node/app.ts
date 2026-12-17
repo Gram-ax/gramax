@@ -11,6 +11,7 @@ import { XxHash } from "@core/Hash/Hasher";
 import HashItemProvider from "@core/Hash/HashItemProvider";
 import OperationRegistry from "@core/Operations/OperationRegistry";
 import AppTrash from "@core/Resource/AppTrash";
+import ArticleRelations from "@core/Resource/ArticleRelations";
 import ResourceUpdaterFactory from "@core/Resource/ResourceUpdaterFactory";
 import CustomArticlePresenter from "@core/SitePresenter/CustomArticlePresenter";
 import SitePresenterFactory from "@core/SitePresenter/SitePresenterFactory";
@@ -18,8 +19,6 @@ import YamlFileConfig from "@core/utils/YamlFileConfig";
 import AgentManager from "@ext/agent/core/agentManager";
 import { AiDataProvider } from "@ext/ai/logic/AiDataProvider";
 import EnterpriseManager from "@ext/enterprise/EnterpriseManager";
-import { EnterpriseWorkspace } from "@ext/enterprise/EnterpriseWorkspace";
-import MergeNotificationHandler from "@ext/enterprise/notifications/MergeNotificationHandler";
 import { pinWorkspaceGesUrl } from "@ext/enterprise/utils/pinWorkspaceGesUrl";
 import { GesCloudManager } from "@ext/enterprise-cloud/GesCloudManager";
 import ArticleConflictEvents from "@ext/git/core/GitConflict/ArticleConflictEvents";
@@ -90,7 +89,8 @@ const init = async (config: AppConfig): Promise<Application> => {
 	new ArticleConflictEvents(formatter).mount();
 	const tablesManager = new TableDB(parser);
 	const parserContextFactory = new ParserContextFactory(config.paths.base, tablesManager, parser, formatter, rp);
-	const resourceUpdaterFactory = new ResourceUpdaterFactory(parser, parserContextFactory, formatter);
+	const relations = new ArticleRelations();
+	const resourceUpdaterFactory = new ResourceUpdaterFactory(parser, parserContextFactory, formatter, relations);
 
 	// TODO(app-settings): replace dummy yaml config with the real app-level
 	// store (path under config.paths.data). Tracked in the epic.
@@ -102,16 +102,11 @@ const init = async (config: AppConfig): Promise<Application> => {
 		(path) => MountFileProvider.fromDefault(new Path(path)),
 		(fs) => {
 			new FileStructureEventHandlers(fs, resourceUpdaterFactory).mount();
-			new GitConflictRepositoryEvents(fs, parser, formatter, parserContextFactory).mount();
+			new GitConflictRepositoryEvents(fs, parser, formatter, parserContextFactory, rp).mount();
 			new RepositoryProviderEventHandlers(fs, rp).mount();
 			templateEventHandlers.mount(fs);
 		},
-		(workspace) => {
-			if (workspace instanceof EnterpriseWorkspace) {
-				return [new MergeNotificationHandler(workspace, parser, parserContextFactory)];
-			}
-			return [];
-		},
+		() => [],
 		rp,
 		config,
 		fileConfig,
@@ -166,6 +161,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 	const services = workspaceConfig?.services ?? config.services;
 
 	const { aiAvailable, searcherManager } = await createNodeSearcherManager({
+		relations,
 		config,
 		wm,
 		parser,
@@ -207,6 +203,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 		parserContextFactory,
 		sitePresenterFactory,
 		resourceUpdaterFactory,
+		relations,
 		appTrash,
 		customArticlePresenter,
 		enterpriseCloudManager,
@@ -242,6 +239,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 			},
 
 			forceUiLangSync: config.forceUiLangSync,
+			staticSiteCopyUrl: config.staticSiteCopyUrl,
 		},
 	};
 };

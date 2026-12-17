@@ -18,6 +18,7 @@ export default class CatalogVersionResolver implements EventHandlerCollection {
 	private _workspaceSubscriptions: UnsubscribeToken[] = [];
 	private _catalogs = new WeakMap<Catalog, Map<string, LoadVersion>>();
 	private _syncSubscriptions = new WeakMap<Repository, UnsubscribeToken>();
+	private _versionUpdates = new WeakMap<Catalog, UnsubscribeToken>();
 
 	constructor(
 		private _workspace: Workspace,
@@ -122,8 +123,14 @@ export default class CatalogVersionResolver implements EventHandlerCollection {
 					.then((entry) => {
 						entry.setRepository(repo);
 						entry.setLoadCallback((c) => {
-							c.events.on("update", () => catalog.update());
-							c.setRepository(repo);
+							const previous = this._versionUpdates.get(c);
+							if (previous) c.events.off(previous);
+							const token = c.events.on("update", async () => {
+								const current = await this._workspace.getContextlessCatalog(catalog.name);
+								await current?.update();
+							});
+							this._versionUpdates.set(c, token);
+							c.setRepository(repo, false);
 							loaded = Promise.resolve(c);
 						});
 						return entry;

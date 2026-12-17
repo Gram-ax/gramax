@@ -8,9 +8,8 @@ import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { getCoreRowModel, getFilteredRowModel, useReactTable } from "@ui-kit/DataTable";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { BigCounter } from "../../../enterprise/components/admin/ui-kit/Counter";
+import { SectionCounter } from "../../../enterprise/components/admin/ui-kit/Counter";
 import { DeleteSelectedConfirm } from "../../../enterprise/components/admin/ui-kit/DeleteSelectedConfirm";
-import { Spinner } from "../../../enterprise/components/admin/ui-kit/Spinner";
 import { TableComponent } from "../../../enterprise/components/admin/ui-kit/table/TableComponent";
 import { TableToolbar } from "../../../enterprise/components/admin/ui-kit/table/TableToolbar";
 import type { TokenCreatePayload } from "./CreateAccessTokenModal";
@@ -25,6 +24,8 @@ interface AccessTokensComponentProps {
 	serverUrl: string;
 	renderHeader?: (params: { title: ReactNode }) => ReactNode;
 	renderEmptyState?: (params: { onCreate: () => void; searchQuery?: string }) => ReactNode;
+	/** The table shows and loads, but asks for the tokens only once this is over. */
+	pending?: boolean;
 }
 
 const AccessTokensComponent = ({
@@ -34,6 +35,7 @@ const AccessTokensComponent = ({
 	serverUrl,
 	renderHeader,
 	renderEmptyState,
+	pending = false,
 }: AccessTokensComponentProps) => {
 	const [tokens, setTokens] = useState<AccessTokenItem[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
@@ -56,8 +58,8 @@ const AccessTokensComponent = ({
 	}, [getTokens]);
 
 	useEffect(() => {
-		void loadTokens();
-	}, [loadTokens]);
+		if (!pending) void loadTokens();
+	}, [loadTokens, pending]);
 
 	const columns = useMemo(() => getGesCloudTokensTableColumns(), []);
 
@@ -134,10 +136,8 @@ const AccessTokensComponent = ({
 	const title = (
 		<>
 			{t("enterprise-cloud.org-settings.pages.access-tokens")}
-			{isInitialLoading ? (
-				<Spinner className="self-center" size="small" />
-			) : (
-				!loadError && !(isEmpty && renderEmptyState) && <BigCounter>{tokens.length}</BigCounter>
+			{!isInitialLoading && !loadError && !(isEmpty && renderEmptyState) && (
+				<SectionCounter>{tokens.length}</SectionCounter>
 			)}
 		</>
 	);
@@ -148,8 +148,7 @@ const AccessTokensComponent = ({
 			<div className={renderEmptyState ? "flex flex-1 flex-col" : "h-full"}>
 				<GesErrorAlert code={actionError} serverUrl={serverUrl} />
 				{loadError && <GesErrorBlock code={loadError} onRetry={loadTokens} serverUrl={serverUrl} />}
-				{!isInitialLoading &&
-					!loadError &&
+				{!loadError &&
 					(isEmpty && renderEmptyState ? (
 						emptyState
 					) : (
@@ -157,7 +156,7 @@ const AccessTokensComponent = ({
 							<TableToolbar
 								input={
 									<TableToolbarTextInput
-										onChange={handleFilterChange}
+										onChange={(event) => handleFilterChange(event.target.value)}
 										placeholder={t("enterprise-cloud.org-settings.tokens.placeholder")}
 										value={searchQuery}
 									/>

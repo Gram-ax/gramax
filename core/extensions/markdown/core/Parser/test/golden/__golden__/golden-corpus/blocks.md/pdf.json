@@ -1,0 +1,878 @@
+[
+	{
+		"text": "Blocks",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Blocks"
+	},
+	{
+		"table": {
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"columns": [
+							{
+								"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#ec980c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"></path><path d=\"M12 9v4\"></path><path d=\"M12 17h.01\"></path></svg>",
+								"width": 14,
+								"height": 14
+							},
+							{
+								"text": "Note with title",
+								"fontSize": 12,
+								"bold": true,
+								"color": "#ec980c",
+								"margin": [
+									8,
+									0,
+									0,
+									0
+								]
+							}
+						]
+					}
+				],
+				[
+					{
+						"text": [
+							{
+								"text": "Note body with a list:",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12
+							}
+						]
+					}
+				],
+				[
+					{
+						"text": "",
+						"margin": [
+							0,
+							10.002,
+							0,
+							0
+						]
+					}
+				],
+				[
+					{
+						"ul": [
+							{
+								"stack": [
+									[
+										{
+											"text": [
+												{
+													"text": "one",
+													"lineHeight": 1.35,
+													"preserveLeadingSpaces": true,
+													"fontSize": 12
+												}
+											]
+										}
+									]
+								],
+								"margin": [
+									2,
+									0,
+									0,
+									0
+								]
+							},
+							{
+								"stack": [
+									[
+										{
+											"text": [
+												{
+													"text": "two",
+													"lineHeight": 1.35,
+													"preserveLeadingSpaces": true,
+													"fontSize": 12
+												}
+											]
+										}
+									]
+								],
+								"margin": [
+									2,
+									6,
+									0,
+									0
+								]
+							}
+						],
+						"margin": [
+							1,
+							0,
+							0,
+							0
+						]
+					}
+				]
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"columns": [
+							{
+								"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#00aaff\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\"></path><path d=\"M9 18h6\"></path><path d=\"M10 22h4\"></path></svg>",
+								"width": 14,
+								"height": 14
+							},
+							{
+								"text": [
+									{
+										"text": "Tip without title",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									}
+								],
+								"margin": [
+									8,
+									0,
+									0,
+									0
+								]
+							}
+						]
+					}
+				]
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"columns": [
+							{
+								"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#ff8080\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 16h.01\"></path><path d=\"M12 8v4\"></path><path d=\"M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z\"></path></svg>",
+								"width": 14,
+								"height": 14
+							},
+							{
+								"text": "Collapsed danger",
+								"fontSize": 12,
+								"bold": true,
+								"color": "#ff8080",
+								"margin": [
+									8,
+									0,
+									0,
+									0
+								]
+							}
+						]
+					}
+				],
+				[
+					{
+						"text": [
+							{
+								"text": "Hidden body",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12
+							}
+						]
+					}
+				]
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"columns": [
+							{
+								"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#7b7b7b\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"></path></svg>",
+								"width": 14,
+								"height": 14
+							},
+							{
+								"text": "Show details",
+								"fontSize": 12,
+								"bold": true,
+								"color": "#7b7b7b",
+								"margin": [
+									8,
+									0,
+									0,
+									0
+								]
+							}
+						]
+					}
+				],
+				[
+					{
+						"text": [
+							{
+								"text": "Text under cut with ",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12
+							},
+							{
+								"text": "bold",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12,
+								"bold": true
+							},
+							{
+								"text": ".",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12
+							}
+						]
+					}
+				]
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": "First",
+			"bold": true,
+			"margin": [
+				0,
+				5
+			]
+		},
+		[
+			{
+				"text": [
+					{
+						"text": "First tab body.",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					}
+				]
+			}
+		],
+		{
+			"text": "",
+			"margin": [
+				0,
+				5
+			]
+		},
+		{
+			"text": "Second",
+			"bold": true,
+			"margin": [
+				0,
+				5
+			]
+		},
+		[
+			{
+				"text": [
+					{
+						"text": "Second tab body with ",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					},
+					{
+						"text": "code",
+						"lineHeight": 1.4,
+						"preserveLeadingSpaces": true,
+						"fontSize": 10,
+						"margin": [
+							0,
+							10,
+							0,
+							10
+						],
+						"style": "CODE"
+					},
+					{
+						"text": ".",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					}
+				]
+			}
+		],
+		{
+			"text": "",
+			"margin": [
+				0,
+				5
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": [
+						{
+							"text": "Included part",
+							"preserveLeadingSpaces": true
+						}
+					],
+					"id": "Blocks_includedpart"
+				}
+			],
+			"style": "H2",
+			"font": "RobotoRegular",
+			"lineHeight": 1.015,
+			"headlineLevel": 2
+		},
+		{
+			"text": "",
+			"margin": [
+				0,
+				20.002000000000002,
+				0,
+				0
+			]
+		},
+		{
+			"text": [
+				{
+					"text": [
+						{
+							"text": "Included heading",
+							"preserveLeadingSpaces": true
+						}
+					],
+					"id": "Blocks_includedheading"
+				}
+			],
+			"style": "H2",
+			"font": "RobotoRegular",
+			"lineHeight": 1.015,
+			"headlineLevel": 2
+		},
+		{
+			"text": "",
+			"margin": [
+				0,
+				13.002,
+				0,
+				0
+			]
+		},
+		[
+			{
+				"text": [
+					{
+						"text": "Included text with ",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					},
+					{
+						"text": "Gramax",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					},
+					{
+						"text": " variable and ",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					},
+					{
+						"text": "Esc",
+						"lineHeight": 1.4,
+						"fontSize": 10,
+						"color": "#111111",
+						"background": "#ededed"
+					},
+					{
+						"text": ".",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					}
+				]
+			}
+		]
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	{
+		"stack": [
+			{
+				"image": "data:image/png",
+				"width": 321,
+				"margin": [
+					0,
+					0,
+					0,
+					8
+				]
+			},
+			{
+				"text": "",
+				"margin": [
+					0,
+					-4,
+					0,
+					0
+				],
+				"fontSize": 10,
+				"italics": true
+			}
+		],
+		"alignment": "center"
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"dontBreakRows": true,
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"text": "sequenceDiagram\n\tAlice->>+John: Hello John, how are you?\n\tAlice->>+John: John, can you hear me?\n\tJohn-->>-Alice: Hi Alice, I can hear you!\n\tJohn-->>-Alice: I feel great!",
+						"fontSize": 10,
+						"fillColor": "#ededed",
+						"margin": [
+							20,
+							20,
+							20,
+							15.002
+						],
+						"lineHeight": 1.2,
+						"font": "Menlo",
+						"color": "#111111",
+						"preserveLeadingSpaces": true
+					}
+				]
+			]
+		},
+		"layout": "noBorders"
+	},
+	{
+		"table": {
+			"dontBreakRows": true,
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"margin": [
+							12,
+							12,
+							12,
+							7.002000000000001
+						],
+						"fillColor": "#ffebeb",
+						"border": [
+							true,
+							true,
+							true,
+							true
+						],
+						"borderColor": [
+							"#ffc7c7",
+							"#ffc7c7",
+							"#ffc7c7",
+							"#ffc7c7"
+						],
+						"stack": [
+							{
+								"columns": [
+									{
+										"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#ba1c1c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"></line><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"></line></svg>",
+										"width": 14,
+										"height": 14
+									},
+									{
+										"text": "Не удалось обработать компонент",
+										"lineHeight": 1.4,
+										"fontSize": 12,
+										"bold": true,
+										"color": "#ba1c1c",
+										"margin": [
+											8,
+											0,
+											0,
+											0
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			]
+		},
+		"margin": [
+			0,
+			0,
+			0,
+			8
+		]
+	},
+	{
+		"table": {
+			"dontBreakRows": true,
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"margin": [
+							12,
+							12,
+							12,
+							7.002000000000001
+						],
+						"fillColor": "#ffebeb",
+						"border": [
+							true,
+							true,
+							true,
+							true
+						],
+						"borderColor": [
+							"#ffc7c7",
+							"#ffc7c7",
+							"#ffc7c7",
+							"#ffc7c7"
+						],
+						"stack": [
+							{
+								"columns": [
+									{
+										"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#ba1c1c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"></line><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"></line></svg>",
+										"width": 14,
+										"height": 14
+									},
+									{
+										"text": "Не удалось обработать компонент",
+										"lineHeight": 1.4,
+										"fontSize": 12,
+										"bold": true,
+										"color": "#ba1c1c",
+										"margin": [
+											8,
+											0,
+											0,
+											0
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			]
+		},
+		"margin": [
+			0,
+			0,
+			0,
+			8
+		]
+	},
+	{
+		"table": {
+			"dontBreakRows": true,
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"margin": [
+							12,
+							12,
+							12,
+							7.002000000000001
+						],
+						"fillColor": "#ffebeb",
+						"border": [
+							true,
+							true,
+							true,
+							true
+						],
+						"borderColor": [
+							"#ffc7c7",
+							"#ffc7c7",
+							"#ffc7c7",
+							"#ffc7c7"
+						],
+						"stack": [
+							{
+								"columns": [
+									{
+										"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#ba1c1c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"></line><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"></line></svg>",
+										"width": 14,
+										"height": 14
+									},
+									{
+										"text": "Не удалось обработать компонент",
+										"lineHeight": 1.4,
+										"fontSize": 12,
+										"bold": true,
+										"color": "#ba1c1c",
+										"margin": [
+											8,
+											0,
+											0,
+											0
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			]
+		},
+		"margin": [
+			0,
+			0,
+			0,
+			8
+		]
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"stack": [
+			{
+				"image": "data:image/png",
+				"width": 386.25,
+				"margin": [
+					0,
+					0,
+					0,
+					8
+				]
+			},
+			{
+				"text": "Caption",
+				"margin": [
+					0,
+					-4,
+					0,
+					4
+				],
+				"lineHeight": 1.4,
+				"fontSize": 10,
+				"italics": true
+			},
+			{
+				"text": "",
+				"lineHeight": 1.4,
+				"fontSize": 10,
+				"italics": true
+			}
+		],
+		"alignment": "center"
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"stack": [
+			{
+				"fontSize": 12,
+				"margin": [
+					0,
+					0,
+					0,
+					8
+				],
+				"text": "Видео",
+				"link": "https://www.youtube.com/watch?v=UkSiywrWG3A",
+				"color": "#126199",
+				"decoration": "underline"
+			},
+			{
+				"text": "Caption",
+				"margin": [
+					0,
+					-4,
+					0,
+					8
+				],
+				"fontSize": 10,
+				"italics": true
+			}
+		],
+		"alignment": "center"
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"stack": [
+			{
+				"ul": [],
+				"margin": [
+					0,
+					0,
+					0,
+					0
+				]
+			}
+		],
+		"margin": [
+			2,
+			0,
+			0,
+			0
+		]
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Paragraph with ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "inline html",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": " tag.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	]
+]

@@ -273,4 +273,30 @@ describe("lfsMigration", () => {
 		expect(sh("git show --name-only --pretty=format: HEAD")).toContain(".gitattributes");
 		expect(sh("git status --porcelain")).not.toContain(".doc-root.yaml");
 	});
+
+	test("left to the caller, the last commit goes out through the ordinary publish with the same content", async () => {
+		await dfp.write(repPath("docs/a.psd"), "A".repeat(2048));
+		await repo.publish({ commitMessage: "attachment", data: mockUserData, filesToPublish: [path("docs/a.psd")] });
+		await dfp.write(repPath(".doc-root.yaml"), `title: ${REPO}\nlfs:\n  auto: true\n`);
+		await dfp.write(repPath("article.md"), "# edited, not published");
+		pushMock.mockClear();
+		const head = sh("git rev-parse HEAD");
+
+		const files = await applyLfsMigration(makeWorkspace(), makeCatalog(), mockUserData, ["*.psd"], MESSAGE, {
+			extraFiles: [path(".doc-root.yaml")],
+			leavePublish: true,
+		});
+
+		expect(sh("git rev-parse HEAD")).toBe(head);
+		expect(pushMock).not.toHaveBeenCalled();
+		const left = files.map((file) => file.value).sort();
+		expect(left).toEqual([".doc-root.yaml", ".gitattributes", "docs/a.psd"]);
+
+		await repo.publish({ commitMessage: MESSAGE, data: mockUserData, filesToPublish: files });
+
+		expect(isLfsPointer("docs/a.psd")).toBe(true);
+		expect(sh("git show --name-only --pretty=format: HEAD").trim().split("\n").sort()).toEqual(left);
+		expect(sh("git show HEAD:article.md")).toBe("# hi");
+		expect(pushMock).toHaveBeenCalledTimes(1);
+	});
 });

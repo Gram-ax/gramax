@@ -5,7 +5,8 @@ export type GesCloudAnalyticsEvent =
 	| { name: "catalog_opened"; props: { catalog: string } }
 	| { name: "org_settings_tab_opened"; props: { tab: GesCloudOrgSettingsPage } }
 	| { name: "agent_message_sent"; props: { model: string } }
-	| { name: "ai_wallet_topup_amount_changed"; props: { amount: number; source: "preset" | "input" } };
+	| { name: "ai_wallet_topup_amount_changed"; props: { amount: number; source: "preset" | "input" } }
+	| { name: "organization_created"; props: { organizationId: string } };
 
 export type GesCloudTrackedAnalyticsEvent = GesCloudAnalyticsEvent & { occurredAt: number };
 

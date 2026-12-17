@@ -235,3 +235,91 @@ test("does not mark an article that was let go", async () => {
 
 	await expect(status.do({ ctx: {} as never, catalogName: "my-catalog" })).resolves.toEqual([]);
 });
+
+describe("state.json conflicts and staging flush", () => {
+	const ctx = {} as never;
+
+	it("flushes git staging before staging and reading changes", async () => {
+		const order: string[] = [];
+		const catalog = {
+			basePath: new Path("my-catalog"),
+			repo: {
+				flushGitStaging: jest.fn(async () => {
+					order.push("flush");
+				}),
+				gvc: {
+					add: jest.fn(async () => {
+						order.push("add");
+					}),
+					getChanges: jest.fn(async () => {
+						order.push("getChanges");
+						return [];
+					}),
+				},
+			},
+		};
+		Reflect.set(status, "_app", { wm: { current: () => ({ getContextlessCatalog: async () => catalog }) } });
+
+		await status.do({ ctx, catalogName: "my-catalog" });
+
+		expect(order[0]).toBe("flush");
+		expect(order.at(-1)).toBe("getChanges");
+	});
+
+	it("marks listed and unlisted state.json conflicts even when a tracked record has no markers", async () => {
+		const catalog = {
+			basePath: new Path("my-catalog"),
+			repo: {
+				conflictManifest: {
+					read: async () => ({
+						files: {
+							"fallback.md": { path: "fallback.md", properties: [], unresolvedCount: 0 },
+							"marked.md": { path: "marked.md", properties: [], unresolvedCount: 1 },
+							"let-go.md": {
+								deleteOnFinish: true,
+								path: "let-go.md",
+								properties: [],
+								unresolvedCount: 0,
+							},
+						},
+						operations: {},
+					}),
+				},
+				fileProvider: {
+					exists: async () => true,
+					read: async (path: Path) =>
+						path.value.endsWith("marked.md") ? "<<<<<<< mine\na\n=======\nb\n>>>>>>> theirs\n" : "plain\n",
+				},
+				getState: async () => ({
+					inner: {
+						value: "stashConflict",
+						data: {
+							conflictFiles: [
+								{ path: "listed.md", status: "bothModified" },
+								{ path: "fallback.md", status: "bothModified" },
+								{ path: "marked.md", status: "bothModified" },
+								{ path: "let-go.md", status: "bothModified" },
+								{ path: "binary.png", status: "bothModified" },
+							],
+						},
+					},
+				}),
+				gvc: {
+					add: jest.fn(),
+					getChanges: jest
+						.fn()
+						.mockResolvedValue([{ path: new Path("listed.md"), status: FileStatus.modified }]),
+				},
+				path: new Path("my-catalog"),
+			},
+		};
+		Reflect.set(status, "_app", { wm: { current: () => ({ getContextlessCatalog: async () => catalog }) } });
+
+		await expect(status.do({ ctx, catalogName: "my-catalog" })).resolves.toEqual([
+			{ path: "my-catalog/listed.md", status: FileStatus.conflict },
+			{ path: "my-catalog/marked.md", status: FileStatus.conflict },
+			{ path: "my-catalog/fallback.md", status: FileStatus.conflict },
+			{ path: "my-catalog/binary.png", status: FileStatus.conflict },
+		]);
+	});
+});

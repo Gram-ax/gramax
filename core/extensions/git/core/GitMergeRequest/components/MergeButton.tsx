@@ -1,16 +1,18 @@
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
-import Tooltip from "@components/Atoms/Tooltip";
 import isSameEmail from "@core/utils/isSameEmail";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import type { MergeRequestStatus } from "@ext/git/core/GitMergeRequest/components/Elements/Status";
+import { cancelScheduleFirst, refreshBeforeAction } from "@ext/git/core/GitMergeRequest/logic/schedule/scheduleActions";
+import { useScheduleClient } from "@ext/git/core/GitMergeRequest/logic/schedule/scheduleClient";
 import type { MergeRequest } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { ConfirmPopover } from "@ui-kit/ConfirmPopover";
 import { Loader } from "@ui-kit/Loader";
+import { DisabledReason } from "@ui-kit/Tooltip";
 import { useState } from "react";
 
 export type MergeButtonProps = {
@@ -54,15 +56,19 @@ const MergeConfirmDescription = ({ mergeRequest }: { mergeRequest: MergeRequest 
 	return <span className="article !bg-transparent" dangerouslySetInnerHTML={{ __html: bodyHtml }} />;
 };
 
-const useMerge = () => {
+const useMerge = (mergeRequest: MergeRequest) => {
 	const apiUrlCreator = useApiUrlCreator();
+	const scheduleClient = useScheduleClient();
 	const [isMerging, setIsMerging] = useState(false);
 
 	const merge = async () => {
 		setIsMerging(true);
 		try {
+			// Validated first: a merge that cannot go must not cost the request its plan.
 			const res = await FetchService.fetch(apiUrlCreator.validateMerge());
 			if (!res.ok) return;
+			if (!(await refreshBeforeAction(mergeRequest, "merge"))) return;
+			if (!(await cancelScheduleFirst(scheduleClient, mergeRequest))) return;
 
 			await FetchService.fetch(apiUrlCreator.mergeRequestMerge(false));
 			await BranchUpdaterService.updateBranch(apiUrlCreator);
@@ -75,9 +81,9 @@ const useMerge = () => {
 	return { merge, isMerging };
 };
 
-const MergeButton = ({ mergeRequest, status }: MergeButtonProps) => {
-	const { disabled, reason } = useIsMergeAvailable({ mergeRequest, status, hasConflicts: false });
-	const { merge, isMerging } = useMerge();
+const MergeButton = ({ mergeRequest, status, hasConflicts }: MergeButtonProps) => {
+	const { disabled, reason } = useIsMergeAvailable({ mergeRequest, status, hasConflicts });
+	const { merge, isMerging } = useMerge(mergeRequest);
 
 	const button = (
 		<Button className="w-full" disabled={disabled || isMerging} size="md" variant="primary">
@@ -86,7 +92,8 @@ const MergeButton = ({ mergeRequest, status }: MergeButtonProps) => {
 		</Button>
 	);
 
-	if (disabled) return <Tooltip content={reason}>{button}</Tooltip>;
+	// A natively disabled button gets no hover: the reason would never show.
+	if (disabled) return <DisabledReason reason={reason}>{button}</DisabledReason>;
 
 	return (
 		<ConfirmPopover

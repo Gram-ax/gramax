@@ -16,6 +16,8 @@ export type UpdatePayloads = {
 	styleGuide: Settings["styleGuide"];
 	plugins: Settings["plugins"];
 	quiz: Settings["quiz"];
+	feedback: Settings["feedback"];
+	scheduledPublish: Settings["scheduledPublish"];
 	metrics: { enabled: boolean };
 };
 
@@ -92,6 +94,15 @@ export const useConfigUpdaters = (args: UseConfigUpdatersArgs) => {
 				await enterpriseService.setQuizConfig(token, quiz);
 				setStateObjectValue(setSettings, "quiz", quiz);
 				await refreshWorkspace?.();
+			},
+			feedback: async (feedback) => {
+				await enterpriseService.setFeedbackConfig(token, feedback);
+				setStateObjectValue(setSettings, "feedback", feedback);
+				await refreshWorkspace?.();
+			},
+			scheduledPublish: async (config) => {
+				await enterpriseService.setScheduledPublishConfig(token, config);
+				setStateObjectValue(setSettings, "scheduledPublish", config);
 			},
 			metrics: async (metricsConfig) => {
 				await enterpriseService.setMetricsConfig(token, metricsConfig);

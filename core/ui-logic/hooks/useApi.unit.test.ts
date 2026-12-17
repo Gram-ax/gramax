@@ -1,15 +1,20 @@
 import Url from "@core-ui/ApiServices/Types/Url";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { type UseApiOptions, useApi } from "./useApi";
 
 type FakeResponse = { ok: boolean; status: number; json: () => Promise<unknown> };
 let mockResponse: () => FakeResponse;
+let mockLatency = 0;
 
 jest.mock("@app/resolveModule/frontend", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
-	default: () => async () => mockResponse(),
+	default: () => async () => {
+		// A real request answers in a later task, after React has rendered the loading state.
+		if (mockLatency) await new Promise((resolve) => setTimeout(resolve, mockLatency));
+		return mockResponse();
+	},
 }));
 jest.mock("@ext/errorHandlers/client/ErrorConfirmService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
@@ -71,5 +76,31 @@ describe("useApi, a request refused by the server", () => {
 		expect(ErrorConfirmService.notify).toHaveBeenCalledWith(
 			expect.objectContaining({ message: "Something went wrong" }),
 		);
+	});
+});
+
+describe("useApi, a read asked for again as soon as the last one ended", () => {
+	test("is sent, not dropped as a read still in flight", async () => {
+		let answered = 0;
+		mockLatency = 10;
+		mockResponse = () => {
+			answered++;
+			return { ok: true, status: 200, json: async () => answered };
+		};
+		const { result } = renderHook(() => useApi<number>({ url: Url.fromBasePath("/api/catalog/getProps", "") }));
+
+		// As in the browser: React renders on its scheduler, after the awaiting caller has gone on.
+		const actEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+		try {
+			await result.current.call();
+			await result.current.call();
+		} finally {
+			Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+			mockLatency = 0;
+		}
+
+		expect(answered).toBe(2);
+		await waitFor(() => expect(result.current.data).toBe(2));
 	});
 });

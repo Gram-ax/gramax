@@ -4,39 +4,58 @@ import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreat
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 // biome-ignore lint/style/noRestrictedImports: Existing styles, unchanged by the API store migration.
 import styled from "@emotion/styled";
+import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
 import { FragmentLinkHoverTooltip } from "@ext/markdown/elements/fragment-link/edit/logic/FragmentLinkHoverTooltip";
+import type { FragmentLinkAttributes } from "@ext/markdown/elements/fragment-link/render/model/fragmentLink";
 import { type ReactNode, useRef } from "react";
 
-interface FragmentLinkProps {
-	id: string;
+interface FragmentLinkProps extends FragmentLinkAttributes {
 	children?: ReactNode;
 	className?: string;
 }
 
-const FragmentLink = styled(({ id, children, className }: FragmentLinkProps) => {
+const FragmentLink = styled(({ id, type, branch, material, reference, children, className }: FragmentLinkProps) => {
 	const apiUrlCreator = useApiUrlCreator();
 	const catalogProps = useCatalogPropsStore((state) => state.data);
 	const pageDataContext = PageDataContextService.value;
 	const isMobile = isMobileService.value;
 	const tooltipRef = useRef<FragmentLinkHoverTooltip | null>(null);
+	const scope = getFragmentScope(type) ?? reference?.scope;
 
 	const onMouseEnter = (event: React.MouseEvent<HTMLSpanElement>) => {
 		if (isMobile) return;
 		const el = event.currentTarget as HTMLElement;
-		if (tooltipRef.current?.element === el) return;
+		if (
+			tooltipRef.current?.element === el &&
+			tooltipRef.current.fragmentId === id &&
+			tooltipRef.current.scope === scope
+		)
+			return;
 		tooltipRef.current?.closeComponent();
 		const tooltip = new FragmentLinkHoverTooltip(document.body, apiUrlCreator, pageDataContext, catalogProps);
 		tooltip.onDestroy = () => {
 			tooltipRef.current = null;
 		};
-		tooltip.setFragmentId(id, apiUrlCreator);
+		tooltip.setFragmentId(id, apiUrlCreator, scope);
 		tooltip.setComponent(el);
 		tooltipRef.current = tooltip;
 	};
 
 	return (
 		<span className={className} data-qa="fragment-link">
-			<span className="fragmentLinkText" data-fragment-link={id} onMouseEnter={onMouseEnter}>
+			<span
+				className="fragmentLinkText"
+				data-fragment-branch={branch || undefined}
+				data-fragment-link={id}
+				data-fragment-type={type || undefined}
+				data-material-kind={material?.kind}
+				data-material-owner={material?.owner}
+				data-material-path={material?.path}
+				data-material-reference-id={reference?.id}
+				data-material-reference-looked-up-in={reference?.lookedUpIn}
+				data-material-reference-scope={reference ? (reference.scope ?? "") : undefined}
+				onMouseEnter={onMouseEnter}
+			>
 				{children}
 			</span>
 		</span>

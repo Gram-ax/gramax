@@ -2,6 +2,7 @@ import Approver from "@ext/git/core/GitMergeRequest/components/Approval/Approver
 import type { ApprovalSignature } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import t from "@ext/localization/locale/translate";
 import { useReviewerComments } from "@ext/markdown/elements/comment/edit/logic/stores/CommentsStore";
+import { MergeRequestSectionTitle } from "./MergeRequestSectionTitle";
 
 export const MergeRequestApprovers = ({
 	approvers,
@@ -15,12 +16,16 @@ export const MergeRequestApprovers = ({
 
 	return (
 		<div className="px-2">
-			<div className="mb-1 flex items-center justify-between px-2 text-xs font-medium text-muted py-1.5 pr-1.5">
-				<span>{t("git.merge-requests.approvers")}</span>
-				<span>
-					{approvedCount}/{approvers.length}
-				</span>
-			</div>
+			<MergeRequestSectionTitle
+				aside={
+					<span>
+						{approvedCount}/{approvers.length}
+					</span>
+				}
+				className="mb-1"
+			>
+				{t("git.merge-requests.approvers")}
+			</MergeRequestSectionTitle>
 			{approvers.length ? (
 				approvers.map((approver) => (
 					<Approver approver={approver} comments={comments[approver.email]?.total} key={approver.email} />

@@ -38,7 +38,7 @@ const openArticleFiles = async (
 
 	const fp = workspace.getFileProvider();
 	const article = ref.providerType
-		? ArticleProvider.getProvider(catalog, ref.providerType).getArticle(ref.articlePath.value)
+		? await ArticleProvider.getProvider(catalog, ref.providerType).getArticle(ref.articlePath.value)
 		: catalog.findItemByItemRef<Article>(fp.getItemRef(ref.articlePath));
 	if (!article) return null;
 

@@ -1,14 +1,12 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
-import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
-import type { FormProps } from "@ext/catalog/actions/propsEditor/logic/createFormSchema";
 import t from "@ext/localization/locale/translate";
 import { PopoverIconPicker } from "@ext/markdown/elements/icon/edit/components/IconPicker/PopoverIconPicker";
 import type { SidebarItem } from "@ext/settings/components/AppSettingsSidebarTabsRenderer";
-import SectionHeader from "@ext/settings/components/SectionHeader";
 import { useReportSettingsDirty } from "@ext/settings/components/SettingsDirtyContext";
 import AiSettingsFields from "@ext/settings/components/sections/AiSettingsFields";
 import ServicesSection from "@ext/settings/components/sections/ServicesSection";
+import { SettingsEmptyState, SettingsFormField } from "@ext/settings/components/shared";
 import { createAiSchema, servicesSchema } from "@ext/settings/logic/formSchema";
 import { useUpdateSettings } from "@ext/settings/logic/hooks";
 import EditCustomTheme from "@ext/workspace/components/EditCustomTheme";
@@ -19,10 +17,10 @@ import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@ui-kit/Button";
 import { ConfirmPopover } from "@ui-kit/ConfirmPopover";
-import { Form, FormField, FormFooter } from "@ui-kit/Form";
 import { Input } from "@ui-kit/Input";
 import { Loader } from "@ui-kit/Loader";
-import { useCallback, useMemo } from "react";
+import { SettingsForm, SettingsSection } from "@ui-kit/SettingsWindow";
+import { useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -164,21 +162,23 @@ const EditWorkspaceFormBody = ({
 		return submitForm();
 	};
 
-	const formProps: FormProps = useMemo(() => ({ layout: "horizontal", labelClassName: "w-[30%] shrink-0" }), []);
-
 	const renderGeneral = () => (
-		<SectionContainer header={<SectionHeader title={t("name")} />}>
-			<FormField
-				control={({ field }) => (
+		<SettingsSection description={t("workspace.tab-descriptions.general")} title={t("name")}>
+			<SettingsFormField
+				controlWidth="field"
+				layout="inline"
+				name="name"
+				render={(field) => (
 					<Input {...field} autoFocus data-qa={t("name")} placeholder={t("workspace.enter-name")} />
 				)}
-				name="name"
 				required
 				title={t("name")}
-				{...formProps}
 			/>
-			<FormField
-				control={({ field }) => (
+			<SettingsFormField
+				controlWidth="field"
+				layout="inline"
+				name="icon"
+				render={(field) => (
 					<PopoverIconPicker
 						disable={["emoji", "file-input", "color"]}
 						label={field.value ? field.value : t("icon")}
@@ -187,13 +187,14 @@ const EditWorkspaceFormBody = ({
 						value={field.value ? { code: field.value } : undefined}
 					/>
 				)}
-				name="icon"
 				title={t("icon")}
-				{...formProps}
 			/>
 			{askPath && (
-				<FormField
-					control={({ field }) => (
+				<SettingsFormField
+					controlWidth="field"
+					layout="inline"
+					name="path"
+					render={(field) => (
 						<Input
 							{...field}
 							data-qa={t("working-directory")}
@@ -202,29 +203,32 @@ const EditWorkspaceFormBody = ({
 							title={field.value}
 						/>
 					)}
-					name="path"
 					required
 					title={t("working-directory")}
-					{...formProps}
 				/>
 			)}
-		</SectionContainer>
+		</SettingsSection>
 	);
 
 	const renderAppearance = () =>
 		originalProps.path ? (
-			<EditCustomTheme {...workspaceStyleProps} {...workspaceLogoProps} form={form} formProps={formProps} />
+			<EditCustomTheme {...workspaceStyleProps} {...workspaceLogoProps} form={form} />
 		) : (
-			<SectionContainer header={<SectionHeader title={t("workspace.appearance")} />}>
-				<div className="text-sm text-muted">{t("workspace.appearance-unavailable")}</div>
-			</SectionContainer>
+			<SettingsSection description={t("workspace.tab-descriptions.appearance")} title={t("workspace.appearance")}>
+				<SettingsEmptyState
+					description={t("settings-empty.appearance-unavailable.description")}
+					icon="id-card"
+					title={t("settings-empty.appearance-unavailable.title")}
+				/>
+			</SettingsSection>
 		);
 
 	const renderAi = () => (
 		<AiSettingsFields
-			header={<SectionHeader title={t("workspace.set-ai-server")} />}
+			description={t("workspace.tab-descriptions.ai")}
 			isChecking={isAiChecking}
 			prefix="ai"
+			title={t("workspace.set-ai-server")}
 		/>
 	);
 
@@ -238,32 +242,30 @@ const EditWorkspaceFormBody = ({
 	};
 
 	return (
-		<Form asChild {...form}>
-			<form className="flex flex-col h-full min-h-0" onSubmit={formSubmit}>
-				<div className="flex-1 min-h-0 overflow-hidden">{renderTab()}</div>
-				<FormFooter
-					className="flex-shrink-0"
-					leftContent={
-						<ConfirmPopover
-							confirmText={t("delete")}
-							onConfirm={() => removeWorkspace(onCloseHandler)}
-							status="error"
-							title={t(deleteTextKey)}
-						>
-							<Button type="button" variant="text">
-								{t("delete")}
-							</Button>
-						</ConfirmPopover>
-					}
-					primaryButton={
-						<Button disabled={!!isAiChecking || isAiSaving || isDocportal} type="submit" variant="primary">
-							{isAiSaving && <Loader size="sm" />}
-							{t("save")}
-						</Button>
-					}
-				/>
-			</form>
-		</Form>
+		<SettingsForm
+			form={form}
+			leftContent={
+				<ConfirmPopover
+					confirmText={t("delete")}
+					onConfirm={() => removeWorkspace(onCloseHandler)}
+					status="error"
+					title={t(deleteTextKey)}
+				>
+					<Button type="button" variant="text">
+						{t("delete")}
+					</Button>
+				</ConfirmPopover>
+			}
+			onSubmit={formSubmit}
+			primaryButton={
+				<Button disabled={!!isAiChecking || isAiSaving || isDocportal} type="submit" variant="primary">
+					{isAiSaving && <Loader size="sm" />}
+					{t("save")}
+				</Button>
+			}
+		>
+			{renderTab()}
+		</SettingsForm>
 	);
 };
 

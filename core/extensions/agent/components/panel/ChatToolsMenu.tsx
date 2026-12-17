@@ -5,6 +5,7 @@ import type { SelectedSkill } from "@ext/agent/components/types/chat";
 import { useOpenAgentSecretsSettings } from "@ext/agent/components/utils/openAgentSecretsSettings";
 import type { AgentSkill, UserAgentSkill } from "@ext/agent/core/agentResourcesProvider";
 import t from "@ext/localization/locale/translate";
+import { useToolsEnabled } from "@ext/workspaceTools/components"; // workspace-tools seam
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { FloatingTriggerButton } from "@ui-kit/FloatingPanel";
 import { Icon } from "@ui-kit/Icon";
@@ -26,6 +27,7 @@ type Props = {
 const ChatToolsMenu = ({ catalogName, selectedSkill, onSkillChange, onFileChange }: Props) => {
 	const isPanelOpen = useAgentChatIsOpen();
 	const openSecretsSettings = useOpenAgentSecretsSettings();
+	const toolsEnabled = useToolsEnabled(); // workspace-tools seam
 	const [open, setOpen] = useState(false);
 	if (open && !isPanelOpen) setOpen(false);
 	const {
@@ -55,7 +57,7 @@ const ChatToolsMenu = ({ catalogName, selectedSkill, onSkillChange, onFileChange
 		<DropdownMenu
 			modal={false}
 			onOpenChange={(next) => {
-				if (next) void refetchSkills();
+				if (next && catalogName) void refetchSkills();
 				setOpen(next);
 			}}
 			open={open}
@@ -82,14 +84,17 @@ const ChatToolsMenu = ({ catalogName, selectedSkill, onSkillChange, onFileChange
 						{t("agent.skills.attach-file")}
 					</DropdownMenuItem>
 				</InputFile>
-				<ChatSkillsMenu
-					isLoading={isLoading}
-					onClose={() => setOpen(false)}
-					onSkillChange={onSkillChange}
-					onSkillDeleted={handleSkillDeleted}
-					selectedSkill={selectedSkill}
-					skills={skillList}
-				/>
+				{(catalogName || toolsEnabled) && (
+					<ChatSkillsMenu
+						catalogName={catalogName}
+						isLoading={isLoading}
+						onClose={() => setOpen(false)}
+						onSkillChange={onSkillChange}
+						onSkillDeleted={handleSkillDeleted}
+						selectedSkill={selectedSkill}
+						skills={skillList}
+					/>
+				)}
 				<DropdownMenuItem onSelect={openSecretsSettings}>
 					<Icon icon="key-round" />
 					{t("editor.keys-and-passwords.name")}

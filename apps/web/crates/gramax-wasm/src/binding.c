@@ -68,3 +68,8 @@ int em_http_write(int connId, const char *ptr, size_t len) {
 void em_http_free(int connId) {
   _em_http_free(connId);
 }
+
+// libgit2's options (git_libgit2_opts) set this flag of its HTTP transport, which the wasm build replaces with its own:
+// without the definition the module does not link once anything sets an option.
+#include <stdbool.h>
+bool git_http__expect_continue = false;

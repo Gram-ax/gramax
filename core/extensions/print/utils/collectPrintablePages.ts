@@ -7,9 +7,9 @@ import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import { isChildListOnly } from "@ext/export/isChildListOnly";
+import { logError } from "@ext/loggers/opentelemetry";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
-import { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import type { PrintablePage } from "@ext/print/types";
 
 async function collectPrintablePages(
@@ -38,19 +38,19 @@ async function collectPrintablePages(
 			const title = item.getTitle() || item.getFileName();
 			const parsed = await parseContent(item as Article, catalog, ctx, parser, parserContextFactory);
 			const hideContent = hideChildLinks && (await isChildListOnly(item));
-			const renderTree = parsed?.renderTree as Tag;
+			const tree = parsed?.tree;
 
 			pages.push({
 				level: itemLevel,
 				title: setTitleNumber ? `${titleNumber}. ${title}` : title,
-				content: hideContent && renderTree ? new Tag(renderTree.name, renderTree.attributes, []) : renderTree,
+				content: hideContent && tree ? { ...tree, content: [] } : tree,
 				resources: parsed?.parsedContext?.getResourceManager(),
 				itemRefPath: item.ref.path.value,
 				logicPath: item.logicPath,
 			});
 		}
 	} catch (error) {
-		console.error(`Error parsing content for ${item.ref.path}:`, error);
+		logError("print-article-parse-failed", error, { path: item.ref.path.value });
 	}
 
 	if (item.type === ItemType.category && withChildren) {

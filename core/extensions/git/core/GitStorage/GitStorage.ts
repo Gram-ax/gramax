@@ -9,7 +9,7 @@ import type GitSourceApi from "@ext/git/actions/Source/GitSourceApi";
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
 import type { CancelToken, RemoteProgress } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import getUrlFromGitStorageData from "@ext/git/core/GitStorage/utils/getUrlFromGitStorageData";
-import { Level, trace } from "@ext/loggers/opentelemetry";
+import { Level, logError, trace } from "@ext/loggers/opentelemetry";
 import SourceDataCtx, { type ProxiedSourceDataCtx } from "@ext/storage/logic/SourceDataProvider/logic/SourceDataCtx";
 import assert from "assert";
 import type FileProvider from "../../../../logic/FileProvider/model/FileProvider";
@@ -340,7 +340,7 @@ export default class GitStorage implements Storage {
 			if (!hasRemote) return;
 			this._url = await this._gitRepository.getRemoteUrl();
 		} catch (error) {
-			console.error("failed to get remote url", error);
+			logError("git-remote-url-failed", error);
 		}
 	}
 }

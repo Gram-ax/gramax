@@ -13,7 +13,7 @@ export const CommentContent = forwardRef<HTMLDivElement, CommentContentProps>(
 			<ComponentVariantProvider variant="glass">
 				<GlassPanel
 					className={cn(
-						"group/thread comment-block max-h-[min(100vh,36rem)] w-[min(calc(100vw-16px),23.75rem)] outline-none",
+						"group/thread comment-block max-h-[min(100vh,36rem)] w-[min(calc(100vw-16px),23.75rem)] outline-hidden",
 						className,
 					)}
 					ref={ref}

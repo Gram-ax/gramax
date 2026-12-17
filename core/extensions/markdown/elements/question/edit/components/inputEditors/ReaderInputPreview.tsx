@@ -7,8 +7,6 @@ import type { QuestionType } from "@ext/markdown/elements/question/types";
 import type { Node } from "@tiptap/pm/model";
 import { useMemo } from "react";
 
-const NO_STORAGE = { getQuestion: () => ({}), saveQuestion: () => {}, clearQuestions: () => {} };
-
 const inert = (element: HTMLElement | null) => element?.setAttribute("inert", "");
 
 const getPlaceholderAnswerId = (node: Node): string => {
@@ -37,7 +35,7 @@ export const ReaderInputPreview = ({ node }: { node: Node }) => {
 	const key = JSON.stringify(question);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the store is rebuilt when the serialized question changes
 	const store = useMemo(() => {
-		const created = createQuestionsStore({ [question.id]: question }, NO_STORAGE);
+		const created = createQuestionsStore({ [question.id]: question });
 		created.getState().setState({ type: "answering" });
 		return created;
 	}, [key]);

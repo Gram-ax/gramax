@@ -1,4 +1,5 @@
 import { type IconCode, LucideIcon } from "@components/Atoms/Icon/LucideIcon";
+import { logError } from "@ext/loggers/opentelemetry";
 import { useCallback, useEffect } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -68,7 +69,7 @@ export const useIconCategories = (shouldFetch: boolean = true) => {
 			const icons: IconCategory = Object.fromEntries(entries.filter((_, i) => resolved[i]));
 			setCategories(icons);
 		} catch (error) {
-			console.error("Error fetching categories:", error);
+			logError("icon-categories-failed", error);
 		}
 	}, [setCategories]);
 

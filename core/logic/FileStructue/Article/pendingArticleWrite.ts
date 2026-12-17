@@ -85,3 +85,6 @@ export const trackArticleWrite = async <T>(
 export const awaitPendingArticleWrite = async (catalogName: string, articlePath: string): Promise<void> => {
 	await pending.get(key(catalogName, articlePath))?.marker;
 };
+
+export const hasPendingArticleWrite = (catalogName: string, articlePath: string): boolean =>
+	pending.has(key(catalogName, articlePath));

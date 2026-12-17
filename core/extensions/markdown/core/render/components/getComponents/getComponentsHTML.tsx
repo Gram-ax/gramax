@@ -1,5 +1,4 @@
 import type DiagramType from "@core/components/Diagram/DiagramType";
-import Renderer from "@ext/markdown/core/render/components/Renderer";
 import HTMLAlert from "@ext/markdown/elements/alert/render/component/HTMLAlert";
 import HTMLBlockField from "@ext/markdown/elements/blockContentField/render/components/HTMLBlockField";
 import HTMLBlockProperty from "@ext/markdown/elements/blockProperty/render/components/HTMLBlockProperty";
@@ -30,6 +29,7 @@ import {
 	HTMLTaskItem,
 	HTMLTaskList,
 } from "@ext/markdown/elements/list/render/HTMLLists";
+import { withMarkdocNodeComponents } from "@ext/markdown/elements/md/model/markdocNodes";
 import getMdHTMLComponents from "@ext/markdown/elements/md/render/getComponents/getMdHTMLComponents";
 import HTMLNote from "@ext/markdown/elements/note/render/components/HTMLNote";
 import HTMLTable from "@ext/markdown/elements/table/render/HtmlComponents/HTMLTable";
@@ -45,20 +45,29 @@ const getComponentsHTML = (
 	requestURL?: string,
 	context?: ParserContext,
 	// biome-ignore lint/suspicious/noExplicitAny: dynamic component registry requires any
-): { [name: string]: (props: any) => ReactNode } => {
+): { [name: string]: ((props: any) => ReactNode) | string } => {
 	if (!context) {
 		return {};
 	}
 	const html = new HTMLComponents(requestURL, context);
 
-	const mdHTMLComponent = getMdHTMLComponents(html);
-	const getMdHTMLComponent = (props) => Renderer(props.tag, { components: mdHTMLComponent });
-	return {
+	const components = {
+		doc: "article",
+		paragraph: "p",
+		heading: HTMLHeading,
+		link: HTMLLink(html),
+		file: HTMLLink(html),
+		code: HTMLCode,
+		image: HTMLImage(html),
+		cut: HTMLCut,
+		video: HTMLVideo(html),
+		alert: HTMLAlert(html),
+		color: HTMLColor,
+		horizontal_rule: "hr",
+		hard_break: "br",
+		"fragment-link": HTMLFragmentLink,
 		Br: HTMLBr,
 		Color: HTMLColor,
-		// biome-ignore lint/style/useNamingConvention: expected
-		inlineMd_component: getMdHTMLComponent,
-		blockMd: getMdHTMLComponent,
 		code_block: HTMLFence,
 		fragment: HTMLFragment,
 		"Fragment-link": HTMLFragmentLink,
@@ -109,6 +118,7 @@ const getComponentsHTML = (
 		},
 		Link: HTMLLink(html),
 	};
+	return withMarkdocNodeComponents({ ...components, ...getMdHTMLComponents(html) });
 };
 
 export default getComponentsHTML;

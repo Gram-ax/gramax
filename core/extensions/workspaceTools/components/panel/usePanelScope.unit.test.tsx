@@ -45,12 +45,16 @@ const enabledState: WorkspaceToolsState = {
 	links: { catalog: "/tools", fragments: "/tools/fragments", templates: "/tools/templates" },
 };
 
-const Panel = ({ onSwitch }: { onSwitch: () => void }) => {
+const Panel = ({ onSwitch, workspaceOnly }: { onSwitch: () => void; workspaceOnly?: boolean }) => {
 	const [query, setQuery] = useState("");
-	const scope = usePanelScope("fragment", () => {
-		setQuery("");
-		onSwitch();
-	});
+	const scope = usePanelScope(
+		"fragment",
+		() => {
+			setQuery("");
+			onSwitch();
+		},
+		workspaceOnly ? { workspaceOnly } : undefined,
+	);
 
 	return (
 		<TooltipProvider>
@@ -112,5 +116,15 @@ describe("usePanelScope", () => {
 		expect(await screen.findByTestId("workspace-tools-tree")).toBeTruthy();
 		for (const title of ["Юридическое", "Пустой фрагмент"])
 			expect(screen.getByRole("button", { name: title }).hasAttribute("aria-disabled")).toBe(false);
+	});
+
+	test("shows only the workspace tree without a switcher in workspace-only mode", async () => {
+		render(<Panel onSwitch={jest.fn()} workspaceOnly />);
+
+		expect(screen.getByTestId("panel").dataset.scope).toBe("workspace");
+		expect(screen.queryByTestId("panel-scope-catalog")).toBeNull();
+		expect(screen.queryByTestId("panel-scope-workspace")).toBeNull();
+		expect(await screen.findByTestId("workspace-tools-tree")).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Юридическое" })).toBeTruthy();
 	});
 });

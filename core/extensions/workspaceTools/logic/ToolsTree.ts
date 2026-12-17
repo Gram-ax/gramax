@@ -2,6 +2,7 @@ import type { Article } from "@core/FileStructue/Article/Article";
 import type { Category } from "@core/FileStructue/Category/Category";
 import type { Item } from "@core/FileStructue/Item/Item";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
+import type { MaterialIdentity } from "@ext/serach/Searcher";
 import type { ToolsTreeNode } from "../model/types";
 
 export type ToolsTreeSource = {
@@ -12,6 +13,7 @@ export type ToolsTreeSource = {
 	/** The article's text without markup, as the catalog tab describes its items. */
 	description: string;
 	isFolder: boolean;
+	material?: MaterialIdentity;
 	children: ToolsTreeSource[];
 };
 
@@ -49,18 +51,18 @@ export const readToolContent = async (
 
 export const readToolsTreeSource = async (
 	folder: Category,
-	pathOf: (item: Item) => string,
+	sourceOf: (item: Item) => Pick<ToolsTreeSource, "path" | "material">,
 ): Promise<ToolsTreeSource[]> =>
 	Promise.all(
 		folder.items.map(async (item) => {
 			const isFolder = item.type === ItemType.category;
 			return {
 				id: item.getFileName(),
-				path: pathOf(item),
+				...sourceOf(item),
 				title: item.getTitle(),
 				...(await readToolContent(item as Article)),
 				isFolder,
-				children: isFolder ? await readToolsTreeSource(item as Category, pathOf) : [],
+				children: isFolder ? await readToolsTreeSource(item as Category, sourceOf) : [],
 			};
 		}),
 	);
@@ -79,13 +81,17 @@ const isWithin = (node: Node, ancestor: Node): boolean => {
 const isSelectable = ({ source, children }: Node): boolean => !children.length && source.hasContent;
 
 const toTreeNodes = (nodes: Node[]): ToolsTreeNode[] =>
-	nodes.map((node) => ({
-		id: node.source.id,
-		title: node.source.title,
-		description: node.source.description,
-		selectable: isSelectable(node),
-		children: toTreeNodes(node.children),
-	}));
+	nodes.map((node) => {
+		const selectable = isSelectable(node);
+		return {
+			id: node.source.id,
+			title: node.source.title,
+			description: node.source.description,
+			selectable,
+			material: !node.source.isFolder || selectable ? node.source.material : undefined,
+			children: toTreeNodes(node.children),
+		};
+	});
 
 const selectableIn = (nodes: Node[]): SelectableTool[] =>
 	nodes.flatMap((node) =>

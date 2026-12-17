@@ -92,6 +92,8 @@ type RemoteProgressTypes =
 	| { type: "checkout"; data: { id: CancelToken; checkouted: number; total: number } }
 	| { type: "download"; data: { id: CancelToken; bytes: number; downloadSpeedBytes: number } }
 	| { type: "download-no-progress"; data: object }
+	/** A clone the network dropped waits to be run again. */
+	| { type: "waiting-server"; data: object }
 	| {
 			type: "push";
 			data: {

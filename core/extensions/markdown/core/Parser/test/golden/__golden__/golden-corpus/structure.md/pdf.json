@@ -1,0 +1,1052 @@
+[
+	{
+		"text": "Structure",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Structure"
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Lead paragraph with a soft break in the middle and a hard",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "\n",
+					"lineHeight": 1.35
+				},
+				{
+					"text": "break after it.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			20.002000000000002,
+			0,
+			0
+		]
+	},
+	{
+		"text": [
+			{
+				"text": [
+					{
+						"text": "Setup",
+						"preserveLeadingSpaces": true
+					}
+				],
+				"id": "Structure_setup"
+			}
+		],
+		"style": "H2",
+		"font": "RobotoRegular",
+		"lineHeight": 1.015,
+		"headlineLevel": 2
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "First setup section.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			20.002000000000002,
+			0,
+			0
+		]
+	},
+	{
+		"text": [
+			{
+				"text": [
+					{
+						"text": "Setup",
+						"preserveLeadingSpaces": true
+					}
+				],
+				"id": "Structure_setup1"
+			}
+		],
+		"style": "H2",
+		"font": "RobotoRegular",
+		"lineHeight": 1.015,
+		"headlineLevel": 2
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Second heading with the same text must get its own id.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			17.002000000000002,
+			0,
+			0
+		]
+	},
+	{
+		"text": [
+			{
+				"text": [
+					{
+						"text": "Setup",
+						"preserveLeadingSpaces": true
+					}
+				],
+				"id": "Structure_setup2"
+			}
+		],
+		"style": "H3",
+		"font": "RobotoRegular",
+		"lineHeight": 1.015,
+		"headlineLevel": 3
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			11.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Third one, one level deeper.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			20.002000000000002,
+			0,
+			0
+		]
+	},
+	{
+		"text": [
+			{
+				"text": [
+					{
+						"text": "Heading with ",
+						"preserveLeadingSpaces": true
+					},
+					{
+						"text": "bold",
+						"preserveLeadingSpaces": true,
+						"bold": true
+					},
+					{
+						"text": " and ",
+						"preserveLeadingSpaces": true
+					},
+					{
+						"text": "code",
+						"preserveLeadingSpaces": true,
+						"margin": [
+							0,
+							10,
+							0,
+							10
+						],
+						"style": "CODE",
+						"lineHeight": 1.4
+					}
+				],
+				"id": "Structure_customid"
+			}
+		],
+		"style": "H2",
+		"font": "RobotoRegular",
+		"lineHeight": 1.015,
+		"headlineLevel": 2
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"ul": [
+			{
+				"stack": [
+					[
+						{
+							"text": [
+								{
+									"text": "Level one",
+									"lineHeight": 1.35,
+									"preserveLeadingSpaces": true,
+									"fontSize": 12
+								}
+							]
+						}
+					],
+					{
+						"text": "",
+						"margin": [
+							0,
+							10.002,
+							0,
+							0
+						]
+					},
+					{
+						"ul": [
+							{
+								"stack": [
+									[
+										{
+											"text": [
+												{
+													"text": "Level two",
+													"lineHeight": 1.35,
+													"preserveLeadingSpaces": true,
+													"fontSize": 12
+												}
+											]
+										}
+									],
+									{
+										"text": "",
+										"margin": [
+											0,
+											10.002,
+											0,
+											0
+										]
+									},
+									{
+										"ul": [
+											{
+												"stack": [
+													[
+														{
+															"text": [
+																{
+																	"text": "Level three",
+																	"lineHeight": 1.35,
+																	"preserveLeadingSpaces": true,
+																	"fontSize": 12
+																}
+															]
+														}
+													],
+													{
+														"text": "",
+														"margin": [
+															0,
+															10.002,
+															0,
+															0
+														]
+													},
+													{
+														"ul": [
+															{
+																"stack": [
+																	[
+																		{
+																			"text": [
+																				{
+																					"text": "Level four",
+																					"lineHeight": 1.35,
+																					"preserveLeadingSpaces": true,
+																					"fontSize": 12
+																				}
+																			]
+																		}
+																	]
+																],
+																"margin": [
+																	8,
+																	0,
+																	0,
+																	0
+																]
+															}
+														],
+														"margin": [
+															1,
+															-4,
+															0,
+															0
+														]
+													}
+												],
+												"margin": [
+													6,
+													0,
+													0,
+													0
+												]
+											}
+										],
+										"margin": [
+											1,
+											-4,
+											0,
+											0
+										]
+									}
+								],
+								"margin": [
+									4,
+									0,
+									0,
+									0
+								]
+							}
+						],
+						"margin": [
+							1,
+							-4,
+							0,
+							0
+						]
+					}
+				],
+				"margin": [
+					2,
+					0,
+					0,
+					0
+				]
+			},
+			{
+				"stack": [
+					[
+						{
+							"text": [
+								{
+									"text": "Back to one with ",
+									"lineHeight": 1.35,
+									"preserveLeadingSpaces": true,
+									"fontSize": 12
+								},
+								{
+									"text": "a link",
+									"lineHeight": 1.35,
+									"preserveLeadingSpaces": true,
+									"fontSize": 12,
+									"link": "https://example.com",
+									"color": "#126199"
+								},
+								{
+									"text": " and ",
+									"lineHeight": 1.35,
+									"preserveLeadingSpaces": true,
+									"fontSize": 12
+								},
+								{
+									"text": "the same",
+									"lineHeight": 1.35,
+									"preserveLeadingSpaces": true,
+									"fontSize": 12,
+									"link": "https://example.com",
+									"color": "#126199"
+								},
+								{
+									"text": " link",
+									"lineHeight": 1.35,
+									"preserveLeadingSpaces": true,
+									"fontSize": 12
+								}
+							]
+						}
+					]
+				],
+				"margin": [
+					2,
+					6,
+					0,
+					0
+				]
+			}
+		],
+		"margin": [
+			1,
+			0,
+			0,
+			0
+		]
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			15.002,
+			0,
+			0
+		]
+	},
+	{
+		"ol": [
+			{
+				"stack": [
+					[
+						{
+							"text": [
+								{
+									"text": "First",
+									"lineHeight": 1.35,
+									"preserveLeadingSpaces": true,
+									"fontSize": 12
+								}
+							]
+						}
+					]
+				],
+				"margin": [
+					2,
+					0,
+					0,
+					0
+				]
+			},
+			{
+				"stack": [
+					[
+						{
+							"text": [
+								{
+									"text": "Second",
+									"lineHeight": 1.35,
+									"preserveLeadingSpaces": true,
+									"fontSize": 12
+								}
+							]
+						}
+					],
+					{
+						"text": "",
+						"margin": [
+							0,
+							10.002,
+							0,
+							0
+						]
+					},
+					{
+						"ol": [
+							{
+								"stack": [
+									[
+										{
+											"text": [
+												{
+													"text": "Nested ordered",
+													"lineHeight": 1.35,
+													"preserveLeadingSpaces": true,
+													"fontSize": 12
+												}
+											]
+										}
+									]
+								],
+								"margin": [
+									4,
+									0,
+									0,
+									0
+								]
+							},
+							{
+								"stack": [
+									[
+										{
+											"text": [
+												{
+													"text": "Another",
+													"lineHeight": 1.35,
+													"preserveLeadingSpaces": true,
+													"fontSize": 12
+												}
+											]
+										}
+									],
+									{
+										"text": "",
+										"margin": [
+											0,
+											10.002,
+											0,
+											0
+										]
+									},
+									{
+										"ul": [
+											{
+												"stack": [
+													[
+														{
+															"text": [
+																{
+																	"text": "Mixed bullet inside ordered",
+																	"lineHeight": 1.35,
+																	"preserveLeadingSpaces": true,
+																	"fontSize": 12
+																}
+															]
+														}
+													]
+												],
+												"margin": [
+													6,
+													0,
+													0,
+													0
+												]
+											}
+										],
+										"margin": [
+											1,
+											-4,
+											0,
+											0
+										]
+									}
+								],
+								"margin": [
+									4,
+									6,
+									0,
+									0
+								]
+							}
+						],
+						"margin": [
+							10,
+							-4,
+							0,
+							0
+						]
+					}
+				],
+				"margin": [
+					2,
+					6,
+					0,
+					0
+				]
+			}
+		],
+		"margin": [
+			0,
+			0,
+			0,
+			0
+		]
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"columns": [
+							{
+								"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#7b7b7b\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z\"></path><path d=\"M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z\"></path></svg>",
+								"width": 14,
+								"height": 14
+							},
+							{
+								"text": [
+									{
+										"text": "Quote paragraph one",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									}
+								],
+								"margin": [
+									8,
+									0,
+									0,
+									0
+								]
+							}
+						]
+					}
+				],
+				[
+					{
+						"text": "",
+						"margin": [
+							0,
+							10.002,
+							0,
+							0
+						]
+					}
+				],
+				[
+					{
+						"text": [
+							{
+								"text": "Quote paragraph two with ",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12
+							},
+							{
+								"text": "emphasis",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12,
+								"italics": true
+							}
+						]
+					}
+				]
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "bold italic",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"bold": true,
+					"italics": true
+				},
+				{
+					"text": " ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "strike",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"decoration": "lineThrough"
+				},
+				{
+					"text": " ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "inline code",
+					"lineHeight": 1.4,
+					"preserveLeadingSpaces": true,
+					"fontSize": 10,
+					"margin": [
+						0,
+						10,
+						0,
+						10
+					],
+					"style": "CODE"
+				},
+				{
+					"text": " ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "2",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": " ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "link with ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"link": "https://example.com/a",
+					"color": "#126199"
+				},
+				{
+					"text": "bold",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"bold": true,
+					"link": "https://example.com/a",
+					"color": "#126199"
+				},
+				{
+					"text": " inside",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"link": "https://example.com/a",
+					"color": "#126199"
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Link to sibling",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"color": "#126199"
+				},
+				{
+					"text": " and ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "link to heading",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"linkToDestination": "Structure_setup1",
+					"color": "#126199"
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			27.002000000000002,
+			0,
+			0
+		]
+	},
+	{
+		"canvas": [
+			{
+				"type": "line",
+				"x1": 0,
+				"y1": 0,
+				"x2": 515.28,
+				"y2": 0,
+				"lineWidth": 1,
+				"lineColor": "#a4a4a4"
+			}
+		]
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			27.002000000000002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"widths": [
+				475
+			],
+			"body": [
+				[
+					{
+						"text": "const answer = 42;",
+						"fontSize": 10,
+						"lineHeight": 1.2,
+						"font": "Menlo",
+						"color": "#111111",
+						"preserveLeadingSpaces": true
+					}
+				]
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"dontBreakRows": true,
+			"body": [
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Column A",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": true,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Column B",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": true,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				],
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Cell with ",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										},
+										{
+											"text": "bold",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12,
+											"bold": true
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "code",
+											"lineHeight": 1.4,
+											"preserveLeadingSpaces": true,
+											"fontSize": 10,
+											"margin": [
+												0,
+												10,
+												0,
+												10
+											],
+											"style": "CODE"
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				],
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "link",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12,
+											"link": "https://example.com",
+											"color": "#126199"
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "second",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				]
+			],
+			"widths": [
+				"auto",
+				"auto"
+			]
+		},
+		"layout": {}
+	}
+]

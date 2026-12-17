@@ -1,5 +1,6 @@
 import refreshAvailableCatalogs from "@app/commands/enterprise/refreshAvailableCatalogs";
 import type Context from "@core/Context/Context";
+import { readAvailableCatalogs } from "@ext/enterprise/utils/availableCatalogsCache";
 
 const mockGetAvailableCatalogs = jest.fn();
 const mockGetCloudAvailableCatalogs = jest.fn();
@@ -76,5 +77,32 @@ describe("enterprise/refreshAvailableCatalogs", () => {
 
 		await expect(run({ isLogged: false })).resolves.toEqual({ status: "ok", changed: false });
 		expect(mockGetCloudAvailableCatalogs).not.toHaveBeenCalled();
+	});
+
+	it("preserves cached catalogs on failure without giving them to a different GES account", async () => {
+		setup({ sourceDatas: [gesSource] });
+		mockGetAvailableCatalogs.mockResolvedValue([guide]);
+		await run();
+		mockGetAvailableCatalogs.mockRejectedValue(new Error("offline"));
+		await expect(run()).resolves.toEqual({ status: "error", changed: false });
+		expect(readAvailableCatalogs(gesUrl, gesSource.token)).toEqual([guide]);
+
+		setup({ sourceDatas: [{ ...gesSource, token: "other-account" }] });
+		await expect(run()).resolves.toEqual({ status: "error", changed: false });
+		expect(readAvailableCatalogs(gesUrl, "other-account")).toEqual([]);
+		expect(readAvailableCatalogs(gesUrl, gesSource.token)).toEqual([guide]);
+	});
+
+	it("does not give a GES Cloud user cached catalogs from another user after a failed load", async () => {
+		setup({ gesCloudEnabled: true });
+		mockGetCloudAvailableCatalogs.mockResolvedValue([guide]);
+		await run({ isLogged: true, info: { mail: "first@cloud.test" } });
+		mockGetCloudAvailableCatalogs.mockRejectedValue(new Error("offline"));
+		await expect(run({ isLogged: true, info: { mail: "second@cloud.test" } })).resolves.toEqual({
+			status: "error",
+			changed: false,
+		});
+		expect(readAvailableCatalogs(gesCloudUrl, "second@cloud.test")).toEqual([]);
+		expect(readAvailableCatalogs(gesCloudUrl, "first@cloud.test")).toEqual([guide]);
 	});
 });

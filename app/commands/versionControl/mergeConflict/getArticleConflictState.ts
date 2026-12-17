@@ -31,9 +31,15 @@ export type ArticlePlacementState = {
 	decided: ConflictSide | null;
 };
 
+export type IncomingConflictSource = {
+	commitOid: string;
+	path: string;
+};
+
 export type ArticleConflictState = {
 	disputes: PropertyDispute[];
 	incomingCommit: IncomingCommit | null;
+	incomingSource: IncomingConflictSource | null;
 	/** The other side has no version of this article at all: it deleted the file. */
 	incomingDeleted: boolean;
 	mineDeleted: boolean;
@@ -46,7 +52,8 @@ export type ArticleConflictState = {
 };
 
 const titleAt = (catalog: ReadonlyCatalog, dir: string) => {
-	const item = itemAtItemPath(catalog, catalog.getItemRefPath(new PathUtils(`${dir}/_index.md`)));
+	// A folder's index is in the catalog's own tree, never in a provider's directory.
+	const item = catalog.findItemByItemPath(catalog.getItemRefPath(new PathUtils(`${dir}/_index.md`)));
 	return item?.getTitle() || dir.split("/").at(-1) || dir;
 };
 
@@ -90,7 +97,7 @@ const getArticleConflictState: Command<
 		const manifest = catalog?.repo?.conflictManifest;
 		if (!catalog || !manifest) return null;
 
-		const article = itemAtItemPath<Article>(catalog, articlePath);
+		const article = await itemAtItemPath<Article>(catalog, articlePath);
 		if (!article) return null;
 
 		const path = catalog.getRepositoryRelativePath(article.ref).value;
@@ -104,6 +111,9 @@ const getArticleConflictState: Command<
 			deletionKept: record?.deleteOnFinish === false,
 			disputes: record?.properties ?? [],
 			incomingCommit: conflictAuthor(record),
+			incomingSource: record?.incoming
+				? { commitOid: record.incomingCommit.oid, path: record.incoming.path }
+				: null,
 			incomingDeleted: !!record && isIncomingDeletion(record),
 			mineDeleted: !!record && isMineDeletion(record),
 			move: move ?? null,

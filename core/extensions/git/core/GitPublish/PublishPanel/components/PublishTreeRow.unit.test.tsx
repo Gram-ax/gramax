@@ -80,4 +80,28 @@ describe("PublishTreeRow", () => {
 		await act(async () => fireEvent.click(within(confirm).getByRole("button", { name: /^Discard/ })));
 		expect(onDiscard).toHaveBeenCalledWith(expect.objectContaining({ filepath: entry.filepath }));
 	});
+
+	test("puts the discard action at the row's right end, as the select-all row has it", () => {
+		render(
+			<TooltipProvider>
+				<PublishTreeRow
+					canDiscard
+					depth={0}
+					isActive={false}
+					isSelected={() => false}
+					item={{
+						...item,
+						entry: { ...entry, overview: { ...entry.overview, isLfs: true, status: FileStatus.new } },
+					}}
+					onDiscard={jest.fn()}
+					onOpen={jest.fn()}
+					onSelect={jest.fn()}
+				/>
+			</TooltipProvider>,
+		);
+
+		const size = screen.getByText(/42/);
+		const discard = screen.getByRole("button", { name: "Discard changes" });
+		expect(size.compareDocumentPosition(discard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
 });

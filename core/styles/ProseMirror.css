@@ -53,6 +53,28 @@
 	outline-offset: -2px;
 }
 
+[data-iseditable="true"] .ProseMirror-selectednode [data-component="fragment"] {
+	position: relative;
+	outline: none;
+}
+
+[data-iseditable="true"] .ProseMirror-selectednode [data-component="fragment"]::after {
+	position: absolute;
+	top: 0;
+	right: var(--fragment-selection-right, 0px);
+	bottom: 0;
+	left: var(--fragment-selection-left, 0px);
+	z-index: 1;
+	pointer-events: none;
+	outline: 2px solid var(--color-focus);
+	outline-offset: -2px;
+	content: "";
+}
+
+[data-iseditable="true"] .ProseMirror-selectednode [data-component="fragment"] [data-component="fragment"]::after {
+	content: none;
+}
+
 /* The selected block's frame already shows where the focus is: the picture's own ring would be a second one. */
 [data-iseditable="true"] .ProseMirror-selectednode [data-media-player] video:focus-visible {
 	outline: none;
@@ -279,8 +301,25 @@
 	content: attr(data-placeholder);
 }
 
+/* Plain CSS, not `@apply`: Tailwind rewrites the whole `main.css` it is inlined into, and Vite then cannot
+   rebase the font files' `url()` in the imported `@fontsource` stylesheets. */
 [data-qa="article-editor"] > .tiptap.ProseMirror {
-	@apply -mx-4 px-4 md:-mx-5 md:px-5 lg:-mx-6 lg:px-6;
+	padding-inline: 1rem;
+	margin-inline: -1rem;
+}
+
+@media (min-width: 768px) {
+	[data-qa="article-editor"] > .tiptap.ProseMirror {
+		padding-inline: 1.25rem;
+		margin-inline: -1.25rem;
+	}
+}
+
+@media (min-width: 1024px) {
+	[data-qa="article-editor"] > .tiptap.ProseMirror {
+		padding-inline: 1.5rem;
+		margin-inline: -1.5rem;
+	}
 }
 
 [data-qa="article-editor"] > .ProseMirror > p:first-of-type {

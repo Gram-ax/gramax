@@ -1,3 +1,4 @@
+import { DESKTOP_CALLBACK_URL } from "@core/Api/desktopCallbackUrl";
 import type { Router } from "@core/Api/Router";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
@@ -12,7 +13,7 @@ const enterpriseLogin = async (url: string, apiUrlCreator: ApiUrlCreator, router
 	currentUnlisten?.();
 	currentUnlisten = await once<string>(callbackName, (ev) => {
 		currentUnlisten = null;
-		const oneTimeCode = ev.payload?.replace?.("&from=http://localhost:52054", "")?.replace("oneTimeCode=", "");
+		const oneTimeCode = ev.payload?.replace?.(`&from=${DESKTOP_CALLBACK_URL}`, "")?.replace("oneTimeCode=", "");
 		ModalToOpenService.resetValue();
 		if (!oneTimeCode) return;
 

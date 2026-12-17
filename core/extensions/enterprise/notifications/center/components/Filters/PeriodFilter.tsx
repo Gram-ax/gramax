@@ -1,4 +1,4 @@
-import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/NotificationCenterStore";
+import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
 import { ReviewDateFilter } from "@ext/review/components/Filters/ReviewDateFilter";
 import { useShallow } from "zustand/react/shallow";
 

@@ -1,0 +1,1 @@
+[color:red]123[/color]

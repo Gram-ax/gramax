@@ -41,15 +41,15 @@ export const SheetComponent = ({
 		<Sheet onOpenChange={onOpenChange} open={isOpen}>
 			<SheetTrigger asChild>{trigger}</SheetTrigger>
 			<SheetContent
-				className="focus-visible:outline-none font-sans font-normal"
-				overlayType="dimmed"
+				className="focus-visible:outline-hidden font-sans font-normal"
 				showCloseButton={showCloseButton === true}
 				style={{ maxWidth: "48rem" }}
 			>
-				<SheetHeader className="border-b">
+				<SheetHeader className="space-y-0 border-b">
 					<div className="flex items-center justify-between gap-3">
 						{title && <SheetTitle className="min-w-0 w-full">{title}</SheetTitle>}
-						<div className="flex-shrink-0 flex items-center gap-3">
+						{/* Empty without a badge or buttons: hidden, so its gap does not push the title off the content's edge */}
+						<div className="flex-shrink-0 flex items-center gap-3 empty:hidden">
 							<ConnectionErrorBadge alert={connectionError} />
 							{cancelButton && <SheetClose asChild>{cancelButton}</SheetClose>}
 							{confirmButton}

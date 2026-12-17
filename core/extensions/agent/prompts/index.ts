@@ -5,6 +5,7 @@ import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import type { Item } from "@core/FileStructue/Item/Item";
+import { logWarn } from "@ext/loggers/opentelemetry";
 import { type Property, SystemProperties } from "@ext/properties/models";
 import { agentConfig } from "../core/agentConfig";
 import { getAgentMode } from "../core/agentMode";
@@ -14,6 +15,7 @@ import type { ChatAttachment } from "../core/attachmentStore";
 import type { AgentEvent, AgentQuote } from "../core/events";
 import { AgentFileHandler } from "../mcp/parser/agentFileHandler";
 import { renderNavigationTree } from "../mcp/tools/getNavigation";
+import { listAgentCatalogs } from "../mcp/tools/listCatalogs";
 import { CatalogItemLookup } from "../mcp/utils/catalogPaths";
 import { AGENT_PROMPT_MAP } from "./agentPromptMap";
 import { MCP_PROMPT_MAP } from "./mcpPromptMap";
@@ -32,7 +34,7 @@ function getDesktopSkillsDescription(names: string[]): string {
 }
 
 export function getSecretsDescription(names: string[] = []): string {
-	const vars = names.map((name) => `\${${name}}`).join(", ");
+	const vars = names.map((name) => `\`\${${name}}\``).join(", ");
 	return [
 		`${AGENT_PROMPT_MAP.secretsPreamble} ${vars || "—"}.`,
 		AGENT_PROMPT_MAP.secretsSettingsLink,
@@ -48,9 +50,10 @@ export async function getAgentSkills(
 	commands: CommandTree,
 	catalogName?: string,
 ): Promise<AgentSkill[]> {
-	if (!catalogName || getAgentMode() === "readOnly") return [];
+	if (getAgentMode() === "readOnly") return [];
 
 	const workspaceSkills = await getWorkspaceSkills(app, ctx, commands);
+	if (!catalogName) return workspaceSkills;
 	const catalog = await app.wm.current().getCatalog(catalogName, ctx);
 	if (!catalog) return workspaceSkills;
 
@@ -168,7 +171,40 @@ export async function buildCatalogSnapshot(app: Application, ctx: Context, catal
 	return catalog ? getOpenCatalogDescription(ctx, catalog) : "";
 }
 
+export function buildCatalogsListSnapshot(app: Application, ctx: Context): string {
+	return `${AGENT_PROMPT_MAP.catalogsListPreamble}\n${getCatalogsList(app, ctx)}`;
+}
+
+export async function getCatalogSwitchDescription(
+	app: Application,
+	ctx: Context,
+	commands: CommandTree,
+	catalogName: string | undefined,
+): Promise<string> {
+	if (getAgentMode() === "readOnly") return "";
+	if (!catalogName) return `${AGENT_PROMPT_MAP.switchedHomePreamble}\n${getCatalogsList(app, ctx)}`;
+
+	const catalog = await CatalogItemLookup.getReadableCatalog(app, ctx, catalogName);
+	if (!catalog) return "";
+	const skills = await catalog.customProviders.agentResourcesProvider.getSkills(app, ctx, commands);
+	return [
+		`${AGENT_PROMPT_MAP.switchedCatalogPreamble}\n${getCatalogOverview(ctx, catalog)}`,
+		getCatalogPropertiesDescription(catalog.props),
+		getCatalogSkillsDescriptions(catalog.name, skills),
+	]
+		.filter(Boolean)
+		.join("\n\n");
+}
+
+function getCatalogsList(app: Application, ctx: Context): string {
+	return JSON.stringify(listAgentCatalogs(app, ctx), null, 2);
+}
+
 function getOpenCatalogDescription(ctx: Context, catalog: Catalog | ContextualCatalog): string {
+	return `${AGENT_PROMPT_MAP.openCatalogPreamble}\n${getCatalogOverview(ctx, catalog)}`;
+}
+
+function getCatalogOverview(ctx: Context, catalog: Catalog | ContextualCatalog): string {
 	const { title, description } = catalog.props;
 	const header = JSON.stringify(
 		{ catalogName: catalog.name, title: title ?? catalog.name, ...(description ? { description } : {}) },
@@ -176,7 +212,7 @@ function getOpenCatalogDescription(ctx: Context, catalog: Catalog | ContextualCa
 		2,
 	);
 	const tree = renderNavigationTree(ctx, catalog, catalog.getRootCategory(), agentConfig.navigationDepthDefault);
-	return `${AGENT_PROMPT_MAP.openCatalogPreamble}\n${header}\n${tree}`;
+	return `${header}\n${tree}`;
 }
 
 export async function getSystemPrompt(
@@ -220,6 +256,10 @@ export function getAttachmentsDescription(attachments: ChatAttachment[] = []): s
 	const attachmentItems = attachments.filter(AgentFileHandler.isStored).map((attachment) => ({
 		itemPath: AgentFileHandler.address(attachment.handle),
 		originalFilename: attachment.originalFilename,
+		...(attachment.voice && {
+			voiceMessage: true,
+			transcriptInMessage: attachment.voice.transcriptInMessage,
+		}),
 	}));
 	if (!attachmentItems.length) return "";
 
@@ -265,7 +305,7 @@ export function getForcedSkillDescription(
 	skills: AgentSkill[] | undefined,
 	forcedSkillWorkspaceId?: string,
 ): string {
-	if (!forcedSkill || !catalogName) return "";
+	if (!forcedSkill || (!catalogName && !forcedSkillWorkspaceId)) return "";
 	const fromWorkspace = !!forcedSkillWorkspaceId;
 	const offered = (skills ?? []).filter((item) => isWorkspaceSkill(item) === fromWorkspace);
 	const named = offered.filter((item) => item.name === forcedSkill);
@@ -274,7 +314,7 @@ export function getForcedSkillDescription(
 		(fromWorkspace ? offered.find((item) => item.id === forcedSkillWorkspaceId) : undefined) ??
 		named[0];
 	if (!skill) {
-		console.warn(`getForcedSkillDescription: unknown skill "${forcedSkill}" in catalog "${catalogName}"`);
+		logWarn("agent-forced-skill-unknown", undefined, { catalogName, forcedSkill });
 		return "";
 	}
 
@@ -324,7 +364,14 @@ export async function getUserMessage(
 		event.useSkillWorkspaceId,
 	);
 	const attachmentsDescription = getAttachmentsDescription(event.attachments ?? []);
-	return [dateDescription, currentContextDescription, forcedSkillDescription, attachmentsDescription, event.content]
+	return [
+		dateDescription,
+		event.catalogSwitchDescription,
+		currentContextDescription,
+		forcedSkillDescription,
+		attachmentsDescription,
+		event.content,
+	]
 		.filter(Boolean)
 		.join("\n\n");
 }

@@ -11,6 +11,7 @@ import SecurityRules from "@ext/security/logic/SecurityRules";
 import { getSearchItemFilters } from "@ext/serach/utils/getSearchItemFilters";
 import assert from "assert";
 import { agentConfig } from "../../core/agentConfig";
+import { getAgentMode } from "../../core/agentMode";
 import { LinkAdapter } from "../parser/adapters/linkAdapter";
 
 export class CatalogItemLookup {
@@ -46,6 +47,14 @@ export class CatalogItemLookup {
 				item,
 				lookup: new CatalogItemLookup(catalogName, normalized, item.getTitle() ?? ""),
 			};
+		}
+		if (LinkAdapter.isFragmentItemPath(normalized)) {
+			if (getAgentMode() === "readOnly") return null;
+			const item = await catalog.customProviders.fragmentProvider.getArticle(
+				LinkAdapter.fragmentIdOf(normalized),
+			);
+			if (!item) return null;
+			return { item, lookup: new CatalogItemLookup(catalogName, normalized, item.getTitle() ?? "") };
 		}
 		const item = CatalogItemLookup.findItem(catalog, normalized);
 		if (!item) return null;

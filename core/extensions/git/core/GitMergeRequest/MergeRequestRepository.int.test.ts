@@ -3,7 +3,10 @@
  */
 
 import Path from "@core/FileProvider/Path/Path";
+import describeError from "@ext/errorHandlers/client/logic/describeError";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import serializeError from "@ext/errorHandlers/logic/serializeError";
+import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { MergeRequest, MergeRequestOptions } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import FileRepository from "@ext/git/core/Repository/test/utils/FileRepository";
@@ -30,6 +33,17 @@ const createMergeRequest = (
 		createdAt: new Date(),
 		options,
 	});
+};
+
+/**
+ * An expected refusal reaches the dialog without its technical details block: no server stack crosses the api,
+ * and the dialog is not told to show the cause.
+ */
+const expectNoTechnicalDetails = (error: DefaultError) => {
+	const delivered = JSON.parse(JSON.stringify(serializeError(error)));
+	expect(delivered.stack).toBeUndefined();
+	expect(delivered.cause?.stack).toBeUndefined();
+	expect(describeError(delivered).showCause).toBe(false);
 };
 
 const clearMrDates = (mr: MergeRequest) => {
@@ -77,12 +91,12 @@ describe("Repository", () => {
 				squash: true,
 			},
 		} as MergeRequest);
-		expect(fs.existsSync(fr.firstPath + "/.gramax/mr/open.yaml")).toBeTruthy();
+		expect(fs.existsSync(`${fr.firstPath}/.gramax/mr/open.yaml`)).toBeTruthy();
 	});
 
 	describe("merges merge request", () => {
 		beforeEach(async () => {
-			fs.writeFileSync(fr.firstPath + "/feature_1", "test");
+			fs.writeFileSync(`${fr.firstPath}/feature_1`, "test");
 			await rep.publish({
 				commitMessage: "feature commit",
 				data: FileRepository.sourceData,
@@ -109,14 +123,14 @@ describe("Repository", () => {
 
 			expect((await rep.gvc.getCurrentBranch()).toString()).toBe("master");
 			expect(rep.gvc.getBranch("feature")).toBeDefined();
-			expect(fs.existsSync(fr.firstPath + "/.gramax/mr/open.yaml")).toBeFalsy();
+			expect(fs.existsSync(`${fr.firstPath}/.gramax/mr/open.yaml`)).toBeFalsy();
 
 			await rep.gvc.checkoutToBranch(FileRepository.sourceData, "feature");
 
 			mr = await rep.mergeRequests.tryGetDraft();
 			expect(mr).toBeUndefined();
 
-			expect(fs.existsSync(fr.firstPath + "/.gramax/mr/open.yaml")).toBeFalsy();
+			expect(fs.existsSync(`${fr.firstPath}/.gramax/mr/open.yaml`)).toBeFalsy();
 
 			const afterMergeCommitHash = await rep.gvc.getHeadCommit();
 			expect(afterMergeCommitHash.compare(beforeMergeCommitHash)).toBeFalsy();
@@ -142,8 +156,8 @@ describe("Repository", () => {
 
 			expect((await rep.gvc.getCurrentBranch()).toString()).toBe("master");
 			await expect(rep.gvc.getBranch("feature")).rejects.toThrow();
-			expect(fs.existsSync(fr.firstPath + "/.gramax/mr/open.yaml")).toBeFalsy();
-			expect(fs.existsSync(fr.firstPath + "/.gramax/mr/archive")).toBeTruthy();
+			expect(fs.existsSync(`${fr.firstPath}/.gramax/mr/open.yaml`)).toBeFalsy();
+			expect(fs.existsSync(`${fr.firstPath}/.gramax/mr/archive`)).toBeTruthy();
 		});
 	});
 
@@ -155,9 +169,12 @@ describe("Repository", () => {
 				data: FileRepository.sourceData,
 				filesToPublish: [path(".gramax/mr/open.yaml")],
 			});
-			fs.writeFileSync(fr.firstPath + "/test_file", "test_file content");
+			fs.writeFileSync(`${fr.firstPath}/test_file`, "test_file content");
 
-			await expect(rep.mergeRequests.merge(FileRepository.sourceData)).rejects.toThrow(DefaultError);
+			const error = await rep.mergeRequests.merge(FileRepository.sourceData).catch((e) => e);
+			expect(error).toBeInstanceOf(DefaultError);
+			expect(error.props.errorCode).toBe(GitErrorCode.WorkingDirNotEmpty);
+			expectNoTechnicalDetails(error);
 		});
 
 		test("in index", async () => {
@@ -167,16 +184,19 @@ describe("Repository", () => {
 				data: FileRepository.sourceData,
 				filesToPublish: [path(".gramax/mr/open.yaml")],
 			});
-			fs.writeFileSync(fr.firstPath + "/test_file", "test_file content");
+			fs.writeFileSync(`${fr.firstPath}/test_file`, "test_file content");
 			await rep.gvc.add([path("test_file")]);
 
-			await expect(rep.mergeRequests.merge(FileRepository.sourceData)).rejects.toThrow(DefaultError);
+			const error = await rep.mergeRequests.merge(FileRepository.sourceData).catch((e) => e);
+			expect(error).toBeInstanceOf(DefaultError);
+			expect(error.props.errorCode).toBe(GitErrorCode.WorkingDirNotEmpty);
+			expectNoTechnicalDetails(error);
 		});
 	});
 
 	test("throws an error when merging merge request with conflicts", async () => {
 		await rep.gvc.checkoutToBranch(FileRepository.sourceData, "master");
-		fs.writeFileSync(fr.firstPath + "/conflict_file", "change in master");
+		fs.writeFileSync(`${fr.firstPath}/conflict_file`, "change in master");
 		await rep.publish({
 			commitMessage: "master commit",
 			data: FileRepository.sourceData,
@@ -184,7 +204,7 @@ describe("Repository", () => {
 		});
 
 		await rep.gvc.checkoutToBranch(FileRepository.sourceData, "feature");
-		fs.writeFileSync(fr.firstPath + "/conflict_file", "change in feature");
+		fs.writeFileSync(`${fr.firstPath}/conflict_file`, "change in feature");
 		await rep.publish({
 			commitMessage: "feature commit",
 			data: FileRepository.sourceData,
@@ -204,7 +224,11 @@ describe("Repository", () => {
 		let mr = await rep.mergeRequests.tryGetDraft();
 		expect(mr).toBeDefined();
 
-		await expect(rep.mergeRequests.merge(FileRepository.sourceData)).rejects.toThrow(DefaultError);
+		const error = await rep.mergeRequests.merge(FileRepository.sourceData).catch((e) => e);
+		expect(error).toBeInstanceOf(DefaultError);
+		expect(error.props.messageTemplate?.key).toBe("git.merge-requests.error.merge-with-conflicts.body");
+		expectNoTechnicalDetails(error);
+		expect(describeError(JSON.parse(JSON.stringify(serializeError(error)))).kind).toBe("user-action");
 
 		mr = await rep.mergeRequests.tryGetDraft();
 		expect(mr).toBeDefined();
@@ -214,8 +238,8 @@ describe("Repository", () => {
 
 		expect((await rep.status(false)).length).toBe(0);
 
-		expect(fs.existsSync(fr.firstPath + "/.gramax/mr/open.yaml")).toBeTruthy();
-		expect(fs.existsSync(fr.firstPath + "/.gramax/mr/archive")).toBeFalsy();
+		expect(fs.existsSync(`${fr.firstPath}/.gramax/mr/open.yaml`)).toBeTruthy();
+		expect(fs.existsSync(`${fr.firstPath}/.gramax/mr/archive`)).toBeFalsy();
 	});
 
 	test("restores if push fails", async () => {
@@ -250,7 +274,7 @@ describe("Repository", () => {
 		expect(headCommitHashAfter.compare(headCommitHashBefore)).toBeTruthy();
 		expect((await rep.gvc.getCurrentBranch()).getData().lastCommitOid).toBe(headCommitHashBefore.toString());
 
-		expect(fs.existsSync(fr.firstPath + "/.gramax/mr/open.yaml")).toBeTruthy();
-		expect(fs.existsSync(fr.firstPath + "/.gramax/mr/archive")).toBeFalsy();
+		expect(fs.existsSync(`${fr.firstPath}/.gramax/mr/open.yaml`)).toBeTruthy();
+		expect(fs.existsSync(`${fr.firstPath}/.gramax/mr/archive`)).toBeFalsy();
 	});
 });

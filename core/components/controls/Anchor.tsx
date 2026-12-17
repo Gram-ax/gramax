@@ -6,8 +6,8 @@ import isMobileService from "@core-ui/ContextServices/isMobileService";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import useGetHref from "@core-ui/useGetHref";
 import { cn } from "@core-ui/utils/cn";
+import { Icon } from "@ui-kit/Icon";
 import type { ReactNode } from "react";
-import Icon from "../Atoms/Icon";
 import Link from "../Atoms/Link";
 
 export interface AnchorProps {
@@ -68,7 +68,7 @@ const Anchor = (Props: AnchorProps) => {
 					style={{ whiteSpace: "nowrap", padding: 0 }}
 				>
 					&#65279;
-					<Icon className="link-icon" code="external-link" />
+					<Icon className="link-icon" icon="external-link" size="em" />
 				</span>
 			</a>
 		);

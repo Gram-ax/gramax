@@ -3,8 +3,7 @@ import { BulkRepoCard } from "@ext/enterprise/components/admin/settings/resource
 import { useReposViewModel } from "@ext/enterprise/components/admin/settings/resources/hooks/useReposViewModel";
 import { RepoCard } from "@ext/enterprise/components/admin/settings/resources/RepoCard";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
-import { BigCounter } from "@ext/enterprise/components/admin/ui-kit/Counter";
-import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
+import { SectionCounter } from "@ext/enterprise/components/admin/ui-kit/Counter";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import {
@@ -16,6 +15,7 @@ import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip
 import { Page } from "@ext/enterprise/types/Page";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
 import t from "@ext/localization/locale/translate";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 
 const ReposComponent = () => {
 	const { card, data, form, aggregate, applyChanges } = useReposViewModel();
@@ -24,11 +24,7 @@ const ReposComponent = () => {
 		title: (
 			<>
 				{getAdminPageTitle(Page.RESOURCES)}
-				{data.isLoading ? (
-					<Spinner className="self-center" size="small" />
-				) : (
-					!form.tabError && <BigCounter>{data.rows.length}</BigCounter>
-				)}
+				{!data.isLoading && !form.tabError && <SectionCounter>{data.rows.length}</SectionCounter>}
 			</>
 		),
 		titleClassName: "items-baseline",
@@ -46,6 +42,22 @@ const ReposComponent = () => {
 				isLoading={data.isLoading}
 				onRowClick={card.single.openWith}
 				onRowSelectionChange={data.setRowSelection}
+				renderEmptyState={(searchQuery) => (
+					<SettingsEmptyState
+						action={
+							searchQuery
+								? undefined
+								: { label: t("settings-empty.repos.action"), onClick: () => card.single.openWith(null) }
+						}
+						description={
+							searchQuery
+								? t("settings-empty.search-by-name", { query: searchQuery })
+								: t("settings-empty.repos.description")
+						}
+						icon={searchQuery ? "search-x" : "git-branch"}
+						title={t(searchQuery ? "settings-empty.search.title" : "settings-empty.repos.title")}
+					/>
+				)}
 				rowSelection={data.rowSelection}
 				searchColumnId={data.searchColumnId}
 				searchPlaceholder={t("enterprise.admin.resources.find")}

@@ -54,7 +54,7 @@ it("hands an unexpected error of the diff request to the standard error dialog",
 });
 
 it("shows the error placeholder when a version did not come back", async () => {
-	mockFetchDiff.mockResolvedValue({ newData: undefined, oldData: { content: "old", editTree: null } });
+	mockFetchDiff.mockResolvedValue({ newData: undefined, oldData: { content: "old", tree: null } });
 
 	renderView();
 

@@ -30,7 +30,7 @@ const useCardState = (link: CatalogLink) => {
 	const markOpening = useCallback(() => setIsOpening(true), []);
 
 	const state = getCardState(link.status, { isCloning, isCloneFinished, error, isLoading: isOpening || isMoving });
-	return { state, isCloning, progress, operationId, error, isCancel, setIsCancel, markOpening };
+	return { state, isCloning, progress, operationId, error, isCancel, setIsCancel, markOpening, followClone: start };
 };
 
 export default useCardState;

@@ -68,15 +68,12 @@ class DragTree {
 		newLevNav: NodeModel<ItemLink>[],
 		draggedItemPaths: string[],
 		catalog: Catalog,
-		parseAllItems: (catalog: Catalog) => Promise<Catalog>,
 		parentArticle?: Article,
 		newCategoryPath?: Path,
 	) {
 		const currentItem = oldLevNav.find((a) => a.data.isCurrentLink);
 		const logicPath = currentItem && RouterPathProvider.getLogicPath(currentItem.data.pathname);
 		const rootItem = DragTreeTransformer.getRootItem();
-
-		await parseAllItems(catalog);
 
 		const paths = new Set(draggedItemPaths);
 		const movements = traced("getMovements", { level: Level.Internal }, () =>

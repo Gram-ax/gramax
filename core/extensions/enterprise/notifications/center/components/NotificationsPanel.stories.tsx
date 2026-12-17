@@ -1,8 +1,8 @@
 import NotificationsPanel from "@ext/enterprise/notifications/center/components/NotificationsPanel";
-import type NotificationCenterClient from "@ext/enterprise/notifications/center/NotificationCenterClient";
-import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/NotificationCenterStore";
-import { useNotificationsViewStore } from "@ext/enterprise/notifications/center/NotificationsViewStore";
-import type { NotificationsGrouping } from "@ext/enterprise/notifications/center/notificationCenterLogic";
+import type NotificationCenterClient from "@ext/enterprise/notifications/center/logic/NotificationCenterClient";
+import type { NotificationsGrouping } from "@ext/enterprise/notifications/center/logic/notificationCenterLogic";
+import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
+import { useNotificationsViewStore } from "@ext/enterprise/notifications/center/stores/NotificationsViewStore";
 import type {
 	NotificationItem,
 	NotificationsPage,
@@ -30,7 +30,6 @@ const item = (id: number, overrides: Partial<NotificationItem>): NotificationIte
 	reason: "addressee",
 	moreReasons: [],
 	requirement: "read",
-	groupKey: `gramax-test/editor:${id}`,
 	unread: true,
 	createdAt: hoursAgo(1),
 	...overrides,
@@ -42,9 +41,8 @@ const UNREAD: NotificationItem[] = [
 	item(15, {
 		type: "broadcast",
 		title: "Новые тарифы по карте «Жизнь»",
-		requirement: "ack",
+		requirement: "read",
 		requirementState: "pending",
-		dueAt: hoursAgo(-48),
 	}),
 	item(9, {}),
 	item(8, { type: "comment.reply", category: "comments", actor: "Мария Сидорова", createdAt: hoursAgo(2) }),

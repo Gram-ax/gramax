@@ -1,6 +1,5 @@
 import { GRAMAX_DIRECTORY } from "@app/config/const";
 import type Context from "@core/Context/Context";
-import type { UnsubscribeToken } from "@core/Event/EventEmitter";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import { Article, type ArticleProps } from "@core/FileStructue/Article/Article";
@@ -32,7 +31,8 @@ export default class ArticleProvider {
 	private _articles = new Map<ItemID, Article<ArticleProps>>();
 	private _byPath = new Map<string, Article<ArticleProps>>();
 	private _rootPath: Path;
-	private _catalogReadToken: UnsubscribeToken;
+	private _reader: (() => Promise<void>) | null = null;
+	private _loaded: Promise<void> | null = null;
 
 	constructor(
 		readonly type: ArticleProviderType,
@@ -44,9 +44,23 @@ export default class ArticleProvider {
 		this._rootPath = new Path([this._catalog.basePath.value, GRAMAX_DIRECTORY, directory.value]);
 	}
 
-	// The emitter holds the token weakly: a provider that drops it stops hearing its catalog after the next GC.
-	protected _readOnCatalogRead(read: () => Promise<void> = () => this.readArticles()) {
-		this._catalogReadToken = this._catalog.events.on("catalog-read", read);
+	/**
+	 * The directory is read on the first question, not when the catalog is read: the search pass and the backlinks
+	 * build every catalog of the workspace and never ask a provider anything. A catalog read again is a new catalog,
+	 * with providers of its own.
+	 */
+	protected _readWhenAsked(read: () => Promise<void> = () => this.readArticles()) {
+		this._reader = read;
+	}
+
+	/** Reads the directory once; a failed read is tried again next time. */
+	public async load(): Promise<void> {
+		if (!this._reader) return;
+		this._loaded ??= this._reader().catch((error) => {
+			this._loaded = null;
+			throw error;
+		});
+		await this._loaded;
 	}
 
 	public static getProvider(catalog: ContextualCatalog, type: ArticleProviderType) {
@@ -95,7 +109,7 @@ export default class ArticleProvider {
 
 		const provider =
 			type === "fragment" ? catalog.customProviders.fragmentProvider : catalog.customProviders.templateProvider;
-		const own = provider.getArticle(id);
+		const own = await provider.getArticle(id);
 		if (own) return { resolved: { article: own, owner: catalog }, unavailable };
 
 		for (const name of scopes.names()) {
@@ -108,34 +122,35 @@ export default class ArticleProvider {
 
 	public async create(
 		id: ItemID,
-		editTree: JSONContent,
+		tree: JSONContent,
 		formatter: MarkdownFormatter,
 		parserContextFactory: ParserContextFactory,
 		parser: MarkdownParser,
 		ctx: Context,
 		props: ArticleProps,
 	): Promise<Article<ArticleProps>> {
+		await this.load();
 		const article = this._createArticle(this.getArticlePath(id), props, Date.now(), "\n\n");
 		this._setArticle(article);
 
-		await this.updateContent(id, editTree, formatter, parserContextFactory, parser, ctx);
+		await this.updateContent(id, tree, formatter, parserContextFactory, parser, ctx);
 		return article;
 	}
 
 	public async getContent(id: ItemID) {
-		const article = this.getArticle(id);
+		const article = await this.getArticle(id);
 		assert(article, `Article with id ${id} not found in provider`);
 		return await article.getContent();
 	}
 
-	public async getEditTreeFromContent(
+	public async getTreeFromContent(
 		id: ItemID,
 		content: string,
 		parser: MarkdownParser,
 		parserContextFactory: ParserContextFactory,
 		ctx: Context,
 	): Promise<JSONContent> {
-		const article = this.getArticle(id);
+		const article = await this.getArticle(id);
 		assert(article, `Article with id ${id} not found in provider`);
 
 		const context = await parserContextFactory.fromArticle(
@@ -144,10 +159,11 @@ export default class ArticleProvider {
 			convertContentToUiLanguage(ctx.contentLanguage || this._catalog.props.language),
 		);
 
-		return (await parser.parse(content, context))?.editTree;
+		return (await parser.parse(content, context))?.tree;
 	}
 
-	public getArticle(id: ItemID) {
+	public async getArticle(id: ItemID): Promise<Article<ArticleProps> | undefined> {
+		await this.load();
 		return this._articles.get(id);
 	}
 
@@ -155,7 +171,8 @@ export default class ArticleProvider {
 	 * The article at a catalog-relative path, which the catalog's own tree never holds: everything a
 	 * provider keeps lives in `.gramax`, outside the tree and outside every route.
 	 */
-	public findArticleByPath(path: Path) {
+	public async findArticleByPath(path: Path): Promise<Article<ArticleProps> | undefined> {
+		await this.load();
 		return this._byPath.get(pathKey(path));
 	}
 
@@ -166,7 +183,7 @@ export default class ArticleProvider {
 		ctx: Context,
 		keepResources = false,
 	) {
-		const article = this.getArticle(id);
+		const article = await this.getArticle(id);
 		assert(article, `Article with id ${id} not found in provider`);
 		this._forget(article);
 
@@ -189,13 +206,8 @@ export default class ArticleProvider {
 		if (await this._fp.exists(this.getArticlePath(id))) await this._fp.delete(this.getArticlePath(id));
 	}
 
-	public async getEditTree(
-		id: ItemID,
-		parser: MarkdownParser,
-		parserContextFactory: ParserContextFactory,
-		ctx: Context,
-	) {
-		const article = this.getArticle(id);
+	public async getTree(id: ItemID, parser: MarkdownParser, parserContextFactory: ParserContextFactory, ctx: Context) {
+		const article = await this.getArticle(id);
 		assert(article, `Article with id ${id} not found`);
 
 		if ((await article.parsedContent.isNull()) || article.isParseStale()) {
@@ -213,7 +225,7 @@ export default class ArticleProvider {
 			});
 		}
 
-		return article.parsedContent.read((p) => p.editTree);
+		return article.parsedContent.read((p) => p.tree);
 	}
 
 	public async updateProps(
@@ -222,7 +234,7 @@ export default class ArticleProvider {
 		props?: ArticleProps,
 		ctx?: Context,
 	) {
-		const article = this.getArticle(id);
+		const article = await this.getArticle(id);
 		if (!article) return;
 
 		await article.updateProps(
@@ -232,19 +244,20 @@ export default class ArticleProvider {
 		);
 	}
 
-	public findItemByLogicPath(logicPath: string) {
+	public async findItemByLogicPath(logicPath: string) {
+		await this.load();
 		return Array.from(this._articles.values()).find((item) => item.logicPath === logicPath);
 	}
 
 	public async updateContent(
 		id: ItemID,
-		editTree: JSONContent,
+		tree: JSONContent,
 		formatter: MarkdownFormatter,
 		parserContextFactory: ParserContextFactory,
 		parser: MarkdownParser,
 		ctx: Context,
 	) {
-		const article = this.getArticle(id);
+		const article = await this.getArticle(id);
 		if (!article) return;
 
 		const context = await parserContextFactory.fromArticle(
@@ -253,18 +266,20 @@ export default class ArticleProvider {
 			convertContentToUiLanguage(ctx.contentLanguage || this._catalog.props.language),
 		);
 
-		const content = await formatter.render(editTree, context);
+		const content = await formatter.render(tree, context);
 		await article.updateContent(content);
 		await article.parsedContent.write(() => parser.parse(content, context));
 	}
 
 	// Not `getItems`: subclasses reshape that for a list in the interface, `InboxProvider` whatever `simple` says.
 	public async getArticleList(): Promise<Article<ArticleProps>[]> {
+		await this.load();
 		if (!this._articles.size) await this.readArticles();
 		return Array.from(this._articles.values());
 	}
 
 	public async getItems<T = unknown>(simple?: boolean): Promise<T[]> {
+		await this.load();
 		if (!this._articles.size) await this.readArticles();
 		if (simple) return Array.from(this._articles.values()).map((item) => item as T);
 
@@ -313,7 +328,7 @@ export default class ArticleProvider {
 				if (!item.name.endsWith(".md")) continue;
 
 				const { props, content, error, errorLine } = this._fs.parseMarkdown(await this._fp.read(newPath));
-				const lastModified = (await this._fp.getStat(newPath)).mtimeMs;
+				const lastModified = item.mtimeMs;
 				const article = this._createArticle(
 					newPath,
 					props,

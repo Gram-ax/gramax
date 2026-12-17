@@ -1,7 +1,6 @@
 import type { Environment } from "@app/resolveModule/env";
 import MiniArticle from "@components/Article/MiniArticle";
 import BoxResizeWrapper from "@components/Atoms/BoxResizeWrapper";
-import Icon from "@components/Atoms/Icon";
 import Tooltip from "@components/Atoms/Tooltip";
 import CollapsibleBreadcrumb from "@components/Breadcrumbs/CollapsibleBreadcrumb";
 import { classNames } from "@components/libs/classNames";
@@ -24,7 +23,6 @@ import { CatalogStoreProvider } from "@core-ui/stores/CatalogPropsStore/CatalogP
 import styled from "@emotion/styled";
 import type { ArticleBreadcrumbItem } from "@ext/article/utils/getArticleBreadcrumbs";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 import FragmentService from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentService";
 import { getHref } from "@ext/markdown/elements/link/edit/logic/getHref";
 import {
@@ -32,8 +30,12 @@ import {
 	setLinkTooltipWidth,
 	useTooltipSize,
 } from "@ext/markdown/elements/link/edit/logic/store/LinkTooltipSizeStore";
+import { QuestionsProvider } from "@ext/markdown/elements/question/render/logic/QuestionsProvider";
+import type { StoredQuestion } from "@ext/markdown/elements/question/render/logic/QuestionsStore";
 import PropertyServiceProvider from "@ext/properties/components/PropertyService";
+import type { JSONContent } from "@tiptap/core";
 import type { Mark } from "@tiptap/pm/model";
+import { Icon } from "@ui-kit/Icon";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Router } from "wouter";
@@ -41,13 +43,15 @@ import { Router } from "wouter";
 type DataType = {
 	path: string;
 	title: string;
-	content: RenderableTreeNodes;
+	content: JSONContent;
 	articleProps: ClientArticleProps;
+	questions?: Record<string, StoredQuestion>;
 	breadcrumbs?: ArticleBreadcrumbItem[];
 	error?: string;
 	catalogName?: string;
 	// returned by getRenderContentByLogicPath when fetching a preview without a resourcePath
 	articlePath?: string;
+	foreign?: boolean;
 };
 
 type TooltipContent = {
@@ -70,6 +74,7 @@ type TooltipProviderProps = {
 	pageDataContext: PageDataContext;
 	resourceItemId?: string;
 	resourceProviderType?: ArticleProviderType;
+	resourceScope?: string;
 	environment: Environment;
 	basePath?: string;
 };
@@ -146,6 +151,7 @@ const ArticleLinkTooltip = (props: LinkTooltipProps) => {
 		url,
 		resourceItemId,
 		resourceProviderType,
+		resourceScope,
 		container,
 		...otherProps
 	} = props;
@@ -276,6 +282,7 @@ const ArticleLinkTooltip = (props: LinkTooltipProps) => {
 						data={data}
 						resourceItemId={resourceItemId}
 						resourceProviderType={resourceProviderType}
+						resourceScope={resourceScope}
 						{...otherProps}
 					>
 						<TooltipContentComponent
@@ -316,9 +323,10 @@ export const ArticleTooltipProvider = (props: TooltipProviderProps) => {
 		environment = "web",
 		resourceItemId,
 		resourceProviderType,
+		resourceScope,
 	} = props;
 
-	if (!data) return null;
+	if (!data || (resourceProviderType === "fragment" && !data.content)) return null;
 	const RouterComponent = components[environment];
 	const catalogName = data.catalogName ?? catalogProps?.name;
 
@@ -331,17 +339,24 @@ export const ArticleTooltipProvider = (props: TooltipProviderProps) => {
 					>
 						<ResourceService.Provider
 							articleCatalog={data.catalogName}
+							articleScope={resourceScope}
 							id={resourceItemId}
 							provider={resourceProviderType}
 						>
 							<PageDataContextService.Provider value={pageDataContext}>
 								<CatalogStoreProvider data={catalogProps}>
 									<ArticlePropsStoreProvider data={data?.articleProps}>
-										<PropertyServiceProvider.Provider>
-											<ArticleRefService.Provider>
-												<>{children}</>
-											</ArticleRefService.Provider>
-										</PropertyServiceProvider.Provider>
+										<QuestionsProvider
+											initialStateType="answering"
+											path={data.path ?? data.articlePath ?? ""}
+											questions={data.questions ?? data.articleProps?.questions ?? {}}
+										>
+											<PropertyServiceProvider.Provider>
+												<ArticleRefService.Provider>
+													<>{children}</>
+												</ArticleRefService.Provider>
+											</PropertyServiceProvider.Provider>
+										</QuestionsProvider>
 									</ArticlePropsStoreProvider>
 								</CatalogStoreProvider>
 							</PageDataContextService.Provider>
@@ -409,8 +424,7 @@ const TooltipContentComponent = (props: TooltipContent) => {
 	}, []);
 
 	const isFragment = resourceProviderType === "fragment";
-	// A missing fragment answers why it is missing, with nothing to preview.
-	if (!data || (isFragment && !data.content)) return null;
+	if (!data) return null;
 
 	const onEditFragment = () => {
 		if (!isFragment) return;
@@ -433,9 +447,9 @@ const TooltipContentComponent = (props: TooltipContent) => {
 					onResizeStart={onResizeStart}
 					style={getTooltipStyle(width, height, sizeBounds)}
 				>
-					{isFragment && !isReadOnly && (
+					{isFragment && !isReadOnly && !data.foreign && (
 						<EditFragmentButton aria-label="Edit fragment" onClick={onEditFragment} type="button">
-							<Icon code="pencil" />
+							<Icon icon="pencil" />
 						</EditFragmentButton>
 					)}
 					{data.breadcrumbs?.length > 0 && (

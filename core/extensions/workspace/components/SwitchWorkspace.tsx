@@ -14,12 +14,14 @@ import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreat
 // biome-ignore lint/style/noRestrictedImports: idc
 import styled from "@emotion/styled";
 import type { Admin } from "@ext/enterprise/components/admin/Admin";
+import { EnterpriseAuthResult } from "@ext/enterprise/types/EnterpriseAuthResult";
 import { useEnterpriseWorkspaceEdit } from "@ext/enterprise/utils/useEditEnterpriseWorkspace";
 import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
 import t, { pluralize } from "@ext/localization/locale/translate";
 import type { AppSettingsEditorProps } from "@ext/settings/components/AppSettingsEditor";
 import { Level } from "@ext/settings/logic/settings";
 import type CreateWorkspaceForm from "@ext/workspace/components/CreateWorkspaceForm";
+import { getWorkspaceSettingsButton } from "@ext/workspace/components/logic/getWorkspaceSettingsButton";
 import type { ClientWorkspaceConfig, WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import {
 	DropdownIndicator,
@@ -128,12 +130,12 @@ const WorkspaceItem = ({
 
 	const gesUrl = workspace.enterprise?.gesUrl;
 	const apiUrlCreator = useApiUrlCreator();
-	const editInfo = useEnterpriseWorkspaceEdit({
+	const editStatus = useEnterpriseWorkspaceEdit({
 		workspacePath: path,
 		apiUrlCreator,
 		gesUrl,
 	});
-	const disableEnterpriseEdit = gesUrl && !editInfo?.loading && !editInfo?.permitted;
+	const settingsButton = getWorkspaceSettingsButton(editStatus, gesUrl);
 
 	const workspaceName = name?.length > 20 ? `${name.slice(0, 20)}...` : name;
 
@@ -145,14 +147,14 @@ const WorkspaceItem = ({
 			onClick={() => WorkspaceService.setActive(path, apiUrlCreator)}
 		>
 			<MenuItemInteractiveTemplate
-				buttonDisabled={disableEnterpriseEdit}
-				buttonIcon={editInfo?.loading ? "loader" : disableEnterpriseEdit ? "pen-off" : "pen"}
+				buttonDisabled={settingsButton.disabled}
+				buttonIcon={settingsButton.icon}
 				buttonOnClick={(e) => {
 					e.stopPropagation();
 					e.preventDefault();
-					if (editInfo?.loading) return;
+					if (editStatus === EnterpriseAuthResult.Loading) return;
 
-					if (editInfo.permitted) {
+					if (editStatus === EnterpriseAuthResult.Permitted) {
 						setDropdownOpen(false);
 						return ModalToOpenService.setValue<ComponentProps<typeof Admin>>(ModalToOpen.GesAdmin, {
 							gesUrl,
@@ -167,7 +169,7 @@ const WorkspaceItem = ({
 						onClose: () => ModalToOpenService.resetValue(),
 					});
 				}}
-				disabledTooltip={editInfo?.loading ? undefined : editInfo?.tooltip}
+				disabledTooltip={settingsButton.tooltip}
 				icon={icon}
 				indicator={showIndicator}
 				indicatorClassName="bg-status-error"

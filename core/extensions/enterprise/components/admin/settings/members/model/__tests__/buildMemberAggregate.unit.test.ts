@@ -32,7 +32,18 @@ describe("buildMemberAggregate", () => {
 		expect(result.groups).toHaveLength(2);
 		expect(result.guests).toHaveLength(0);
 		expect(result.editors).toHaveLength(0);
-		expect(result.editorsCount).toBe(0);
+		expect(result.editorLimit.count).toBe(0);
+		expect(result.editorLimit.unlimited).toBe(false);
+	});
+
+	it("knows a license without a limit from its editors config", async () => {
+		const result = await buildMemberAggregate({
+			draft: { ...emptyDraft(), editors: { count: 1000, unlimited: true, editors: [] } },
+			searchUsersByEmails: emptySearchUsers,
+			searchGroupsByIds: emptySearchGroups,
+		});
+
+		expect(result.editorLimit.unlimited).toBe(true);
 	});
 
 	describe("resources and repos", () => {
@@ -483,7 +494,7 @@ describe("buildMemberAggregate", () => {
 
 			expect(result.editors).toHaveLength(1);
 			expect(result.editors[0].value).toBe("editor@test.com");
-			expect(result.editorsCount).toBe(3);
+			expect(result.editorLimit.count).toBe(3);
 		});
 
 		it("editors list without SSO uses all users with isEditor", async () => {
@@ -503,7 +514,7 @@ describe("buildMemberAggregate", () => {
 
 			expect(result.editors).toHaveLength(1);
 			expect(result.editors[0].value).toBe("editor@test.com");
-			expect(result.editorsCount).toBe(2);
+			expect(result.editorLimit.count).toBe(2);
 		});
 	});
 
@@ -623,7 +634,7 @@ describe("buildMemberAggregate", () => {
 		expect(aggregate.users).toEqual([]);
 		expect(aggregate.guests).toEqual([]);
 		expect(aggregate.editors).toEqual([]);
-		expect(aggregate.editorsCount).toBe(0);
+		expect(aggregate.editorLimit.count).toBe(0);
 		expect(aggregate.groupAccesses).toBeInstanceOf(Map);
 		expect(aggregate.userAccesses).toBeInstanceOf(Map);
 		expect(aggregate.guestAccesses).toBeInstanceOf(Map);

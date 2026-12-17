@@ -3,7 +3,7 @@ import { SaveButton } from "@ext/enterprise/components/admin/ui-kit/SaveButton";
 import { SheetComponent } from "@ext/enterprise/components/admin/ui-kit/SheetComponent";
 import t from "@ext/localization/locale/translate";
 import { Field } from "@ui-kit/Field";
-import { TextInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { useAddGuestSheet } from "../hooks/useAddGuestSheet";
 
 interface AddGuestSheetProps {
@@ -41,9 +41,9 @@ export const AddGuestSheet = (props: AddGuestSheetProps) => {
 				>
 					<Field
 						control={(props) => (
-							<TextInput
+							<Input
 								onBlur={handleBlur}
-								onChange={handleChange}
+								onChange={(event) => handleChange(event.target.value)}
 								placeholder={t("enterprise.admin.guests.email-placeholder")}
 								value={value}
 								{...props}

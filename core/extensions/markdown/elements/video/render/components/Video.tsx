@@ -1,5 +1,7 @@
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
 import t from "@ext/localization/locale/translate";
+import { resolveFloat } from "@ext/markdown/elements/float/edit/logic/resolveFloat";
+import type { FloatAlign } from "@ext/markdown/elements/float/edit/model/types";
 import catalogVideoCaption from "@ext/markdown/elements/video/logic/catalogVideoCaption";
 import getVideoLayout from "@ext/markdown/elements/video/logic/getVideoLayout";
 import isCatalogVideoPath from "@ext/markdown/elements/video/logic/isCatalogVideoPath";
@@ -29,6 +31,7 @@ interface VideoProps {
 	inEditor?: boolean;
 	width: string | null;
 	height: string | null;
+	float?: FloatAlign;
 	onSize?: OnVideoSize;
 	upload?: VideoUploadState;
 	isEditable?: boolean;
@@ -57,6 +60,7 @@ const Video = (props: VideoProps) => {
 		inEditor,
 		width,
 		height,
+		float,
 		onSize,
 		upload,
 		isEditable,
@@ -66,6 +70,7 @@ const Video = (props: VideoProps) => {
 	const [loadedSize, setLoadedSize] = useState<VideoSize>();
 	const resolvedCover = useVideoCover(cover, coverSrc, isPrint);
 	const size = parseVideoSize(width, height);
+	const resolvedFloat = resolveFloat(float);
 
 	if (isPrint && isCatalogVideoPath(path))
 		return (
@@ -102,23 +107,36 @@ const Video = (props: VideoProps) => {
 		/>
 	);
 
+	const caption = title && !noEm && <em>{title}</em>;
+
 	return (
-		<div data-component="video" data-resize-container data-type="video">
+		<div
+			data-component="video"
+			data-float={!inEditor ? resolvedFloat : undefined}
+			data-resize-container
+			data-type="video"
+		>
 			{inEditor ? (
-				video
+				<>
+					{video}
+					{caption}
+				</>
 			) : (
 				<ArticleComponentResizer
-					aspectRatio={videoAspectRatio(loadedSize ?? size)}
+					aspectRatio={videoAspectRatio(loadedSize ?? size) ?? (layout === "vertical" ? 9 / 16 : undefined)}
 					className={getVideoResizerClassName(layout)}
-					defaultScale={layout === "vertical" ? undefined : "100%"}
+					defaultScale={layout === "vertical" && !resolvedFloat ? undefined : "100%"}
 					disabled
+					float={resolvedFloat}
 					isPrint={isPrint}
 					scale={scale}
 				>
-					{video}
+					<>
+						{video}
+						{caption}
+					</>
 				</ArticleComponentResizer>
 			)}
-			{title && !noEm && <em>{title}</em>}
 		</div>
 	);
 };

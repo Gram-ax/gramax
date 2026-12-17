@@ -1,5 +1,6 @@
 import type Application from "@app/types/Application";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { prepareCloudLayoutSave } from "@app/utils/prepareHomeLayoutSave";
 import type { HomeLayoutEditScope, HomeSections } from "@components/HomePage/utils/homeLayoutTypes";
 import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import type Context from "@core/Context/Context";
@@ -12,7 +13,6 @@ import { layoutWidgets, validateHomeSections } from "@ext/workspace/layout/valid
 import { resolveWorkspaceLayout } from "@ext/workspace/layout/workspaceLayout";
 import assert from "assert";
 import { Command } from "../../types/Command";
-import { prepareCloudLayoutSave } from "../workspace/prepareHomeLayoutSave";
 import { rememberSavedWidgets, withWidgetHashes } from "./savedWidgetVersions";
 
 type SaveSectionsPayload = { ctx: Context; sections: HomeSections; scope: HomeLayoutEditScope };

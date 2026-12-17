@@ -134,4 +134,66 @@ describe("what the reader is told about a conflicted path", () => {
 		expect(await resolveConflictStatus(atHead, of(tracked, "merge"), change())).toBe(FileStatus.modified);
 		expect(await resolveConflictStatus(atHead, of(tracked, "stash"), change())).toBe(FileStatus.current);
 	});
+
+	test("keeps a path in stateConflicts conflicted even without markers or markdown extension", async () => {
+		const stateConflicts = new Set(["article.md", "logo.png"]);
+
+		expect(
+			await resolveConflictStatus(
+				repo("plain\n"),
+				of({}),
+				change(FileStatus.modified, "article.md"),
+				stateConflicts,
+			),
+		).toBe(FileStatus.conflict);
+		expect(
+			await resolveConflictStatus(
+				repo("binary"),
+				of({}),
+				change(FileStatus.modified, "logo.png"),
+				stateConflicts,
+			),
+		).toBe(FileStatus.conflict);
+	});
+
+	test("does not mark a deleteOnFinish record as conflicted via stateConflicts", async () => {
+		const tracked = { "article.md": record({ deleteOnFinish: true, unresolvedCount: 0 }) };
+		const stateConflicts = new Set(["article.md"]);
+
+		expect(
+			await resolveConflictStatus(
+				repo("plain\n"),
+				of(tracked),
+				change(FileStatus.modified, "article.md"),
+				stateConflicts,
+			),
+		).toBe(FileStatus.modified);
+	});
+
+	test("still resolves decided move companions before consulting stateConflicts", async () => {
+		const moved = record({
+			path: "theirs/guide/start.md",
+			placement: {
+				decided: "incoming",
+				from: "guide/start.md",
+				group: "g",
+				incoming: "theirs/guide/start.md",
+				mine: "mine/guide/start.md",
+			},
+			unresolvedCount: 0,
+		});
+		const disk = {
+			fileProvider: { exists: async () => false, read: async () => "" },
+			path: new Path("catalog"),
+		} as unknown as Repository;
+
+		expect(
+			await resolveConflictStatus(
+				disk,
+				of({ "theirs/guide/start.md": moved }),
+				change(FileStatus.conflict, "mine/guide/start.md"),
+				new Set(["mine/guide/start.md"]),
+			),
+		).toBe(FileStatus.delete);
+	});
 });

@@ -34,7 +34,57 @@ async function mapEvents(events: AgentEvent[], catalogName?: string, trailingUse
 	return mapper.eventsToMessages(defaultApp, defaultCtx, defaultCommands, events, catalogName, trailingUserText);
 }
 
+const STEERED_TURN: AgentEvent[] = [
+	{ type: "user_message", turnId: "turn-1", ts: 1, content: "find docs" },
+	{ type: "assistant_message", turnId: "turn-1", ts: 2, content: "Searching", contentPreview: "Searching" },
+	{
+		type: "tool_call_requested",
+		turnId: "turn-1",
+		ts: 3,
+		toolCallId: "call-1",
+		name: "search_catalogs",
+		arguments: { query: "docs" },
+	},
+	{
+		type: "tool_result",
+		turnId: "turn-1",
+		ts: 4,
+		toolCallId: "call-1",
+		name: "search_catalogs",
+		content: '{"hits":[]}',
+		contentPreview: '{"hits":[]}',
+		fullLength: 11,
+		isError: false,
+	},
+	{ type: "user_message", turnId: "turn-1", ts: 5, content: "only in Gramax" },
+	{ type: "assistant_message", turnId: "turn-1", ts: 6, content: "Found", contentPreview: "Found" },
+	{ type: "turn_finished", turnId: "turn-1", ts: 7, status: "completed" },
+];
+
 describe("AnthropicLlmEventMapper.eventsToMessages", () => {
+	test("a user message pushed into a turn joins its tool results in one user message", async () => {
+		const result = await mapEvents(STEERED_TURN);
+
+		expect(result.messages).toEqual([
+			{ role: "user", content: withDate(1, "find docs") },
+			{
+				role: "assistant",
+				content: [
+					{ type: "text", text: "Searching" },
+					{ type: "tool_use", id: "call-1", name: "search_catalogs", input: { query: "docs" } },
+				],
+			},
+			{
+				role: "user",
+				content: [
+					{ type: "tool_result", tool_use_id: "call-1", content: '{"hits":[]}' },
+					{ type: "text", text: "only in Gramax" },
+				],
+			},
+			{ role: "assistant", content: "Found" },
+		]);
+	});
+
 	test("extracts the system prompt separately from the message list", async () => {
 		const events: AgentEvent[] = [{ type: "user_message", turnId: "turn-1", ts: 1, content: "Hi" }];
 

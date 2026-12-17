@@ -158,11 +158,11 @@ export default class ContextualCatalog<P extends CatalogProps = CatalogProps> im
 		return this.deref.getNeededPermission();
 	}
 
-	getPathname(item: Item): Promise<string> {
+	getPathname(item: Pick<Item, "logicPath">): Promise<string> {
 		return this.deref.getPathname(item);
 	}
 
-	getPathnameData(item: Item): Promise<PathnameData> {
+	getPathnameData(item: Pick<Item, "logicPath">): Promise<PathnameData> {
 		return this.deref.getPathnameData(item);
 	}
 

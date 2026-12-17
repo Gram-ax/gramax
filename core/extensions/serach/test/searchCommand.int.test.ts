@@ -10,6 +10,7 @@ import Permission from "@ext/security/logic/Permission/Permission";
 import StrictPermissionMap from "@ext/security/logic/PermissionMap/StrictPermissionMap";
 import User from "@ext/security/logic/User/User";
 import { resolve } from "path";
+import { stopSearchApp } from "./stopSearchApp";
 
 process.env.ROOT_PATH = resolve(__dirname, "search_tests");
 const p = (s: string) => new Path(s);
@@ -77,6 +78,7 @@ properties:
 `;
 
 const setupApp = async (): Promise<Application> => {
+	await stopSearchApp();
 	delete global.app;
 	delete global.commands;
 	delete global.config;
@@ -87,6 +89,8 @@ const setupApp = async (): Promise<Application> => {
 };
 
 describe("searchCommand", () => {
+	afterEach(stopSearchApp);
+
 	beforeAll(async () => {
 		await dfp.delete(p("."));
 

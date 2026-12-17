@@ -75,7 +75,7 @@ export const RemoteNotDetermined: Story = {
 			}),
 			{
 				repositoryPath: "/gramax-docs",
-				remoteUrl: "https://gitlab.ics-it.ru/dr/gramax.git",
+				remoteUrl: "https://gitlab.example.com/dr/gramax.git",
 			},
 			"push",
 		),

@@ -11,15 +11,24 @@ import DbDiagram from "@core-ui/DbDiagram";
 import SecurityRules from "@ext/security/logic/SecurityRules";
 import { Command } from "../../../types/Command";
 
+const getNonEmptyString = (value: unknown): string | undefined =>
+	typeof value === "string" && value.trim().length > 0 ? value : undefined;
+
+const getPath = (value: unknown): Path | undefined => {
+	if (value instanceof Path) return value.value.trim().length > 0 ? value : undefined;
+	const raw = getNonEmptyString(value);
+	return raw ? new Path(raw) : undefined;
+};
+
 const getDbDiagram: Command<
 	{
 		ctx: Context;
-		path: Path;
-		articlePath: Path;
-		catalogName: string;
-		tags: string;
-		primary: string;
-		shouldDraw: boolean;
+		path?: Path;
+		articlePath?: Path;
+		catalogName?: string;
+		tags?: string;
+		primary?: string;
+		shouldDraw?: boolean;
 	},
 	{ hashItem: HashItem; mime: MimeTypes } | undefined
 > = Command.create({
@@ -28,20 +37,30 @@ const getDbDiagram: Command<
 	kind: ResponseKind.blob,
 
 	async do({ ctx, path, articlePath, catalogName, tags, primary, shouldDraw }) {
+		const validCatalogName = getNonEmptyString(catalogName);
+		const validPath = getPath(path);
+		const validArticlePath = getPath(articlePath);
+		if (!validCatalogName || !validPath || !validArticlePath) return;
+
 		const { wm, tablesManager } = this._app;
 		const workspace = wm.current();
 
-		const catalog = await workspace.getCatalog(catalogName, ctx);
+		const catalog = await workspace.getCatalog(validCatalogName, ctx);
 		if (!catalog || !SecurityRules.canReadCatalog(ctx.user, catalog.perms, catalog.name)) return;
 		const fp = workspace.getFileProvider();
 		const diagram = new DbDiagram(tablesManager, fp);
 
-		const article = catalog.findItemByItemPath<Article>(articlePath);
+		const article = catalog.findItemByItemPath<Article>(validArticlePath);
+		if (!article) return;
 		await parseContent(article, catalog, ctx, this._app.parser, this._app.parserContextFactory);
 
+		const validTags = typeof tags === "string" ? tags : "";
+		const validPrimary = typeof primary === "string" ? primary : undefined;
+
 		const hashItem = await article.parsedContent.read((p) => {
+			if (!p) return null;
 			const resourceManager = p.parsedContext.getResourceManager();
-			const diagramPath = resourceManager.getAbsolutePath(path);
+			const diagramPath = resourceManager.getAbsolutePath(validPath);
 			if (!isYamlDataPath(diagramPath) || !SecurityRules.canReadCatalogPath(catalog.basePath, diagramPath))
 				return null;
 			const diagramRef = fp.getItemRef(diagramPath);
@@ -49,7 +68,7 @@ const getDbDiagram: Command<
 			const key = diagramRef.path.value + diagramRef.storageId;
 
 			return new HashItemContent(key, async () => {
-				await diagram.addDiagram(diagramRef, tags, ctx.ui, resourceManager.rootPath, primary);
+				await diagram.addDiagram(diagramRef, validTags, ctx.ui, resourceManager.rootPath, validPrimary);
 				return shouldDraw ? diagram.draw() : JSON.stringify(diagram.getData());
 			});
 		});
@@ -65,12 +84,12 @@ const getDbDiagram: Command<
 	params(ctx, query) {
 		return {
 			ctx,
-			tags: query.tags ?? "",
-			primary: query.primary,
-			path: new Path(query.path),
-			catalogName: query.catalogName,
+			tags: typeof query.tags === "string" ? query.tags : "",
+			primary: typeof query.primary === "string" ? query.primary : undefined,
+			path: getPath(query.path),
+			catalogName: getNonEmptyString(query.catalogName),
 			shouldDraw: query.draw === "true",
-			articlePath: new Path(query.articlePath),
+			articlePath: getPath(query.articlePath),
 		};
 	},
 });

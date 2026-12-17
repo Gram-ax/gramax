@@ -10,8 +10,6 @@ const mockSearchUsers = jest.fn(async () => []);
 
 jest.mock("@ext/quiz/hooks/useQuizUserSearch", () => ({ useQuizUserSearch: () => mockSearchUsers }));
 
-const storage = { getQuestion: jest.fn(() => ({})), saveQuestion: jest.fn(), clearQuestions: jest.fn() };
-
 const question: StoredQuestion = {
 	id: "q",
 	order: 0,
@@ -22,7 +20,7 @@ const question: StoredQuestion = {
 };
 
 const renderInput = (isGuest: boolean) => {
-	const store = createQuestionsStore({ q: question }, storage);
+	const store = createQuestionsStore({ q: question });
 	store.getState().setState({ type: "answering" });
 	render(
 		<PageDataContextContext.Provider value={{ user: { info: null, isGuest } } as PageDataContext}>

@@ -6,11 +6,8 @@ import {
 	type StyleGuideTestManager,
 } from "@ext/enterprise/components/admin/settings/styleGuide/components/buttons/StyleGuideComponentTestButton";
 import type { StyleGuideSettings } from "@ext/enterprise/components/admin/settings/styleGuide/StyleGuideComponent";
-import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import { Page } from "@ext/enterprise/types/Page";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
-import t from "@ext/localization/locale/translate";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import type { Dispatch, SetStateAction } from "react";
 
 export type StyleGuideHeaderParams = {
@@ -41,27 +38,7 @@ export const useStyleGuideHeader = (params: StyleGuideHeaderParams) => {
 	const showActions = !isContentUnavailable && isModuleEnabled && isHealthy;
 
 	useAdminHeader({
-		title: (
-			<>
-				{getAdminPageTitle(Page.STYLEGUIDE)}
-				{isHealthy === false && (
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<Button
-								className="p-0 h-auto"
-								size="sm"
-								startIcon="circle-alert"
-								status="error"
-								variant="text"
-							/>
-						</TooltipTrigger>
-						<TooltipContent className="font-sans font-normal">
-							{t("enterprise.admin.check.service-unavailable")}
-						</TooltipContent>
-					</Tooltip>
-				)}
-			</>
-		),
+		title: <>{getAdminPageTitle(Page.STYLEGUIDE)}</>,
 		actions: showActions && (
 			<>
 				<StyleGuideComponentImportButton handleSave={handleSave} setLocalSettings={setLocalSettings} />

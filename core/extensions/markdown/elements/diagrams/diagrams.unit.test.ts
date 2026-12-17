@@ -3,14 +3,14 @@ import Parser from "@ext/markdown/core/Parser/Parser";
 import type { JSONContent } from "@tiptap/core";
 
 const read = async (markdown: string): Promise<JSONContent> => await new Parser().editParse(markdown);
-const write = async (editTree: JSONContent): Promise<string> => await new MarkdownFormatter().render(editTree);
+const write = async (tree: JSONContent): Promise<string> => await new MarkdownFormatter().render(tree);
 
 const doc = (attrs: Record<string, unknown>): JSONContent => ({
 	type: "doc",
 	content: [{ type: "diagrams", attrs }],
 });
 
-const firstNode = (editTree: JSONContent) => editTree.content[0];
+const firstNode = (tree: JSONContent) => tree.content[0];
 
 describe("A diagram written in the article", () => {
 	describe("keeps its markup through a save", () => {

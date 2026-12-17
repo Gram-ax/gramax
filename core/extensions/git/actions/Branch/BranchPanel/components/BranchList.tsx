@@ -12,6 +12,7 @@ import { BranchRow } from "./BranchRow";
 type BranchListProps = {
 	branches: GitBranchData[];
 	currentBranchName: string;
+	switchingBranch?: string | null;
 	showMenu: boolean;
 	onSelect: (branchName: string) => void;
 	onRefresh: () => void;
@@ -21,6 +22,7 @@ type BranchListProps = {
 export const BranchList = ({
 	branches,
 	currentBranchName,
+	switchingBranch,
 	showMenu,
 	onSelect,
 	onRefresh,
@@ -58,6 +60,8 @@ export const BranchList = ({
 								branch={branch}
 								currentBranchName={currentBranchName}
 								isCurrent={branch.name === currentBranchName}
+								isDisabled={Boolean(switchingBranch)}
+								isSwitching={branch.name === switchingBranch}
 								onMergeRequestCreate={onMergeRequestCreate}
 								onRefresh={onRefresh}
 								onSelect={() => onSelect(branch.name)}

@@ -1,12 +1,10 @@
 import UiLanguage from "@ext/localization/core/model/Language";
 import { cachedSettingsStore } from "@ext/settings/logic/cachedSettingsStore";
-import type { RenderableTreeNode } from "../../render/logic/Markdoc";
 import { getParserTestData } from "./getParserTestData";
 import MarkdownTestData from "./MarkdownTestData.json";
 
 type MarkdownTestDataType = {
 	text: { legacy?: string; xml: string };
-	renderTree: unknown;
 	html: string;
 	resources?: string[];
 };
@@ -17,7 +15,11 @@ jest.mock("react", () => ({
 }));
 
 describe("MarkdownParser", () => {
+	let prevIssueTrackerUrl: string | undefined;
+
 	beforeAll(() => {
+		prevIssueTrackerUrl = process.env.ISSUE_TRACKER_URL;
+		delete process.env.ISSUE_TRACKER_URL;
 		cachedSettingsStore.getState().set("general.language", UiLanguage.ru);
 
 		global.ResizeObserver = jest.fn().mockImplementation(() => ({
@@ -27,32 +29,32 @@ describe("MarkdownParser", () => {
 		}));
 	});
 
+	afterAll(() => {
+		if (prevIssueTrackerUrl === undefined) delete process.env.ISSUE_TRACKER_URL;
+		else process.env.ISSUE_TRACKER_URL = prevIssueTrackerUrl;
+	});
+
 	describe("правильно преобразует компонент", () => {
 		for (const [key, value] of Object.entries(MarkdownTestData)) {
 			value.forEach((obj: MarkdownTestDataType, idx: number) => {
 				describe(`${key} №${idx + 1} в`, () => {
-					let result: Awaited<ReturnType<typeof getComponentRenderTreeAndHTML>>;
+					let result: Awaited<ReturnType<typeof getComponentHTML>>;
 
 					beforeAll(async () => {
-						result = await getComponentRenderTreeAndHTML(obj.text.xml);
-					});
-
-					if (obj.text.legacy)
-						test("renderTree из legacy", async () => {
-							const { renderTree } = await getComponentRenderTreeAndHTML(obj.text.legacy);
-							expect(renderTree).toEqual(obj.renderTree);
-						});
-
-					test("renderTree из xml", () => {
-						expect(result.renderTree).toEqual(obj.renderTree);
+						result = await getComponentHTML(obj.text.xml);
 					});
 
 					test("HTML", () => {
 						expect(result.html).toEqual(obj.html);
 					});
 
+					if (obj.text.legacy)
+						test("HTML из legacy", async () => {
+							expect((await getComponentHTML(obj.text.legacy)).html).toEqual(obj.html);
+						});
+
 					if (obj.resources)
-						test("renderTree из xml", () => {
+						test("ресурсы", () => {
 							expect(result.resources).toBeDefined();
 							expect(obj.resources).toBeDefined();
 
@@ -65,23 +67,16 @@ describe("MarkdownParser", () => {
 	});
 });
 
-async function getComponentRenderTreeAndHTML(componentText: string) {
+async function getComponentHTML(componentText: string) {
 	const { parser, parseContext } = await getParserTestData();
 	const content = await parser.parse(componentText, parseContext, "requestURL.com");
-	const allRenderTree = content.renderTree;
-	const allHTML = parser.getHtml(content.renderTree, parseContext, "requestURL.com");
+	const allHTML = parser.getHtml(content.tree, parseContext, "requestURL.com");
 	const resources = content.parsedContext.getResourceManager().resources;
 
 	return {
-		renderTree: getFirstChildren(allRenderTree),
 		html: getChildrenHTML(allHTML),
 		resources,
 	};
-}
-
-function getFirstChildren(node: RenderableTreeNode): RenderableTreeNode {
-	if (typeof node === "string") return null;
-	return node.children[0];
 }
 
 function getChildrenHTML(html: string): string {

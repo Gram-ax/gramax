@@ -1,9 +1,9 @@
-import Icon from "@components/Atoms/Icon";
 import t from "@ext/localization/locale/translate";
 import type { BulkGitConflictResolution } from "@ext/markdown/elements/gitConflict/edit/logic/resolveUnresolvedGitConflicts";
 import { IconButton } from "@ui-kit/Button";
 import { Counter } from "@ui-kit/Counter";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { TextOverflowTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 
 type PublishConflictStatusRowProps = {
@@ -17,7 +17,7 @@ export const PublishConflictStatusRow = ({ total, isResolving, onResolveAll }: P
 
 	return (
 		<div className="-mx-1 flex h-9 min-w-0 items-center gap-2 px-2" data-testid="catalog-conflicts">
-			<Icon className="shrink-0 !pl-0 text-sm text-muted" code="git-merge" />
+			<Icon className="shrink-0 text-sm text-muted" icon="git-merge" size="em" />
 			<TextOverflowTooltip className="min-w-0 text-sm text-primary-fg">
 				{t("diff.conflict.catalog.title")}
 			</TextOverflowTooltip>
@@ -48,7 +48,8 @@ export const PublishConflictStatusRow = ({ total, isResolving, onResolveAll }: P
 									aria-label={actions}
 									className="shrink-0"
 									disabled={isResolving}
-									icon="ellipsis"
+									icon={isResolving ? "loader-circle" : "ellipsis"}
+									iconClassName={isResolving ? "animate-spin" : undefined}
 									size="sm"
 									variant="text"
 								/>

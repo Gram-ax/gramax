@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { type ReactNode, useId } from "react";
 
 interface ReviewMenuProps {
+	align?: "start" | "center" | "end";
 	icon: IconCode;
 	title: string;
 	headerAction?: ReactNode;
@@ -29,6 +30,7 @@ interface ReviewMenuRadioOptionProps {
 }
 
 export const ReviewMenu = ({
+	align = "start",
 	icon,
 	title,
 	headerAction,
@@ -38,7 +40,7 @@ export const ReviewMenu = ({
 	children,
 }: ReviewMenuProps) => (
 	<PanelHeaderPopover
-		contentProps={{ align: "start", className: cn("overflow-hidden p-0", className), sideOffset: 6 }}
+		contentProps={{ align, className: cn("overflow-hidden p-0", className), sideOffset: 6 }}
 		icon={icon}
 		indicator={hasIndicator}
 		indicatorClassName={indicatorClassName}

@@ -128,7 +128,7 @@ export default class HomeWidgetDocuments {
 				parser: context.parser,
 				document: context.parser
 					.parse(markdown, context)
-					.then((parsed) => checkedDocument(parsed.editTree as ContentNode, id)),
+					.then((parsed) => checkedDocument(parsed.tree as ContentNode, id)),
 			};
 			cache.delete(key);
 			cache.set(key, entry);
@@ -158,9 +158,27 @@ export default class HomeWidgetDocuments {
 			await this._widgets.setMarkdown(widget.id, markdown);
 		this._writtenDocuments.set(widget.id, document);
 	}
-	/** Exports every own readable text block of the view without writing local files. */
-	exportAll(sections: HomeSections): Promise<WidgetDocument[]> {
-		return asyncUtils.mapAsync(savedTextBlocks(sections), (block) => this.export(block));
+	/** Sends locally staged bytes separately and keeps references to untouched GES attachments. */
+	async exportManifests(
+		sections: HomeSections,
+		versions: Record<string, Record<string, string>>,
+		stage: (id: string, name: string, bytes: Buffer) => Promise<string>,
+	): Promise<WidgetDocument[]> {
+		const manifests: WidgetDocument[] = [];
+		for (const block of savedTextBlocks(sections)) {
+			const { id } = block;
+			const previous = versions[id] ?? {};
+			const { document, embedded, markdown } = await this._render(block, Object.keys(previous));
+			const resources: Record<string, string> = Object.create(null);
+			for (const name of referencedWidgetResources(id, document)) {
+				const bytes = embedded.get(name) ?? (await this._widgets.getLocalResource(id, name));
+				if (bytes !== null) resources[name] = `upload:${await stage(id, name, bytes)}`;
+				else if (Object.hasOwn(previous, name)) resources[name] = previous[name];
+				else throw new Error(`Missing widget attachment: ${id}/${name}`);
+			}
+			manifests.push({ id, markdown, resources });
+		}
+		return manifests;
 	}
 
 	/** Exports only the blocks that differ from their cached GES Cloud version: an unchanged one downloads nothing. */
@@ -170,11 +188,6 @@ export default class HomeWidgetDocuments {
 			return (await this._matchesCachedVersion(block, rendered)) ? null : this._export(block.id, rendered);
 		});
 		return exported.filter((document) => document !== null);
-	}
-
-	/** Prepares one document without changing local files before the server accepts it. */
-	async export(widget: SavedTextBlock): Promise<WidgetDocument> {
-		return this._export(widget.id, await this._render(widget));
 	}
 
 	private async _export(id: string, { document, embedded, markdown }: RenderedBlock): Promise<WidgetDocument> {
@@ -201,24 +214,23 @@ export default class HomeWidgetDocuments {
 		return true;
 	}
 
-	private async _render(widget: SavedTextBlock): Promise<RenderedBlock> {
-		const { document, resources: embedded } = await this._prepare(widget);
+	private async _render(widget: SavedTextBlock, sharedNames?: string[]): Promise<RenderedBlock> {
+		const { document, resources: embedded } = await this._prepare(widget, sharedNames);
 		const context = await this._context(widget.id);
 		const markdown = await context.formatter.render(withoutLinkPaths(structuredClone(document)), context);
 		return { document, embedded, markdown };
 	}
 
 	/** Legacy bytes move to files on save only; export chooses names without changing disk. */
-	private async _prepare({ id, props }: SavedTextBlock) {
+	private async _prepare({ id, props }: SavedTextBlock, sharedNames: string[] = []) {
 		checkedDocument(props.document, id);
 		const replacements = new Map<string, string>();
 		const resources = new Map<string, Buffer>();
 		const embedded = (props as { resources?: Record<string, string> }).resources ?? {};
 		const taken = new Map(
-			(Object.keys(embedded).length ? await this._widgets.resourceNames(id) : []).map((name) => [
-				name.toLowerCase(),
-				name,
-			]),
+			(Object.keys(embedded).length ? [...sharedNames, ...(await this._widgets.resourceNames(id))] : []).map(
+				(name) => [name.toLowerCase(), name],
+			),
 		);
 		for (const [src, data] of Object.entries(embedded)) {
 			const bytes = Buffer.from(data, "base64");

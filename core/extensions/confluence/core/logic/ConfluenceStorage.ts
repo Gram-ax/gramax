@@ -16,6 +16,7 @@ import type ConfluenceStorageData from "@ext/confluence/core/model/ConfluenceSto
 import { resolveConfluenceServerUrl } from "@ext/confluence/core/server/logic/confluenceServerUrl";
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
 import generateUnsupportedMd from "@ext/markdown/elements/unsupported/logic/generateUnsupportedMd";
 import type { ProxiedSourceDataCtx } from "@ext/storage/logic/SourceDataProvider/logic/SourceDataCtx";
@@ -127,13 +128,7 @@ export default class ConfluenceStorage {
 			return await formatter.render(json);
 		} catch (error) {
 			const jsonString = json ? JSON.stringify(json, null, 2) : null;
-			console.error(t("import.error.page-conversion"), {
-				title: article.title,
-				id: article.id,
-				error: error.message,
-				stack: error.stack,
-				json: jsonString,
-			});
+			logError("confluence-page-conversion-failed", error, { id: article.id });
 			const pageUrl = resolveConfluenceServerUrl(article.domain, article.linkUi);
 
 			return generateUnsupportedMd("Confluence", pageUrl, "page", error.stack, jsonString);

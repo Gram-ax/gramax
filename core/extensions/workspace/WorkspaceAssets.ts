@@ -1,9 +1,11 @@
 import type FileProvider from "@core/FileProvider/model/FileProvider";
+import type YamlFileConfig from "@core/utils/YamlFileConfig";
 import { PluginsAsset } from "@plugins/core/PluginsAsset";
 import { LogoAsset } from "./assets/LogoAsset";
 import { StyleAsset } from "./assets/StyleAsset";
 import { TemplateAsset } from "./assets/TemplateAsset";
 import { WidgetsAsset } from "./assets/WidgetsAsset";
+import type { WorkspaceConfig } from "./WorkspaceConfig";
 
 export default class WorkspaceAssets {
 	readonly style: StyleAsset;
@@ -13,12 +15,20 @@ export default class WorkspaceAssets {
 	readonly pdfTemplates: TemplateAsset;
 	readonly widgets: WidgetsAsset;
 
-	constructor(private readonly _fp: FileProvider) {
-		this.style = new StyleAsset(this._fp);
-		this.logo = new LogoAsset(this._fp);
-		this.plugins = new PluginsAsset(this._fp);
-		this.wordTemplates = new TemplateAsset("word", this._fp, ["doc", "dot"]);
-		this.pdfTemplates = new TemplateAsset("pdf", this._fp, ["css"]);
-		this.widgets = new WidgetsAsset(this._fp);
+	constructor(
+		fp: FileProvider,
+		private readonly _config: YamlFileConfig<WorkspaceConfig>,
+	) {
+		this.style = new StyleAsset(fp);
+		this.logo = new LogoAsset(fp);
+		this.plugins = new PluginsAsset(fp);
+		this.wordTemplates = new TemplateAsset("word", fp, ["doc", "dot"]);
+		this.pdfTemplates = new TemplateAsset("pdf", fp, ["css"]);
+		this.widgets = new WidgetsAsset(fp);
+	}
+
+	async getPlugins() {
+		const excluded = this._config.get("enterprise")?.pluginSyncFailures;
+		return excluded === "all" ? { plugins: [], errors: [] } : this.plugins.getAll(excluded);
 	}
 }

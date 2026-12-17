@@ -7,7 +7,7 @@ import type { WorkspaceSettings } from "@ext/enterprise/components/admin/setting
 export type AccessSave = {
 	resources: { upserts: ResourcesSettings[]; deletes: string[] };
 	groups: {
-		upserts: { groupId: string; groupValue: GroupValue[]; groupName?: string }[];
+		upserts: { groupId: string; groupValue: GroupValue[]; groupName?: string; createOnly?: boolean }[];
 		renames: { groupId: string; groupName: string }[];
 		deletes: string[];
 		archives: { groupId: string; archived: boolean }[];

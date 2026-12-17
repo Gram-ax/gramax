@@ -1,5 +1,4 @@
 import Divider from "@components/Atoms/Divider";
-import Icon from "@components/Atoms/Icon";
 import Anchor from "@components/controls/Anchor";
 import { classNames } from "@components/libs/classNames";
 import ButtonLink from "@components/Molecules/ButtonLink";
@@ -13,6 +12,7 @@ import openCloudModal from "@ext/static/components/openCloudModal";
 import useGetCatalogCloudUrl from "@ext/static/utils/cloudUrl";
 import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { useState } from "react";
 
 const PublishStatusPanel = ({ className }: { className?: string }) => {
@@ -48,7 +48,7 @@ const PublishStatusPanel = ({ className }: { className?: string }) => {
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end">
 								<DropdownMenuItem onClick={openCloudModalWhenReady}>
-									<Icon code="refresh-cw"></Icon>
+									<Icon icon="refresh-cw" />
 									<span>{t("cloud.publish-status-panel.republish")}</span>
 								</DropdownMenuItem>
 								<StyledDeleteButton />
@@ -81,7 +81,7 @@ const DeleteButton = ({ className }: { className?: string }) => {
 			}}
 			onConfirm={deleteCatalog}
 		>
-			<Icon code="trash-2"></Icon>
+			<Icon icon="trash-2" />
 			<span>{t("cloud.publish-status-panel.delete")}</span>
 		</ConfirmMenuItem>
 	);
@@ -123,8 +123,8 @@ export default styled(PublishStatusPanel)`
 	.trigger {
 		opacity: 0;
 		transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-		i {
-			width: unset;
+		svg {
+			width: 1em;
 		}
 	}
 

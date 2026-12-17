@@ -1,5 +1,6 @@
 import type { AttachFiles } from "@ext/agent/components/hooks/useAttachFiles";
 import { useChatComposerDisabled } from "@ext/agent/components/hooks/useChatComposerDisabled";
+import { useDictation } from "@ext/agent/components/hooks/useDictation";
 import { useOpenAgentSkill } from "@ext/agent/components/skills/useOpenAgentSkill";
 import {
 	recheckAgentChatAvailability,
@@ -34,6 +35,7 @@ export const ChatFooter = memo(({ attach }: { attach: AttachFiles }) => {
 	const isModelsLoading = healthcheck.status === "checking";
 	const disabled = useChatComposerDisabled();
 	const activeSessionId = useActiveSessionId();
+	const dictation = useDictation(attach);
 
 	const openSkill = useOpenAgentSkill();
 
@@ -72,6 +74,7 @@ export const ChatFooter = memo(({ attach }: { attach: AttachFiles }) => {
 				attachments={attachments}
 				browserAllowed={browserAllowed}
 				catalogName={catalogName}
+				dictation={dictation}
 				disabled={disabled}
 				isModelsLoading={isModelsLoading}
 				modelPickAvailable={healthcheck.modelPickAvailable ?? isModelsLoading}

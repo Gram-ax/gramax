@@ -1,7 +1,7 @@
 import {
 	highlightFragmentInDocportal,
 	highlightFragmentInEditor,
-} from "@components/Article/SearchHandler/ArticleSearchFragmentHander";
+} from "@components/Article/SearchHandler/logic/ArticleSearchFragmentHander";
 import { useRouter } from "@core/Api/useRouter";
 import type { Section } from "@core/SitePresenter/SitePresenter";
 import type Url from "@core-ui/ApiServices/Types/Url";
@@ -119,8 +119,12 @@ export const useSearchState = (args: UseSearchStateArgs): SearchState => {
 	} = SearchQuery.value;
 	const apiUrlCreator = useApiUrlCreator();
 	const { properties: catalogProperties } = PropertyServiceProvider.value;
-	const { catalogName, catalogDefaultLanguage } = useCatalogPropsStore(
-		(state) => ({ catalogName: state.data?.name, catalogDefaultLanguage: state.data?.language }),
+	const { catalogName, catalogDefaultLanguage, catalogView } = useCatalogPropsStore(
+		(state) => ({
+			catalogName: state.data?.name,
+			catalogDefaultLanguage: state.data?.language,
+			catalogView: state.data?.resolvedView,
+		}),
 		"shallow",
 	);
 	const { currentPathname, currentArticleRefPath } = useArticlePropsStore(
@@ -210,6 +214,7 @@ export const useSearchState = (args: UseSearchStateArgs): SearchState => {
 	const { data, error, reload } = useSearchRequest({
 		gateway,
 		params,
+		catalogView,
 		query: searchQuery.settled,
 		enabled: dialog.open,
 		onResults,

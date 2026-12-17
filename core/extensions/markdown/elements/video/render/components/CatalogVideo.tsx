@@ -49,6 +49,7 @@ const CatalogVideo = ({ path, size, onSize, cover, hasCover }: CatalogVideoProps
 		<VideoPlayer
 			autoPlay={state.autoPlay}
 			cover={cover}
+			crossOrigin={state.stream ? "use-credentials" : undefined}
 			label={t("editor.video.player.name", { name: label })}
 			onError={onError}
 			onLoadedMetadata={onMetadata}

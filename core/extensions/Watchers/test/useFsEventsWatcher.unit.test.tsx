@@ -1,4 +1,6 @@
 /** biome-ignore-all lint/style/useNamingConvention: jest module mocks need __esModule */
+
+import { type RenameMove, trackRenameInFlight } from "@core-ui/utils/renameInFlight";
 import { renderHook, waitFor } from "@testing-library/react";
 
 let mockEmitFsEvents: (payload: { id: number; events: unknown[] }) => void;
@@ -35,8 +37,10 @@ jest.mock("@components/Article/ArticleUpdater/ArticleUpdaterService", () => ({
 	default: { update: () => {} },
 }));
 let mockArticlePath = "notes/section/gone.md";
+const mockStorageId = "workspace-a";
 jest.mock("@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider", () => ({
-	useArticlePropsStore: (select: (state: unknown) => unknown) => select({ data: { ref: { path: mockArticlePath } } }),
+	useArticlePropsStore: (select: (state: unknown) => unknown) =>
+		select({ data: { ref: { path: mockArticlePath, storageId: mockStorageId } } }),
 }));
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (select: (state: unknown) => unknown) => select({ data: { name: "notes" } }),
@@ -128,5 +132,80 @@ describe("useFsEventsWatcher", () => {
 		await waitFor(() =>
 			expect(mockPushPath).toHaveBeenCalledWith("/notes/section", undefined, { keepSticky: true }),
 		);
+	});
+
+	it("leaves navigation to the editor when filesystem events arrive during its rename", async () => {
+		const from = mockArticlePath;
+		const to = "notes/section/renamed.md";
+		const rename = Promise.withResolvers<RenameMove>();
+		trackRenameInFlight({ path: from, storageId: mockStorageId }, rename.promise);
+		mockFetchFsEvents
+			.mockResolvedValueOnce(respondWith("/notes/section/gone"))
+			.mockImplementationOnce(async (_url, body: string) =>
+				respondWith(JSON.parse(body).currentPath === from ? "/notes/section/renamed" : null),
+			);
+		const { rerender } = renderHook(() => useFsEventsWatcher());
+
+		mockEmitFsEvents({ id: 1, events: [{ relPath: to, kind: { type: "renamed", from } }] });
+		await waitFor(() => expect(mockFetchFsEvents).toHaveBeenCalledTimes(1));
+		mockEmitFsEvents({
+			id: 1,
+			events: [
+				{ relPath: to, kind: { type: "created" } },
+				{ relPath: to, kind: { type: "modified" } },
+			],
+		});
+		const redirectsBeforeEditor = mockPushPath.mock.calls.length;
+
+		// The editor applies the successful response and changes the address before its rename settles.
+		window.history.replaceState(null, "", "/notes/section/renamed");
+		mockArticlePath = to;
+		rerender();
+		rename.resolve({ from, to });
+
+		await waitFor(() => expect(mockFetchFsEvents).toHaveBeenCalledTimes(2));
+		expect(redirectsBeforeEditor).toBe(0);
+		expect(mockPushPath).not.toHaveBeenCalled();
+	});
+
+	it("follows an external move while another workspace's editor rename is pending", async () => {
+		const rename = Promise.withResolvers<RenameMove>();
+		const from = mockArticlePath;
+		const to = "notes/section/renamed.md";
+		trackRenameInFlight({ path: from, storageId: "workspace-b" }, rename.promise);
+		mockFetchFsEvents.mockResolvedValue(respondWith("/notes/section/renamed"));
+		renderHook(() => useFsEventsWatcher());
+
+		try {
+			mockEmitFsEvents({ id: 1, events: [{ relPath: to, kind: { type: "renamed", from } }] });
+			await waitFor(() =>
+				expect(mockPushPath).toHaveBeenCalledWith("/notes/section/renamed", undefined, { keepSticky: true }),
+			);
+		} finally {
+			rename.resolve({ from, to });
+		}
+	});
+
+	it("rechecks the destination after an unsuccessful editor rename", async () => {
+		const rename = Promise.withResolvers<RenameMove | undefined>();
+		const from = mockArticlePath;
+		trackRenameInFlight({ path: from, storageId: mockStorageId }, rename.promise);
+		mockFetchFsEvents
+			.mockResolvedValueOnce(respondWith("/notes/stale"))
+			.mockResolvedValueOnce(respondWith("/notes/section"));
+		renderHook(() => useFsEventsWatcher());
+
+		mockEmitFsEvents({ id: 1, events: [{ relPath: from, kind: { type: "removed" } }] });
+		await waitFor(() => expect(mockFetchFsEvents).toHaveBeenCalledTimes(1));
+		rename.resolve(undefined);
+
+		await waitFor(() =>
+			expect(mockPushPath).toHaveBeenCalledWith("/notes/section", undefined, { keepSticky: true }),
+		);
+		expect(mockPushPath).toHaveBeenCalledTimes(1);
+		expect(JSON.parse(mockFetchFsEvents.mock.calls[1][1])).toMatchObject({
+			currentPath: from,
+			redirectOnly: true,
+		});
 	});
 });

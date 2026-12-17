@@ -15,11 +15,13 @@ export const selectColumn = <T,>(): ColumnDef<T> => ({
 					(table.getIsAllPageRowsSelected() ||
 						(table.getIsSomePageRowsSelected() && "indeterminate")) as CheckedState
 				}
+				disabled={!table.getRowModel().rows.some((row) => row.getCanSelect())}
 				onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
 			/>
 		</div>
 	),
 	cell: ({ row }) => {
+		if (!row.getCanSelect()) return null;
 		return (
 			<div className="[&_input[aria-hidden='true']]:hidden">
 				<Checkbox
@@ -39,7 +41,7 @@ export const selectColumn = <T,>(): ColumnDef<T> => ({
 export const editColumn = <T,>(): ColumnDef<T> => ({
 	id: TABLE_EDIT_COLUMN_CODE,
 	cell: () => (
-		<button aria-label={t("edit")} type="button">
+		<button aria-label={t("edit")} className="flex items-center" type="button">
 			<Icon className="text-muted" icon="pen" />
 		</button>
 	),

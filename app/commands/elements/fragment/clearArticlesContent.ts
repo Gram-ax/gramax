@@ -13,8 +13,7 @@ const clearArticlesContentWithFragment: Command<{ catalogName: string; fragmentI
 		middlewares: [new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
 		async do({ catalogName, fragmentId, ctx }) {
-			const { wm } = this._app;
-			const workspace = wm.current();
+			const workspace = this._app.wm.current();
 
 			const catalog = await workspace.getCatalog(catalogName, ctx);
 			if (!catalog) return;

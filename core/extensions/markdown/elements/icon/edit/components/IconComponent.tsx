@@ -1,3 +1,4 @@
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import InlineCommentView from "@ext/markdown/elements/comment/edit/components/View/InlineCommentView";
 import Icon from "@ext/markdown/elements/icon/render/components/Icon";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
@@ -7,9 +8,11 @@ const IconMemoized = memo(
 	({ code, svg, color, commentId }: { code: string; svg: string; color: string; commentId: string }) => {
 		return (
 			<InlineCommentView commentId={commentId}>
-				<span data-focusable="true" style={{ borderRadius: "var(--radius-small)" }}>
-					<Icon {...{ code, svg, color }} />
-				</span>
+				<BlockFrame asChild>
+					<span style={{ borderRadius: "var(--radius-small)" }}>
+						<Icon {...{ code, svg, color }} />
+					</span>
+				</BlockFrame>
 			</InlineCommentView>
 		);
 	},

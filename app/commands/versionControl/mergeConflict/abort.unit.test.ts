@@ -106,3 +106,48 @@ test("does not stage the files of a conflict the abort raised again", async () =
 
 	expect(repo.gvc.add).toHaveBeenCalledWith([new Path("b.md")], true);
 });
+
+test("restores untracked relocated companion resources back to their original path on abort", async () => {
+	const files = {
+		"nested/dir/article.md": {
+			path: "nested/dir/article.md",
+			properties: [],
+			relocatedResources: [{ from: "dir/local.webp", to: "nested/dir/local.webp" }],
+		},
+	};
+	const { repo } = mount(files, true);
+	const existing = new Set(["catalog/nested/dir/local.webp"]);
+	const move = jest.fn(async (from: Path, to: Path) => {
+		existing.delete(from.value);
+		existing.add(to.value);
+	});
+	const mkdir = jest.fn(async () => undefined);
+	Object.assign(repo.fileProvider, {
+		exists: jest.fn(async (path: Path) => existing.has(path.value)),
+		mkdir,
+		move,
+	});
+
+	await abort.do({ catalogName: "catalog", ctx: {} as never });
+
+	expect(move).toHaveBeenCalledWith(new Path("catalog/nested/dir/local.webp"), new Path("catalog/dir/local.webp"));
+});
+
+test("deletes materialized incoming resources on abort", async () => {
+	const files = {
+		"nested/dir/article.md": {
+			materializedResources: ["nested/dir/incoming.webp"],
+			path: "nested/dir/article.md",
+			properties: [],
+		},
+	};
+	const { deleteFile, repo } = mount(files, true);
+	const existing = new Set(["catalog/nested/dir/incoming.webp"]);
+	Object.assign(repo.fileProvider, {
+		exists: jest.fn(async (path: Path) => existing.has(path.value)),
+	});
+
+	await abort.do({ catalogName: "catalog", ctx: {} as never });
+
+	expect(deleteFile).toHaveBeenCalledWith(new Path("catalog/nested/dir/incoming.webp"));
+});

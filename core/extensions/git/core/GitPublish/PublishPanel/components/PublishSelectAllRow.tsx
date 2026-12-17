@@ -40,14 +40,6 @@ export const PublishSelectAllRow = ({
 			<TreeCheckbox label={t("properties.select-all")} />
 			<TreeTitle className="text-muted">{t("properties.select-all")}</TreeTitle>
 			<TreeTrailing>
-				<TreeMeta>
-					<PublishChangeCount
-						added={overview?.added}
-						deleted={overview?.deleted}
-						modified={overview?.modified}
-						showTotal
-					/>
-				</TreeMeta>
 				{canDiscard && (
 					<TreeActions isPinned={isConfirmingDiscard}>
 						<DiscardConfirm
@@ -56,17 +48,25 @@ export const PublishSelectAllRow = ({
 							onOpenChange={setIsConfirmingDiscard}
 						>
 							<TooltipIconButton
-								className="shrink-0"
+								className="shrink-0 h-auto p-0"
 								hotKey={confirmSkipHotKey()}
 								icon="reply-all"
 								onClick={(event) => event.stopPropagation()}
-								size="sm"
+								size="xs"
 								tooltip={t("git.discard.select-all-arrow-tooltip")}
 								variant="text"
 							/>
 						</DiscardConfirm>
 					</TreeActions>
 				)}
+				<TreeMeta>
+					<PublishChangeCount
+						added={overview?.added}
+						deleted={overview?.deleted}
+						modified={overview?.modified}
+						showTotal
+					/>
+				</TreeMeta>
 			</TreeTrailing>
 		</TreeRow>
 	);

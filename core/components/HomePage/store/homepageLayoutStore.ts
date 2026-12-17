@@ -12,7 +12,9 @@ import { markSharedWidgets } from "../utils/sharedWidgets";
 import * as widgetOps from "../utils/widgetMutations";
 import type { HomeItemSize } from "../utils/widgetSizes";
 
-const emptySnapshot: LayoutSnapshot = { sections: [] };
+type HomepageSnapshot = LayoutSnapshot & { favoriteOrder?: string[] };
+
+const emptySnapshot: HomepageSnapshot = { sections: [] };
 
 const UNDO_HISTORY_LIMIT = 50;
 
@@ -56,17 +58,18 @@ const hasAnyCatalog = (sections: HomeSections) =>
 	);
 
 interface HomepageLayoutStore {
-	views: Record<HomeLayoutEditScope, LayoutSnapshot>;
+	views: Record<HomeLayoutEditScope, HomepageSnapshot>;
 	activeView: HomeLayoutEditScope;
 	editScope: HomeLayoutEditScope | null;
 	editSession: object | null;
+	saveSession: object | null;
 	editSnapshot: LayoutSnapshot | null;
 	/** A file rewritten in place: the document is unchanged, and undo does not restore the old bytes. */
 	hasOverwrittenResources: boolean;
 	/** The first GES Cloud sync may still replace the layout and widget files; editing waits for it. */
 	isCloudSyncing: boolean;
-	history: LayoutSnapshot[];
-	future: LayoutSnapshot[];
+	history: HomepageSnapshot[];
+	future: HomepageSnapshot[];
 	homeHref: string;
 	workspacePath?: string;
 	hasPersonalOverride: boolean;
@@ -82,8 +85,11 @@ interface HomepageLayoutStore {
 	setCloudSyncing(isCloudSyncing: boolean): void;
 	attachCloudWidget(path: string, widget: WidgetLayoutItem): void;
 	beginEdit(scope: HomeLayoutEditScope): void;
+	beginSave(): object | null;
+	finishSave(session: object): void;
 	commitEdit(): void;
 	cancelEdit(): void;
+	hasUnsavedLayoutChanges(): boolean;
 	hasUnsavedChanges(): boolean;
 	markWidgetResourceOverwritten(id: string, workspacePath: string | undefined, session: object | null): void;
 	canUndo(): boolean;
@@ -92,6 +98,7 @@ interface HomepageLayoutStore {
 	redo(): void;
 	setHomeHref(homeHref: string): void;
 	setSections(sections: HomeSections): void;
+	setFavoriteOrder(order: string[], savedOrder: string[]): void;
 	addGroup(): void;
 	setGroupTitle(key: string, title: string): void;
 	deleteGroup(key: string): void;
@@ -111,13 +118,15 @@ interface HomepageLayoutStore {
 	updateWidget(id: string, update: widgetOps.WidgetPropsUpdate): void;
 	removeWidget(id: string): void;
 	/** Set while a widget is dragged by its corner; the whole drag is one history step. */
-	widgetResize: { origin: LayoutSnapshot; historyPushed: boolean } | null;
+	widgetResize: { origin: HomepageSnapshot; historyPushed: boolean } | null;
 	beginWidgetResize(): void;
 	resizeWidgetLive(id: string, size: HomeItemSize, cols: number, isDrawn: (item: HomeItem) => boolean): void;
 	endWidgetResize(): void;
 }
 
 export const selectHomeSections = (state: HomepageLayoutStore) => state.views[state.activeView].sections;
+export const selectHomeFavoriteOrder = (state: HomepageLayoutStore) => state.views[state.activeView].favoriteOrder;
+export const selectHomeLayoutSaving = (state: HomepageLayoutStore) => state.saveSession !== null;
 
 export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 	persist(
@@ -132,7 +141,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 						history: [...state.history, prevSnapshot].slice(-UNDO_HISTORY_LIMIT),
 						widgetEdit: state.widgetEdit && { ...state.widgetEdit, historyPushed: false },
 						future: [],
-						views: { ...state.views, [state.activeView]: { sections: nextSections } },
+						views: { ...state.views, [state.activeView]: { ...prevSnapshot, sections: nextSections } },
 					};
 				});
 			};
@@ -142,6 +151,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 				activeView: "global",
 				editScope: null,
 				editSession: null,
+				saveSession: null,
 				editSnapshot: null,
 				hasOverwrittenResources: false,
 				isCloudSyncing: false,
@@ -156,8 +166,9 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 				widgetResize: null,
 
 				init(globalSection, personalSection = globalSection, hasPersonalOverride = false, workspacePath) {
-					if (get().editScope !== null && get().workspacePath === workspacePath) return;
-					const { views } = get();
+					const { editScope, saveSession, views, workspacePath: previousWorkspacePath } = get();
+					const sameWorkspace = previousWorkspacePath === workspacePath;
+					if (editScope !== null && sameWorkspace) return;
 					const globalView = {
 						sections: keepUnchangedWidgets(views.global.sections, buildState(globalSection).sections),
 					};
@@ -168,6 +179,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 						views: { global: globalView, personal: personalView },
 						editScope: null,
 						editSession: null,
+						saveSession: sameWorkspace ? saveSession : null,
 						editSnapshot: null,
 						hasOverwrittenResources: false,
 						history: [],
@@ -191,7 +203,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 				attachCloudWidget(path, loaded) {
 					set((state) => {
 						if (state.workspacePath !== path) return {};
-						const attach = (snapshot: LayoutSnapshot): LayoutSnapshot => ({
+						const attach = <T extends LayoutSnapshot>(snapshot: T): T => ({
 							...snapshot,
 							sections: snapshot.sections.map((section) => ({
 								...section,
@@ -234,7 +246,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 
 				beginEdit(scope) {
 					set((state) => {
-						if (state.editScope !== null || state.isCloudSyncing) return {};
+						if (state.editScope !== null || state.saveSession || state.isCloudSyncing) return {};
 						const view = state.views[scope];
 						return {
 							activeView: scope,
@@ -250,6 +262,17 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 					});
 				},
 
+				beginSave() {
+					const { editSession, saveSession } = get();
+					if (!editSession || saveSession) return null;
+					set({ saveSession: editSession });
+					return editSession;
+				},
+
+				finishSave(session) {
+					if (get().saveSession === session) set({ saveSession: null });
+				},
+
 				commitEdit() {
 					set((state) => {
 						const personalViewChanged =
@@ -258,13 +281,10 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 							(state.hasOverwrittenResources ||
 								!isSameLayoutSnapshot(state.views.personal, state.editSnapshot));
 						const hasPersonalOverride = state.hasPersonalOverride || personalViewChanged;
-						const views =
-							state.editScope === "global" && !hasPersonalOverride
-								? {
-										...state.views,
-										personal: { sections: markSharedWidgets(state.views.global.sections) },
-									}
-								: state.views;
+						const views = { ...state.views, [state.activeView]: { sections: selectHomeSections(state) } };
+						if (state.editScope === "global" && !hasPersonalOverride) {
+							views.personal = { sections: markSharedWidgets(views.global.sections) };
+						}
 						return {
 							editScope: null,
 							editSession: null,
@@ -310,7 +330,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 					});
 				},
 
-				hasUnsavedChanges() {
+				hasUnsavedLayoutChanges() {
 					const state = get();
 					const { editSnapshot } = state;
 					if (!editSnapshot) return false;
@@ -318,6 +338,11 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 						state.hasOverwrittenResources ||
 						!isSameLayoutSnapshot(state.views[state.activeView], editSnapshot)
 					);
+				},
+
+				hasUnsavedChanges() {
+					const state = get();
+					return state.hasUnsavedLayoutChanges() || selectHomeFavoriteOrder(state) !== undefined;
 				},
 
 				markWidgetResourceOverwritten(id, workspacePath, session) {
@@ -340,7 +365,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 
 				undo() {
 					set((state) => {
-						if (state.history.length === 0) return {};
+						if (state.saveSession || state.history.length === 0) return {};
 						const prevSnapshot = state.history[state.history.length - 1];
 						const currentSnapshot = state.views[state.activeView];
 						return {
@@ -350,7 +375,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 							future: [...state.future, currentSnapshot].slice(-UNDO_HISTORY_LIMIT),
 							views: {
 								...state.views,
-								[state.activeView]: { ...state.views[state.activeView], ...prevSnapshot },
+								[state.activeView]: prevSnapshot,
 							},
 						};
 					});
@@ -362,7 +387,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 
 				redo() {
 					set((state) => {
-						if (state.future.length === 0) return {};
+						if (state.saveSession || state.future.length === 0) return {};
 						const nextSnapshot = state.future[state.future.length - 1];
 						const currentSnapshot = state.views[state.activeView];
 						return {
@@ -372,7 +397,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 							history: [...state.history, currentSnapshot].slice(-UNDO_HISTORY_LIMIT),
 							views: {
 								...state.views,
-								[state.activeView]: { ...state.views[state.activeView], ...nextSnapshot },
+								[state.activeView]: nextSnapshot,
 							},
 						};
 					});
@@ -384,6 +409,20 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 
 				setSections(sections) {
 					setLayout(() => sections);
+				},
+
+				setFavoriteOrder(order, savedOrder) {
+					set((state) => {
+						const previous = state.views[state.activeView];
+						const favoriteOrder = isEqual(order, savedOrder) ? undefined : order;
+						if (state.editScope === null || isEqual(previous.favoriteOrder, favoriteOrder)) return {};
+						return {
+							history: [...state.history, previous].slice(-UNDO_HISTORY_LIMIT),
+							future: [],
+							widgetEdit: state.widgetEdit && { ...state.widgetEdit, historyPushed: false },
+							views: { ...state.views, [state.activeView]: { ...previous, favoriteOrder } },
+						};
+					});
 				},
 
 				addGroup() {
@@ -461,7 +500,7 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 								: [...state.history, previous].slice(-UNDO_HISTORY_LIMIT),
 							future: [],
 							widgetEdit: session ? { ...session, historyPushed: true } : null,
-							views: { ...state.views, [state.activeView]: { sections } },
+							views: { ...state.views, [state.activeView]: { ...previous, sections } },
 						};
 					});
 				},
@@ -494,7 +533,10 @@ export const useHomepageLayoutStore = create<HomepageLayoutStore>()(
 								: [...state.history, session.origin].slice(-UNDO_HISTORY_LIMIT),
 							future: [],
 							widgetResize: { ...session, historyPushed: true },
-							views: { ...state.views, [state.activeView]: { sections } },
+							views: {
+								...state.views,
+								[state.activeView]: { ...state.views[state.activeView], sections },
+							},
 						};
 					});
 				},

@@ -29,4 +29,17 @@ describe("detailsRecord", () => {
 			"Message: boom\n\n@http://localhost/a.ts:1:1",
 		);
 	});
+
+	it("shows the message of a cause that crossed the api without a stack", () => {
+		expect(detailsRecord({ cause: cause("Error", "cannot read catalog", "null") })).toBe(
+			"Message: cannot read catalog",
+		);
+		expect(detailsRecord({ cause: cause("GET https://ges/x", "403 Forbidden", undefined) })).toBe(
+			"Fn: GET https://ges/x\nMessage: 403 Forbidden",
+		);
+	});
+
+	it("shows nothing for a cause with neither a stack nor a message", () => {
+		expect(detailsRecord({ cause: cause("Error", "", undefined) })).toBeUndefined();
+	});
 });

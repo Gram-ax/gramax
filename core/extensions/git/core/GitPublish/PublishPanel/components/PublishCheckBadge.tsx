@@ -1,14 +1,16 @@
-import Icon from "@components/Atoms/Icon";
 import { useHoverPopover } from "@ext/git/core/Diff/logic/hooks/useHoverPopover";
 import type { ArticleProblem } from "@ext/git/core/GitPublish/articleCheck/articleCheck";
 import { getGroupName, getGroupRule } from "@ext/healthcheck/logic/groupLabels";
 import t from "@ext/localization/locale/translate";
+import { Badge } from "@ui-kit/Badge";
+import { Icon } from "@ui-kit/Icon";
 import { Popover, PopoverAnchor, PopoverContent } from "@ui-kit/Popover";
 
 export const LevelIcon = ({ isError, className }: { isError: boolean; className?: string }) => (
 	<Icon
-		className={`!pl-0 ${isError ? "text-status-error-fg" : "text-status-warning-fg"} ${className ?? ""}`}
-		code={isError ? "circle-x" : "triangle-alert"}
+		className={`${isError ? "text-status-error-fg" : "text-status-warning-fg"} ${className ?? ""}`}
+		icon={isError ? "circle-x" : "circle-alert"}
+		size="em"
 	/>
 );
 
@@ -108,12 +110,7 @@ export const PublishCheckBadge = ({ problems }: { problems?: ArticleProblem[] })
 			<PopoverAnchor asChild>
 				<button
 					aria-label={t("git.publish.check.problems", { count: problems.length })}
-					// hovered like the ui-kit checkbox: a darker border and a soft shadow; a grey fill would melt into the
-					// hovered row behind it. It stays so while its popover is open.
-					className={`ml-1.5 flex h-[22px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border bg-secondary-bg px-[7px] text-xs tabular-nums transition-[border-color,box-shadow] hover:border-muted hover:shadow-soft-base ${
-						hover.open ? "border-muted shadow-soft-base" : "border-secondary-border"
-					}`}
-					data-testid="publish-check-badge"
+					className="shrink-0 cursor-pointer rounded-full"
 					onClick={(event) => {
 						// the row opens the article on click; the mark only shows its problems
 						event.stopPropagation();
@@ -122,8 +119,10 @@ export const PublishCheckBadge = ({ problems }: { problems?: ArticleProblem[] })
 					type="button"
 					{...hover.triggerProps}
 				>
-					<Icon className="!pl-0 text-muted" code="heart-pulse" />
-					<LevelMarks errors={errors.length} warnings={warnings.length} />
+					<Badge data-testid="publish-check-badge" size="sm">
+						<Icon className="text-muted" icon="heart-pulse" size="em" />
+						<LevelMarks errors={errors.length} warnings={warnings.length} />
+					</Badge>
 				</button>
 			</PopoverAnchor>
 			<PopoverContent
@@ -133,7 +132,7 @@ export const PublishCheckBadge = ({ problems }: { problems?: ArticleProblem[] })
 				{...hover.contentProps}
 			>
 				<h4 className="m-0 grid grid-cols-[14px_minmax(0,1fr)] items-center gap-x-2 text-sm font-medium leading-5 text-primary-fg">
-					<Icon className="!pl-0 text-muted" code="heart-pulse" />
+					<Icon className="text-muted" icon="heart-pulse" size="em" />
 					{t("healthcheck")}
 				</h4>
 				<ul className="m-0 flex flex-col gap-3 p-0">

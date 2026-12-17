@@ -39,7 +39,10 @@ const Article = ({ data }: { data: ArticlePageData }) => {
 	// place such an article is not read-only. A `pageError` never reaches this view: the markdown
 	// mode shows the real article, and the stand-ins carry the error instead.
 	const isRepairView = data.mode === "markdown" && Boolean(data.isWholeFile);
-	const isReadOnly = pageDataContext.conf.isReadOnly || (Boolean(data.articleProps?.errorCode) && !isRepairView);
+	const isReadOnly =
+		data.mode === "read" ||
+		pageDataContext.conf.isReadOnly ||
+		(Boolean(data.articleProps?.errorCode) && !isRepairView);
 
 	return <ArticleComponent data={data} isReadOnly={isReadOnly} />;
 };

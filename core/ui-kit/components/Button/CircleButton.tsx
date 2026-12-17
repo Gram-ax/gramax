@@ -9,9 +9,9 @@ const circleButtonStyles = tv({
 		button: [
 			"relative grid size-14 shrink-0 place-items-center rounded-full",
 			"border border-secondary-border bg-primary-bg text-primary-fg shadow-md",
-			"focus-visible:shadow-focus focus-visible:outline-none",
+			"focus-visible:shadow-focus focus-visible:outline-hidden",
 		],
-		icon: ["transition-[transform,opacity]", SETTLE_TRANSITION],
+		icon: ["transition-[scale,opacity]", SETTLE_TRANSITION],
 		ring: ["pointer-events-none absolute -inset-px transition-opacity", SETTLE_TRANSITION],
 	},
 	variants: {

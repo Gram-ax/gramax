@@ -1,3 +1,4 @@
+import { logWarn } from "@ext/loggers/opentelemetry";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 export enum MicrophonePermission {
@@ -40,7 +41,7 @@ export const useMicrophone = (): [MicrophoneState, MicrophoneActions] => {
 			setState((prev) => ({ ...prev, permission: permission.state as MicrophonePermission }));
 			return permission.state;
 		} catch (error) {
-			console.warn("Permissions API not supported", error);
+			logWarn("microphone-permissions-unsupported", error);
 			setState((prev) => ({ ...prev, permission: MicrophonePermission.prompt }));
 			return MicrophonePermission.prompt;
 		}
@@ -60,7 +61,7 @@ export const useMicrophone = (): [MicrophoneState, MicrophoneActions] => {
 			}));
 			return true;
 		} catch (error) {
-			console.warn("Microphone access denied:", error);
+			logWarn("microphone-access-denied", error);
 			setState((prev) => ({
 				...prev,
 				permission: MicrophonePermission.denied,
@@ -88,7 +89,7 @@ export const useMicrophone = (): [MicrophoneState, MicrophoneActions] => {
 			setState((prev) => ({ ...prev, stream }));
 			return stream;
 		} catch (error) {
-			console.warn("Error starting recording:", error);
+			logWarn("microphone-recording-failed", error);
 			return null;
 		}
 	}, [state.permission, requestAccess]);

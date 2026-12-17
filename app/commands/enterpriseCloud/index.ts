@@ -1,6 +1,8 @@
 import logout from "@app/commands/enterpriseCloud/logout";
 import addWorkspace from "./addWorkspace";
+import checkCatalogRepositoryName from "./checkCatalogRepositoryName";
 import clearWorkspace from "./clearWorkspace";
+import copyStaticSite from "./copyStaticSite";
 import disableCloud from "./disableCloud";
 import enableCloud from "./enableCloud";
 import getCatalogRepositoryName from "./getCatalogRepositoryName";
@@ -17,9 +19,11 @@ const enterpriseCloud = {
 	loadWidget,
 	addWorkspace,
 	getCatalogRepositoryName,
+	checkCatalogRepositoryName,
 	getUnpublishedCatalogs,
 	prepareNewCatalog,
 	initNewCatalog,
+	copyStaticSite,
 	disableCloud,
 	enableCloud,
 	logout,

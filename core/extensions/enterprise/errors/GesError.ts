@@ -10,17 +10,31 @@ export type GesErrorCode =
 	| "offline"
 	| "malformed"
 	| "workspace-editor-required"
+	| "group-already-exists"
 	| "group-archive-refused"
 	| "widget-storage-unavailable"
 	| "workspace-layout-changed"
+	| "catalog-access-conflict"
 	| "config-storage-unavailable"
+	| "owned-organizations-limit-exceeded"
+	| "last-owned-organization"
+	| "active-paid-subscription"
+	| "legal-entity-organization"
+	| "pending-payment-exists"
+	| "save-outcome-unknown"
 	| "unknown";
 
 const WORKSPACE_EDITOR_REQUIRED_REASON = "EditorRoleRequiresWorkspaceEditor";
+const GROUP_ALREADY_EXISTS_REASON = "GroupAlreadyExists";
 const GROUP_ARCHIVE_REFUSED_REASON = "GroupArchiveRefused";
 const CONFIG_STORAGE_UNAVAILABLE_REASON = "ConfigStorageUnavailable";
 const WIDGET_STORAGE_UNAVAILABLE_REASON = "WidgetStorageUnavailable";
 const MISSING_WIDGET_CONTENT_REASON = "MISSING_WIDGET_CONTENT";
+const OWNED_ORGANIZATIONS_LIMIT_EXCEEDED_REASON = "OwnedOrganizationsLimitExceeded";
+const LAST_OWNED_ORGANIZATION_REASON = "LAST_OWNED_ORGANIZATION";
+const ACTIVE_PAID_SUBSCRIPTION_REASON = "ACTIVE_PAID_SUBSCRIPTION";
+const LEGAL_ENTITY_ORGANIZATION_REASON = "LEGAL_ENTITY_ORGANIZATION";
+const PENDING_PAYMENT_EXISTS_REASON = "PENDING_PAYMENT_EXISTS";
 
 export class GesError extends Error {
 	constructor(
@@ -41,8 +55,16 @@ export const gesErrorCodeByStatus = (status: number): GesErrorCode => {
 };
 
 export const gesErrorCodeByResponse = async (res: Response): Promise<GesErrorCode> => {
-	if (res.status === 400 || res.status === 503) {
+	if (res.status === 400 || res.status === 403 || res.status === 409 || res.status === 503) {
 		const body = (await res.json().catch(() => null)) as { reason?: string } | null;
+		if (res.status === 403 && body?.reason === OWNED_ORGANIZATIONS_LIMIT_EXCEEDED_REASON)
+			return "owned-organizations-limit-exceeded";
+		if (res.status === 409 && body?.reason === "CatalogConfigConflict") return "catalog-access-conflict";
+		if (res.status === 409 && body?.reason === GROUP_ALREADY_EXISTS_REASON) return "group-already-exists";
+		if (res.status === 409 && body?.reason === LAST_OWNED_ORGANIZATION_REASON) return "last-owned-organization";
+		if (res.status === 409 && body?.reason === ACTIVE_PAID_SUBSCRIPTION_REASON) return "active-paid-subscription";
+		if (res.status === 409 && body?.reason === LEGAL_ENTITY_ORGANIZATION_REASON) return "legal-entity-organization";
+		if (res.status === 409 && body?.reason === PENDING_PAYMENT_EXISTS_REASON) return "pending-payment-exists";
 		if (res.status === 400 && body?.reason === WORKSPACE_EDITOR_REQUIRED_REASON) return "workspace-editor-required";
 		if (res.status === 400 && body?.reason === GROUP_ARCHIVE_REFUSED_REASON) return "group-archive-refused";
 		if (res.status === 400 && body?.reason === MISSING_WIDGET_CONTENT_REASON) return "workspace-layout-changed";

@@ -25,15 +25,16 @@ export const MatrixHeaderWidget = ({ editor, getPos }: ReactWidgetDecorationProp
 
 	return (
 		<div className="flex items-end gap-2 pb-1 text-sm" contentEditable={false}>
-			<span className="flex-1" />
+			<span className="min-w-32 flex-1" />
 			{columns.map((column) => (
 				<span className={`${MATRIX_CELL_CLASS} group/column relative`} key={column.id}>
 					<InlineValueInput
-						className={cn("w-full text-center", columns.length > 1 && "pr-4")}
+						className={cn("text-center", columns.length > 1 && "pr-4")}
 						label={t("editor.question.matrix.column")}
 						onCommit={(title) => rename(column.id, title)}
 						placeholder={t("editor.question.matrix.column")}
 						value={column.title}
+						wrap
 					/>
 					{columns.length > 1 && (
 						<TooltipIconButton

@@ -15,9 +15,8 @@ import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceD
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import type StorageData from "@ext/storage/models/StorageData";
 
-const TYPES_GETTERS: Record<
-	Partial<SourceType>,
-	(sourceData: SourceData, data: unknown) => StorageData | ConfluenceStorageData
+const TYPES_GETTERS: Partial<
+	Record<SourceType, (sourceData: SourceData, data: unknown) => StorageData | ConfluenceStorageData>
 > = {
 	[SourceType.gitHub]: (sourceData: GitHubSourceData, data: SelectFormSchemaType) => {
 		const urlWithDomain = `${sourceData.protocol}://${sourceData.domain}/${

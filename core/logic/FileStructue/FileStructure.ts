@@ -35,6 +35,8 @@ import type PathnameData from "@core/RouterPath/model/PathnameData";
 import { uniqueName } from "@core/utils/uniqueName";
 import ArticleScopes from "@ext/articleProvider/logic/ArticleScopes";
 import type CatalogEditProps from "@ext/catalog/actions/propsEditor/model/CatalogEditProps";
+import { conflictsWithPath } from "@ext/git/core/GitConflict/logic/conflictSiblingPath";
+import { readOpenConflictPaths } from "@ext/git/core/GitConflict/logic/openConflictPaths";
 import { resolveLanguage } from "@ext/localization/core/model/Language";
 import { addEvent, Level, trace } from "@ext/loggers/opentelemetry";
 import assert from "assert";
@@ -361,13 +363,19 @@ export default class FileStructure {
 		}
 	}
 
-	@trace({ level: Level.Internal })
+	@trace({ level: Level.Internal, selectArgs: ([path]) => [path] })
 	/** Writes the article and reports where the body of what it wrote begins — `item-serialize` may
 	 * change both props and content, so only the text written here has a known shape. */
-	async saveArticle(path: Path, content: string, props: ArticleProps): Promise<number> {
+	async saveArticle(
+		path: Path,
+		content: string,
+		props: ArticleProps,
+		canWrite?: () => boolean,
+	): Promise<number | undefined> {
 		const mutable = { content, props };
 		await this.events.emit("item-serialize", { mutable });
 		const text = this.serialize({ props: mutable.props, content: mutable.content });
+		if (canWrite && !canWrite()) return undefined;
 		await this._fp.write(path, text);
 		return bodyStartLine(text);
 	}
@@ -422,7 +430,7 @@ export default class FileStructure {
 		});
 
 		const mutableItem = { item: article };
-		this.events.emitSync("before-item-create", { catalog, mutableItem });
+		this._beforeItemCreate(catalog, mutableItem);
 
 		markIdFileName(catalog, mutableItem.item, true);
 		return mutableItem.item;
@@ -605,6 +613,15 @@ export default class FileStructure {
 		throw new Error(`cannot read catalog: nothing at '${path.value}'`);
 	}
 
+	/**
+	 * Whatever listens for one catalog's items listens on that catalog: on the structure it would be asked about the
+	 * items of every catalog, and a listener per catalog makes building them all cost catalogs × items.
+	 */
+	private _beforeItemCreate(catalog: Catalog, mutableItem: { item: Item }) {
+		this.events.emitSync("before-item-create", { catalog, mutableItem });
+		catalog?.events.emitSync("item-attached", { catalog, item: mutableItem.item });
+	}
+
 	private _bindCatalogEvents(catalog: Catalog) {
 		catalog.events.on("item-moved", (args) => this.events.emit("item-moved", args));
 		catalog.events.on("item-created", (args) => this.events.emit("item-created", args));
@@ -642,10 +659,11 @@ export default class FileStructure {
 			fp: this._fp.at(entry.basePath) as FileProvider,
 			isReadOnly: this._isReadOnly,
 			behavior: entry.behavior,
+			scan: { complete: tree.complete !== false, revision: tree.revision },
 		});
 
 		const rootMutable = { item: rootCategory };
-		this.events.emitSync("before-item-create", { catalog, mutableItem: rootMutable });
+		this._beforeItemCreate(catalog, rootMutable);
 
 		await this._hydrateChildren(tree.children, rootCategory, catalog, entry.basePath);
 
@@ -729,6 +747,7 @@ export default class FileStructure {
 		}
 		if (!categories.size) return children;
 
+		let conflictedPaths: Set<string> | null = null;
 		const out: NodeDto[] = [];
 		for (const child of children) {
 			if (child.kind !== "article") {
@@ -743,8 +762,16 @@ export default class FileStructure {
 				continue;
 			}
 
+			const articlePath = basePath.join(relPath);
+			conflictedPaths ??= await readOpenConflictPaths(this._fp, catalog.basePath);
+			const repoRelPath = (catalog.basePath.subDirectory(articlePath) ?? relPath).value;
+			if (conflictsWithPath(repoRelPath, conflictedPaths)) {
+				out.push(child);
+				continue;
+			}
+
 			const indexPath = basePath.join(new Path(categoryNode.relPath));
-			const healed = await this._healArticleCategoryCollision(basePath.join(relPath), indexPath, catalog);
+			const healed = await this._healArticleCategoryCollision(articlePath, indexPath, catalog);
 			if (healed.action === "fold") {
 				categoryNode.frontMatter = this.parseMarkdown(await this._fp.read(indexPath)).props;
 				continue;
@@ -781,10 +808,12 @@ export default class FileStructure {
 			props: mutable.props,
 			logicPath,
 			error: frontmatterFailure(node.parseError),
+			diskSignature: node.signature,
+			commentsFile: node.commentsFile,
 		});
 
 		const mutableItem = { item: article };
-		this.events.emitSync("before-item-create", { catalog, mutableItem });
+		this._beforeItemCreate(catalog, mutableItem);
 
 		markIdFileName(catalog, mutableItem.item, true);
 		return mutableItem.item as Article;
@@ -820,12 +849,14 @@ export default class FileStructure {
 			fs: this,
 			// A section is an article with children, and is marked the same way.
 			error: frontmatterFailure(node.parseError),
+			diskSignature: node.signature,
+			commentsFile: node.commentsFile,
 		});
 
 		await this._hydrateChildren(node.children, category, catalog, basePath);
 
 		const mutableItem = { item: category };
-		this.events.emitSync("before-item-create", { catalog, mutableItem });
+		this._beforeItemCreate(catalog, mutableItem);
 
 		if (!node.hasIndex) category.props.shouldBeCreated = true;
 
@@ -865,7 +896,7 @@ export default class FileStructure {
 		await this._hydrateChildren(await this._backend.scanDirectory(path), category, catalog, path);
 
 		const mutableItem = { item: category };
-		this.events.emitSync("before-item-create", { catalog, mutableItem });
+		this._beforeItemCreate(catalog, mutableItem);
 
 		if (catalog) showTopCategoryTitle(catalog, mutableItem.item);
 		markIdFileName(catalog, mutableItem.item, !!indexPath);

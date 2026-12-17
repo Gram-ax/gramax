@@ -15,6 +15,7 @@ import {
 } from "@ext/enterprise/components/admin/settings/members/model/flushAccessDraft";
 import { emailKey, type MemberAggregate } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import type { searchGroupInfo, searchUserInfo } from "@ext/enterprise/EnterpriseService";
+import { GesError } from "@ext/enterprise/errors/GesError";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 interface UseAccessSnapshotArgs {
@@ -90,6 +91,8 @@ export const useAccessSnapshot = (args: UseAccessSnapshotArgs) => {
 		async (c: AccessChange[]) => {
 			setIsSaving(true);
 			try {
+				if (c.some((change) => change.kind === "createGroup" && Object.hasOwn(base.groups, change.groupId)))
+					throw new GesError("group-already-exists");
 				const draft = applyAccessChanges(base, c);
 				await flushAccessDraft(base, draft, settingsCtx);
 				setDirty(false);

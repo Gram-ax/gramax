@@ -44,7 +44,7 @@ describe("DiscussNodeInChat", () => {
 	test("quotes the whole code block of the open article and opens the chat", () => {
 		render(<DiscussNodeInChat node={codeBlock} />);
 
-		fireEvent.click(screen.getByRole("button", { name: "editor.ai.discuss" }));
+		fireEvent.click(screen.getByRole("button", { name: "agent.ask-agent" }));
 
 		expect(mockSetQuote).toHaveBeenCalledWith({
 			text: "const a = 1;\nconsole.log(a);",

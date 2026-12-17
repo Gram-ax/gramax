@@ -22,7 +22,8 @@ export const branchesColumn = <T,>(args: BranchesColumnOptions<T>): ColumnDef<T>
 	return {
 		id: "branches",
 		header: t("branches"),
-		size: 224,
+		size: 0,
+		meta: { cellClassName: "w-px" },
 		enableSorting: false,
 		cell: ({ row }) => {
 			const item = row.original;
@@ -83,7 +84,7 @@ const BranchMultiSelect = ({ value, onChange, loadBranches, error }: BranchMulti
 	);
 
 	return (
-		<div className="flex flex-col gap-1">
+		<div className="flex max-w-[200px] flex-col gap-1">
 			<MultiSelect
 				className="[&>button>div]:pl-0"
 				invalid={Boolean(error)}
@@ -95,7 +96,9 @@ const BranchMultiSelect = ({ value, onChange, loadBranches, error }: BranchMulti
 				searchPlaceholder={t("enterprise.admin.search")}
 				value={selectValue}
 			/>
-			{error && <ErrorState className="text-xs p-0 justify-start">{error}</ErrorState>}
+			{error && (
+				<ErrorState className="text-xs p-0 justify-start whitespace-normal break-words">{error}</ErrorState>
+			)}
 		</div>
 	);
 };

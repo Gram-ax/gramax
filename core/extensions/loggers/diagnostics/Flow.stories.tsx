@@ -66,10 +66,9 @@ const meta = {
 					"\n\nШаги 1–3 собраны и включены в приложении: `bootLogging()` поднимает уровень на старте, ",
 					"`SessionDiagnosticsHint` подставляется в каждое окно ошибки по умолчанию, ",
 					"`DiagnosticsRecordingToast` держит плашку.",
-					"\n\nШаги 4–5 — это проектирование вперёд: `SendDiagnosticsButton`, `SendDiagnosticsConfirm`, ",
-					"`DiagnosticsSent` и `DiagnosticsFailed` пока никуда не подключены, приёмника ещё нет. ",
-					"Поэтому в приложении «Остановить» на плашке сегодня просто останавливает запись ",
-					"(`stopDiagnostics`), а не открывает подтверждение, как в кликабельном проходе ниже.",
+					"\n\nШаги 4–5 подключены в окне ошибки и в настройках: `SessionDiagnosticsAction`, `SendLogsButton`. ",
+					"«Остановить» на плашке пока просто останавливает запись (`stopDiagnostics`), ",
+					"а не открывает подтверждение, как в кликабельном проходе ниже.",
 				].join(""),
 			},
 		},
@@ -168,7 +167,7 @@ export const Step3Recording: Story = {
 
 export const Step4Confirm: Story = {
 	name: "Шаг 4 — подтверждение отправки",
-	render: () => <SendDiagnosticsConfirm onCancel={noop} onDiscard={noop} onSend={noop} />,
+	render: () => <SendDiagnosticsConfirm onCancel={noop} onSend={noop} />,
 };
 
 export const Step5Sent: Story = {
@@ -224,10 +223,6 @@ const Flow = ({ failing }: { failing: boolean }) => {
 			{state === "confirm" && (
 				<SendDiagnosticsConfirm
 					onCancel={() => setState(tracing ? "recording" : "error")}
-					onDiscard={() => {
-						setTracing(false);
-						setState("error");
-					}}
 					onSend={() => setState(failing ? "failed" : "sent")}
 				/>
 			)}

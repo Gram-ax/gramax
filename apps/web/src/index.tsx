@@ -1,5 +1,3 @@
-// biome-ignore lint/style/noRestrictedImports: CSS-only import for theme variables
-import "ics-ui-kit/theme.css";
 import "../../../core/ui-kit/index.css";
 import "../../../core/styles/main.css";
 import { createRoot } from "react-dom/client";
@@ -17,5 +15,6 @@ if (container && Number(container.dataset.buildId) === __BUILD_ID__) {
 	const root = createRoot(container);
 	root.render(<AppDesktopGuard />);
 } else {
+	// biome-ignore lint/suspicious/noConsole: a stale bundle stops before logging starts
 	console.warn("BUILD_ID mismatch; Skip using stale bundle", { html: global.BUILD_ID, bundle: __BUILD_ID__ });
 }

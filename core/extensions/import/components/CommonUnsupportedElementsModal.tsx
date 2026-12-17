@@ -1,10 +1,9 @@
-import Icon from "@components/Atoms/Icon";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
-import styled from "@emotion/styled";
 import type { UnsupportedElements } from "@ext/import/model/UnsupportedElements";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@ui-kit/Dialog";
+import { Icon } from "@ui-kit/Icon";
 
 interface CommonUnsupportedElementsModalProps {
 	open: boolean;
@@ -37,7 +36,7 @@ const CommonUnsupportedElementsModal = (props: CommonUnsupportedElementsModalPro
 		<Dialog onOpenChange={onOpenChange} open={open}>
 			<DialogContent showCloseButton={false}>
 				<DialogHeader className="flex gap-4" style={{ border: "unset" }}>
-					<Icon className="text-status-warning text-2xl" code="circle-alert" />
+					<Icon className="text-status-warning" icon="circle-alert" size="xl" />
 					<DialogTitle className="text-lg text-status-warning font-medium">{title}</DialogTitle>
 				</DialogHeader>
 				<DialogBody className="flex flex-row items-start gap-4 lg:py-6">
@@ -46,7 +45,7 @@ const CommonUnsupportedElementsModal = (props: CommonUnsupportedElementsModalPro
 						<div />
 						<div className="article" style={{ background: "transparent" }}>
 							{description && <p style={{ margin: "0" }}>{description}</p>}
-							<StyledTable>
+							<table className="table! mt-[0.75em] [&_tr:hover]:bg-[unset]! [&_td]:align-middle! [&_th]:align-middle! [&_td[rowspan]]:align-top! [&_td[colspan]]:align-top!">
 								<colgroup>
 									<col width="50%" />
 									<col width="50%" />
@@ -74,6 +73,7 @@ const CommonUnsupportedElementsModal = (props: CommonUnsupportedElementsModalPro
 
 											{element.elements.slice(1).map((e, elemIndex) => (
 												<tr
+													// biome-ignore lint/suspicious/noArrayIndexKey: pre-existing key; the rows are a static report
 													key={`${element.article.id || index}-${elemIndex}`}
 													style={{ verticalAlign: "middle" }}
 												>
@@ -85,7 +85,7 @@ const CommonUnsupportedElementsModal = (props: CommonUnsupportedElementsModalPro
 										</>
 									))}
 								</tbody>
-							</StyledTable>
+							</table>
 						</div>
 					</div>
 				</DialogBody>
@@ -108,24 +108,5 @@ const CommonUnsupportedElementsModal = (props: CommonUnsupportedElementsModalPro
 		</Dialog>
 	);
 };
-
-const StyledTable = styled.table`
-	display: table !important;
-	margin-top: 0.75em;
-
-	tr:hover {
-		background-color: unset !important;
-	}
-
-	td,
-	th {
-		vertical-align: middle !important;
-	}
-
-	td[rowspan],
-	td[colspan] {
-		vertical-align: top !important;
-	}
-`;
 
 export default CommonUnsupportedElementsModal;

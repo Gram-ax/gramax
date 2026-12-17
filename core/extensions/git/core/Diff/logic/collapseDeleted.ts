@@ -170,26 +170,71 @@ export const writeMarkerShift = ({ block, marker, shift, span }: MarkerShift) =>
 };
 
 const TAB_CHIP_CLASS = "diff-deleted-tab";
+const DELETED_TAB_OPEN_ATTR = "data-diff-deleted-tab-open";
+const DELETED_TAB_ACTIVE_ATTR = "data-diff-deleted-tab-active";
+
+const closeDeletedTabs = (block: HTMLElement) => {
+	block.removeAttribute(DELETED_TAB_OPEN_ATTR);
+	block.querySelectorAll<HTMLElement>(`[${DELETED_TAB_ACTIVE_ATTR}]`).forEach((el) => {
+		el.removeAttribute(DELETED_TAB_ACTIVE_ATTR);
+	});
+};
 
 const showDeletedTabs = (view: EditorView) => {
 	view.dom.querySelectorAll<HTMLElement>('[data-component="tabs"]').forEach((block) => {
 		if (block.closest(".diff-deleted-block")) return;
 		const strip = block.querySelector<HTMLElement>(".cases-container");
 		if (!strip) return;
-		const names = [...block.querySelectorAll<HTMLElement>(".diff-deleted-block.node-tab")]
-			.map((node) => node.getAttribute("name") ?? "")
-			.filter(Boolean);
+		if (!strip.dataset.diffDeletedTabBound) {
+			strip.dataset.diffDeletedTabBound = "true";
+			strip.addEventListener(
+				"pointerdown",
+				(event) => {
+					if (!block.hasAttribute(DELETED_TAB_OPEN_ATTR)) return;
+					const target = event.target instanceof HTMLElement ? event.target : null;
+					if (!target || target.closest(`.${TAB_CHIP_CLASS}`)) return;
+					const liveCase = target.closest(".case");
+					if (!liveCase) return;
+					if (liveCase.classList.contains("active")) {
+						event.preventDefault();
+						event.stopPropagation();
+					}
+					closeDeletedTabs(block);
+					view.dispatch(view.state.tr.setMeta("addToHistory", false));
+				},
+				true,
+			);
+		}
+		const liveNames = new Set(
+			[...strip.querySelectorAll<HTMLElement>(".case")].map((el) => el.textContent?.trim() ?? ""),
+		);
+		const deletedTabs = [...block.querySelectorAll<HTMLElement>(".diff-deleted-block.node-tab")].filter((node) => {
+			const name = node.getAttribute("name")?.trim() ?? "";
+			return name.length > 0 && !liveNames.has(name);
+		});
+		const names = deletedTabs.map((node) => node.getAttribute("name")?.trim() ?? "");
 		const chips = [...strip.querySelectorAll<HTMLElement>(`.${TAB_CHIP_CLASS}`)];
 		chips.forEach((chip) => {
 			if (!names.includes(chip.textContent ?? "")) chip.remove();
 		});
-		names.forEach((name) => {
+		if (!deletedTabs.length) closeDeletedTabs(block);
+		deletedTabs.forEach((node) => {
+			const name = node.getAttribute("name")?.trim() ?? "";
 			if (chips.some((chip) => chip.textContent === name)) return;
-			const chip = document.createElement("span");
+			const chip = document.createElement("button");
+			chip.type = "button";
 			chip.className = TAB_CHIP_CLASS;
 			chip.contentEditable = "false";
 			chip.title = t("diff.deleted.tab");
 			chip.textContent = name;
+			chip.addEventListener("click", () => {
+				closeDeletedTabs(block);
+				block.setAttribute(DELETED_TAB_OPEN_ATTR, "true");
+				chip.setAttribute(DELETED_TAB_ACTIVE_ATTR, "true");
+				node.setAttribute(DELETED_TAB_ACTIVE_ATTR, "true");
+				node.classList.remove(COLLAPSED_CLASS);
+				view.dispatch(view.state.tr.setMeta("addToHistory", false));
+			});
 			strip.appendChild(chip);
 		});
 	});
@@ -453,6 +498,7 @@ const clearDiffDom = (view: EditorView) => {
 	view.dom
 		.querySelectorAll(`.${COLUMN_MARKER_CLASS}, .${COLUMN_SLOT_CLASS}, .${TAB_CHIP_CLASS}`)
 		.forEach((node) => node.remove());
+	view.dom.querySelectorAll<HTMLElement>(`[${DELETED_TAB_OPEN_ATTR}]`).forEach(closeDeletedTabs);
 	view.dom.querySelectorAll<HTMLElement>(`.${CELL_COLLAPSED_CLASS}, .${ROW_CELL_IN_COLUMN_CLASS}`).forEach((cell) => {
 		cell.classList.remove(CELL_COLLAPSED_CLASS, ROW_CELL_IN_COLUMN_CLASS);
 		delete cell.dataset.diffKey;

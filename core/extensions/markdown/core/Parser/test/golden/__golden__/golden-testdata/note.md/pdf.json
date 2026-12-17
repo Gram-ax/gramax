@@ -1,0 +1,247 @@
+[
+	{
+		"text": "Note",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Note"
+	},
+	{
+		"table": {
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"columns": [
+							{
+								"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#7b7b7b\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z\"></path><path d=\"M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z\"></path></svg>",
+								"width": 14,
+								"height": 14
+							},
+							{
+								"text": "Цитата",
+								"fontSize": 12,
+								"bold": true,
+								"color": "#7b7b7b",
+								"margin": [
+									8,
+									0,
+									0,
+									0
+								]
+							}
+						]
+					}
+				],
+				[
+					{
+						"text": [
+							{
+								"text": "Текст заметки",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12
+							}
+						]
+					}
+				]
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"columns": [
+							{
+								"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#ff8080\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 16h.01\"></path><path d=\"M12 8v4\"></path><path d=\"M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z\"></path></svg>",
+								"width": 14,
+								"height": 14
+							},
+							{
+								"text": "Предупреждение",
+								"fontSize": 12,
+								"bold": true,
+								"color": "#ff8080",
+								"margin": [
+									8,
+									0,
+									0,
+									0
+								]
+							}
+						]
+					}
+				],
+				[
+					{
+						"text": [
+							{
+								"text": "Текст заметки",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12
+							}
+						]
+					}
+				]
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"columns": [
+							{
+								"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#4366ad\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"M12 16v-4\"></path><path d=\"M12 8h.01\"></path></svg>",
+								"width": 14,
+								"height": 14
+							},
+							{
+								"text": "Внешняя заметка",
+								"fontSize": 12,
+								"bold": true,
+								"color": "#4366ad",
+								"margin": [
+									8,
+									0,
+									0,
+									0
+								]
+							}
+						]
+					}
+				],
+				[
+					{
+						"text": [
+							{
+								"text": "Внешний текст",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12
+							}
+						]
+					}
+				],
+				[
+					{
+						"text": "",
+						"margin": [
+							0,
+							13.002,
+							0,
+							0
+						]
+					}
+				],
+				[
+					{
+						"table": {
+							"widths": [
+								"*"
+							],
+							"body": [
+								[
+									{
+										"columns": [
+											{
+												"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#ec980c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"></path><path d=\"M12 9v4\"></path><path d=\"M12 17h.01\"></path></svg>",
+												"width": 14,
+												"height": 14
+											},
+											{
+												"text": "Вложенная заметка",
+												"fontSize": 12,
+												"bold": true,
+												"color": "#ec980c",
+												"margin": [
+													8,
+													0,
+													0,
+													0
+												]
+											}
+										]
+									}
+								],
+								[
+									{
+										"text": [
+											{
+												"text": "Текст внутренней заметки",
+												"lineHeight": 1.35,
+												"preserveLeadingSpaces": true,
+												"fontSize": 12
+											}
+										]
+									}
+								]
+							]
+						},
+						"layout": {}
+					}
+				],
+				[
+					{
+						"text": "",
+						"margin": [
+							0,
+							13.002,
+							0,
+							0
+						]
+					}
+				],
+				[
+					{
+						"text": [
+							{
+								"text": "Еще текст внешней заметки",
+								"lineHeight": 1.35,
+								"preserveLeadingSpaces": true,
+								"fontSize": 12
+							}
+						]
+					}
+				]
+			]
+		},
+		"layout": {}
+	}
+]

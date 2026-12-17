@@ -17,3 +17,10 @@ export type AvailableCatalogsResponse = {
 };
 
 export type RefreshAvailableCatalogsResult = { status: "ok" | "error"; changed: boolean };
+
+export type CatalogTitleCheckRequest = {
+	title: string;
+	excludeRepos: string[];
+};
+
+export type CatalogTitleCheckResult = { taken: boolean } | { supported: false };

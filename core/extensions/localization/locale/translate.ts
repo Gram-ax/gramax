@@ -121,6 +121,17 @@ export const pluralize = (
 	return `${prefix}${count} ${forms.many}`;
 };
 
+/** The plural form of a translation key with `one`, `few` and `many`, by the rules of the interface language. */
+export const pluralFormOf = (count: number, language = getCurrentLanguage()): "one" | "few" | "many" => {
+	if (language !== UiLanguage.ru) return count === 1 ? "one" : "many";
+	const lastDigit = count % 10;
+	const lastTwoDigits = count % 100;
+	if (lastTwoDigits >= 11 && lastTwoDigits <= 19) return "many";
+	if (lastDigit === 1) return "one";
+	if (lastDigit >= 2 && lastDigit <= 4) return "few";
+	return "many";
+};
+
 export const hasTranslation = (key: TranslationKey): boolean => t(key, getCurrentLanguage()) !== key;
 
 export const convertContentToUiLanguage = (l: ContentLanguage): UiLanguage =>

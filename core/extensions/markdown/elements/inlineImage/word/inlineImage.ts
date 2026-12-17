@@ -1,7 +1,6 @@
 import Path from "@core/FileProvider/Path/Path";
 import type ResourceManager from "@core/Resource/ResourceManager";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { WordImageExporter } from "@ext/markdown/elements/image/word/WordImageProcessor";
 import { errorWordInlineLayout } from "@ext/wordExport/error";
 import type { WordInlineChild } from "@ext/wordExport/options/WordTypes";
@@ -31,13 +30,9 @@ const calculateInlineImageSize = (originalWidth: number, originalHeight: number,
 	};
 };
 
-const imageWordLayout = async (
-	tag: Tag | JSONContent,
-	parserContext: ParserContext,
-	resourceManager: ResourceManager,
-) => {
+const imageWordLayout = async (tag: JSONContent, parserContext: ParserContext, resourceManager: ResourceManager) => {
 	try {
-		const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+		const attrs = tag.attrs;
 		const originalWidth = parseFloat(attrs.width) || 100;
 		const originalHeight = parseFloat(attrs.height) || 100;
 

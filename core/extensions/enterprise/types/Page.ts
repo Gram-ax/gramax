@@ -1,4 +1,5 @@
 export enum Page {
+	ABOUT = "about",
 	PLUGINS = "plugins",
 	PLUGIN_DETAIL = "pluginDetail",
 	METRICS = "metrics",
@@ -6,6 +7,9 @@ export enum Page {
 	SEARCH_METRICS = "searchMetrics",
 	STYLEGUIDE = "styleGuide",
 	QUIZ = "quiz",
+	FEEDBACK = "feedback",
+	FEEDBACK_RATINGS = "feedbackRatings",
+	FEEDBACK_COMMENTS = "feedbackComments",
 	USERS = "users",
 	GROUPS = "groups",
 	WORKSPACE = "workspace",
@@ -15,5 +19,4 @@ export enum Page {
 	ERROR_CHECK = "errorCheck",
 	SEARCH = "search",
 	ACCESS_TOKENS = "accessTokens",
-	LICENSE = "license",
 }

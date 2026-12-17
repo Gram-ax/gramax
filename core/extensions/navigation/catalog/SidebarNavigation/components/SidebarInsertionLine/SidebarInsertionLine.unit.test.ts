@@ -136,4 +136,29 @@ describe("SidebarInsertionLine", () => {
 		fireEvent.transitionEnd(visuals!);
 		expect(hitbox.querySelector('[data-sidebar="sidebar-insertion-line-visuals"]')).not.toBeNull();
 	});
+
+	test("passes a click beside the «+» to the row under it with the keys held, so Cmd and Shift still select", () => {
+		// Before: the row got `element.click()`, a click with no keys, and opened the article instead of selecting it
+		const link = document.createElement("a");
+		const received: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }[] = [];
+		link.addEventListener("click", ({ metaKey, ctrlKey, shiftKey }) =>
+			received.push({ metaKey, ctrlKey, shiftKey }),
+		);
+		document.body.append(link);
+		Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: () => [link] });
+		const { container } = renderLine();
+
+		fireEvent.click(container.querySelector('[data-sidebar="sidebar-insertion-line"]')!, { metaKey: true });
+		fireEvent.click(container.querySelector('[data-sidebar="sidebar-insertion-line"]')!, {
+			ctrlKey: true,
+			shiftKey: true,
+		});
+
+		expect(received).toEqual([
+			{ metaKey: true, ctrlKey: false, shiftKey: false },
+			{ metaKey: false, ctrlKey: true, shiftKey: true },
+		]);
+		link.remove();
+		Reflect.deleteProperty(document, "elementsFromPoint");
+	});
 });

@@ -1,9 +1,9 @@
 import CatalogItem from "@components/Actions/CatalogItems/Base";
-import Icon from "@components/Atoms/Icon";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import t from "@ext/localization/locale/translate";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
+import { Icon } from "@ui-kit/Icon";
 import type { ComponentProps, ReactNode } from "react";
 import type Healthcheck from "./Healthcheck";
 
@@ -24,7 +24,7 @@ const HealthcheckTrigger = ({ itemLinks, children }: { itemLinks: ItemLink[]; ch
 			renderLabel={(Item) => {
 				return (
 					<Item onSelect={onSelect}>
-						<Icon code="heart-pulse" />
+						<Icon icon="heart-pulse" />
 						{t("check-errors")}
 					</Item>
 				);

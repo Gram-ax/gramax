@@ -1,5 +1,8 @@
 import compareDocuments from "@ext/git/core/Diff/logic/compareDocuments";
-import inlineComponentChanges, { componentChanges } from "@ext/git/core/Diff/logic/inlineComponentChanges";
+import inlineComponentChanges, {
+	componentChanges,
+	previousText,
+} from "@ext/git/core/Diff/logic/inlineComponentChanges";
 import { getSchema } from "@ext/markdown/core/edit/logic/Prosemirror/schema";
 import { AppSettings } from "@ext/settings/levels/app-settings";
 import type { JSONContent } from "@tiptap/core";
@@ -12,16 +15,12 @@ const OPTIONS = {
 	minMatchLength: AppSettings.contentCompare.minMatchLength.default,
 };
 
-const tag = (name: string, value: string) => [
-	// biome-ignore lint/style/useNamingConvention: Markdoc tag protocol field
-	{ $$mdtype: "Tag", name, attributes: { text: value }, children: [] },
-];
-const component = (text: string, tagValue: unknown): JSONContent => ({
-	type: "inlineMd_component",
-	attrs: { comment: {}, text, tag: tagValue },
+const component = (type: string, value: string): JSONContent => ({
+	type,
+	attrs: { markupAttrs: { text: value }, text: value },
 });
-const kbd = (value: string) => component(`[kbd:${value}]`, tag("Kbd", value));
-const cmd = (value: string) => component(`[cmd:${value}]`, tag("Cmd", value));
+const kbd = (value: string) => component("kbd", value);
+const cmd = (value: string) => component("cmd", value);
 const text = (value: string): JSONContent => ({ type: "text", text: value });
 const doc = (...content: JSONContent[]): JSONContent => ({
 	type: "doc",
@@ -36,7 +35,7 @@ const marks = (before: JSONContent, after: JSONContent) => {
 	const changes = compareDocuments(before, after, schema, OPTIONS);
 	return componentChanges(changes, afterDoc).map((change) => ({
 		...change,
-		node: afterDoc.nodeAt(change.from)?.attrs.text,
+		node: previousText(afterDoc.nodeAt(change.from)),
 	}));
 };
 
@@ -86,33 +85,9 @@ describe("componentChanges", () => {
 		expect(result).toEqual([]);
 	});
 
-	it("counts a change of the tag alone", () => {
-		const result = marks(
-			doc(text("Нажми "), component("[kbd:Save]", tag("Kbd", "Save")), text(".")),
-			doc(text("Нажми "), component("[kbd:Save]", tag("Cmd", "Save")), text(".")),
-		);
-		expect(result).toHaveLength(1);
-	});
-
 	it("marks a key that became a command", () => {
 		const result = marks(doc(text("Нажми "), kbd("Save"), text(".")), doc(text("Нажми "), cmd("Save"), text(".")));
 		expect(result).toEqual([expect.objectContaining({ node: "[cmd:Save]", oldText: "[kbd:Save]" })]);
-	});
-
-	it("takes the old text from the tag when the source text is empty", () => {
-		const result = marks(
-			doc(text("Нажми "), component("", tag("Kbd", "Ctrl+Z")), text(".")),
-			doc(text("Нажми "), kbd("Ctrl+Y"), text(".")),
-		);
-		expect(result).toEqual([expect.objectContaining({ oldText: "Ctrl+Z" })]);
-	});
-
-	it("keeps the frame without a hint when neither text nor tag has a value", () => {
-		const result = marks(
-			doc(text("Нажми "), component("", []), text(".")),
-			doc(text("Нажми "), kbd("Ctrl+Y"), text(".")),
-		);
-		expect(result).toEqual([expect.objectContaining({ oldText: null })]);
 	});
 });
 
@@ -134,14 +109,5 @@ describe("inline component decorations", () => {
 		const attrs = (decoration as unknown as { type: { attrs: Record<string, string> } }).type.attrs;
 		expect(attrs.class).toBe("diff-inline-changed");
 		expect(attrs.title).toContain("[kbd:Ctrl+Z]");
-	});
-
-	it("omits the title when there is no old text", () => {
-		const [decoration] = decorate(
-			doc(text("Нажми "), component("", []), text(".")),
-			doc(text("Нажми "), kbd("Ctrl+Y"), text(".")),
-		);
-		const attrs = (decoration as unknown as { type: { attrs: Record<string, string> } }).type.attrs;
-		expect(attrs.title).toBeUndefined();
 	});
 });

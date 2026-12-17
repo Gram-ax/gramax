@@ -28,7 +28,14 @@ export async function walkAgentEvents<TResult>(
 	const events = withoutSystemToolCalls(allEvents);
 	const catalogSnapshot = findCatalogSnapshot(events);
 	const chatCatalogName = catalogSnapshot?.catalogName ?? catalogName;
-	const skills = chatCatalogName ? await getAgentSkills(app, ctx, commands, chatCatalogName) : undefined;
+	const skills = await getAgentSkills(app, ctx, commands, chatCatalogName);
+	const skillsByCatalog = new Map([[chatCatalogName, skills]]);
+	const getMessageSkills = async (catalogName: string | undefined) => {
+		if (!skillsByCatalog.has(catalogName)) {
+			skillsByCatalog.set(catalogName, await getAgentSkills(app, ctx, commands, catalogName));
+		}
+		return skillsByCatalog.get(catalogName);
+	};
 	builder.pushSystem(
 		await getSystemPrompt(
 			app,
@@ -95,7 +102,15 @@ export async function walkAgentEvents<TResult>(
 		switch (event.type) {
 			case "user_message":
 				flushToolStep();
-				builder.pushUser(await getUserMessage(app, ctx, event, skills, previousUserTs));
+				builder.pushUser(
+					await getUserMessage(
+						app,
+						ctx,
+						event,
+						await getMessageSkills(event.openCatalogName),
+						previousUserTs,
+					),
+				);
 				previousUserTs = event.ts;
 				break;
 			case "context_compacted": {
@@ -106,7 +121,15 @@ export async function walkAgentEvents<TResult>(
 				builder.reset();
 				previousUserTs = undefined;
 				for (const tailEvent of event.tailUserMessages) {
-					builder.pushUser(await getUserMessage(app, ctx, tailEvent, skills, previousUserTs));
+					builder.pushUser(
+						await getUserMessage(
+							app,
+							ctx,
+							tailEvent,
+							await getMessageSkills(tailEvent.openCatalogName),
+							previousUserTs,
+						),
+					);
 					previousUserTs = tailEvent.ts;
 				}
 				builder.pushUser(event.summary);

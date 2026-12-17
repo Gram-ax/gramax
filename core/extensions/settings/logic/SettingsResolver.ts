@@ -19,6 +19,9 @@ type AnySettingsKey = SettingsKey<AllSchemas>;
 
 const combinedSchema = mergeObjects(AppSettings, WorkspaceSettings) as AppSettingsSchema & WorkspaceSettingsSchema;
 
+export const filterWorkspaceSettings = (settings: StoredSettings<AppSettingsSchema & WorkspaceSettingsSchema>) =>
+	filterByTarget(combinedSchema, settings, Target.all);
+
 type ResolveOptions = { includeDefaults?: boolean };
 
 /** Structural stand-in for Workspace — enough to read its settings without importing the class. */
@@ -65,11 +68,7 @@ export default class SettingsResolver {
 			: this._appLayer(false);
 		const merged = mergeObjects(base, workspaceStore.read());
 
-		return filterByTarget(
-			combinedSchema,
-			merged as StoredSettings<AppSettingsSchema & WorkspaceSettingsSchema>,
-			Target.all,
-		);
+		return filterWorkspaceSettings(merged);
 	}
 
 	/**
@@ -191,7 +190,6 @@ function envToSettings(config: AppConfig): StoredSettings<AppSettingsSchema> {
 		services.ai = {
 			enabled: config.portalAi.enabled,
 			endpoint: config.portalAi.apiUrl,
-			token: config.portalAi.token,
 		};
 	}
 

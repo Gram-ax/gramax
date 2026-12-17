@@ -1,0 +1,1 @@
+Empty category index article.

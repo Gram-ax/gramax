@@ -9,9 +9,9 @@ const htmlTagTokenTransformer: TokenTransformerFunc = ({ token, transformer, par
 	if (parent) return;
 
 	if (token.tag === "selfClosingHtmlTag" || token.tag === "inlineHtmlTag")
-		return transformer.getParagraphTokens(null, [{ type: token.tag, tag: token.tag, attrs: token.attrs }]);
+		return transformer.getParagraphTokens([{ type: token.tag, tag: token.tag, attrs: token.attrs }]);
 
-	if (token.type === "br") return transformer.getParagraphTokens(null, [token]);
+	if (token.type === "br") return transformer.getParagraphTokens([token]);
 };
 
 export default htmlTagTokenTransformer;

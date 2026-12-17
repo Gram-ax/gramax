@@ -16,7 +16,10 @@ const showDownloadError = () =>
 		size: "md",
 	});
 
-export const useDownloadAttachment = (attachment: ChatAttachment, loadedBlob?: Blob | null) => {
+export const useDownloadAttachment = (
+	attachment: Pick<ChatAttachment, "storagePath" | "mime" | "originalFilename">,
+	loadedBlob?: Blob | null,
+) => {
 	const sessionId = useChatStore((s) => s.activeSessionId);
 	const apiUrlCreator = useApiUrlCreator();
 	const [isDownloading, setIsDownloading] = useState(false);

@@ -1,10 +1,10 @@
-import Icon from "@components/Atoms/Icon";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import type PropsEditor from "@ext/item/actions/propsEditor/components/PropsEditor";
 import type { PropsEditorTarget } from "@ext/item/actions/propsEditor/logic/usePropsEditorSubmit";
 import t from "@ext/localization/locale/translate";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import type { ComponentProps, FC } from "react";
 
 interface PropsEditorTriggerProps extends PropsEditorTarget {
@@ -25,7 +25,7 @@ const PropsEditorTrigger: FC<PropsEditorTriggerProps> = ({ onOpenChange, ...targ
 
 	return (
 		<DropdownMenuItem onSelect={onClick}>
-			<Icon code="pencil" />
+			<Icon icon="settings" />
 			{t("configure")}
 		</DropdownMenuItem>
 	);

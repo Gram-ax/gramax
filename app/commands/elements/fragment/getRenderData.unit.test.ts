@@ -24,7 +24,7 @@ const fragment = {
 	ref: { path: new Path("tools/fragments/qqqq.md") },
 	getTitle: () => "Qqqq",
 	parsedContent: RwLock.store({
-		renderTree: { children: ["Qqqq text"] },
+		tree: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Qqqq text" }] }] },
 		dependencies: {
 			list: [{ kind: "article", key: "tools/fragments/qqqq.md", fingerprint: "qqqq" }],
 			complete: true,
@@ -35,12 +35,13 @@ const fragment = {
 };
 
 const renderFor = async (user: User, owner: "tools" | "docs") => {
-	const tools = { name: "tools", perms: new Permission([]), props: {} };
+	const tools = { name: "tools", perms: new Permission([]), props: {}, getPathname: async () => null };
 	const articleScopes = new ArticleScopes();
 	const catalog = {
 		name: "docs",
 		perms: new Permission([]),
 		props: {},
+		getPathname: async () => null,
 		articleScopes,
 		customProviders: { fragmentProvider: { getArticle: (id: string) => (id === "own" ? fragment : undefined) } },
 	};
@@ -49,6 +50,15 @@ const renderFor = async (user: User, owner: "tools" | "docs") => {
 		resolve: async () => ({ article: fragment, owner: tools }) as unknown as ResolvedArticle,
 	});
 	Reflect.set(getRenderData, "_app", {
+		sitePresenterFactory: {
+			fromContext: () => ({
+				serializeArticleProps: async () => ({
+					title: "Qqqq",
+					ref: { path: fragment.ref.path.value },
+					quiz: { mode: "survey" },
+				}),
+			}),
+		},
 		parserContextFactory: {
 			fromArticle: async () => ({
 				getCatalog: () => catalog,
@@ -69,9 +79,27 @@ const renderFor = async (user: User, owner: "tools" | "docs") => {
 };
 
 describe("elements/fragment/getRenderData", () => {
+	test("includes article properties needed by the preview's question provider", async () => {
+		expect(await renderFor(new User(), "docs")).toEqual(
+			expect.objectContaining({
+				articleProps: {
+					title: "Qqqq",
+					ref: { path: "tools/fragments/qqqq.md" },
+					quiz: { mode: "survey" },
+					questions: {},
+				},
+			}),
+		);
+	});
+
 	test("serves a scope fragment to a user who can read the catalog that owns it", async () => {
 		expect(await renderFor(new User(), "tools")).toEqual(
-			expect.objectContaining({ id: "qqqq", content: ["Qqqq text"], owner: "tools", foreign: true }),
+			expect.objectContaining({
+				id: "qqqq",
+				content: [{ type: "paragraph", content: [{ type: "text", text: "Qqqq text" }] }],
+				owner: "tools",
+				foreign: true,
+			}),
 		);
 	});
 

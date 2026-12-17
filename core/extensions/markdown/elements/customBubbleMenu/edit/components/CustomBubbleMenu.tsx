@@ -1,3 +1,4 @@
+import { logWarn } from "@ext/loggers/opentelemetry";
 import {
 	type BubbleMenuPluginProps,
 	CustomBubbleMenuPlugin,
@@ -64,9 +65,7 @@ export const CustomBubbleMenu = (props: BubbleMenuProps) => {
 		const menuEditor = providedEditor || currentEditor;
 
 		if (!menuEditor) {
-			console.warn(
-				"BubbleMenu component is not rendered inside of an editor component or does not have editor prop.",
-			);
+			logWarn("bubble-menu-without-editor");
 			return;
 		}
 

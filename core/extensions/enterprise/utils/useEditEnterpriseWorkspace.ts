@@ -1,22 +1,13 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import { getEnterpriseWorkspaceEditData } from "@ext/enterprise/components/SingInOut/utils/getEnterpriseWorkspaceEditData";
 import { EnterpriseAuthResult } from "@ext/enterprise/types/EnterpriseAuthResult";
 import { useEffect, useState } from "react";
-
-export type EnterpriseWorkspaceEditData = {
-	permitted: boolean;
-	tooltip?: string;
-	href?: string;
-	target?: string;
-	loading?: boolean;
-};
 
 export function useEnterpriseWorkspaceEdit(opts: {
 	workspacePath: string;
 	apiUrlCreator: ApiUrlCreator;
 	gesUrl?: string;
-}): EnterpriseWorkspaceEditData {
+}): EnterpriseAuthResult | undefined {
 	const { workspacePath, apiUrlCreator, gesUrl } = opts;
 
 	const [response, setResponse] = useState<EnterpriseAuthResult>();
@@ -38,7 +29,7 @@ export function useEnterpriseWorkspaceEdit(opts: {
 		})();
 	}, [gesUrl, workspacePath, apiUrlCreator]);
 
-	return getEnterpriseWorkspaceEditData(response, gesUrl);
+	return response;
 }
 
 export const fetchEnterpriseWorkspaceEdit = async (

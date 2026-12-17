@@ -1,5 +1,6 @@
 import type { NumberSize, Resizable, ResizeDirection, ResizeStartCallback } from "re-resizable";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useFloatingPanelStore } from "../store/useFloatingPanelStore";
 import type { PanelId, Position } from "../types/FloatingPanelTypes";
 import { getResizedPanelPosition } from "../utils/getResizedPanelPosition";
@@ -59,7 +60,11 @@ export const usePanelResize = (
 		(_event: unknown, direction: ResizeDirection, _ref: unknown, delta: NumberSize) => {
 			resizeDeltaRef.current = delta;
 			const adjustedPosition = getAdjustedPosition(direction, delta);
-			if (adjustedPosition) setResizePosition(adjustedPosition);
+			const normalizedDirection = direction.toLowerCase();
+			const movesOrigin = normalizedDirection.includes("left") || normalizedDirection.includes("top");
+			// re-resizable applies its new size synchronously. Keep the opposite edge fixed in the same frame;
+			// otherwise React may defer the position update and the opposite edge visibly jumps back and forth.
+			if (adjustedPosition && movesOrigin) flushSync(() => setResizePosition(adjustedPosition));
 		},
 		[getAdjustedPosition],
 	);

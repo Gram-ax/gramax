@@ -1,5 +1,3 @@
-import MarkdownParser from "@ext/markdown/core/Parser/Parser";
-import Renderer from "@ext/markdown/core/render/components/Renderer";
 import CustomListItem from "@ext/markdown/elements/list/edit/models/listItem/model/listItem";
 import CustomOrderList from "@ext/markdown/elements/list/edit/models/orderList/model/customOrderList";
 import { HTMLOrderedList } from "@ext/markdown/elements/list/render/HTMLLists";
@@ -82,26 +80,5 @@ describe("Ordered list start number in the editor markup", () => {
 		const ol = serialize(start);
 		expect(ol.hasAttribute("start")).toBe(false);
 		expect(ol.getAttribute("style")).toBeNull();
-	});
-});
-
-describe("Ordered list start number in the Markdoc markup (md blocks)", () => {
-	const html = async (markdown: string) =>
-		renderToStaticMarkup(
-			<>{Renderer(await new MarkdownParser().parseRenderableTreeNode(markdown), { components: {} })}</>,
-		);
-
-	test("list started at 7 carries the start attribute and the counter start", async () => {
-		expect(await html("7. a")).toContain('<ol depth="0" start="7" style="counter-reset:listitem 6">');
-	});
-
-	test("zero is a start number", async () => {
-		expect(await html("0. a")).toContain('<ol depth="0" start="0" style="counter-reset:listitem -1">');
-	});
-
-	test("list started at 1 renders as before", async () => {
-		const markup = await html("1. a");
-		expect(markup).toContain('<ol depth="0">');
-		expect(markup).not.toContain("start=");
 	});
 });

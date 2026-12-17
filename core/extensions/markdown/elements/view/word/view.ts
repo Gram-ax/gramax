@@ -40,7 +40,7 @@ const ganttPicture = async (
 
 export const viewWordLayout: WordBlockChild = async ({ tag, addOptions, wordRenderContext }) => {
 	const item = wordRenderContext.parserContext.getArticle();
-	const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+	const attrs = tag.attrs;
 
 	const defs = attrs.defs || [];
 	const orderby = attrs.orderby || [];

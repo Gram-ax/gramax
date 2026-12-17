@@ -16,7 +16,6 @@ export const TextOverflowTooltip = ({
 	return (
 		<OverflowTooltip
 			className={cn("inline-block max-w-full truncate", className)}
-			focus="high"
 			tooltipClassName={tooltipClassName}
 			{...otherProps}
 		>

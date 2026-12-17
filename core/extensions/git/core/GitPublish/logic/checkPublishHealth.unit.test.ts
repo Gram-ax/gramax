@@ -26,6 +26,7 @@ test("reports a parser-fallback repository conflict a sync left, and lets the re
 	await expect(checkPublishHealth({} as never, {} as never, catalog as never)).resolves.toEqual({
 		canPublishAround: true,
 		code: PublishHealthcheckCode.HasGitConflicts,
+		conflicts: [],
 	});
 });
 
@@ -233,6 +234,16 @@ test("an error that is not git's still fails the check", async () => {
 	await expect(checkPublishHealth(remoteApp, {} as never, catalog)).rejects.toThrow("broken");
 });
 
+test("another libgit2 failure with no error code still fails the check", async () => {
+	const unknown = getGitError(
+		new LibGit2Error("git (hasMergeConflicts, 1, 3, 1)", "object not found", 1, 3, 1, "hasMergeConflicts"),
+		{ repositoryPath: "/mnt/main/catalog" },
+	);
+	const catalog = catalogWith(jest.fn().mockRejectedValue(unknown));
+
+	await expect(checkPublishHealth(remoteApp, {} as never, catalog)).rejects.toThrow("object not found");
+});
+
 // On a protected branch the panel offers a new branch instead of publishing, and creating one fails
 // while a conflict is open: the reader saw "no changes" and a button that could not work.
 test("reports the open conflicts before the protected branch", async () => {
@@ -242,4 +253,48 @@ test("reports the open conflicts before the protected branch", async () => {
 	await expect(
 		checkPublishHealth(app as never, {} as never, catalogWithManifest(files, ["article.md"]) as never),
 	).resolves.toMatchObject({ code: PublishHealthcheckCode.HasUnresolvedArticleConflicts });
+});
+
+test("includes file conflicts from repository state inside conflicts", async () => {
+	jest.mocked(checkPublishProtectedBranch).mockResolvedValue(undefined);
+	const state = {
+		inner: {
+			value: "stashConflict",
+			data: { conflictFiles: [{ path: "fallback.md", status: "bothModified" }] },
+		},
+	};
+	const gitOnlyCatalog = {
+		repo: {
+			getState: async () => state,
+			gvc: { getChanges: jest.fn().mockResolvedValue([]) },
+			storage: {},
+		},
+	};
+	await expect(checkPublishHealth({} as never, {} as never, gitOnlyCatalog as never)).resolves.toEqual({
+		canPublishAround: true,
+		code: PublishHealthcheckCode.HasGitConflicts,
+		conflicts: [{ count: 1, kind: "file", path: "fallback.md" }],
+	});
+
+	const mixedCatalog = {
+		repo: {
+			getState: async () => state,
+			gvc: {
+				getChanges: jest
+					.fn()
+					.mockResolvedValue([
+						{ path: new Path("article.md"), status: FileStatus.conflict, unresolvedCount: 1 },
+					]),
+			},
+			storage: {},
+		},
+	};
+	await expect(checkPublishHealth({} as never, {} as never, mixedCatalog as never)).resolves.toEqual({
+		canPublishAround: true,
+		code: PublishHealthcheckCode.HasUnresolvedArticleConflicts,
+		conflicts: [
+			{ count: 1, path: "article.md" },
+			{ count: 1, kind: "file", path: "fallback.md" },
+		],
+	});
 });

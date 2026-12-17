@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
@@ -13,6 +12,7 @@ import astToParagraphs from "@ext/StyleGuide/logic/astToParagraphs";
 import { getSuggestionItems } from "@ext/StyleGuide/logic/getSuggestionItems";
 import type { CheckSuggestion } from "@ics/gx-vector-search";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { toast } from "@ui-kit/Toast";
 
 export const checkArticleWithStyleGuide = async (gesUrl: string, apiUrlCreator: ApiUrlCreator) => {
@@ -58,7 +58,7 @@ const EnterpriseCheckStyleGuide = () => {
 
 	return (
 		<DropdownMenuItem onSelect={checkArticle}>
-			<Icon code="spell-check" />
+			<Icon icon="spell-check" />
 			{t("style-guide.check-with-style-guide")}
 		</DropdownMenuItem>
 	);

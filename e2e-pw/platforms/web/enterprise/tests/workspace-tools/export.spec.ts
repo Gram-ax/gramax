@@ -1,6 +1,5 @@
 import { expect, type Page } from "@playwright/test";
 import { PRINT_PREVIEW } from "@utils/budgets";
-import { navItem } from "@utils/catalogTree";
 import { toolsTest as test, workspaceFragment } from "../../fixtures/workspaceTools.fixture";
 import { TOOLS } from "../../utils/toolsData";
 
@@ -23,11 +22,12 @@ test.describe("PDF export", () => {
 		await openArticle("host", { host: `Before the fragment\n\n${workspaceFragment(TOOLS.shared.id)}` });
 		await expect(sharedPage.getByText(TOOLS.shared.text)).toBeVisible();
 
-		await navItem(sharedPage, "Host").hover();
-		await navItem(sharedPage, "Host").getByRole("button", { name: "Article actions" }).click();
-		await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
-		await sharedPage.getByRole("menuitem", { name: "Article to PDF" }).click();
-		await sharedPage.getByRole("button", { name: /Open print dialog/i }).click();
+		await sharedPage.getByRole("button", { name: "Share", exact: true }).click();
+		const popover = sharedPage.getByRole("dialog");
+		await popover.getByRole("radio", { name: "Export", exact: true }).click();
+		await popover.getByRole("tab", { name: "Article", exact: true }).click();
+		await popover.getByRole("radio", { name: "PDF", exact: true }).click();
+		await popover.getByRole("button", { name: "Download PDF" }).click();
 
 		const preview = printPreview(sharedPage);
 		await expect(preview).toBeVisible({ timeout: PRINT_PREVIEW });

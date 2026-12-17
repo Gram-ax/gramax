@@ -71,6 +71,7 @@ export function RepoForm({ state, showEnterpriseElements }: RepoFormProps) {
 											/>
 										</div>
 									)}
+									description={t("enterprise.admin.resources.main-branch-description")}
 									layout="vertical"
 									title={t("enterprise.admin.resources.main-branch")}
 								/>
@@ -159,7 +160,11 @@ export function RepoForm({ state, showEnterpriseElements }: RepoFormProps) {
 										rowSelection={user.selection}
 										rowVersions={user.rowVersions}
 										searchColumnId={user.searchColumnId}
-										searchPlaceholder={t("enterprise.admin.users.find-by-email")}
+										searchPlaceholder={
+											user.ssoEnabled
+												? t("enterprise.admin.users.find")
+												: t("enterprise.admin.users.find-by-email")
+										}
 										toolbarActions={
 											<>
 												<DeleteSelectedButton

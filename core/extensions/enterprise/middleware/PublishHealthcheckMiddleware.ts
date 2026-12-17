@@ -7,6 +7,8 @@ import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import { getWorkspaceGesUrl } from "@ext/enterprise/utils/getWorkspaceEnterpriseConfig";
 import { getMainBranch } from "@ext/enterprise/utils/mainBranch";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import { conflictsWithPath } from "@ext/git/core/GitConflict/logic/conflictSiblingPath";
+import { getStateConflictPaths } from "@ext/git/core/GitConflict/logic/stateConflictFiles";
 import { PublishHealthcheckCode, type PublishHealthcheckResult } from "@ext/git/core/GitPublish/PublishHealthcheck";
 import { findBlockingArticles, resolveErrorCheckLevels } from "@ext/healthcheck/logic/errorCheckLevels";
 import runHealthcheck from "@ext/healthcheck/logic/runHealthcheck";
@@ -18,12 +20,12 @@ import checkPublishHealth from "../../git/core/GitPublish/logic/checkPublishHeal
 const publishesAroundConflicts = async (healthcheck: PublishHealthcheckResult, body: unknown, catalog: Catalog) => {
 	const filePaths = (body as { filePaths?: string[] } | undefined)?.filePaths;
 	if (!healthcheck.canPublishAround || !filePaths?.length) return false;
-	const state = (await catalog.repo.getState()).inner;
-	const conflicted = new Set([
-		...(healthcheck.conflicts ?? []).map((conflict) => conflict.path),
-		...(state.value === "stashConflict" ? state.data.conflictFiles.map((file) => file.path) : []),
-	]);
-	return filePaths.every((path) => !conflicted.has(path));
+	const conflicted = new Set(
+		healthcheck.conflicts !== undefined
+			? healthcheck.conflicts.map((conflict) => conflict.path)
+			: getStateConflictPaths((await catalog.repo.getState?.())?.inner),
+	);
+	return filePaths.every((path) => !conflictsWithPath(path, conflicted));
 };
 
 export default class PublishHealthcheckMiddleware extends Middleware {

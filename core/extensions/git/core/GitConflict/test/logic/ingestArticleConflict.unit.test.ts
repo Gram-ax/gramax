@@ -238,4 +238,72 @@ describe("ingestArticleConflict", () => {
 
 		expect(await ingest(WORKING_COPY, record({ mineFallback: null }))).toBeNull();
 	});
+
+	test("counts resolved conflict nodes accurately when frozen blobs contain pre-existing markers", async () => {
+		const preExistingConflictBlob = [
+			"First",
+			"",
+			"<<<<<<< Updated upstream",
+			"Old mine",
+			"=======",
+			"Old incoming",
+			">>>>>>> Stashed changes",
+		].join("\n");
+		files.set(blob("base-oid"), "First\n\nSecond");
+		files.set(blob("mine-oid"), preExistingConflictBlob);
+		files.set(blob("incoming-oid"), "First\n\nNew incoming");
+
+		const workingCopy = [
+			"First",
+			"",
+			"<<<<<<< HEAD",
+			"<<<<<<< Updated upstream",
+			"Old mine",
+			"=======",
+			"Old incoming",
+			">>>>>>> Stashed changes",
+			"=======",
+			"New incoming",
+			">>>>>>> origin/master",
+		].join("\n");
+
+		const parseWithMarkers = async (markdown: string): Promise<JSONContent> => {
+			if (!markdown.includes("<<<<<<< Updated upstream")) return parseParagraphs(markdown);
+			return {
+				content: [
+					DocCreator.p("First"),
+					{
+						attrs: { raw: "", resolution: null },
+						content: [
+							{
+								attrs: { author: null, date: null, kind: "mine", label: "HEAD", raw: "" },
+								content: [DocCreator.p("Old mine")],
+								type: "gitConflictMineSide",
+							},
+							{
+								attrs: { author: null, date: null, kind: "incoming", label: "theirs", raw: "" },
+								content: [DocCreator.p("Old incoming")],
+								type: "gitConflictIncomingSide",
+							},
+						],
+						type: "gitConflict",
+					},
+				],
+				type: "doc",
+			};
+		};
+
+		const ingested = await ingestArticleConflict(
+			workingCopy,
+			record(),
+			manifest,
+			parseWithMarkers,
+			schema,
+			() => true,
+		);
+
+		expect(ingested).not.toBeNull();
+		expect(ingested?.conflicts).toBe(1);
+		expect(() => schema.nodeFromJSON(ingested?.doc).check()).not.toThrow();
+	});
 });

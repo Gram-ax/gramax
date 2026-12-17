@@ -7,7 +7,7 @@ export const ChatShell = () => {
 
 	return (
 		<div
-			className="relative flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none"
+			className="relative flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-hidden"
 			tabIndex={-1}
 			{...panelProps}
 		>

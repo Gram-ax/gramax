@@ -19,9 +19,9 @@ const PlayerButton = forwardRef<HTMLButtonElement, PlayerButtonProps>(({ label, 
 				className,
 			)}
 			ref={ref}
+			tooltipExtraOffset={6}
 			tooltipPortalContainer={portal}
 			tooltipSide="top"
-			tooltipSideOffset={10}
 			tooltipText={label}
 			{...props}
 		/>

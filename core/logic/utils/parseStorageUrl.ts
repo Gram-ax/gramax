@@ -1,3 +1,4 @@
+import { logWarn } from "@ext/loggers/opentelemetry";
 export interface StorageUrl {
 	protocol?: string;
 	domain?: string;
@@ -36,7 +37,7 @@ const sshUrlParser = (url: string) => {
 
 		return { protocol: "git@", domain, group, name, origin: `git@${domain}`, pathname };
 	} catch (error) {
-		console.log("Failed to parse SSH url: ", error);
+		logWarn("storage-ssh-url-invalid", error);
 		return noDataObject;
 	}
 };
@@ -54,7 +55,7 @@ const httpUrlParser = (url: string) => {
 
 		return { protocol, domain: urlObject.host, origin: urlObject.origin, group, name, pathname };
 	} catch (error) {
-		console.log("Failed to parse url: ", error);
+		logWarn("storage-url-invalid", error);
 		return noDataObject;
 	}
 };

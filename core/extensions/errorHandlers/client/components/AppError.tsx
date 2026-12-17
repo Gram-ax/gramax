@@ -1,4 +1,6 @@
 import BootErrorPage from "@ext/errorHandlers/client/components/BootErrorPage";
+import { ErrorDetails, hasStack } from "@ext/errorHandlers/client/components/ErrorDetails";
+import describeError from "@ext/errorHandlers/client/logic/describeError";
 import BootError from "@ext/errorHandlers/logic/BootError";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import GetErrorComponent from "@ext/errorHandlers/logic/GetErrorComponent";
@@ -56,14 +58,27 @@ const AppErrorContent = ({ error }: { error?: DefaultError }) => {
 			</Dialog>
 		);
 
+	const description = describeError(error);
+	const cause = error?.cause as Error;
+	const showDetails = !errorInfo.desc && error && description.showCause && !error.props?.causeHidden;
+
 	return (
 		<div className="flex h-full w-full items-center justify-center p-4">
-			<PageState>
+			<PageState className="min-w-0 max-w-full">
 				<PageStateFeatureIcon className="text-status-error" icon="circle-x" />
 				<PageStateTitle>{t(errorInfo.title as Parameters<typeof t>[0])}</PageStateTitle>
-				<PageStateDescription>
-					{errorInfo.desc?.() ?? error?.message ?? t("app.error.unknown-error")}
+				<PageStateDescription className="whitespace-pre-line">
+					{errorInfo.desc?.() ?? description.message ?? t("app.error.unknown-error")}
 				</PageStateDescription>
+				{showDetails && (
+					<div className="mt-4 w-full min-w-0 max-w-xl text-left">
+						<ErrorDetails
+							cause={hasStack(cause) ? cause : error}
+							className=""
+							triggerRowClassName="justify-center"
+						/>
+					</div>
+				)}
 			</PageState>
 		</div>
 	);

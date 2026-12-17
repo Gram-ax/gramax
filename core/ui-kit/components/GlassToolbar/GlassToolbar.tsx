@@ -5,7 +5,7 @@ import { tv } from "tailwind-variants";
 import type { ExtractComponentGeneric } from "../../lib/extractComponentGeneric";
 
 export const glassToolbarVariants = tv({
-	base: "h-10",
+	base: "h-10 bg-alpha-20 backdrop-glass-thin",
 	variants: {
 		single: {
 			true: "p-0 [&>button]:p-3 overflow-visible",

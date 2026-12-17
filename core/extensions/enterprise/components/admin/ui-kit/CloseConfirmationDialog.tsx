@@ -41,7 +41,7 @@ export function CloseConfirmationDialog({
 
 	return (
 		<AlertDialog onOpenChange={onOpenChange} open={isOpen}>
-			<AlertDialogContent className="focus-visible:outline-none" overlayType="dimmed">
+			<AlertDialogContent className="focus-visible:outline-hidden">
 				<AlertDialogHeader>
 					<AlertDialogTitle>{title}</AlertDialogTitle>
 					<AlertDialogDescription>{description}</AlertDialogDescription>

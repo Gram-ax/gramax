@@ -1,4 +1,5 @@
 import styled from "@emotion/styled";
+import { StaticIcons } from "@ui-kit/AnimatedIcon";
 import { Icon } from "@ui-kit/Icon";
 import { MenuItemIconButton } from "@ui-kit/MenuItem/MenuItemIconButton";
 import { DisabledReason, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
@@ -65,7 +66,9 @@ export const MenuItemInteractiveTemplate = (props: MenuItemInteractiveTemplatePr
 	return (
 		<div className="flex flex-row items-center justify-between w-full" style={{ gap: "0.75rem" }}>
 			<div className="flex flex-row items-center w-full" style={{ gap: "0.5rem" }}>
-				<Icon className={isSelected ? "visible" : "invisible"} icon="check" />
+				<StaticIcons>
+					<Icon className={isSelected ? "visible" : "invisible"} icon="check" />
+				</StaticIcons>
 				<Icon className="icon" icon={icon || "layers"} />
 				{indicator && <IndicatorComponent className={indicatorClassName} tooltip={indicatorTooltip} />}
 				<MenuItemText>{text} </MenuItemText>

@@ -2,7 +2,9 @@ import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
+import { getCatalogSettingsFiles } from "@core/FileStructue/Catalog/catalogSettingsFiles";
 import type { GitRevisionsFilter } from "@ext/git/actions/Revisions/model/GitRevisionsFilter";
+import { groupServiceChangedFiles } from "@ext/git/core/GitDiffItemCreator/groupServiceFiles";
 import type { GitVersionDataSet } from "@ext/git/core/GitVersionControl/GitVersionControl";
 import { GitVersion } from "@ext/git/core/model/GitVersion";
 
@@ -28,7 +30,12 @@ const getRevisions: Command<
 		const catalog = await workspace.getContextlessCatalog(catalogName);
 		if (!catalog?.repo?.gvc) return emptyRevisions;
 
-		return await catalog.repo.gvc.getCommitInfo(from ? new GitVersion(from) : undefined, depth, filters);
+		const revisions = await catalog.repo.gvc.getCommitInfo(from ? new GitVersion(from) : undefined, depth, filters);
+		const settingsFiles = getCatalogSettingsFiles(catalog);
+		revisions.data.forEach(({ stat }) => {
+			if (stat?.changedFiles) stat.changedFiles = groupServiceChangedFiles(stat.changedFiles, settingsFiles);
+		});
+		return revisions;
 	},
 
 	params(ctx, q, body) {

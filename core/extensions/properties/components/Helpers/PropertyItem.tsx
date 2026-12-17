@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import t from "@ext/localization/locale/translate";
 import { CustomInputRenderer, getInputComponent } from "@ext/properties/components/Helpers/CustomInputRenderer";
 import PropertiesScrollContainer from "@ext/properties/components/Helpers/PropertiesScrollContainer";
@@ -12,6 +11,7 @@ import {
 	DropdownMenuSubContent,
 	DropdownMenuSubTrigger,
 } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { MenuItemIcon, MenuItemIconButton } from "@ui-kit/MenuItem";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { type ReactNode, useCallback, useState } from "react";
@@ -167,12 +167,12 @@ const PropertyItem = (props: PropertyItemProps) => {
 								size="xs"
 								variant="ghost"
 							>
-								<Icon code="check" />
+								<Icon icon="check" size="sm" />
 								{property.value?.[0] ? t("change") : t("add")}
 							</Button>
 							{onDeleteClick && isAssigned && (
 								<Button className="w-full mt-1" onClick={onDelete} size="xs" variant="ghost">
-									<Icon code="eraser" />
+									<Icon icon="eraser" size="sm" />
 									{t("clear")}
 								</Button>
 							)}

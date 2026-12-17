@@ -5,6 +5,7 @@ import useObjectUrl from "@core-ui/hooks/useObjectUrl";
 import { resolveFileKind } from "@core-ui/utils/resolveFileKind";
 // biome-ignore lint/style/noRestrictedImports: expected
 import styled from "@emotion/styled";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import InlineCommentView from "@ext/markdown/elements/comment/edit/components/View/InlineCommentView";
 import InlineImageError from "@ext/markdown/elements/inlineImage/render/components/InlineImageError";
 import { type ReactNode, useState } from "react";
@@ -115,7 +116,9 @@ const InlineImage = (props: InlineImageProps) => {
 				{error ? (
 					<InlineImageError height={displaySize.height} resourceError={error} width={displaySize.width} />
 				) : (
-					<img alt={alt} data-focusable="true" onError={onError} onLoad={onLoad} src={src} />
+					<BlockFrame asChild>
+						<img alt={alt} onError={onError} onLoad={onLoad} src={src} />
+					</BlockFrame>
 				)}
 			</SkeletonWrapper>
 		</ContainerWrapper>

@@ -2,9 +2,9 @@ import CollapsibleBreadcrumb from "@components/Breadcrumbs/CollapsibleBreadcrumb
 import ArticleWidthResizer from "@components/Layouts/CatalogLayout/ArticleLayout/ArticleWidthResizer";
 import { EXPANDED_RIGHT_NAVIGATION_CONTENT_CLASS_NAME } from "@components/Layouts/CatalogLayout/RightNavigation/constants";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { cn } from "@core-ui/utils/cn";
 import { getArticleItemLinkPath } from "@ext/article/LinkCreator/logic/getArticleItemLink";
-import { DeleteItemButton } from "@ext/item/actions/DeleteItemButton";
 import ItemMenu from "@ext/item/EditMenu";
 import { useCurrentItemActions } from "@ext/item/useCurrentItemActions";
 import t from "@ext/localization/locale/translate";
@@ -46,9 +46,10 @@ const ArticleBreadcrumb = ({ className, itemLinks, hasPreview, showActions = tru
 		[itemLinks, articlePath],
 	);
 
-	const { itemLink, setItemLink, isDeleteOnly, isMenuVisible } = useCurrentItemActions(itemLinks, showActions);
+	const { itemLink, setItemLink, isMenuVisible } = useCurrentItemActions(itemLinks, showActions);
+	const limitedActions = useCatalogPropsStore((state) => !!state.data?.behavior.limitedActions);
 	const isReadOnlyItem = useNavigationTreeStore((s) => !!itemLink && isReadOnlyGroup(s, itemLink.ref.path));
-	const showTemplates = isMenuVisible && !isDeleteOnly && !isReadOnlyItem;
+	const showTemplates = isMenuVisible && !limitedActions && !isReadOnlyItem;
 
 	return (
 		<ComponentVariantProvider variant="glass">
@@ -71,36 +72,22 @@ const ArticleBreadcrumb = ({ className, itemLinks, hasPreview, showActions = tru
 				{isMenuVisible && (
 					<div className={EXPANDED_RIGHT_NAVIGATION_CONTENT_CLASS_NAME}>
 						<div className={actionsClassName} data-qa="qa-article-actions">
-							{isDeleteOnly ? (
-								// Placed as NavigationDropdown places its trigger: where «…» stands in other catalogs.
-								<DeleteItemButton itemLink={itemLink}>
+							<NavigationDropdown
+								className={actionsClassName}
+								style={{ marginRight: "-2px" }}
+								tooltipText={t("article.actions.title")}
+								trigger={
 									<IconButton
-										className={actionsClassName}
-										icon="trash"
+										aria-label={t("article.actions.title")}
+										icon="ellipsis"
 										iconClassName="size-4"
 										size="sm"
-										style={{ marginRight: "-2px" }}
 										variant="ghost"
 									/>
-								</DeleteItemButton>
-							) : (
-								<NavigationDropdown
-									className={actionsClassName}
-									style={{ marginRight: "-2px" }}
-									tooltipText={t("article.actions.title")}
-									trigger={
-										<IconButton
-											aria-label={t("article.actions.title")}
-											icon="ellipsis"
-											iconClassName="size-4"
-											size="sm"
-											variant="ghost"
-										/>
-									}
-								>
-									<ItemMenu itemLink={itemLink} setItemLink={setItemLink} />
-								</NavigationDropdown>
-							)}
+								}
+							>
+								<ItemMenu itemLink={itemLink} setItemLink={setItemLink} />
+							</NavigationDropdown>
 						</div>
 					</div>
 				)}

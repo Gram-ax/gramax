@@ -4,7 +4,7 @@ import { SheetComponent } from "@ext/enterprise/components/admin/ui-kit/SheetCom
 import t from "@ext/localization/locale/translate";
 import { Field } from "@ui-kit/Field";
 import { Icon } from "@ui-kit/Icon";
-import { TextInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { useAddUserSheet } from "../hooks/useAddUserSheet";
 
 interface AddUserSheetProps {
@@ -43,9 +43,9 @@ export const AddUserSheet = (props: AddUserSheetProps) => {
 				>
 					<Field
 						control={(props) => (
-							<TextInput
+							<Input
 								onBlur={handleBlur}
-								onChange={handleChange}
+								onChange={(event) => handleChange(event.target.value)}
 								placeholder={t("enterprise.admin.users.email-placeholder")}
 								value={value}
 								{...props}

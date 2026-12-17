@@ -33,7 +33,7 @@ declare module "@ext/articleProvider/logic/ArticleProvider" {
 export default class AgentResourcesProvider extends ArticleProvider {
 	constructor(fp: FileProvider, fs: FileStructure, catalog: Catalog) {
 		super("agentSkill", fp, fs, catalog, AGENT_SKILLS_DIR);
-		this._readOnCatalogRead();
+		this._readWhenAsked();
 	}
 
 	public async getSkills(app: Application, ctx: Context, commands: CommandTree): Promise<UserAgentSkill[]> {

@@ -23,22 +23,12 @@ const triggerDownload = (data: Uint8Array, fileName: string): void => {
 
 /** Web/docportal: zip the spans stored in IndexedDB and trigger a browser download. */
 const exportFromIndexedDb = async (scope: LogScope): Promise<void> => {
-	const exporter = globalThis?.otel?.indexedDbExporter;
-	if (!exporter) return;
-
-	const sessions = await exporter.readSessionsByScope(scope);
+	const files = await readLogFiles(scope);
+	if (!files.length) return;
 
 	const JSZip = (await import("jszip")).default;
 	const zip = new JSZip();
-
-	let total = 0;
-	for (const [name, spans] of sessions) {
-		if (!spans.length) continue;
-		zip.file(`${name}.ndjson`, spans.map((span: Span) => JSON.stringify(span)).join("\n"));
-		total += spans.length;
-	}
-
-	if (total === 0) return;
+	for (const [name, text] of files) zip.file(name, text);
 
 	const data = await zip.generateAsync({
 		type: "uint8array",
@@ -53,6 +43,20 @@ const exportFromIndexedDb = async (scope: LogScope): Promise<void> => {
 const exportFromRustNdjson = async (scope: LogScope): Promise<void> => {
 	const { invoke } = await import("@tauri-apps/api/core");
 	await invoke("collect_logs", { scope });
+};
+
+/** The log files of a scope as `[name, text]`, for an archive the app builds itself. */
+export const readLogFiles = async (scope: LogScope): Promise<[string, string][]> => {
+	if (getExecutingEnvironment() === "tauri") {
+		const { invoke } = await import("@tauri-apps/api/core");
+		return invoke<[string, string][]>("read_logs", { scope });
+	}
+
+	const sessions =
+		(await globalThis?.otel?.indexedDbExporter?.readSessionsByScope(scope)) ?? new Map<string, Span[]>();
+	return [...sessions]
+		.filter(([, spans]) => spans.length)
+		.map(([name, spans]) => [`${name}.ndjson`, spans.map((span) => JSON.stringify(span)).join("\n")]);
 };
 
 export const exportLogs = (scope: LogScope): Promise<void> =>

@@ -10,6 +10,11 @@ const CatalogLayout = styled(({ children, className }: { children: ReactNode; cl
 	height: 100%;
 	display: flex;
 
+	html[data-drawio-editor-active="true"] & {
+		visibility: hidden;
+		pointer-events: none;
+	}
+
 	@page {
 		size: auto;
 	}

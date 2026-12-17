@@ -12,6 +12,7 @@ import {
 	useSearchableMenu,
 } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
+import { PersonLabel } from "@ui-kit/PersonLabel";
 import { SearchSelectTag } from "@ui-kit/SearchSelect";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { useCallback, useMemo } from "react";
@@ -68,7 +69,7 @@ const SelectAuthors = ({ shouldFetch, approvers, onChange }: SelectAuthorsProps)
 				{t("git.merge.add-user")}
 			</DropdownMenuTriggerButton>
 			<DropdownMenuContent
-				className="w-[var(--radix-dropdown-menu-trigger-width)]"
+				className="w-[var(--radix-dropdown-menu-trigger-width)] max-w-none"
 				onKeyDown={handleContentKeyDown}
 				ref={contentRef}
 			>
@@ -90,7 +91,7 @@ const SelectAuthors = ({ shouldFetch, approvers, onChange }: SelectAuthorsProps)
 							onCheckboxChange(author);
 						}}
 					>
-						<TextOverflowTooltip>{author.email}</TextOverflowTooltip>
+						<PersonLabel mail={author.email} name={author.name} />
 					</DropdownMenuCheckboxItem>
 				))}
 				{!filteredAuthors.length && <DropdownMenuEmptyItem>{t("list.no-results-found")}</DropdownMenuEmptyItem>}

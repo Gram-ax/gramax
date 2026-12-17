@@ -11,6 +11,7 @@ import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import ErrorCode from "@ext/errorHandlers/model/ErrorCode";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import type FetchResponse from "./Types/FetchResponse";
 import Method from "./Types/Method";
 import MimeTypes from "./Types/MimeTypes";
@@ -100,7 +101,7 @@ export default class FetchService {
 					false,
 					t("app.error.command-failed.title"),
 				);
-				console.error(new Error(`${command} \n${e.message}`));
+				logError("fetch-command-failed", e, { command });
 			}
 		}
 		if (shouldNotify(res)) ErrorConfirmService.notify(error);

@@ -10,11 +10,16 @@ export type PanelScopeResult = {
 	content: ReactNode | null;
 };
 
-export const usePanelScope = (type: ToolsType, onSwitch: () => void): PanelScopeResult => {
+export const usePanelScope = (
+	type: ToolsType,
+	onSwitch: () => void,
+	options?: { workspaceOnly?: boolean },
+): PanelScopeResult => {
 	const enabled = useWorkspaceToolsStore((store) => store.state.enabled);
-	const [scope, setScope] = useState<PanelScope>("catalog");
+	const workspaceOnly = !!options?.workspaceOnly;
+	const [scope, setScope] = useState<PanelScope>(workspaceOnly ? "workspace" : "catalog");
 	const [query, setQuery] = useState("");
-	const value = enabled ? scope : "catalog";
+	const value: PanelScope = workspaceOnly ? "workspace" : enabled ? scope : "catalog";
 
 	const switchTo = (next: PanelScope) => {
 		setScope(next);
@@ -24,7 +29,7 @@ export const usePanelScope = (type: ToolsType, onSwitch: () => void): PanelScope
 
 	return {
 		value,
-		switcher: enabled ? <PanelScopeSwitcher onChange={switchTo} value={value} /> : null,
+		switcher: !workspaceOnly && enabled ? <PanelScopeSwitcher onChange={switchTo} value={value} /> : null,
 		content:
 			value === "workspace" ? (
 				<WorkspaceToolsPanelContent onQueryChange={setQuery} query={query} type={type} />

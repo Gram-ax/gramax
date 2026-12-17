@@ -17,7 +17,7 @@ export const InitStorageForm = ({ onClose }: { onClose: () => void }) => {
 
 	return (
 		<OnNetworkApiErrorService.Provider callback={onClose}>
-			<SelectStorageDataForm mode="init" onSubmit={onSubmit} title={t("connect-storage")} />
+			<SelectStorageDataForm mode="init" onClose={onClose} onSubmit={onSubmit} title={t("connect-storage")} />
 		</OnNetworkApiErrorService.Provider>
 	);
 };

@@ -320,6 +320,19 @@ export default defineConfig({
 			},
 		},
 		{
+			name: "docportal-memory",
+			testDir: "./platforms/docportal/perf/memory",
+			fullyParallel: false,
+			use: {
+				...devices["Desktop Chrome"],
+				baseURL: `http://127.0.0.1:${docportalPort}`,
+				bypassCSP: true,
+				launchOptions: {
+					args: ["--disable-dev-shm-usage", "--no-sandbox", "--disable-setuid-sandbox"],
+				},
+			},
+		},
+		{
 			name: "docportal",
 			testDir: "./platforms/docportal/tests",
 			// The enterprise specs need the GES stand; they are the docportal-enterprise project.

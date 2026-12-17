@@ -1,7 +1,7 @@
 import type * as api from "@opentelemetry/api";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type * as sdk from "@opentelemetry/sdk-trace-base";
-import { Level, SpanAttribute } from "../span";
+import { isLevelEnabled, Level, SpanAttribute } from "../span";
 
 type Watch = {
 	timer: ReturnType<typeof setTimeout>;
@@ -39,6 +39,11 @@ export default class DetectHangSpanProcessor implements sdk.SpanProcessor {
 	onStart(span: sdk.Span, parentContext: api.Context): void {
 		const parentId = span.parentSpanContext?.spanId;
 		if (parentId) this._noteProgress(parentId);
+		this._inner.forEach((processor) => processor.onStart(span, parentContext));
+
+		// A stack and a timer per span are what file-level tracing cannot afford; a stuck read is seen by its command.
+		const level = span.attributes?.[SpanAttribute.Level] as Level | undefined;
+		if (level && !isLevelEnabled(level, Level.Internal)) return;
 
 		const now = Date.now();
 		this._watched.set(span.spanContext().spanId, {
@@ -48,8 +53,6 @@ export default class DetectHangSpanProcessor implements sdk.SpanProcessor {
 			timer: this._armWarning(span),
 			warned: false,
 		});
-
-		this._inner.forEach((processor) => processor.onStart(span, parentContext));
 	}
 
 	onEnding(span: sdk.Span): void {

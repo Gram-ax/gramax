@@ -30,13 +30,16 @@ catalogTest.setTimeout(180_000);
 // The preview is a bottom view that outlives the test unless dismissed — nothing reloads the page between
 // scenarios in a worker, and the next test's seeding would run against a document the export is still
 // rewriting.
+const printPreview = (page: Page) => page.getByRole("region", { name: "Print preview" });
+const closePreviewButton = (page: Page) => printPreview(page).getByRole("button", { name: "Close", exact: true });
+
 catalogTest.afterEach(async ({ sharedPage }) => {
-	const close = sharedPage.locator(".print-debug-close");
+	const close = closePreviewButton(sharedPage);
 	if (await close.count()) await close.click();
 	// Closing means unmounting every page box the export built, and on a loaded worker that outruns the
 	// project's 7s default: the scenario that had already passed went red in its own cleanup. Given the
 	// same patience the rest of the file gives the export.
-	await expect(sharedPage.locator(".print-body")).toHaveCount(0, { timeout: PRINT_PREVIEW });
+	await expect(printPreview(sharedPage)).toHaveCount(0, { timeout: PRINT_PREVIEW });
 });
 
 // Waited for, not just clicked: outside CI `actionTimeout` is 1200ms, and a menu that opens a frame late —
@@ -52,11 +55,14 @@ const exportCatalogToPdf = async (page: Page) => {
 	// how many pages anything takes. Everything asserted below is about pagination, so pagination is given
 	// the same window every time.
 	await page.setViewportSize({ width: 1280, height: 720 });
-	await open(page.getByTestId("catalog-actions"));
-	await open(page.getByRole("menuitem", { name: /Export/i }));
-	await open(page.getByRole("menuitem", { name: /Catalog to PDF/i }));
-	await open(page.getByRole("button", { name: /Open print dialog/i }));
-	await expect(page.locator(".print-debug-preview")).toBeVisible({ timeout: PRINT_CATALOG });
+	await open(page.getByRole("button", { name: "Share", exact: true }));
+	const exportPopover = page.getByRole("dialog");
+	await open(exportPopover.getByRole("radio", { name: "Export", exact: true }));
+	await open(exportPopover.getByRole("tab", { name: "Catalog", exact: true }));
+	await open(exportPopover.getByRole("radio", { name: "PDF", exact: true }));
+	await open(page.getByRole("button", { name: /^Download PDF$/ }));
+	await expect(printPreview(page)).toBeVisible({ timeout: PRINT_CATALOG });
+	// biome-ignore lint/plugin: the document element of @gramax/openapi-viewer has no role or name
 	await expect(page.locator(".print-body openapi-doc").first()).toBeVisible({ timeout: PRINT_PREVIEW });
 };
 
@@ -420,7 +426,7 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 		});
 
 		await catalogTest.step("Numbers every sheet once, 1 to N", async () => {
-			const boxes = await sharedPage.locator(".print-body > .page").count();
+			const boxes = await printPreview(sharedPage).getByRole("group", { name: "Page", exact: true }).count();
 			const { sheets, numbers } = await sheetNumbers(sharedPage);
 			expect.soft(sheets).toBe(boxes);
 			expect.soft(numbers).toEqual(Array.from({ length: boxes }, (_, index) => [index + 1]));
@@ -497,8 +503,8 @@ catalogTest.describe("A catalog with an OpenAPI block in the PDF export", () => 
 		expect(onPaper.text).toBeLessThan(0.3);
 		expect(onPaper.blockText).toBeLessThan(0.3);
 
-		await sharedPage.locator(".print-debug-close").click();
-		await expect(sharedPage.locator(".print-body")).toHaveCount(0);
+		await closePreviewButton(sharedPage).click();
+		await expect(printPreview(sharedPage)).toHaveCount(0);
 		expect(await sharedPage.evaluate(() => document.documentElement.className)).toBe("dark");
 
 		// Left as the file found it: the scenarios after this one export in the default theme.

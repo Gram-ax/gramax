@@ -8,6 +8,9 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 use tracing::{info, warn};
 
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+mod public_http;
+
 rust_i18n::i18n!("locales");
 
 pub const WINDOW_LABEL_PREFIX: &str = "browser-session";
@@ -288,6 +291,33 @@ mod commands {
 	#[command(async)]
 	pub async fn teardown<R: Runtime>(_otel: OtelContext, app: AppHandle<R>, agent_session_id: String) -> std::result::Result<(), String> {
 		teardown_session(&app, &agent_session_id)
+	}
+
+	#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+	#[command(async)]
+	pub async fn public_get<R: Runtime>(
+		_otel: OtelContext,
+		app: AppHandle<R>,
+		url: String,
+		approved_fingerprints: Vec<String>,
+		probe: bool,
+		allow_exceptions: bool,
+	) -> std::result::Result<tauri::ipc::Response, public_http::PublicHttpError> {
+		let state = app.state::<public_http::PublicHttpState>().inner().clone();
+		public_http::public_get(&state, url, approved_fingerprints, probe, allow_exceptions).await
+	}
+
+	#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+	#[command(async)]
+	pub async fn public_get(
+		_otel: OtelContext,
+		url: String,
+		approved_fingerprints: Vec<String>,
+		probe: bool,
+		allow_exceptions: bool,
+	) -> std::result::Result<tauri::ipc::Response, String> {
+		let _ = (url, approved_fingerprints, probe, allow_exceptions);
+		Err("public_get is only supported on desktop".to_string())
 	}
 }
 
@@ -828,6 +858,8 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 	tauri::plugin::Builder::new("plugin-browser-session")
 		.setup(|app, _api| {
 			app.manage(BrowserSessionState::default());
+			#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+			app.manage(public_http::PublicHttpState::default());
 			Ok(())
 		})
 		.on_event(|app, event| {
@@ -848,6 +880,7 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 			scroll,
 			reveal,
 			teardown,
+			public_get,
 		])
 		.build()
 }

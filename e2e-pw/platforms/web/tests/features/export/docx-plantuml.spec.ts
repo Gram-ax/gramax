@@ -15,11 +15,7 @@ catalogTest.use({
 });
 
 catalogTest.describe("DOCX export of a PlantUML diagram", () => {
-	catalogTest("puts the rendered diagram into the document", async ({ catalogPage, sharedPage }) => {
-		const actions = await catalogPage.getArticleActions("Diagram");
-		await actions.open();
-		await sharedPage.getByRole("menuitem", { name: "Export" }).click();
-
+	catalogTest("puts the rendered diagram into the document", async ({ sharedPage }) => {
 		const docx = await exportArticleToDocx(sharedPage);
 		const documentXml = await docx.file("word/document.xml").async("string");
 

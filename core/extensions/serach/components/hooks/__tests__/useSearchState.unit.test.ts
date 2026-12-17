@@ -92,7 +92,7 @@ jest.mock("@plugins/api/events", () => ({
 			.requireActual<typeof import("../../__tests__/searchEnv")>("../../__tests__/searchEnv")
 			.env.emitPluginEvent(...args),
 }));
-jest.mock("@components/Article/SearchHandler/ArticleSearchFragmentHander", () => ({
+jest.mock("@components/Article/SearchHandler/logic/ArticleSearchFragmentHander", () => ({
 	highlightFragmentInEditor: (...args: unknown[]) =>
 		jest
 			.requireActual<typeof import("../../__tests__/searchEnv")>("../../__tests__/searchEnv")

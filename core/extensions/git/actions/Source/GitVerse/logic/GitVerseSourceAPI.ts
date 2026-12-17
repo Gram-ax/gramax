@@ -20,11 +20,6 @@ export default class GitVerseSourceAPI extends GitSourceApi {
 		super(data, _onError);
 	}
 
-	async healthcheck(): Promise<boolean> {
-		const res = await this.getUser();
-		return !!res;
-	}
-
 	async refreshAccessToken(): Promise<GitSourceData> {
 		assert(this._authServiceUrl, "authServiceUrl is required");
 

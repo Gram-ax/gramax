@@ -31,7 +31,7 @@ interface ButtonProps {
 	onAddNewProperty: (type: PropertyTypes, bind: string) => void;
 	onEditClick: (item: Property) => void;
 	onlyArticlePropertyTypes?: boolean;
-	updateProperty: (property: Property, isDelete?: boolean, isArchive?: boolean) => void;
+	updateProperty: (property: Property, isDelete?: boolean, isArchive?: boolean) => Promise<void> | void;
 	onItemClick: (item: string) => void;
 }
 
@@ -56,9 +56,10 @@ const Button = (props: ButtonProps) => {
 			properties,
 			data: null,
 			onlyArticlePropertyTypes,
-			onSubmit: (property) => {
+			onSubmit: async (property) => {
+				await updateProperty(property);
 				onAddNewProperty(property.type, property.id);
-				updateProperty(property);
+				ModalToOpenService.resetValue();
 			},
 			onClose: () => {
 				ModalToOpenService.resetValue();
@@ -167,6 +168,7 @@ const PropertyMenuGroup = ({ editor, isTemplate = false }: PropertyMenuGroupProp
 
 	const onAddNewProperty = useCallback(
 		(type: PropertyTypes, bind: string) => {
+			if (!editor || editor.isDestroyed) return;
 			if (isComplexProperty[type]) editor.commands.setBlockProperty({ bind });
 			else editor.commands.setInlineProperty({ bind });
 		},

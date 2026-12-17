@@ -30,6 +30,9 @@ jest.mock("./BranchButton", () => ({
 			),
 }));
 jest.mock("./HistoryButton", () => ({ HistoryButton: () => "history" }));
+jest.mock("@components/Layouts/CatalogLayout/RightNavigation/AgentChatButton", () => ({
+	AgentChatButton: () => "agent-chat",
+}));
 jest.mock("@ui-kit/GlassToolbar", () => ({
 	GlassToolbar: ({ children }: { children: React.ReactNode }) =>
 		jest.requireActual<typeof import("react")>("react").createElement("div", null, children),

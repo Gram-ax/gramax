@@ -14,8 +14,8 @@ export const useStoredAttachmentSrc = (attachment: ChatAttachment) => {
 	const { storagePath, mime } = attachment;
 
 	useEffect(() => {
+		if (!sessionId) return;
 		const apiUrlCreator = getApiUrlCreator();
-		if (!sessionId) return undefined;
 		let cancelled = false;
 		const load = async () => {
 			const loaded = await fetchStoredAttachment(apiUrlCreator, sessionId, { storagePath, mime });

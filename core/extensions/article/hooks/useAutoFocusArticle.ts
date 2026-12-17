@@ -1,16 +1,19 @@
 import ArticleRefService from "@core-ui/ContextServices/ArticleRef";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useEditorStore } from "@core-ui/stores/EditorStore";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 export const useAutoFocusArticle = () => {
 	const articleRef = ArticleRefService.value;
 	const pathname = useArticlePropsStore((state) => state.data?.pathname);
 	const editor = useEditorStore((state) => state.editor);
+	// Focus as the article was opened, e.g. on the link clicked. A new editor of the same article (after a sync or a
+	// merge) may take only that focus: anything focused since, like an open menu, was focused by the user.
+	const opened = useRef<{ pathname: string | undefined; focus: Element | null }>();
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useLayoutEffect(() => {
-		const activeElementBeforeDelay = document.activeElement;
+		if (opened.current?.pathname !== pathname) opened.current = { pathname, focus: document.activeElement };
+		const activeElementBeforeDelay = opened.current.focus;
 		let focusFrame: number | undefined;
 		const paintFrame = requestAnimationFrame(() => {
 			focusFrame = requestAnimationFrame(() => {

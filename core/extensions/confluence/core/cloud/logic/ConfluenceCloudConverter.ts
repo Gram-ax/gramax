@@ -13,6 +13,7 @@ import type { ConfluenceArticle } from "@ext/confluence/core/model/ConfluenceArt
 import type ConfluenceConverter from "@ext/confluence/core/model/ConfluenceConverter";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import type { JSONContent } from "@tiptap/core";
 import getConfluenceExtension from "../../api/getConfluenceExtension";
 import type NodeConverter from "../model/NodeConverter";
@@ -108,7 +109,7 @@ export default class ConfluenceCloudConverter implements ConfluenceConverter {
 			await this._fp.write(filePath, Buffer.from(await blob.arrayBuffer()));
 			return { newName, title: foundAttachment.title };
 		} catch (error) {
-			console.error(error);
+			logError("confluence-attachment-download-failed", error);
 		}
 	}
 }

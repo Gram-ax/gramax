@@ -1,5 +1,6 @@
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import type { SearchArgs, SearchStreamArgs } from "@ext/serach/ChatBotSearcher";
 import type {
 	RemoteSearchArticle,
@@ -106,7 +107,7 @@ export class RemoteModulithSearchClient {
 			if (res.done === false) await this._waitUntilDone(res.taskId, progressCallback, throwOnError);
 		} catch (e) {
 			if (throwOnError) throw e;
-			console.error(e);
+			logError("search-remote-update-failed", e);
 		} finally {
 			progressCallback?.(1);
 		}
@@ -239,7 +240,7 @@ export class RemoteModulithSearchClient {
 					pollingIntervalMs: STATUS_POLLING_INTERVAL_MS,
 				});
 		} catch (error) {
-			console.error(error);
+			logError("search-remote-status-failed", error);
 			this._ragVersion = new SemVer("0.0.0");
 		}
 	}

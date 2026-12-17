@@ -1,4 +1,5 @@
 import type { Environment } from "@app/resolveModule/env";
+import { findGesWorkspace } from "@ext/enterprise/utils/findGesWorkspace";
 import type { ClientWorkspaceConfig, WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 
 export const getGesWebWorkspacePath = (
@@ -8,5 +9,5 @@ export const getGesWebWorkspacePath = (
 ): WorkspacePath | undefined => {
 	if (environment !== "web" || !activeGesUrl) return;
 
-	return workspaces.find((workspace) => workspace.enterprise?.gesUrl === activeGesUrl)?.path;
+	return findGesWorkspace(workspaces, activeGesUrl)?.path;
 };

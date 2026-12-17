@@ -70,11 +70,9 @@ gesCloudTest.describe("GES Cloud publish dialog of a local catalog", () => {
 		await publish.open();
 
 		await publish.repositoryNameInput.fill(other.name);
-		await publish.publishButton.click();
 
-		await expect(
-			publish.dialog.getByText("This repository is already tied to another catalog in the space"),
-		).toBeVisible();
+		await expect(publish.dialog.getByText("A repository with this name already exists")).toBeVisible();
+		await expect(publish.publishButton).toBeDisabled();
 		await expect(publish.dialog).toBeVisible();
 		await expect(publish.trigger).toHaveText("Publish catalog");
 	});

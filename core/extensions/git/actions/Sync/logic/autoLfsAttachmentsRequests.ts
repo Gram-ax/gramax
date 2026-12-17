@@ -17,6 +17,8 @@ export type AutoLfsEnableOutcome = {
 	enabled: boolean;
 	mergeData?: MergeData;
 	patterns?: string[];
+	/** What the migration left to publish; absent when it moved nothing. */
+	publish?: EnableAutoLfsAttachmentsResult["publish"];
 };
 
 /**
@@ -59,5 +61,10 @@ export const requestEnableAutoLfsAttachments = async (
 	// notify-on-error never fires. Raise it here, or the user walks away thinking the push went through.
 	if (body?.error) ErrorConfirmService.notify(new DefaultError(body.error));
 
-	return { enabled: body?.migrated ?? false, mergeData: body?.mergeData, patterns: body?.patterns };
+	return {
+		enabled: body?.migrated ?? false,
+		mergeData: body?.mergeData,
+		patterns: body?.patterns,
+		publish: body?.publish,
+	};
 };

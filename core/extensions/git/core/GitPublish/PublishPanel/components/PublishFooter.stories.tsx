@@ -10,6 +10,7 @@ import { CatalogStoreProvider } from "@core-ui/stores/CatalogPropsStore/CatalogP
 import type { PublishProgress } from "@ext/git/core/GitPublish/logic/PublishProgress";
 import { PublishFooter, type PublishFooterProps } from "@ext/git/core/GitPublish/PublishPanel/components/PublishFooter";
 import { PUBLISH_COMPLETED_HOLD_MS } from "@ext/git/core/GitPublish/PublishPanel/components/usePublishActionState";
+import { PublishProgressDelayContext } from "@ext/git/core/GitPublish/useIsLongPublish";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { CATALOG_NAME } from "@sb/harness";
@@ -20,7 +21,7 @@ import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const WORKSPACE_PATH = "/workspaces/docs";
-const SOURCE_NAME = "gitlab.ics-it.ru";
+const SOURCE_NAME = "gitlab.example.com";
 
 const PAGE_PROPS = {
 	context: { workspace: { current: WORKSPACE_PATH, workspaces: [{ path: WORKSPACE_PATH, name: "Docs" }] } },
@@ -151,6 +152,25 @@ const withOperationsFeed = (feed: OperationsFeed): Decorator => {
 };
 
 const withOperations = (operations: OperationState[]): Decorator => withOperationsFeed(operationsFeed(operations));
+
+const withImmediateProgress: Decorator = (Story) => (
+	<PublishProgressDelayContext.Provider value={0}>
+		<Story />
+	</PublishProgressDelayContext.Provider>
+);
+
+const withCompleteOnMount = (feed: OperationsFeed, progress: PublishProgress): Decorator => {
+	return (Story) => {
+		useEffect(() => {
+			feed.show([publishAt(progress)]);
+			const timer = window.setTimeout(() => {
+				feed.show([{ ...publishAt(progress), status: "done", cancellable: false, seq: 2 }]);
+			}, 100);
+			return () => window.clearTimeout(timer);
+		}, []);
+		return <Story />;
+	};
+};
 
 const publishAt = (progress: PublishProgress): OperationState<PublishProgress> => ({
 	id: "publish-1",
@@ -358,13 +378,29 @@ export const BuildingPack: Story = {
 
 /** The upload advances through the main transfer range with its speed and byte count. */
 export const Uploading: Story = {
-	decorators: [withOperations([publishAt(uploading)])],
+	decorators: [withImmediateProgress, withOperations([publishAt(uploading)])],
 	args: publishing,
 };
 
 /** The first upload event starts at the beginning of the transfer range, before speed is known. */
 export const UploadingStart: Story = {
-	decorators: [withOperations([publishAt(uploadingStart)])],
+	decorators: [withImmediateProgress, withOperations([publishAt(uploadingStart)])],
+	args: publishing,
+};
+
+export const CompletedFast: Story = {
+	decorators: [withOperations([{ ...publishAt(uploading), status: "done", cancellable: false, seq: 2 }])],
+	args: publishing,
+};
+
+const completedFeed = operationsFeed([publishAt(uploading)]);
+
+export const Completed: Story = {
+	decorators: [
+		withImmediateProgress,
+		withOperationsFeed(completedFeed),
+		withCompleteOnMount(completedFeed, uploading),
+	],
 	args: publishing,
 };
 

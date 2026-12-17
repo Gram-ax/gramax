@@ -1,0 +1,28 @@
+[
+	{
+		"text": "Issue",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Issue"
+	},
+	[
+		{
+			"text": "DR-1",
+			"margin": [
+				0,
+				2,
+				2,
+				0
+			],
+			"fontSize": 10,
+			"color": "#126199",
+			"link": "https://tracker.example.com/issue/DR-1",
+			"lineHeight": 1.4
+		}
+	]
+]

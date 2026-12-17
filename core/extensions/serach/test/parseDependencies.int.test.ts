@@ -13,7 +13,7 @@ import {
 	missingArticle,
 	propDependency,
 } from "@core/ContentCache/Dependency";
-import { snapshotOf, workspaceFingerprints } from "@core/ContentCache/WorkspaceFingerprints";
+import { snapshotOf, workspaceDependencies } from "@core/ContentCache/WorkspaceFingerprints";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
@@ -28,6 +28,7 @@ import { ArticleParserContext } from "@ext/markdown/core/Parser/ParserContext/Pa
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
 import { SearchCaches } from "@ext/serach/modulith/cache/SearchCaches";
 import { SearchArticleParser } from "@ext/serach/modulith/parsing/SearchArticleParser";
+import type { SearchArticle } from "@ext/serach/modulith/SearchArticle";
 import { TableDB } from "@ext/tableDB/table";
 import type { Workspace } from "@ext/workspace/Workspace";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
@@ -143,13 +144,28 @@ describe("search parse dependencies", () => {
 		return dependencies;
 	};
 
+	const indexingParser = () =>
+		new SearchArticleParser({
+			parser,
+			parserContextFactory: {
+				fromArticle: async (target: Article, catalog: Catalog) => contextFor(catalog, target),
+				getDiagramRendererServerUrl: async () => "http://127.0.0.1:9",
+			} as unknown as ParserContextFactory,
+			resourceParseClient: { parseResource: async () => undefined } as never,
+			remoteVersion: new SemVer("1.0.0"),
+			tablesManager: tables,
+		});
+
+	const indexedArticles = () =>
+		["docs/section/main.md", "docs/section/included.md", "docs/section/conflict.md"].map(docsArticle);
+
 	const onDisk = (file: string) => readFileSync(join(root, file));
 
 	/** A fresh `TableDB`, as after a catalog change; the parses of fragments in memory stay. */
 	const forgetTables = () => {
 		tables = new TableDB(parser);
 		tables.mountWorkspaceManager({
-			current: () => ({ getFileProvider: () => fs.fp }),
+			current: () => ({ getFileProvider: () => fs.fp, path: () => "/ws" }),
 			onCatalogChange: () => undefined,
 		} as unknown as WorkspaceManager);
 	};
@@ -164,9 +180,12 @@ describe("search parse dependencies", () => {
 		}) as unknown as Workspace;
 
 	const takenAgain = (list: Dependency[]) => {
-		const fingerprintOf = workspaceFingerprints(snapshotOf(workspace()));
+		const currentOf = workspaceDependencies(snapshotOf(workspace()));
 		return Promise.all(
-			list.map(async (dependency) => ({ ...dependency, fingerprint: await fingerprintOf(dependency) })),
+			list.map(async (dependency) => ({
+				...dependency,
+				fingerprint: (await currentOf(dependency))?.fingerprint,
+			})),
 		);
 	};
 
@@ -304,14 +323,17 @@ describe("search parse dependencies", () => {
 		expect((await searchParse("docs/section/conflict.md")).complete).toBe(false);
 	});
 
-	test("keeps a fragment parse that rests on an unavailable scope, and passes that on", async () => {
-		unavailableScope();
+	test("retries an incomplete fragment parse and recovers when its scope becomes available", async () => {
+		const unregister = unavailableScope();
 		const wrapper = (await ArticleProvider.resolve(docs, "fragment", "wrapper")).article;
 
 		expect((await searchParse("docs/section/wrapped.md")).complete).toBe(false);
 		const remembered = wrapper.parsedContent.peek();
 		expect((await searchParse("docs/section/wrapped.md")).complete).toBe(false);
-		expect(wrapper.parsedContent.peek()).toBe(remembered);
+		expect(wrapper.parsedContent.peek()).not.toBe(remembered);
+		unregister();
+		fs.articleScopes.register("workspace", { title: { en: "the scope" }, resolve: async () => null });
+		expect((await searchParse("docs/section/wrapped.md")).complete).toBe(true);
 	});
 
 	test("parses a fragment again when its parse in memory does not say which text it was made from", async () => {
@@ -354,26 +376,23 @@ describe("search parse dependencies", () => {
 		expect((await searchParse("docs/section/scoped.md")).complete).toBe(false);
 	});
 
-	test("gives the index the same from the cache as from a fresh parse", async () => {
-		const searchParser = new SearchArticleParser({
-			parser,
-			parserContextFactory: {
-				fromArticle: async (target: Article, catalog: Catalog) => contextFor(catalog, target),
-				getDiagramRendererServerUrl: async () => "http://127.0.0.1:9",
-			} as unknown as ParserContextFactory,
-			resourceParseClient: { parseResource: async () => undefined } as never,
-			remoteVersion: new SemVer("1.0.0"),
-			tablesManager: tables,
-		});
-		const articles = ["docs/section/main.md", "docs/section/included.md", "docs/section/conflict.md"].map(
-			docsArticle,
-		);
+	test("gives the index the same from the cache as from a fresh parse, the items left where they are", async () => {
+		const searchParser = indexingParser();
+		const articles = indexedArticles();
 		const cache = {
 			entries: await new SearchCaches(undefined).cacheOf("/ws", docs.name, "recipe"),
-			check: new DependencyCheck(workspaceFingerprints(snapshotOf(workspace()))),
+			check: new DependencyCheck(workspaceDependencies(snapshotOf(workspace()))),
 			language: UiLanguage.ru,
-			verifies: () => false,
+			watchdogChecks: () => false,
 			stale: [] as string[],
+			indexed: new Map<string, string>(),
+		};
+		/** The index after it took a pass: each article's chunks under the hash they were sent with. */
+		const indexOf = (searchArticles: SearchArticle["children"]): void => {
+			for (const { id, itemsHash, children } of searchArticles) {
+				if (itemsHash) cache.indexed.set(id, itemsHash);
+				indexOf(children);
+			}
 		};
 		const pass = async () => {
 			const parsed = jest.spyOn(searchParser, "createSearchArticle");
@@ -398,13 +417,37 @@ describe("search parse dependencies", () => {
 		};
 
 		const fresh = await pass();
+		indexOf(fresh.output.searchArticles);
 		const cached = await pass();
 
 		expect([fresh.parses, cached.parses]).toEqual([3, 0]);
 		expect(fresh.output.resources.map((resource) => resource.path)).toEqual(
 			articles.map((article) => article.ref.path.value),
 		);
-		expect(cached.output).toEqual(fresh.output);
+		const keptByIndex = (searchArticles: SearchArticle["children"]): unknown[] =>
+			searchArticles.map(({ items: _, itemsHash: __, children, ...searchArticle }) => ({
+				...searchArticle,
+				keepIndexed: true,
+				children: keptByIndex(children),
+			}));
+		expect(cached.output).toEqual({ ...fresh.output, searchArticles: keptByIndex(fresh.output.searchArticles) });
+	});
+
+	test("lists the resources of the articles in their order, whichever article is parsed first", async () => {
+		const searchParser = indexingParser();
+		const articles = indexedArticles();
+		const parse = searchParser.createSearchArticle.bind(searchParser);
+		jest.spyOn(searchParser, "createSearchArticle").mockImplementation(async (...args) => {
+			const parsed = await parse(...args);
+			if (args[3] === articles[0]) await new Promise((resolve) => setTimeout(resolve, 50));
+			return parsed;
+		});
+
+		const { resourcesInfo } = await searchParser.getSearchArticles("/ws", fs.fp, docs, articles, true);
+
+		expect(resourcesInfo.map(({ article }) => article.ref.path.value)).toEqual(
+			articles.map((article) => article.ref.path.value),
+		);
 	});
 
 	test("fingerprints a file the same whether it was read as text or as bytes", () => {

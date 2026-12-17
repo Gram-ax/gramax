@@ -6,16 +6,27 @@ import { AnswerContent, BaseAnswerContainer } from "@ext/markdown/elements/answe
 import { AnswerConditionSummary } from "@ext/markdown/elements/question/edit/components/ConditionBadge";
 import { AnswerConditionButton } from "@ext/markdown/elements/question/edit/components/ConditionPopover";
 import { useIsSurvey } from "@ext/quiz/hooks/useIsSurvey";
+import { findRepeatedLabels } from "@ext/quiz/logic/uniqueOptionLabels";
+import type { Node } from "@tiptap/pm/model";
 import { NodeViewContent, type NodeViewProps } from "@tiptap/react";
 import { ActionReveal } from "@ui-kit/Animate";
 import { Icon } from "@ui-kit/Icon";
 import { useState } from "react";
+
+const getAnswerTitles = (question: Node) => {
+	const titles: string[] = [];
+	question.forEach((child) => {
+		if (child.type.name === "questionAnswer") titles.push(child.textContent);
+	});
+	return titles;
+};
 
 export const RankingRowEditor = ({ node, editor, getPos, deleteNode }: NodeViewProps) => {
 	const [conditionOpen, setConditionOpen] = useState(false);
 	const isSurvey = useIsSurvey();
 	const ranking = useParentQuestion(editor, getPos, (question, { answerNumber }) => ({
 		position: answerNumber,
+		isRepeated: findRepeatedLabels(getAnswerTitles(question))[answerNumber - 1] ?? false,
 		correctOrder: !!question.attrs.correctOrder,
 		rankCount: question.attrs.rankCount as number | null,
 	}));
@@ -63,6 +74,11 @@ export const RankingRowEditor = ({ node, editor, getPos, deleteNode }: NodeViewP
 					</ActionReveal>
 				</span>
 			</AnswerContent>
+			{ranking?.isRepeated && (
+				<span className="pl-7 text-xs text-status-error" contentEditable={false}>
+					{t("editor.question.ranking.duplicate")}
+				</span>
+			)}
 			<AnswerConditionSummary editor={editor} getPos={getPos} showIf={node.attrs.showIf} />
 		</BaseAnswerContainer>
 	);

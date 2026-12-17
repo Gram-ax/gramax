@@ -5,7 +5,6 @@ import { useUsersViewModel } from "@ext/enterprise/components/admin/settings/use
 import { UserCard } from "@ext/enterprise/components/admin/settings/users/UserCard";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
 import { EditSelectedButton } from "@ext/enterprise/components/admin/ui-kit/EditSelectedButton";
-import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import {
@@ -16,9 +15,10 @@ import {
 import { Page } from "@ext/enterprise/types/Page";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
 import t from "@ext/localization/locale/translate";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 
 const UsersComponent = () => {
-	const { aggregate, applyChanges, card, data, form, occupiedEditors, totalEditors } = useUsersViewModel();
+	const { aggregate, applyChanges, card, data, editorLimit, form, occupiedEditors } = useUsersViewModel();
 
 	useAdminHeader({
 		title: (
@@ -26,10 +26,12 @@ const UsersComponent = () => {
 				{getAdminPageTitle(Page.USERS)}
 				{!form.isLoading && !form.tabError && (
 					<span className="text-sm font-normal text-muted">
-						{t("enterprise.admin.users.editors")}: {occupiedEditors}/{totalEditors}
+						{t("enterprise.admin.users.editors")}:{" "}
+						{editorLimit.unlimited
+							? `${occupiedEditors} ${t("enterprise.admin.license.unlimited")}`
+							: `${occupiedEditors}/${editorLimit.count}`}
 					</span>
 				)}
-				{form.isLoading && <Spinner className="self-center" size="small" />}
 			</div>
 		),
 		titleClassName: "items-baseline",
@@ -39,7 +41,7 @@ const UsersComponent = () => {
 
 	return (
 		<div className="h-full flex flex-col gap-2">
-			{data.ssoEnabled && (
+			{data.ssoEnabled && !data.canAddUser && (
 				<span className="text-sm text-muted">{t("enterprise.admin.users.use-search-for-sso")}</span>
 			)}
 			<SelectableTable
@@ -47,10 +49,21 @@ const UsersComponent = () => {
 				columns={data.columns}
 				data={data.rows}
 				getRowId={data.getId}
-				isLoading={data.isLoading}
+				isLoading={form.isLoading || data.isLoading}
 				onRowClick={(row) => !row.isGuest && card.single.openWith(row)}
 				onRowSelectionChange={data.setSelection}
 				onSearchChange={data.filter.query.set}
+				renderEmptyState={(searchQuery) => (
+					<SettingsEmptyState
+						description={
+							searchQuery
+								? t("settings-empty.search-by-email", { query: searchQuery })
+								: t("settings-empty.users.description")
+						}
+						icon={searchQuery ? "search-x" : "user"}
+						title={t(searchQuery ? "settings-empty.search.title" : "settings-empty.users.title")}
+					/>
+				)}
 				rowSelection={data.selection}
 				searchPlaceholder={
 					data.ssoEnabled ? t("enterprise.admin.users.find") : t("enterprise.admin.users.find-by-email")
@@ -68,7 +81,7 @@ const UsersComponent = () => {
 								/>
 							</SelectionDropdown>
 						)}
-						{!data.ssoEnabled && <AddButton onClick={() => card.single.openWith(null)} />}
+						{data.canAddUser && <AddButton onClick={() => card.single.openWith(null)} />}
 					</>
 				}
 				toolbarLeftActions={

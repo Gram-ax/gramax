@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import useWatch from "@core-ui/hooks/useWatch";
 import { cn } from "@core-ui/utils/cn";
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
@@ -7,6 +6,7 @@ import BlockCommentView from "@ext/markdown/elements/comment/edit/components/Vie
 import NoteMenuActions from "@ext/markdown/elements/note/edit/components/NoteMenuActions";
 import { NoteType, noteIcons } from "@ext/markdown/elements/note/render/component/Note";
 import { NodeViewContent, type NodeViewProps } from "@tiptap/react";
+import { Icon } from "@ui-kit/Icon";
 import { type MouseEvent, type ReactElement, useRef, useState } from "react";
 
 const EditNote = (props: NodeViewProps): ReactElement => {
@@ -53,8 +53,8 @@ const EditNote = (props: NodeViewProps): ReactElement => {
 							onClick={clickable ? toggleExpanded : null}
 						>
 							<Icon
-								code={clickable ? (expanded ? "chevron-down" : "chevron-right") : noteIcons[type]}
-								strokeWidth="2"
+								icon={clickable ? (expanded ? "chevron-down" : "chevron-right") : noteIcons[type]}
+								size="em"
 							/>
 						</div>
 					</div>

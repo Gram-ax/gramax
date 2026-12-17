@@ -1,28 +1,28 @@
 import Path from "@core/FileProvider/Path/Path";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { PDFImageExporter } from "@ext/markdown/elements/image/pdf/PdfImageProcessor";
 import { BASE_CONFIG, FONT_SIZE_COEFFICIENT, IMAGE_SCALE_FACTOR, MAX_HEIGTH, MAX_WIDTH } from "@ext/pdfExport/config";
 import type { NodeOptions, pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
+import type { JSONContent } from "@tiptap/core";
 import type { ContentStack, ContentTable } from "pdfmake/interfaces";
 
 export async function imageHandler(
-	node: Tag,
+	node: JSONContent,
 	context: pdfRenderContext,
 	options?: NodeOptions,
 ): Promise<ContentStack | ContentTable> {
-	const originalWidth = parseInt(node.attributes.width) || MAX_WIDTH;
+	const originalWidth = parseInt(node.attrs.width) || MAX_WIDTH;
 
 	const { base64, size } = await PDFImageExporter.getImageByPath(
-		new Path(node.attributes.src),
+		new Path(node.attrs.src),
 		context.resourceManager,
 		originalWidth,
 		MAX_HEIGTH,
-		node.attributes?.crop,
-		node.attributes?.objects,
-		node.attributes?.scale,
+		node.attrs?.crop,
+		node.attrs?.objects,
+		node.attrs?.scale,
 	);
 
-	const annotationTexts = node?.attributes?.objects
+	const annotationTexts = node?.attrs?.objects
 		.map((annotation, index) => {
 			if (annotation.text) {
 				return `${index + 1}. ${annotation.text}`;
@@ -40,7 +40,7 @@ export async function imageHandler(
 				margin: [0, 0, 0, BASE_CONFIG.FONT_SIZE * 0.5],
 			},
 			{
-				text: node.attributes.title || "",
+				text: node.attrs.title || "",
 				margin: [0, -BASE_CONFIG.FONT_SIZE * 0.25, 0, BASE_CONFIG.FONT_SIZE * 0.25],
 				lineHeight: BASE_CONFIG.LINE_HEIGHT,
 				fontSize: BASE_CONFIG.FONT_SIZE * FONT_SIZE_COEFFICIENT,

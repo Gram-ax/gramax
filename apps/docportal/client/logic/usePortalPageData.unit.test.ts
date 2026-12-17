@@ -2,12 +2,15 @@ import type { PageProps } from "@components/Pages/models/Pages";
 import UiLanguage from "@ext/localization/core/model/UiLanguage";
 import { cachedSettingsStore, getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
 import { act, renderHook } from "@testing-library/react";
+import { reloadPage } from "./reloadPage";
 import { fetchPageData, usePortalPageData } from "./usePortalPageData";
 
-const page = (title: string, content: string = null) =>
+jest.mock("./reloadPage", () => ({ reloadPage: jest.fn() }));
+
+const page = (title: string, content: string = null, buildVersion = "2026.11.17-docportal.170") =>
 	({
 		page: "article",
-		context: { language: { content } },
+		context: { language: { content }, conf: { buildVersion } },
 		data: {
 			articleProps: { title },
 			catalogProps: { title: "Docs", notFound: false, language: "ru", supportedLanguages: ["ru", "en"] },
@@ -28,6 +31,8 @@ const holdPageRequests = () => {
 };
 
 describe("docportal page data", () => {
+	beforeEach(() => jest.mocked(reloadPage).mockClear());
+
 	test("sends the target content language and the current interface language", async () => {
 		const fetchMock = jest.fn(async () => ({ ok: true, json: async () => ({}) }));
 		global.fetch = fetchMock as never;
@@ -43,6 +48,18 @@ describe("docportal page data", () => {
 		expect(fetchMock).toHaveBeenCalledWith("/api/page/getPageData?path=%2Fdocs%2Fen%2Fwhats-new&mode=read", {
 			headers: { "x-gramax-language": "en", "x-gramax-ui-language": "ru" },
 		});
+	});
+
+	test("following the missing-article link refreshes the same path without restoring the catalog", async () => {
+		const answer = holdPageRequests();
+		const { rerender } = renderHook(({ exact }) => usePortalPageData("/docs/gone", page("Start"), exact), {
+			initialProps: { exact: false },
+		});
+		rerender({ exact: true });
+		expect(jest.mocked(global.fetch).mock.calls[0][0]).toBe(
+			"/api/page/getPageData?path=%2Fdocs%2Fgone&mode=read&exactArticle=true",
+		);
+		await answer("/docs/gone", page("Article not found"));
 	});
 
 	test("a page the reader already left does not replace the next one when it arrives late", async () => {
@@ -72,5 +89,32 @@ describe("docportal page data", () => {
 		rerender({ path: "/docs/start" });
 		await answer("/docs/start", page("Start"));
 		expect(document.documentElement.lang).toBe("ru");
+	});
+
+	test("a page served by a newer build reloads the portal instead of rendering with the old build's scripts", async () => {
+		const answer = holdPageRequests();
+		const start = page("Start");
+		const { result, rerender } = renderHook(({ path }) => usePortalPageData(path, start), {
+			initialProps: { path: "/docs/start" },
+		});
+
+		rerender({ path: "/docs/skills" });
+		await answer("/docs/skills", page("Skills", null, "2026.11.18-docportal.192"));
+
+		expect(reloadPage).toHaveBeenCalledTimes(1);
+		expect(result.current.pageData).toBe(start);
+	});
+
+	test("a page of the same build is shown without a reload", async () => {
+		const answer = holdPageRequests();
+		const { result, rerender } = renderHook(({ path }) => usePortalPageData(path, page("Start")), {
+			initialProps: { path: "/docs/start" },
+		});
+
+		rerender({ path: "/docs/skills" });
+		await answer("/docs/skills", page("Skills"));
+
+		expect(reloadPage).not.toHaveBeenCalled();
+		expect(result.current.pageData).toEqual(page("Skills"));
 	});
 });

@@ -1,9 +1,20 @@
 import type { AlertMessageState } from "@ext/enterprise/components/admin/hooks/useAlertMessage";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 
+export interface AdminHeaderCompactAction {
+	icon: string;
+	label: string;
+	onClick: () => void;
+	disabled?: boolean;
+}
+
 export interface StickyHeaderContent {
 	title: ReactNode;
+	hideTitlePrefix?: boolean;
 	actions?: ReactNode;
+	/** Save, in the fixed bar under the section. */
+	footer?: ReactNode;
+	compactAction?: AdminHeaderCompactAction;
 	className?: string;
 	titleClassName?: string;
 	alert?: AlertMessageState;

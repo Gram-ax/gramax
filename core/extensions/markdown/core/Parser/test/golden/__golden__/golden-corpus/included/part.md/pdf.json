@@ -1,0 +1,76 @@
+[
+	{
+		"text": "Included part",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Included_part"
+	},
+	{
+		"text": [
+			{
+				"text": [
+					{
+						"text": "Included heading",
+						"preserveLeadingSpaces": true
+					}
+				],
+				"id": "Included_part_includedheading"
+			}
+		],
+		"style": "H2",
+		"font": "RobotoRegular",
+		"lineHeight": 1.015,
+		"headlineLevel": 2
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Included text with ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "Gramax",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": " variable and ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "Esc",
+					"lineHeight": 1.4,
+					"fontSize": 10,
+					"color": "#111111",
+					"background": "#ededed"
+				},
+				{
+					"text": ".",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	]
+]

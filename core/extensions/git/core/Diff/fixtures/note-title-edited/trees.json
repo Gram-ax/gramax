@@ -6,7 +6,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "статья",
 					"isCustomId": false
 				},
 				"content": [
@@ -74,7 +74,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "статья",
 					"isCustomId": false
 				},
 				"content": [

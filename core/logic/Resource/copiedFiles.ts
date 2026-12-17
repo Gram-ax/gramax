@@ -47,7 +47,7 @@ const findSourceArticle = async (app: Application, ctx: Context, source: CopySou
 	const provider = source.provider ? ArticleProvider.getProvider(catalog, source.provider) : null;
 	const path = provider ? provider.getArticlePath(source.itemId) : new Path(source.articlePath);
 	const article = provider
-		? provider.getArticle(source.itemId)
+		? await provider.getArticle(source.itemId)
 		: catalog.findItemByItemPath<Article>(workspace.getFileProvider().getItemRef(path).path);
 
 	if (!article) return { catalog, path, article };

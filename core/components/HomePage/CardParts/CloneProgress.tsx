@@ -61,6 +61,7 @@ const resolveLabelText = (data: RemoteProgress, isWeb: boolean) => {
 	if (!data?.type) return t("git.clone.progress.wait");
 
 	if (data.type === "queue") return t("git.clone.progress.queue");
+	if (data.type === "waiting-server") return t("git.clone.progress.wait");
 	if (data.type === "started") return isWeb ? t("git.clone.progress.downloading") : t("git.clone.progress.wait");
 	if (data.type === "finish") return t("git.clone.progress.finish");
 	if (

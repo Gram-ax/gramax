@@ -171,15 +171,107 @@ fn merge_with_rename(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) 
 		panic!("merge conflict was expected")
 	};
 
-	let mut res = res.into_iter();
-	assert_eq!(res.next().unwrap().mine.unwrap().path, PathBuf::from("file"));
-	assert_eq!(res.next().unwrap().incoming.unwrap().path, PathBuf::from("file-2"));
+	assert_eq!(res.len(), 1);
+	let conflict = &res[0];
+	assert_eq!(conflict.base.as_ref().unwrap().path, PathBuf::from("file"));
+	assert_eq!(conflict.mine.as_ref().unwrap().path, PathBuf::from("file"));
+	assert_eq!(conflict.incoming.as_ref().unwrap().path, PathBuf::from("file-2"));
 
 	assert_eq!(
 		fs::read_to_string(path.join(file_2))?,
 		"<<<<<<< ours:file\n456\n=======\n123\n>>>>>>> theirs:file-2\nqwer\nqwer\nqwer\nqwer\n"
 	);
 	assert!(!path.join(file).exists());
+	let index = repo.repo().index()?;
+	assert!(index.get_path(file, 0).is_none());
+	assert!(index.get_path(file, 1).is_none());
+	assert!(index.get_path(file, 2).is_none());
+	assert!(index.get_path(file, 3).is_none());
+
+	Ok(())
+}
+
+#[rstest]
+fn merge_with_mine_rename(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+	let old_file = Path::new("release.md");
+	let new_file = Path::new("release/_index.md");
+
+	fs::write(path.join(old_file), "qwer\nqwer\nqwer\nqwer\n")?;
+	repo.add(old_file)?;
+	repo.commit_debug()?;
+
+	repo.new_branch("branch-2")?;
+	fs::write(path.join(old_file), "123\nqwer\nqwer\nqwer\nqwer\n")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	repo.checkout("master", false)?;
+	fs::create_dir_all(path.join("release"))?;
+	fs::write(path.join(new_file), "456\nqwer\nqwer\nqwer\nqwer\n")?;
+	fs::remove_file(path.join(old_file))?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	let Ok(MergeResult::Conflicts(res)) = repo.merge(MergeOptions::theirs("branch-2")) else {
+		panic!("merge conflict was expected")
+	};
+
+	assert_eq!(res.len(), 1);
+	let conflict = &res[0];
+	assert_eq!(conflict.base.as_ref().unwrap().path, PathBuf::from("release.md"));
+	assert_eq!(conflict.mine.as_ref().unwrap().path, PathBuf::from("release/_index.md"));
+	assert_eq!(conflict.incoming.as_ref().unwrap().path, PathBuf::from("release.md"));
+
+	assert_eq!(
+		fs::read_to_string(path.join(new_file))?,
+		"<<<<<<< ours:release/_index.md\n456\n=======\n123\n>>>>>>> theirs:release.md\nqwer\nqwer\nqwer\nqwer\n"
+	);
+	assert!(!path.join(old_file).exists());
+	let index = repo.repo().index()?;
+	assert!(index.get_path(old_file, 0).is_none());
+	assert!(index.get_path(old_file, 1).is_none());
+	assert!(index.get_path(old_file, 2).is_none());
+	assert!(index.get_path(old_file, 3).is_none());
+
+	Ok(())
+}
+
+#[rstest]
+fn does_not_coalesce_rename_chain_and_preserves_target_at_old_path(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+	let a_base = "Article A line 1\nArticle A line 2\nArticle A line 3\nArticle A line 4\nArticle A line 5\n";
+	let c_base = "Article C line 1\nArticle C line 2\nArticle C line 3\nArticle C line 4\nArticle C line 5\n";
+	fs::write(path.join("a.md"), a_base)?;
+	fs::write(path.join("c.md"), c_base)?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	repo.new_branch("incoming")?;
+	repo.checkout("incoming", false)?;
+	fs::remove_file(path.join("c.md"))?;
+	fs::write(path.join("a.md"), format!("{c_base}Article C moved to a\n"))?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	repo.checkout("master", false)?;
+	fs::remove_file(path.join("a.md"))?;
+	fs::write(path.join("b.md"), format!("{a_base}Article A moved to b\n"))?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	let result = repo.merge(MergeOptions::theirs("incoming"))?;
+	let MergeResult::Conflicts(conflicts) = result else {
+		panic!("expected conflicts for rename chain");
+	};
+
+	let coalesced_b = conflicts
+		.iter()
+		.find(|c| c.mine.as_ref().is_some_and(|s| s.path == Path::new("b.md")) && c.incoming.as_ref().is_some_and(|s| s.path == Path::new("a.md")));
+	assert!(coalesced_b.is_none());
+	assert!(conflicts.iter().any(|c| c.incoming.as_ref().is_some_and(|s| s.path == Path::new("a.md"))));
+	let index = repo.repo().index()?;
+	assert!(index.get_path(Path::new("a.md"), 3).is_some());
 
 	Ok(())
 }

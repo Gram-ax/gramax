@@ -3,13 +3,13 @@ import { getParserTestData } from "./getParserTestData";
 const roundTrip = async (markdown: string): Promise<string> => {
 	const { parser, parseContext, formatter } = await getParserTestData();
 	const content = await parser.parse(markdown, parseContext, "requestURL.com");
-	return formatter.render(content.editTree, parseContext);
+	return formatter.render(content.tree, parseContext);
 };
 
 const renderHtml = async (markdown: string): Promise<string> => {
 	const { parser, parseContext } = await getParserTestData();
 	const content = await parser.parse(markdown, parseContext, "requestURL.com");
-	const html = parser.getHtml(content.renderTree, parseContext, "requestURL.com");
+	const html = parser.getHtml(content.tree, parseContext, "requestURL.com");
 	return /<article>([\s\S]*?)<\/article>/gm.exec(html)?.[1] ?? "";
 };
 

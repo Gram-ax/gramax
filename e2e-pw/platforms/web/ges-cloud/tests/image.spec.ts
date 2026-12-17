@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { GIT_CALL } from "@utils/budgets";
 import type CatalogPage from "@web/pom/catalog.page";
@@ -7,14 +6,12 @@ import { GitPom } from "@web/pom/git.pom";
 import { filesUnder } from "@web/utils/workspaceFiles";
 import { publishTest } from "../fixtures/publish.fixture";
 import { getWorkspaceGroup, readMarkdownFiles, readRepository } from "../utils/gitlab";
+import { articleImages, expectImageDisplayed, expectInLfs } from "../utils/image";
 
 const IMAGE_FIXTURE = new URL("../../tests/editor/content-block/data/img.png", import.meta.url);
 const IMAGE_MARKDOWN = /!\[\]\(\.\/\S+\.webp\)/;
-const LFS_POINTER = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\noid sha256:(?<oid>[0-9a-f]{64})\nsize \d+\n$/;
 
 const isImageFile = (path: string) => path.endsWith(".webp");
-
-const articleImages = (page: Page) => page.getByTestId("image");
 
 const attachImage = async (catalogPage: CatalogPage, editor: ArticleEditorPom) => {
 	await catalogPage.raw.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -34,13 +31,6 @@ const deleteImage = async (catalogPage: CatalogPage, editor: ArticleEditorPom) =
 	await editor.forceSave();
 };
 
-const expectImageDisplayed = async (page: Page) => {
-	// A saved image without a description has an empty `alt`, which makes it presentational.
-	const picture = articleImages(page).getByRole("presentation");
-	await expect(picture).toBeVisible();
-	await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-};
-
 const catalogImageFiles = async (page: Page, catalogName: string) =>
 	(await filesUnder(page, catalogName)).filter(isImageFile);
 
@@ -56,17 +46,12 @@ const expectImagePushed = async (projectPath: string) => {
 		expect(paths.filter(isImageFile)).toHaveLength(1);
 	}).toPass({ timeout: GIT_CALL });
 
-	const { paths, readFile, readLfsObject } = await readRepository(projectPath);
+	const { paths } = await readRepository(projectPath);
 	const imagePath = paths.find(isImageFile);
 	const imageName = imagePath.split("/").at(-1);
 
-	expect(await readFile(".gitattributes")).toContain("*.webp filter=lfs");
 	expect(Object.values(await readMarkdownFiles(projectPath)).join("\n")).toContain(`](./${imageName})`);
-
-	const pointer = await readFile(imagePath);
-	expect(pointer).toMatch(LFS_POINTER);
-	const stored = await readLfsObject(imagePath);
-	expect(createHash("sha256").update(stored).digest("hex")).toBe(LFS_POINTER.exec(pointer).groups.oid);
+	await expectInLfs(projectPath, imagePath);
 };
 
 const expectImageRemovedFromRepository = async (projectPath: string) => {

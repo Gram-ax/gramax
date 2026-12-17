@@ -3,6 +3,7 @@ import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsC
 import type { GesErrorCode } from "@ext/enterprise/errors/GesError";
 import { getGesErrorDescription, getGesErrorTitle } from "@ext/enterprise/errors/getGesErrorText";
 import t from "@ext/localization/locale/translate";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 import { InlineError } from "@ui-kit/InlineError";
 
 interface GesErrorBlockProps {
@@ -27,7 +28,14 @@ export function GesErrorBlock({ code, serverUrl, onRetry, className }: GesErrorB
 	);
 }
 
-export function TabErrorBlock(props: Omit<GesErrorBlockProps, "serverUrl">) {
+export function TabErrorBlock({ code, onRetry }: Omit<GesErrorBlockProps, "serverUrl" | "className">) {
 	const { gesUrl } = useSettings();
-	return <GesErrorBlock {...props} serverUrl={gesUrl} />;
+	return (
+		<SettingsEmptyState
+			action={onRetry ? { label: t("try-again"), onClick: onRetry, icon: "rotate-ccw" } : undefined}
+			description={<RichText text={getGesErrorDescription(code, gesUrl)} />}
+			icon="circle-alert"
+			title={getGesErrorTitle(code)}
+		/>
+	);
 }

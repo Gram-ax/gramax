@@ -1,10 +1,10 @@
-import Icon from "@components/Atoms/Icon";
 import { useRouter } from "@core/Api/useRouter";
 import Url from "@core-ui/ApiServices/Types/Url";
 import t from "@ext/localization/locale/translate";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import SearchQueryService from "@ext/serach/components/SearchQueryContext";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 
 export const SearchInScopeTrigger = ({ itemLink, isCategory }: { itemLink: ItemLink; isCategory: boolean }) => {
 	const router = useRouter();
@@ -18,7 +18,7 @@ export const SearchInScopeTrigger = ({ itemLink, isCategory }: { itemLink: ItemL
 				router.setUrl(Url.from({ pathname: itemLink.pathname }), { keepSticky: true });
 			}}
 		>
-			<Icon code="search" />
+			<Icon icon="search" />
 			{label}
 		</DropdownMenuItem>
 	);

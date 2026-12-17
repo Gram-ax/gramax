@@ -6,8 +6,8 @@ import { extractDefaults, getByPath } from "@ext/settings/logic/schemaUtils";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@ui-kit/Button";
 import { ErrorState } from "@ui-kit/ErrorState";
-import { Form, FormFooter } from "@ui-kit/Form";
 import { Loader } from "@ui-kit/Loader";
+import { SettingsForm } from "@ui-kit/SettingsWindow";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { useStore } from "zustand";
@@ -200,32 +200,23 @@ export const useAppSettingsEditorForm = ({ onClose }: UseAppSettingsEditorFormPa
 		(content: ReactNode) => (
 			<FormProvider {...form}>
 				<ResetSettingsFormProvider value={resetFormContextValue}>
-					<Form asChild {...form}>
-						<form className="flex flex-col h-full min-h-0" onSubmit={onSubmit}>
-							<div className="flex flex-1 min-h-0 flex-col overflow-hidden">
-								{content}
-								{submitError && <ErrorState className="text-sm shrink-0">{submitError}</ErrorState>}
-							</div>
-							<FormFooter
-								className="flex-shrink-0 !p-5"
-								primaryButton={
-									<Button disabled={isSaving} type="submit" variant="primary">
-										{isSaving && <Loader size="sm" />}
-										{t("save")}
-									</Button>
-								}
-								secondaryButton={
-									<Button onClick={onCloseHandler} type="button" variant="outline">
-										{t("app-settings.actions.cancel")}
-									</Button>
-								}
-							/>
-						</form>
-					</Form>
+					<SettingsForm
+						form={form}
+						onSubmit={onSubmit}
+						primaryButton={
+							<Button disabled={isSaving} type="submit" variant="primary">
+								{isSaving && <Loader size="sm" />}
+								{t("save")}
+							</Button>
+						}
+					>
+						{content}
+						{submitError && <ErrorState className="text-sm shrink-0">{submitError}</ErrorState>}
+					</SettingsForm>
 				</ResetSettingsFormProvider>
 			</FormProvider>
 		),
-		[form, isSaving, onCloseHandler, onSubmit, resetFormContextValue, submitError],
+		[form, isSaving, onSubmit, resetFormContextValue, submitError],
 	);
 
 	return {

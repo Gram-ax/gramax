@@ -15,7 +15,7 @@ const DIAGRAMS_LAYOUTS = {
 	[DiagramType.salt]: (node: JSONContent, context: pdfRenderContext, options?: NodeOptions) =>
 		parseSaltFlow(node.attrs.content)
 			? plantUmlHandler(node, context, options)
-			: codeBlockHandler({ type: "code_block", content: [(node.attrs.content ?? "") as never] }),
+			: codeBlockHandler({ type: "code_block", content: [{ type: "text", text: node.attrs.content ?? "" }] }),
 };
 
 export const diagramsPdfLayout = async (node: JSONContent, context: pdfRenderContext, options?: NodeOptions) => {

@@ -1,11 +1,11 @@
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
-import type { PublishGroupPickerConfig, PublishNewCatalogUrls } from "@ext/enterpriseCommon/hooks/usePublishNewCatalog";
+import type { PublishNewCatalogUrls } from "@ext/enterpriseCommon/hooks/usePublishNewCatalog";
 import type GitLabSourceData from "@ext/git/core/model/GitLabSourceData.schema";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { GesConnectStorage } from "./GesConnectStorage";
 
 const mockPublish = jest.fn();
-const mockUsePublish = jest.fn((_urls: PublishNewCatalogUrls, _picker: PublishGroupPickerConfig) => ({
+const mockUsePublish = jest.fn((_urls: PublishNewCatalogUrls, _source: GitLabSourceData) => ({
 	publish: mockPublish,
 	isPublishing: false,
 }));
@@ -43,7 +43,7 @@ describe("GesConnectStorage", () => {
 		expect(mockPublish).not.toHaveBeenCalled();
 
 		view.rerender(tree([source]));
-		expect(mockUsePublish.mock.calls.at(-1)[1].source).toBe(source);
+		expect(mockUsePublish.mock.calls.at(-1)[1]).toBe(source);
 		expect(button.disabled).toBe(false);
 		fireEvent.click(button);
 		expect(mockPublish).toHaveBeenCalledTimes(1);
@@ -53,7 +53,7 @@ describe("GesConnectStorage", () => {
 		const view = render(tree([source]));
 		const replacement = { ...source, token: "new-token" };
 		view.rerender(tree([replacement]));
-		expect(mockUsePublish.mock.calls.at(-1)[1].source).toBe(replacement);
+		expect(mockUsePublish.mock.calls.at(-1)[1]).toBe(replacement);
 		view.rerender(tree([]));
 		expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(true);
 	});

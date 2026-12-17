@@ -8,19 +8,16 @@ const LOCAL_CATALOG_MENU = [
 	"Add to favorite",
 	"Inbox",
 	"Report",
-	"Export",
 	"Check for errors",
 	"Delete catalog",
 ];
 
+// The organization owner may configure the catalog's access, so «Configure permissions» is here.
 const PUBLISHED_CATALOG_MENU = [
 	"Configure catalog",
-	"Share catalog",
-	"Configure permissions",
 	"Add to favorite",
 	"Inbox",
 	"Report",
-	"Export",
 	"Check for errors",
 	"Delete from device",
 	"Delete from space",

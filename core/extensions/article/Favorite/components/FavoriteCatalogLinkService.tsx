@@ -1,23 +1,20 @@
 import type ContextService from "@core-ui/ContextServices/ContextService";
 import FavoriteService from "@ext/article/Favorite/components/FavoriteService";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import { createContext, useContext, useLayoutEffect, useState } from "react";
+import { createContext, useContext, useMemo } from "react";
 
 export const GroupsServiceContext = createContext<CatalogLink[]>([]);
 
 class FavoriteCatalogLinkService implements ContextService {
 	Init({ children, value }: { children: JSX.Element; value: CatalogLink[] }): JSX.Element {
-		const [favoriteCatalogLinks, setFavoriteCatalogLinks] = useState<CatalogLink[]>([]);
 		const { catalogs } = FavoriteService.value;
-
-		useLayoutEffect(() => {
-			let favoriteCatalogLinks: CatalogLink[] = [];
-			if (catalogs.length > 0) {
-				favoriteCatalogLinks = value
-					.filter((catalogLink) => catalogs.some((catalog) => catalog === catalogLink.name))
-					.map((catalogLink) => ({ ...catalogLink, isFavorite: true }));
-			}
-			setFavoriteCatalogLinks(favoriteCatalogLinks);
+		const favoriteCatalogLinks = useMemo(() => {
+			if (catalogs.length === 0) return [];
+			const linksByName = new Map(value.map((link) => [link.name, link]));
+			return Array.from(new Set(catalogs)).flatMap((name) => {
+				const link = linksByName.get(name);
+				return link ? [{ ...link, isFavorite: true }] : [];
+			});
 		}, [catalogs, value]);
 
 		return <GroupsServiceContext.Provider value={favoriteCatalogLinks}>{children}</GroupsServiceContext.Provider>;

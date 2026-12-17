@@ -14,11 +14,11 @@ let ctx: Context;
 let catalog: Catalog;
 
 const openFragment = () =>
-	catalog.customProviders.fragmentProvider.getEditTree("note", app.parser, app.parserContextFactory, ctx);
+	catalog.customProviders.fragmentProvider.getTree("note", app.parser, app.parserContextFactory, ctx);
 
 describe("A fragment opened in its editor", () => {
 	beforeAll(async () => {
-		root = mkdtempSync(join(tmpdir(), "gx-provider-edit-tree-"));
+		root = mkdtempSync(join(tmpdir(), "gx-provider-tree-"));
 		for (const [path, content] of [
 			["docs/.doc-root.yaml", "title: Docs\n"],
 			["docs/.gramax/fragments/note.md", "---\ntitle: Note\n---\n\nFragment text\n"],
@@ -55,17 +55,17 @@ describe("A fragment opened in its editor", () => {
 	test("is found by its path, by its provider, and stays out of the catalog tree", async () => {
 		const provider = catalog.customProviders.fragmentProvider;
 		await provider.getArticleList();
-		const note = provider.getArticle("note");
+		const note = await provider.getArticle("note");
 
-		expect(provider.findArticleByPath(note.ref.path)).toBe(note);
-		expect(itemAtItemPath(catalog, note.ref.path)).toBe(note);
+		expect(await provider.findArticleByPath(note.ref.path)).toBe(note);
+		expect(await itemAtItemPath(catalog, note.ref.path)).toBe(note);
 		expect(catalog.findItemByItemPath(note.ref.path)).toBeNull();
 		expect(catalog.getItems().map((item) => item.ref.path.value)).not.toContain(note.ref.path.value);
 	});
 
 	test("is parsed again once the content it embeds has changed", async () => {
 		await openFragment();
-		catalog.customProviders.fragmentProvider.getArticle("note").markParseStale();
+		(await catalog.customProviders.fragmentProvider.getArticle("note")).markParseStale();
 		const parse = jest.spyOn(app.parser, "parse");
 
 		expect(JSON.stringify(await openFragment())).toContain("Fragment text");

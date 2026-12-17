@@ -93,6 +93,7 @@ const getPageDataContext: GetPageDataContext = async ({
 			isProduction: conf.isProduction,
 			bugsnagApiKey: conf.bugsnagApiKey,
 			forceUiLangSync: conf.forceUiLangSync,
+			staticSiteCopyUrl: conf.staticSiteCopyUrl,
 			cloudServiceUrl: conf?.services?.cloud?.url,
 			enterprise: enterpriseConfig,
 			activeGesUrl: app.em.getConfig().gesUrl,

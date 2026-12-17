@@ -6,3 +6,24 @@
 .djs-parent {
 	color: var(--palette-entry-color);
 }
+
+/* The tool palette is light: on the dark glass it falls out as a white patch. Only the palette; the popup lists stay light. */
+.dark .djs-palette {
+	--palette-background-color: hsl(var(--secondary-bg));
+	--palette-border-color: hsl(var(--secondary-border));
+	--palette-separator-color: hsl(var(--secondary-border));
+	--palette-entry-color: hsl(var(--primary-fg));
+}
+
+/*
+ * The box a label is typed in: transparent inside a shape, white for a label beside it, and its text takes the dark
+ * palette colour of .djs-parent above. On the dark shapes the typed text came out dark on dark. The same plate as the
+ * palette above; bpmn-js writes the background and border inline.
+ */
+.dark .djs-direct-editing-parent {
+	color: hsl(var(--primary-fg));
+	/* biome-ignore lint/complexity/noImportantStyles: bpmn-js writes it inline */
+	background-color: hsl(var(--secondary-bg)) !important;
+	/* biome-ignore lint/complexity/noImportantStyles: bpmn-js writes it inline */
+	border-color: hsl(var(--secondary-border)) !important;
+}

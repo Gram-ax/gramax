@@ -11,7 +11,7 @@ import type {
 } from "@ext/enterprise/components/admin/settings/metrics/types";
 import { getDateRangeForInterval, PAGE_SIZE } from "@ext/enterprise/components/admin/settings/metrics/utils";
 import type EnterpriseService from "@ext/enterprise/EnterpriseService";
-import { type GesErrorCode, toGesErrorCode } from "@ext/enterprise/errors/GesError";
+import { GesError, type GesErrorCode, toGesErrorCode } from "@ext/enterprise/errors/GesError";
 import type { Settings, TabKey } from "@ext/enterprise/types/EnterpriseAdmin";
 import { setStateObjectValue } from "@ext/enterprise/utils/setStateObjectValue";
 import { type Dispatch, type SetStateAction, useCallback } from "react";
@@ -52,6 +52,16 @@ export const useSearchMetrics = (args: UseSearchMetricsArgs) => {
 			return null;
 		} finally {
 			setStateObjectValue(setRefreshing, "metrics", false);
+		}
+	};
+
+	const getMetricsVisitorsCount = async (...filter: Parameters<typeof loadFilteredChartData>) => {
+		try {
+			return await enterpriseService.getMetricsVisitorsCount(token, ...filter);
+		} catch (error) {
+			// A GES older than this client has no such request: the legend just goes without the number.
+			if (error instanceof GesError) return null;
+			throw error;
 		}
 	};
 
@@ -202,6 +212,7 @@ export const useSearchMetrics = (args: UseSearchMetricsArgs) => {
 	return {
 		getMetricsTableData,
 		loadFilteredChartData,
+		getMetricsVisitorsCount,
 		getSearchTableData,
 		getSearchQueryDetails,
 		getArticleRatings,

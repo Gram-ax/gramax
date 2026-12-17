@@ -86,7 +86,7 @@ const WorkspaceComponent = () => {
 
 	return (
 		<SettingsPageLayout
-			contentClassName="space-y-8"
+			contentClassName="space-y-0"
 			isInitialLoading={isWorkspaceInitialLoading}
 			isRefreshing={isWorkspaceRefreshing}
 			isSaveDisabled={isSaveDisabled}
@@ -102,11 +102,13 @@ const WorkspaceComponent = () => {
 				onDefaultGroupChange={handleDefaultGroupChange}
 				onInputChange={handleInputChange}
 			/>
-			<WorkspaceRepositories
-				localSettings={localSettings}
-				selectResources={selectResources ?? []}
-				setLocalSettings={setLocalSettings}
-			/>
+			<div className="pt-10">
+				<WorkspaceRepositories
+					localSettings={localSettings}
+					selectResources={selectResources ?? []}
+					setLocalSettings={setLocalSettings}
+				/>
+			</div>
 			<WorkspaceLfs localSettings={localSettings} setLocalSettings={setLocalSettings} />
 			<WorkspaceStyling localSettings={localSettings} setLocalSettings={setLocalSettings} />
 			<WorkspaceTemplateUploads localSettings={localSettings} setLocalSettings={setLocalSettings} />

@@ -1,5 +1,6 @@
 import { DIFF_CONTAINERS } from "@ext/git/core/Diff/logic/canonicalChanges";
 import compareDocuments from "@ext/git/core/Diff/logic/compareDocuments";
+import normalizeForDiff from "@ext/git/core/Diff/logic/normalizeForDiff";
 import DocCreator from "@ext/git/core/Diff/logic/test/utils/DocCreator";
 import loadDiffFixtures from "@ext/git/core/Diff/logic/test/utils/loadDiffFixtures";
 import { getSchema } from "@ext/markdown/core/edit/logic/Prosemirror/schema";
@@ -14,6 +15,7 @@ const OPTIONS = {
 	sensitivity: AppSettings.contentCompare.sensitivity.default,
 	minMatchLength: AppSettings.contentCompare.minMatchLength.default,
 	containers: DIFF_CONTAINERS,
+	normalize: normalizeForDiff,
 };
 
 const doc = (content: JSONContent[]) => ({ type: "doc", content });

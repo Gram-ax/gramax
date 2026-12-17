@@ -28,7 +28,7 @@ export const SearchInput = () => {
 				aria-controls={state.suggestions.open ? SUGGESTIONS_LIST_ID : undefined}
 				aria-expanded={state.suggestions.open}
 				// The field is the dialog's header: no frame, and the regular weight over the global light one of `input`.
-				className="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 font-normal text-base shadow-none hover:shadow-none focus:border-0 focus:bg-transparent focus:shadow-none"
+				className="-mr-2 flex-1 font-normal text-base text-primary-fg"
 				data-qa={t("search.placeholder")}
 				onChange={(e) => {
 					query.set(e.target.value);
@@ -38,6 +38,7 @@ export const SearchInput = () => {
 				role="combobox"
 				type="text"
 				value={query.value}
+				variant="plain"
 			/>
 			<div className="">
 				{canClear && (

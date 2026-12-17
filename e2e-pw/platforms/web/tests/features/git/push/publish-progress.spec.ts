@@ -11,7 +11,15 @@ import { holdRequest } from "@web/utils/holdRequest";
 import { hookCatalogPage } from "@web/utils/hookPages";
 import { ARTICLE, ARTICLE_TEXT, catalogFiles, prepareLinkedCatalog, remoteCatalogUrl } from "../catalog-setup";
 
-type ButtonSample = { phase: string; stage: string; sent: number; total: number; value: number; transfer: string };
+type ButtonSample = {
+	phase: string;
+	stage: string;
+	sent: number;
+	total: number;
+	/** `null` while the button spins a loader instead of a bar. */
+	value: number | null;
+	transfer: string;
+};
 type ReportedPush = { data: { phase: string; sentBytes: number; totalBytes: number } };
 
 declare global {
@@ -117,12 +125,13 @@ const recordPublishButton = (page: Page, catalogName: string): Promise<void> =>
 			const action = document.querySelector('[data-floating-panel-id="publish"] [data-testid="publish-action"]');
 			if (!action) return;
 			const reported = app.operations.find("publish", subject)?.progress as ReportedPush | null;
+			const bar = action.querySelector('[role="progressbar"]');
 			const sample = {
 				phase: action.getAttribute("data-phase") ?? "",
 				stage: reported?.data.phase ?? "",
 				sent: reported?.data.sentBytes ?? 0,
 				total: reported?.data.totalBytes ?? 0,
-				value: Number(action.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")),
+				value: bar ? Number(bar.getAttribute("aria-valuenow")) : null,
 				transfer: action.querySelector('[data-testid="publish-copy-transfer"]')?.textContent ?? "",
 			};
 			const last = samples.at(-1);
@@ -157,7 +166,9 @@ const phasesOf = (samples: ButtonSample[]): string[] =>
 
 /** The percent of a going publish only grows, whatever its stages and attempts report. */
 const assertNeverGoesBack = (samples: ButtonSample[]): void => {
-	const values = samples.filter(({ phase }) => phase === "publishing").map(({ value }) => value);
+	const values = samples
+		.filter(({ phase }) => phase === "publishing")
+		.flatMap(({ value }) => (value === null ? [] : [value]));
 	expect(values.length, "the button told a percent while publishing").toBeGreaterThan(0);
 	expect(values, "the percent never goes back").toEqual([...values].sort((a, b) => a - b));
 };
@@ -287,6 +298,10 @@ const publishThrottled = async (
  */
 const assertGrowsInside = (samples: ButtonSample[], stage: string): void => {
 	const going = samples.filter((sample) => sample.phase === "publishing" && sample.stage === stage);
+	expect(
+		going.some(({ transfer }) => SPEED.test(transfer) && Number.parseFloat(transfer) > 0),
+		`the button shows a measured speed during the real ${stage} transfer`,
+	).toBe(true);
 	const told = going.map(({ sent, total }) => `${sent}/${total}`).join(" | ");
 	for (const { total } of going)
 		expect(total, `the total of "${stage}" holds the file`).toBeGreaterThanOrEqual(FILE_BYTES);
@@ -299,7 +314,12 @@ const assertGrowsInside = (samples: ButtonSample[], stage: string): void => {
 	expect(sent, "the sent part only grows").toEqual([...sent].sort((a, b) => a - b));
 
 	for (const reported of new Set(sent)) {
-		const shown = Math.max(...going.filter((sample) => sample.sent === reported).map(({ value }) => value));
+		const values = going
+			.filter((sample) => sample.sent === reported)
+			.flatMap(({ value }) => (value === null ? [] : [value]));
+		// Told while the button still spun its loader: there was no percent on it yet.
+		if (!values.length) continue;
+		const shown = Math.max(...values);
 		const share = transferPercentOf(reported, going.find((sample) => sample.sent === reported)!.total);
 		expect(shown, `the button reaches ${share} % for ${reported} bytes sent: ${told}`).toBeGreaterThanOrEqual(
 			share,
@@ -352,7 +372,8 @@ test.describe("publish progress in the publish button", () => {
 			await expect(git.publishButton).toHaveAccessibleName("Publishing");
 			await expect(git.publishButton).toBeDisabled();
 			await expect(progressBar(git)).toHaveAttribute("aria-valuenow", /^\d+$/);
-			await expect(shownText(git, SPEED)).toBeVisible();
+			// The held request has not sent any bytes, so there is no measured speed yet.
+			await expect(shownText(git, SPEED)).toHaveCount(0);
 			await expect(cancelButton(git)).toBeEnabled();
 
 			// The web pack goes out in one request: libgit2 has counted all its objects before a byte of it leaves.
@@ -405,7 +426,7 @@ test.describe("publish progress in the publish button", () => {
 			await expect.poll(upload.isHeld, { timeout: GIT_PUBLISH }).toBe(true);
 			await expect(progressBar(git)).toBeVisible({ timeout: PROGRESS_SHOWS });
 			await expect(git.publishButton).toHaveAccessibleName("Publishing");
-			await expect(shownText(git, SPEED)).toBeVisible();
+			await expect(shownText(git, SPEED)).toHaveCount(0);
 			const retried = await publishOperationId(sharedPage, catalogName);
 
 			expect(rejected, "the rejected push was an operation").toBeTruthy();

@@ -1,15 +1,6 @@
 import { expect, type Page } from "@playwright/test";
+import { setDarkTheme } from "@utils/theme";
 import { editorTest } from "@web/fixtures/editor.fixture";
-
-const setTheme = (page: Page, theme: "light" | "dark") =>
-	page.evaluate((theme) => {
-		const key = "app-settings-cache";
-		const cache = JSON.parse(window.localStorage.getItem(key) ?? '{"state":{"values":{}},"version":1}');
-		cache.state = cache.state ?? {};
-		cache.state.values = cache.state.values ?? {};
-		cache.state.values.general = { ...cache.state.values.general, theme };
-		window.localStorage.setItem(key, JSON.stringify(cache));
-	}, theme);
 
 const openIconPicker = async (page: Page) => {
 	await page.getByTestId("tb-semi-blocks").click();
@@ -23,14 +14,12 @@ const openIconPicker = async (page: Page) => {
 editorTest(
 	"default color swatch matches an inserted icon in either theme",
 	async ({ editor, sharedPage, basePage }) => {
-		// Each step sets its theme and reloads, so the theme before it leaves nothing behind.
+		// Each step reloads before it sets its theme, so the palette the step before opened leaves nothing behind.
 		for (const theme of ["light", "dark"] as const) {
 			await editorTest.step(`default color swatch matches an inserted icon in the ${theme} theme`, async () => {
-				await setTheme(sharedPage, theme);
 				await sharedPage.reload();
 				await basePage.waitForLoad();
-				// biome-ignore lint/plugin: the theme is a class on the root element, which has no role to select it by
-				await expect(sharedPage.locator("html")).toHaveClass(theme);
+				await setDarkTheme(sharedPage, theme === "dark");
 				await editor.setMarkdown('Text <icon code="check"/>');
 				// biome-ignore lint/plugin: an inserted icon is a bare svg with no role or accessible name
 				const insertedIcon = sharedPage.locator(".ProseMirror [data-focusable] svg").first();
@@ -54,5 +43,9 @@ editorTest(
 					.toHaveCSS("background-color", iconColor);
 			});
 		}
+
+		await sharedPage.reload();
+		await basePage.waitForLoad();
+		await setDarkTheme(sharedPage, false);
 	},
 );

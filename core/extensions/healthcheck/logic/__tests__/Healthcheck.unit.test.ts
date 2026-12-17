@@ -1,7 +1,8 @@
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
-import type { Article } from "@core/FileStructue/Article/Article";
+import type { Article, Content } from "@core/FileStructue/Article/Article";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
+import { RwLock } from "@core/utils/rwlock";
 import Healthcheck from "@ext/healthcheck/logic/Healthcheck";
 import t from "@ext/localization/locale/translate";
 import MarkdownParser from "@ext/markdown/core/Parser/Parser";
@@ -27,7 +28,6 @@ test("all links processed", async () => {
 						}),
 						icons: [],
 					},
-					renderTree: null,
 				}),
 		},
 	} as Article;
@@ -132,7 +132,6 @@ test("a link whose relative path escapes the catalog root is reported, not throw
 						}),
 						icons: [],
 					},
-					renderTree: null,
 				}),
 		},
 	} as unknown as Article;
@@ -203,8 +202,7 @@ describe("checks contributed by features", () => {
 							}),
 							icons: [],
 						},
-						renderTree: null,
-						editTree: scenarioTree,
+						tree: scenarioTree,
 						tocItems: [],
 					}),
 			},
@@ -301,7 +299,6 @@ const checkAnchorLink = async (hash: string) => {
 						getResourceManager: () => resourceManager,
 						icons: [],
 					},
-					renderTree: null,
 				}),
 		},
 	} as unknown as Article;
@@ -336,5 +333,367 @@ describe("an anchor link into a tabbed article", () => {
 
 		expect(links).toHaveLength(1);
 		expect(links[0].args.value).toContain("#missing");
+	});
+});
+
+test("every missing resource of an article is reported, whatever its extension (#1071)", async () => {
+	const missing = [
+		"pic.png",
+		"pic.webp",
+		"PIC.WEBP",
+		"pic.avif",
+		"pic.heic",
+		"scheme.mermaid",
+		"doc.pdf",
+		"clip.mp4",
+		"api.json",
+		"unavailable",
+	].map((name) => new Path(name));
+	const existing = new Set(["./LICENSE", "section/_index.md"]);
+	const item = {
+		props: {},
+		logicPath: "test",
+		getTitle: () => "title",
+		ref: { path: { value: "p" } },
+		parsedContent: {
+			read: async (fn: (content: unknown) => unknown) =>
+				fn({
+					parsedContext: {
+						getLinkManager: () => ({ linkResources: [], resources: [new Path("./section")] }),
+						getResourceManager: () => ({
+							resources: [...missing, new Path("./LICENSE")],
+							exists: (path: Path) => existing.has(path.value),
+							getAbsolutePath: (path) => path,
+						}),
+						icons: [],
+					},
+					tree: null,
+				}),
+		},
+	} as Article;
+
+	const healthcheck = new Healthcheck(
+		{} as FileProvider,
+		{
+			props: {},
+			ctx: { contentLanguage: "en", user: { type: "base" } },
+			getContentItems: () => [item],
+			getCategories: () => [],
+			getRootCategory: () => null,
+			customProviders: {
+				iconProvider: { getIconByCode: async () => null },
+				commentProvider: {
+					getComments: async () => null,
+					isAssigned: () => true,
+				},
+			},
+			getPathnameData: (item) => ({ catalogName: "title", itemLogicPath: item.logicPath }),
+		} as unknown as ContextualCatalog,
+		"https://app.gram.ax",
+	);
+
+	const { images, diagrams, links } = await healthcheck.checkCatalog();
+	const values = (errors: typeof images) => errors.map((error) => error.args.value);
+
+	expect(values(images)).toEqual(["pic.png", "pic.webp", "PIC.WEBP", "pic.avif", "pic.heic"]);
+	expect(values(diagrams)).toEqual(["scheme.mermaid"]);
+	expect(values(links)).toEqual(["doc.pdf", "clip.mp4", "api.json", "unavailable"]);
+});
+
+describe("concurrent parsedContent write during healthcheck (#1110)", () => {
+	const withDeadlockGuard = async <T>(promise: Promise<T>, label: string): Promise<T> => {
+		let timer: ReturnType<typeof setTimeout>;
+		const timeout = new Promise<never>((_, reject) => {
+			timer = setTimeout(() => reject(new Error(`${label} deadlocked`)), 500);
+		});
+		try {
+			return await Promise.race([promise, timeout]);
+		} finally {
+			clearTimeout(timer);
+		}
+	};
+
+	const makeDeferred = <T = void>() => {
+		let resolve!: (value: T | PromiseLike<T>) => void;
+		const promise = new Promise<T>((res) => {
+			resolve = res;
+		});
+		return { promise, resolve };
+	};
+
+	const makeCatalog = (items: Article[]) =>
+		({
+			props: {},
+			ctx: { contentLanguage: "en", user: { type: "base" } },
+			getContentItems: () => items,
+			getCategories: () => [],
+			getRootCategory: () => null,
+			customProviders: {
+				iconProvider: { getIconByCode: async () => null },
+				commentProvider: { getComments: async () => null, isAssigned: () => true },
+			},
+			getPathnameData: (item: Article) => ({ catalogName: "title", itemLogicPath: item.logicPath }),
+			deref: {
+				getContentItems: () => items,
+			},
+		}) as unknown as ContextualCatalog;
+
+	test("attachments check does not deadlock when a write to parsedContent queues mid-check", async () => {
+		const firstProbeStarted = makeDeferred();
+		const releaseFirstProbe = makeDeferred();
+		let probes = 0;
+
+		const parsedContent = RwLock.store({
+			parsedContext: {
+				getLinkManager: () => ({ linkResources: [], resources: [] }),
+				getResourceManager: () => ({
+					resources: [new Path("first.png"), new Path("second.png")],
+					exists: async (path: Path) => {
+						probes++;
+						if (path.value === "first.png") {
+							firstProbeStarted.resolve();
+							await releaseFirstProbe.promise;
+						}
+						return true;
+					},
+					getAbsolutePath: (path: Path) => path,
+				}),
+				icons: [],
+			},
+			tree: null,
+		} as unknown as Content);
+
+		const item = {
+			props: { title: "Title" },
+			logicPath: "article",
+			getTitle: () => "Title",
+			ref: { path: { value: "article.md" } },
+			parsedContent,
+		} as unknown as Article;
+
+		const healthcheck = new Healthcheck({} as FileProvider, makeCatalog([item]), "https://app.gram.ax");
+		const checkPromise = healthcheck.checkCatalog();
+
+		await firstProbeStarted.promise;
+
+		let writeDone = false;
+		const writePromise = parsedContent.write((prev) => {
+			writeDone = true;
+			return prev;
+		});
+
+		releaseFirstProbe.resolve();
+
+		const [errors] = await withDeadlockGuard(
+			Promise.all([checkPromise, writePromise]),
+			"attachments healthcheck and queued refresh",
+		);
+
+		expect(writeDone).toBe(true);
+		expect(probes).toBe(2);
+		expect(errors.images).toHaveLength(0);
+	});
+
+	test("links check does not deadlock when a write to parsedContent queues mid-check", async () => {
+		const firstProbeStarted = makeDeferred();
+		const releaseFirstProbe = makeDeferred();
+		let probes = 0;
+
+		const parsedContent = RwLock.store({
+			parsedContext: {
+				getLinkManager: () => ({
+					linkResources: [],
+					resources: [new Path("first.md"), new Path("second.md")],
+				}),
+				getResourceManager: () => ({
+					resources: [],
+					exists: async (path: Path) => {
+						probes++;
+						if (path.value === "first.md") {
+							firstProbeStarted.resolve();
+							await releaseFirstProbe.promise;
+						}
+						return true;
+					},
+					getAbsolutePath: (path: Path) => path,
+				}),
+				icons: [],
+			},
+			tree: null,
+		} as unknown as Content);
+
+		const item = {
+			props: { title: "Title" },
+			logicPath: "article",
+			getTitle: () => "Title",
+			ref: { path: { value: "article.md" } },
+			parsedContent,
+		} as unknown as Article;
+
+		const healthcheck = new Healthcheck({} as FileProvider, makeCatalog([item]), "https://app.gram.ax");
+		const checkPromise = healthcheck.checkCatalog();
+
+		await firstProbeStarted.promise;
+
+		let writeDone = false;
+		const writePromise = parsedContent.write((prev) => {
+			writeDone = true;
+			return prev;
+		});
+
+		releaseFirstProbe.resolve();
+
+		const [errors] = await withDeadlockGuard(
+			Promise.all([checkPromise, writePromise]),
+			"links healthcheck and queued refresh",
+		);
+
+		expect(writeDone).toBe(true);
+		expect(probes).toBe(2);
+		expect(errors.links).toHaveLength(0);
+	});
+
+	test("self-anchor link check does not deadlock when a write to parsedContent queues mid-check", async () => {
+		const parsed = await new MarkdownParser().parse("## Section\n");
+		const firstProbeStarted = makeDeferred();
+		const releaseFirstProbe = makeDeferred();
+
+		const parsedContent = RwLock.store({
+			...parsed,
+			parsedContext: {
+				getLinkManager: () => ({
+					linkResources: [{ resource: new Path("self.md"), hash: "#section" }],
+					resources: [new Path("self.md")],
+				}),
+				getResourceManager: () => ({
+					resources: [],
+					exists: async () => {
+						firstProbeStarted.resolve();
+						await releaseFirstProbe.promise;
+						return true;
+					},
+					getAbsolutePath: (path: Path) => path,
+				}),
+				icons: [],
+			},
+		} as unknown as Content);
+
+		const item = {
+			props: { title: "Self" },
+			logicPath: "self",
+			getTitle: () => "Self",
+			ref: { path: { value: "self.md" } },
+			parsedContent,
+		} as unknown as Article;
+
+		const healthcheck = new Healthcheck({} as FileProvider, makeCatalog([item]), "https://app.gram.ax");
+		const checkPromise = healthcheck.checkCatalog();
+
+		await firstProbeStarted.promise;
+
+		let writeDone = false;
+		const writePromise = parsedContent.write((prev) => {
+			writeDone = true;
+			return prev;
+		});
+
+		releaseFirstProbe.resolve();
+
+		const [errors] = await withDeadlockGuard(
+			Promise.all([checkPromise, writePromise]),
+			"self-anchor healthcheck and queued refresh",
+		);
+
+		expect(writeDone).toBe(true);
+		expect(errors.links).toHaveLength(0);
+	});
+
+	test("cross-article anchor check releases source lock before parsing target article", async () => {
+		const targetParsed = await new MarkdownParser().parse("## Target heading\n");
+		const firstProbeStarted = makeDeferred();
+		const releaseFirstProbe = makeDeferred();
+
+		const targetContent = RwLock.store<Content>(null);
+		const target = {
+			props: { title: "Target" },
+			logicPath: "target",
+			getTitle: () => "Target",
+			ref: { path: { value: "target.md" } },
+			parsedContent: targetContent,
+		} as unknown as Article;
+
+		const sourceContent = RwLock.store({
+			parsedContext: {
+				getLinkManager: () => ({
+					linkResources: [{ resource: new Path("target.md"), hash: "#target-heading" }],
+					resources: [new Path("target.md")],
+				}),
+				getResourceManager: () => ({
+					resources: [],
+					exists: async () => {
+						firstProbeStarted.resolve();
+						await releaseFirstProbe.promise;
+						return true;
+					},
+					getAbsolutePath: (path: Path) => path,
+				}),
+				icons: [],
+			},
+			tree: null,
+		} as unknown as Content);
+
+		const source = {
+			props: { title: "Source" },
+			logicPath: "source",
+			getTitle: () => "Source",
+			ref: { path: { value: "source.md" } },
+			parsedContent: sourceContent,
+		} as unknown as Article;
+
+		let writeDone = false;
+		const parse = async (article: Article) => {
+			// Reading the source article while parsing the target would deadlock if source's read lock were still held.
+			await sourceContent.read((content) => content);
+			await article.parsedContent.write(
+				() =>
+					({
+						...targetParsed,
+						parsedContext: {
+							getLinkManager: () => ({ linkResources: [], resources: [] }),
+							getResourceManager: () => ({
+								resources: [],
+								exists: async () => true,
+								getAbsolutePath: (path: Path) => path,
+							}),
+							icons: [],
+						},
+					}) as unknown as Content,
+			);
+		};
+
+		const healthcheck = new Healthcheck(
+			{} as FileProvider,
+			makeCatalog([source, target]),
+			"https://app.gram.ax",
+			parse,
+		);
+		const checkPromise = healthcheck.checkCatalog([{ item: source, filePath: "source.md" }]);
+
+		await firstProbeStarted.promise;
+
+		const writePromise = sourceContent.write((prev) => {
+			writeDone = true;
+			return prev;
+		});
+
+		releaseFirstProbe.resolve();
+
+		const [errors] = await withDeadlockGuard(
+			Promise.all([checkPromise, writePromise]),
+			"cross-article anchor healthcheck and queued refresh",
+		);
+
+		expect(writeDone).toBe(true);
+		expect(errors.links).toHaveLength(0);
 	});
 });

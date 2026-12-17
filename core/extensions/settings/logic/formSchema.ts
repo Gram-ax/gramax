@@ -117,6 +117,7 @@ export type AppSettingsFormData = z.infer<ReturnType<typeof createAppSettingsFor
 const APP_LEVEL_KEYS = {
 	// The compression switch lives in the General section (the dedicated tab is gone).
 	general: ["general.language", "general.theme", "compress-images.enabled", "compress-images.rules"],
+	notifications: [],
 	services: SERVICE_SETTING_KEYS.map((key) => `services.${key}.endpoint`),
 	updates: ["updates.check-frequency"],
 	"experimental-features": [],

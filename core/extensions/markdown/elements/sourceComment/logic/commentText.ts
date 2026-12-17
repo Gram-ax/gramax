@@ -1,5 +1,5 @@
 /**
- * The text of a comment on its way from the reader to the edit tree: hex of its UTF-8 bytes. No later
+ * The text of a comment on its way from the reader to the article tree: hex of its UTF-8 bytes. No later
  * pass of the reader and no tag attribute can mistake hex for markup, whatever the comment holds.
  */
 export const encodeCommentText = (text: string): string =>

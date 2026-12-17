@@ -5,7 +5,7 @@ import type FileStructure from "@core/FileStructue/FileStructure";
 import { uniqueName } from "@core/utils/uniqueName";
 import type { IconEditorProps } from "@ext/markdown/elements/icon/edit/model/types";
 
-const ICONS_FOLDER = ".icons";
+export const ICONS_FOLDER = ".icons";
 const ALLOWED_EXTENSIONS = ["svg"];
 
 export default class IconProvider {

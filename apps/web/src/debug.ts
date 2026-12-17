@@ -3,7 +3,7 @@ import getApp from "@app/web/app";
 import getCommands from "@app/web/commands";
 import type { UnsubscribeToken } from "@core/Event/EventEmitter";
 import Path from "@core/FileProvider/Path/Path";
-import { downloadZipArchive } from "@core/FileProvider/utils/createZipArchive";
+import { downloadZipArchive, type ZipArchiveOptions } from "@core/FileProvider/utils/createZipArchive";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import { events as apiEvents } from "@core-ui/hooks/useApi";
 import { setAgentChatHealthcheck } from "@ext/agent/components/store/AgentChatHealthcheckStore";
@@ -179,11 +179,11 @@ export const initZip = async () => {
 	const JSZip = await import("jszip");
 	return new JSZip.default();
 };
-export const zip = async (catalogName: string) => {
+export const zip = async (catalogName: string, options?: ZipArchiveOptions): Promise<boolean> => {
 	const app = await getApp();
 	const workspace = app.wm.current();
 	const catalog = await workspace.getBaseCatalog(catalogName);
-	await downloadZipArchive(workspace.getFileProvider(), catalog.basePath, catalogName);
+	return await downloadZipArchive(workspace.getFileProvider(), catalog.basePath, catalogName, options);
 };
 
 export const setWorkspaceAi = async (apiUrl: string, token: string) => {

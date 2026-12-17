@@ -1,6 +1,8 @@
 import { withWidgetCacheLock } from "@app/commands/enterpriseCloud/widgetCacheLock";
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
+import { isAbortError } from "@core/utils/isAbortError";
+import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import { GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
@@ -21,6 +23,21 @@ const getResource: Command<{ workspacePath: WorkspacePath; id: string; name: str
 			if (local !== null) return local;
 			const config = this._app.wm.getWorkspaceConfig(workspacePath).config.inner();
 			const widget = allLayoutWidgets(config.layout).get(id);
+			if (
+				!config.enterpriseCloud?.url &&
+				config.enterprise?.gesUrl &&
+				config.enterprise.widgetResourcesEnabled !== undefined
+			) {
+				try {
+					return (
+						(await new EnterpriseApi(config.enterprise.gesUrl).getWidgetResource(id, name, signal)) ??
+						Buffer.alloc(0)
+					);
+				} catch (error) {
+					if (isAbortError(error)) throw error;
+					throw new DefaultError(t("widget-resource-unavailable"), undefined, { logCause: false }, true);
+				}
+			}
 			if (!config.enterpriseCloud?.url || !widget?.hash) return Buffer.alloc(0);
 			try {
 				const bytes = await new GesCloudApi(config.enterpriseCloud.url).getWidgetResource(

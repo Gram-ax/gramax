@@ -1,9 +1,9 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { BASE_CONFIG } from "@ext/pdfExport/config";
+import type { JSONContent } from "@tiptap/core";
 import type { ContentText } from "pdfmake/interfaces";
 
-export const moduleHandler = (node: Tag): ContentText[] => {
-	const moduleText = node.attributes.id;
+export const moduleHandler = (node: JSONContent): ContentText[] => {
+	const moduleText = node.attrs.id;
 
 	return [
 		{

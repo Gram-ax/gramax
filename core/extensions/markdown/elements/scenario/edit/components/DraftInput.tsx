@@ -1,3 +1,4 @@
+import { Input } from "@ui-kit/Input";
 import { forwardRef, type InputHTMLAttributes, useState } from "react";
 
 interface DraftInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> {
@@ -19,7 +20,8 @@ const DraftInput = forwardRef<HTMLInputElement, DraftInputProps>(({ value, onVal
 	}
 
 	return (
-		<input
+		<Input
+			variant="plain"
 			{...rest}
 			onChange={(event) => {
 				setDraft(event.target.value);

@@ -26,7 +26,7 @@ const getPageData: Command<PageDataParams, PageProps> = Command.create({
 		const path = q.path;
 		const mode = q.mode;
 		const diff = q.diff;
-		return { ctx, path, mode, diff };
+		return { ctx, path, mode, diff, exactArticle: q.exactArticle === "true" };
 	},
 });
 

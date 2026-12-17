@@ -1,23 +1,17 @@
 import { PlatformServiceNew } from "@core-ui/PlatformService";
-import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import UiLanguage from "@ext/localization/core/model/Language";
 import t from "@ext/localization/locale/translate";
-import SectionHeader from "@ext/settings/components/SectionHeader";
 import SettingField from "@ext/settings/components/SettingField";
 import SwitchSettingField from "@ext/settings/components/SwitchSettingField";
 import Theme, { SYSTEM_THEME } from "@ext/Theme/Theme";
-import { FormDivider } from "@ui-kit/Form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
+import { SettingsSection } from "@ui-kit/SettingsWindow";
 
 const GeneralSection = () => {
 	return (
-		<SectionContainer
-			header={
-				<SectionHeader
-					description={t("app-settings.sections.general.description")}
-					title={t("app-settings.sections.general.title")}
-				/>
-			}
+		<SettingsSection
+			description={t("app-settings.sections.general.description")}
+			title={t("app-settings.sections.general.title")}
 		>
 			<SettingField
 				control={({ field }) => (
@@ -52,13 +46,12 @@ const GeneralSection = () => {
 				name="general.theme"
 				title={t("app-settings.general.theme.title")}
 			/>
-			<FormDivider />
 			<SwitchSettingField
 				description={t("app-settings.compress-images.enabled-description")}
 				name="compress-images.enabled"
 				title={t("app-settings.compress-images.enabled")}
 			/>
-		</SectionContainer>
+		</SettingsSection>
 	);
 };
 

@@ -18,41 +18,46 @@ export const usePanelToggle = (id: PanelId, triggerRef?: RefObject<HTMLElement |
 	const setIsOpen = useFloatingPanelStore((state) => state.setIsOpen);
 	const positionFrameRef = useRef<number | null>(null);
 
-	const updatePositionFromTrigger = useCallback(() => {
-		if (isUserPositioned || !size) return;
-		const triggerElement = [triggerRef?.current, ...getPanelTriggers(id)].find((element) => {
-			if (!element?.isConnected) return false;
-			const rect = element.getBoundingClientRect();
-			return (
-				rect.right > rect.left &&
-				rect.bottom > rect.top &&
-				rect.right > 0 &&
-				rect.bottom > 0 &&
-				rect.left < window.innerWidth &&
-				rect.top < window.innerHeight
-			);
-		});
-		if (triggerElement) {
-			const trigger = triggerElement.getBoundingClientRect();
-			const placement = getPanelPositionByTrigger({
-				trigger,
-				panelSize: size,
-				viewport: { width: window.innerWidth, height: window.innerHeight },
-				gap: PANEL_GAP,
+	const updatePositionFromTrigger = useCallback(
+		(fallbackToCenter = true) => {
+			if (isUserPositioned || !size) return;
+			const triggerElement = [triggerRef?.current, ...getPanelTriggers(id)].find((element) => {
+				if (!element?.isConnected) return false;
+				const rect = element.getBoundingClientRect();
+				return (
+					rect.right > rect.left &&
+					rect.bottom > rect.top &&
+					rect.right > 0 &&
+					rect.bottom > 0 &&
+					rect.left < window.innerWidth &&
+					rect.top < window.innerHeight
+				);
 			});
-			setTransientPosition(id, placement.position, placement.animationOrigin);
-			return;
-		}
-		setTransientPosition(id, {
-			x: Math.max(0, (window.innerWidth - size.width) / 2),
-			y: Math.max(0, (window.innerHeight - size.height) / 2),
-		});
-	}, [id, isUserPositioned, setTransientPosition, size, triggerRef]);
+			if (triggerElement) {
+				const trigger = triggerElement.getBoundingClientRect();
+				const placement = getPanelPositionByTrigger({
+					trigger,
+					panelSize: size,
+					viewport: { width: window.innerWidth, height: window.innerHeight },
+					gap: PANEL_GAP,
+				});
+				setTransientPosition(id, placement.position, placement.animationOrigin);
+				return;
+			}
+			const hasPreferredPosition = useFloatingPanelStore.getState().panels[id]?.preferredPosition != null;
+			if (!fallbackToCenter && hasPreferredPosition) return;
+			setTransientPosition(id, {
+				x: Math.max(0, (window.innerWidth - size.width) / 2),
+				y: Math.max(0, (window.innerHeight - size.height) / 2),
+			});
+		},
+		[id, isUserPositioned, setTransientPosition, size, triggerRef],
+	);
 	const schedulePositionUpdate = useCallback(() => {
 		if (positionFrameRef.current !== null) return;
 		positionFrameRef.current = window.requestAnimationFrame(() => {
 			positionFrameRef.current = null;
-			updatePositionFromTrigger();
+			updatePositionFromTrigger(false);
 		});
 	}, [updatePositionFromTrigger]);
 

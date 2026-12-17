@@ -1,18 +1,39 @@
+import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useAgentChatVisibility } from "@ext/agent/components/hooks/useAgentChatVisibility";
-import CatalogPropsEditorBody from "@ext/catalog/actions/propsEditor/components/CatalogPropsEditorBody";
+import CatalogPropsEditorBody, {
+	type CatalogEditorTab,
+} from "@ext/catalog/actions/propsEditor/components/CatalogPropsEditorBody";
 import {
 	type SettingsTab as CatalogSettingsTab,
 	SettingsTabs as CatalogSettingsTabs,
 	GitSettingsTabs,
+	PortalSettingsTabs,
 } from "@ext/catalog/actions/propsEditor/components/Sections";
+import type { CatalogSettingsModalProps } from "@ext/catalog/actions/propsEditor/logic/createFormSchema";
+import {
+	CATALOG_SEARCH_SETTINGS,
+	isCatalogSettingSearchable,
+} from "@ext/catalog/actions/settings/logic/catalogSettingsRegistry";
+import { hasPortalSettings } from "@ext/enterprise/feedback/logic/portalSettings";
+import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
+import {
+	isObjectNotificationTab,
+	objectNotificationTabs,
+	useObjectNotificationAccess,
+} from "@ext/enterprise/notifications/subscriptions/objectNotificationsTab";
 import t from "@ext/localization/locale/translate";
+import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
+import { configureCatalogPermission, editCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import {
 	AppSettingsSidebarTabsRenderer,
 	type SidebarButtonItem,
 	type SidebarItem,
 } from "@ext/settings/components/AppSettingsSidebarTabsRenderer";
+import { WithSettingsSearch } from "@ext/settings/components/SettingsSearchSection";
+import { useSidebarSettingsSearch } from "@ext/settings/components/useSidebarSettingsSearch";
+import { APP_SETTINGS } from "@ext/settings/logic/appSettingsRegistry";
 import { Level } from "@ext/settings/logic/settings";
 import {
 	currentFeatureTarget,
@@ -20,28 +41,46 @@ import {
 	FeatureTarget,
 	feature as isFeatureEnabled,
 } from "@ext/toggleFeatures/features";
+import { useReloadOnFeatureChange } from "@ext/toggleFeatures/logic/useReloadOnFeatureChange";
 import { useVisibleFeatures } from "@ext/toggleFeatures/logic/useVisibleFeatures";
 import EditWorkspaceFormBody, {
 	WORKSPACE_TABS,
 	type WorkspaceTab,
 } from "@ext/workspace/components/EditWorkspaceFormBody";
+import { WORKSPACE_SETTINGS } from "@ext/workspace/logic/workspaceSettingsRegistry";
+import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import type { IconCode } from "@ui-kit/Icon";
+import { SettingsWindow } from "@ui-kit/SettingsWindow";
 import { SidebarGroupLabel } from "@ui-kit/Sidebar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AppSettingsTab } from "../logic/formSchema";
-import AppSettingsEditorLayout, { type AppSettingsEditorProps } from "./AppSettingsEditorLayout";
 import { SettingsDirtyProvider } from "./SettingsDirtyContext";
 import { ContentCompareSection } from "./sections/ContentCompareSection";
 import DiagnosticsSection from "./sections/DiagnosticsSection";
 import ExperimentalSection from "./sections/ExperimentalSection";
 import GeneralSection from "./sections/GeneralSection";
 import KeysAndPasswordsSection from "./sections/KeysAndPasswordsSection";
-import ServicesSection from "./sections/ServicesSection";
+import NotificationChannelsSection from "./sections/NotificationChannelsSection";
+import ServicesSection, { useVisibleServiceKeys } from "./sections/ServicesSection";
 import UpdatesSection from "./sections/UpdatesSection";
 import settingsLevelHeader from "./settingsLevelHeader";
 import { useAppSettingsEditorForm } from "./useAppSettingsEditorForm";
 
+export interface AppSettingsEditorProps {
+	defaultLevel?: Level;
+	defaultAppTab?: AppSettingsTab;
+	defaultCatalogTab?: CatalogEditorTab;
+	/** Workspace the Workspace level edits. Defaults to the active one. */
+	workspacePath?: WorkspacePath;
+	onClose?: () => void;
+	/** Forwarded to the catalog body — callers like CatalogExistsError react to a successful catalog save. */
+	onCatalogSubmit?: CatalogSettingsModalProps["onSubmit"];
+	/** Extra DialogContent attributes. */
+	modalContentProps?: Record<string, unknown>;
+}
+
 type AppTabLabel =
+	| "notifications"
 	| "general"
 	| "services"
 	| "diagnostics"
@@ -61,6 +100,13 @@ export type AppTab = SidebarItem & {
 
 const APP_TABS: AppTab[] = [
 	{ type: "button", key: "general", icon: "settings", label: "general" },
+	{
+		type: "button",
+		key: "notifications",
+		icon: "bell-dot",
+		label: "notifications",
+		platforms: FeatureTarget.desktop | FeatureTarget.web,
+	},
 	{ type: "button", key: "services", icon: "server", label: "services" },
 	{
 		type: "button",
@@ -99,13 +145,24 @@ const APP_TABS: AppTab[] = [
 
 const AppSettingsEditor = ({
 	defaultLevel = Level.app,
-	defaultAppTab = "general",
+	defaultCatalogTab = "general",
+	defaultAppTab,
 	workspacePath,
 	onClose,
 	onCatalogSubmit,
 	modalContentProps,
 }: AppSettingsEditorProps) => {
 	const currentWorkspace = WorkspaceService.current();
+	const hasNotificationClient = useNotificationCenterStore((s) => s.client !== null);
+	const canEditWorkspaceCatalogs = PermissionService.useCheckPermission(
+		editCatalogPermission,
+		currentWorkspace?.path,
+	);
+	const canEditAnyCatalog = PermissionService.useCheckAnyCatalogPermission(editCatalogPermission);
+	const canManageChannels =
+		hasNotificationClient &&
+		!!currentWorkspace?.enterprise?.gesUrl &&
+		(canEditWorkspaceCatalogs || canEditAnyCatalog);
 	const workspaces = WorkspaceService.workspaces();
 	// The switcher opens this modal for any workspace, not only the active one.
 	// An unknown path is an error, not a reason to silently edit the active workspace.
@@ -122,6 +179,7 @@ const AppSettingsEditor = ({
 	// (see SwitchWorkspace), so the local Workspace level is unavailable.
 	const isGesWorkspace = !!workspace?.enterprise?.gesUrl;
 	const isGesCloudWorkspace = !!workspace?.enterpriseCloud?.url;
+	const hasPortalTab = hasPortalSettings(workspace?.enterprise);
 	const canEditWorkspace = !!workspace && !isGesWorkspace && !isGesCloudWorkspace;
 
 	const resolveInitialLevel = useCallback(
@@ -134,15 +192,32 @@ const AppSettingsEditor = ({
 	);
 
 	const [level] = useState<Level>(() => resolveInitialLevel(defaultLevel));
-	const [appActiveTab, setAppActiveTab] = useState<AppSettingsTab>(defaultAppTab);
+	const [selectedAppTab, setAppActiveTab] = useState<AppSettingsTab>(defaultAppTab ?? "general");
+	const appActiveTab = selectedAppTab === "notifications" && !canManageChannels ? "general" : selectedAppTab;
 	const [workspaceActiveTab, setWorkspaceActiveTab] = useState<WorkspaceTab>("general");
-	const [catalogActiveTab, setCatalogActiveTab] = useState<CatalogSettingsTab>("general");
+	const { showNotifications: showObjectNotifications, showSubscribers } = useObjectNotificationAccess();
+	const canConfigureCatalog =
+		!PageDataContextService.value.conf.isReadOnly &&
+		(PermissionService.useCheckPermission(configureCatalogPermission, currentWorkspace?.path, catalogProps?.name) ||
+			(canEditWorkspaceCatalogs && !hasGitSource));
+	const showGitTabs = canConfigureCatalog && hasGitSource;
+	const showPortalTab = canConfigureCatalog && hasPortalTab;
+	const [selectedCatalogTab, setCatalogActiveTab] = useState(defaultCatalogTab);
+	let catalogActiveTab = selectedCatalogTab;
+	if (!canConfigureCatalog && !isObjectNotificationTab(catalogActiveTab) && showObjectNotifications)
+		catalogActiveTab = "notifications";
+	else if (isObjectNotificationTab(catalogActiveTab) && !showObjectNotifications) catalogActiveTab = "general";
+	else if (catalogActiveTab === "notificationSubscribers" && !showSubscribers) catalogActiveTab = "notifications";
 
 	useEffect(() => {
-		if (!hasGitSource && catalogActiveTab in GitSettingsTabs) setCatalogActiveTab("general");
-	}, [hasGitSource, catalogActiveTab]);
+		if (!showGitTabs && catalogActiveTab in GitSettingsTabs)
+			setCatalogActiveTab(canConfigureCatalog ? "general" : "notifications");
+		if (!showPortalTab && catalogActiveTab in PortalSettingsTabs)
+			setCatalogActiveTab(canConfigureCatalog ? "general" : "notifications");
+	}, [showGitTabs, showPortalTab, canConfigureCatalog, catalogActiveTab]);
 
 	const visibleFeatures = useVisibleFeatures();
+	useReloadOnFeatureChange();
 
 	const editor = useAppSettingsEditorForm({ onClose });
 	const {
@@ -161,6 +236,8 @@ const AppSettingsEditor = ({
 
 	const renderSection = () => {
 		switch (appActiveTab) {
+			case "notifications":
+				return <NotificationChannelsSection />;
 			case "general":
 				return <GeneralSection />;
 			case "services":
@@ -185,11 +262,12 @@ const AppSettingsEditor = ({
 					(tab.platforms === undefined || (tab.platforms & currentFeatureTarget()) !== 0) &&
 					(tab.features === undefined || tab.features.every(isFeatureEnabled)),
 			)
+				.filter((tab) => tab.key !== "notifications" || canManageChannels)
 				.filter((tab) => tab.key !== "diagnostics" || isDiagnosticsAvailable())
 				.filter((tab) => tab.key !== "ai-agent" || isAgentAvailable)
 				// Nothing to toggle — the tab would open an empty section.
 				.filter((tab) => tab.key !== "experimental-features" || visibleFeatures.length > 0),
-		[isDiagnosticsAvailable, isAgentAvailable, visibleFeatures.length],
+		[canManageChannels, isDiagnosticsAvailable, isAgentAvailable, visibleFeatures.length],
 	);
 
 	useEffect(() => {
@@ -226,14 +304,20 @@ const AppSettingsEditor = ({
 	);
 
 	const catalogTabItems = useMemo<SidebarItem[]>(
-		() =>
-			Object.entries(CatalogSettingsTabs).map(([key, tab]) => ({
-				type: tab.type,
-				key: tab.key,
-				icon: tab.icon as IconCode,
-				label: t(`forms.catalog-edit-props.tabs.${key as CatalogSettingsTab}`),
-			})),
-		[],
+		() => [
+			...(canConfigureCatalog
+				? Object.entries({ ...CatalogSettingsTabs, ...(hasPortalTab && PortalSettingsTabs) }).map(
+						([key, tab]) => ({
+							type: tab.type,
+							key: tab.key,
+							icon: tab.icon as IconCode,
+							label: t(`forms.catalog-edit-props.tabs.${key as CatalogSettingsTab}`),
+						}),
+					)
+				: []),
+			...(showObjectNotifications ? objectNotificationTabs(showSubscribers) : []),
+		],
+		[canConfigureCatalog, hasPortalTab, showObjectNotifications, showSubscribers],
 	);
 
 	const gitTabItems = useMemo<SidebarItem[]>(
@@ -247,11 +331,54 @@ const AppSettingsEditor = ({
 		[],
 	);
 
+	const visibleServiceKeys = useVisibleServiceKeys();
+	const isAppSettingAvailable = useCallback(
+		(id: string) =>
+			!id.startsWith("services.") || visibleServiceKeys.some((key) => id === `services.${key}.endpoint`),
+		[visibleServiceKeys],
+	);
+	const hasWorkspacePath = !!workspace?.path;
+	const isWorkspaceSettingAvailable = useCallback(
+		(id: string) => {
+			if (WORKSPACE_SETTINGS[id]?.location === "appearance") return hasWorkspacePath;
+			if (id.startsWith("settings.services."))
+				return visibleServiceKeys.some((key) => id === `settings.services.${key}.endpoint`);
+			return true;
+		},
+		[hasWorkspacePath, visibleServiceKeys],
+	);
+	const catalogSearchTabItems = useMemo(
+		() => [...catalogTabItems, ...(showGitTabs ? gitTabItems : [])],
+		[catalogTabItems, gitTabItems, showGitTabs],
+	);
+	const appSearch = useSidebarSettingsSearch<AppSettingsTab>({
+		definitions: APP_SETTINGS,
+		tabItems: appTabItems,
+		openTab: setAppActiveTab,
+		isAvailable: isAppSettingAvailable,
+	});
+	const workspaceSearch = useSidebarSettingsSearch<WorkspaceTab>({
+		definitions: WORKSPACE_SETTINGS,
+		tabItems: workspaceTabItems,
+		openTab: setWorkspaceActiveTab,
+		isAvailable: isWorkspaceSettingAvailable,
+	});
+	const catalogSearch = useSidebarSettingsSearch<CatalogEditorTab>({
+		definitions: CATALOG_SEARCH_SETTINGS,
+		tabItems: catalogSearchTabItems,
+		openTab: setCatalogActiveTab,
+		isAvailable: isCatalogSettingSearchable,
+	});
+	const search = { [Level.app]: appSearch, [Level.workspace]: workspaceSearch, [Level.catalog]: catalogSearch }[
+		level
+	];
+	const activeSidebarTab = (tab: string) => (search?.isSearching ? "" : tab);
+
 	const sidebarTabs = (() => {
 		if (level === Level.app)
 			return (
 				<AppSettingsSidebarTabsRenderer
-					active={appActiveTab}
+					active={activeSidebarTab(appActiveTab)}
 					items={appTabItems}
 					onChange={(key) => setAppActiveTab(key as AppSettingsTab)}
 				/>
@@ -259,7 +386,7 @@ const AppSettingsEditor = ({
 		if (level === Level.workspace)
 			return (
 				<AppSettingsSidebarTabsRenderer
-					active={workspaceActiveTab}
+					active={activeSidebarTab(workspaceActiveTab)}
 					items={workspaceTabItems}
 					onChange={(key) => setWorkspaceActiveTab(key as WorkspaceTab)}
 				/>
@@ -268,17 +395,17 @@ const AppSettingsEditor = ({
 			return (
 				<>
 					<AppSettingsSidebarTabsRenderer
-						active={catalogActiveTab}
+						active={activeSidebarTab(catalogActiveTab)}
 						items={catalogTabItems}
-						onChange={(key) => setCatalogActiveTab(key as CatalogSettingsTab)}
+						onChange={(key) => setCatalogActiveTab(key as CatalogEditorTab)}
 					/>
-					{hasGitSource && (
+					{showGitTabs && (
 						<>
 							<SidebarGroupLabel>{t("forms.catalog-edit-props.sidebar.git")}</SidebarGroupLabel>
 							<AppSettingsSidebarTabsRenderer
-								active={catalogActiveTab}
+								active={activeSidebarTab(catalogActiveTab)}
 								items={gitTabItems}
-								onChange={(key) => setCatalogActiveTab(key as CatalogSettingsTab)}
+								onChange={(key) => setCatalogActiveTab(key as CatalogEditorTab)}
 							/>
 						</>
 					)}
@@ -288,7 +415,8 @@ const AppSettingsEditor = ({
 	})();
 
 	const mainContent = (() => {
-		if (level === Level.app) return renderAppForm(renderSection());
+		if (level === Level.app)
+			return appActiveTab === "notifications" ? renderSection() : renderAppForm(renderSection());
 		if (level === Level.workspace && workspace) {
 			return (
 				<EditWorkspaceFormBody
@@ -313,20 +441,26 @@ const AppSettingsEditor = ({
 	})();
 
 	return (
-		<AppSettingsEditorLayout
+		<SettingsWindow
 			confirmationDialog={confirmationDialog}
-			mainContent={<SettingsDirtyProvider value={dirtyContextValue}>{mainContent}</SettingsDirtyProvider>}
+			mainContent={
+				<SettingsDirtyProvider value={dirtyContextValue}>
+					{search ? <WithSettingsSearch search={search}>{mainContent}</WithSettingsSearch> : mainContent}
+				</SettingsDirtyProvider>
+			}
 			modalContentProps={modalContentProps}
 			onClose={onCloseHandler}
 			onDialogOpenChange={onDialogOpenChange}
 			open={open}
+			search={search}
 			sidebarTabs={sidebarTabs}
-			size={level === Level.app ? "L" : "M"}
+			startOnPage={
+				(level === Level.app && !!defaultAppTab) ||
+				(level === Level.catalog && isObjectNotificationTab(defaultCatalogTab))
+			}
 			title={header.title}
 		/>
 	);
 };
-
-export type { AppSettingsEditorProps } from "./AppSettingsEditorLayout";
 
 export default AppSettingsEditor;

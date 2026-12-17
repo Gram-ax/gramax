@@ -9,7 +9,7 @@ import t from "@ext/localization/locale/translate";
 import { Alert, AlertDescription, AlertIcon } from "@ui-kit/Alert";
 import { LoadingButtonTemplate } from "@ui-kit/Button";
 import { Field } from "@ui-kit/Field";
-import { TextInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { useMemo, useState } from "react";
 import type { InviteMemberPayload, UserAccessChange } from "../members/types/GesCloudUsersComponentTypes";
 import { getInviteErrorAlert, type InviteErrorAlert } from "./inviteMemberErrors";
@@ -52,7 +52,7 @@ export const InviteMemberCard = ({
 	const trimmedEmail = email.trim();
 	const emailValidationError = getEmailError(trimmedEmail, existingUsers);
 
-	const canAddEditor = aggregate.editors.length < aggregate.editorsCount;
+	const canAddEditor = aggregate.editors.length < aggregate.editorLimit.count;
 	const initialRoles = useMemo<MemberRoles>(
 		() => ({ isEditor: canAddEditor, isAdmin: false, aiAgentAccess: false }),
 		[canAddEditor],
@@ -140,11 +140,11 @@ export const InviteMemberCard = ({
 							emailField={
 								<Field
 									control={(fieldProps) => (
-										<TextInput
+										<Input
 											autoComplete="email"
 											name="email"
 											onBlur={() => setEmailTouched(true)}
-											onChange={(value) => setEmail(value ?? "")}
+											onChange={(event) => setEmail(event.target.value)}
 											placeholder={t("enterprise-cloud.org-settings.users.email-placeholder")}
 											type="email"
 											value={email}

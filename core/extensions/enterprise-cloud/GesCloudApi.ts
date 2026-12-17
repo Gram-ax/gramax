@@ -1,8 +1,13 @@
+import { getConfig } from "@app/config/AppConfig";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import resolveModule from "@app/resolveModule/frontend";
 import { type AiAgentModelsResponse, parseAiAgentModelsResponse } from "@ext/agent/llm/agentLlmModel";
-import { GesError, gesErrorCodeByResponse, requestGes } from "@ext/enterprise/errors/GesError";
-import type { AvailableCatalog, AvailableCatalogsResponse } from "@ext/enterprise/types/AvailableCatalog";
+import { GesError, gesErrorCodeByResponse, gesErrorCodeByStatus, requestGes } from "@ext/enterprise/errors/GesError";
+import type {
+	AvailableCatalog,
+	AvailableCatalogsResponse,
+	CatalogTitleCheckResult,
+} from "@ext/enterprise/types/AvailableCatalog";
 import type UserSettings from "@ext/enterprise/types/UserSettings";
 import type { GesCloudInvoice } from "@ext/enterprise-cloud/components/organizationSettings/settings/documents/types/GesCloudDocumentsComponentTypes";
 import type {
@@ -10,8 +15,10 @@ import type {
 	MemberTarget,
 } from "@ext/enterprise-cloud/components/organizationSettings/settings/members/types/GesCloudUsersComponentTypes";
 import type { GesCloudCatalogInitData } from "@ext/enterprise-cloud/types/GesCloudCatalogInitData";
+import type { StaticSiteCopy } from "@ext/enterprise-cloud/types/StaticSiteCopy";
 import type { GesCloudTrackedAnalyticsEvent } from "@ext/enterprise-cloud/ui-logic/analytics/GesCloudAnalytics";
 import type { AccessTokenItem } from "@ext/enterpriseCommon/components/accessTokens/types/AccessTokensComponentTypes";
+import RepositoryAlreadyExistsError from "@ext/enterpriseCommon/logic/Catalog/RepositoryAlreadyExistsError";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import httpCause from "@ext/errorHandlers/logic/httpCause";
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
@@ -25,6 +32,7 @@ import type { WidgetDocument, WidgetPayload } from "@ext/workspace/layout/widget
 import { validWidgetDocument } from "@ext/workspace/layout/widgetDocuments";
 import { isWidgetHash, isWidgetId, isWidgetResourceName } from "@ext/workspace/layout/widgetFiles";
 import type { WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
+import type { HttpFetchOptions } from "../../../apps/tauri/src/window/commands";
 import type { ResourcesSettings } from "../enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import type { Settings } from "../enterprise/types/EnterpriseAdmin";
 import type { UserCatalogPropsSet } from "../enterpriseCommon/logic/user/UserCatalogProps";
@@ -46,6 +54,32 @@ interface GetMembersResponse {
 	members: GesCloudMember[];
 }
 
+type StaticSiteJobKind = "build" | "unpublish" | "indexing";
+type StaticSiteEventType = "published" | "republished" | "unpublished" | "indexing_enabled" | "indexing_disabled";
+
+export interface StaticSiteEventRecord {
+	id: string;
+	type: StaticSiteEventType;
+	branch: string | null;
+	/** `null` when the user who triggered the change is gone or unknown. */
+	actor: { name: string; email: string } | null;
+	createdAt: string;
+}
+
+/** A site of the catalog, a section or an article. */
+export interface StaticSiteState {
+	/** The path in the repository: `""` for the catalog, a section's folder or an article's `.md` file. */
+	scopePath: string;
+	/** `null` until a build succeeds. */
+	url: string | null;
+	branch: string;
+	searchIndexing: boolean;
+	/** `cancelRequested` while a running build waits for its launcher to stop. */
+	activeBuild: { kind: StaticSiteJobKind; cancelRequested: boolean } | null;
+	/** The last finished build failed; the site, if published, still shows its last build. */
+	lastFailure: { kind: StaticSiteJobKind; errorCode: string | null; finishedAt: string } | null;
+}
+
 export type GesCloudInviteWorkspaceRole = "reader" | "editor";
 export type GesCloudInviteMembershipRole = "admin" | "member";
 
@@ -58,6 +92,7 @@ export type InviteMemberErrorReason =
 	| "AdminRequiresEditorRole"
 	| "AdminRequiresOwner"
 	| "EditorRoleRequiresWorkspaceEditor"
+	| "AlreadyMember"
 	| "AlreadyInvited"
 	| "UnknownError";
 
@@ -198,6 +233,27 @@ export type OrganizationListItem =
 			organizationInfo: { id: string; name: string; redirectUrl: string; apiUrl: string };
 			redirectUrl: string;
 	  };
+
+export class OwnedOrganizationsLimitError extends GesError {
+	constructor(
+		readonly limit?: number,
+		options?: { cause?: unknown },
+	) {
+		super("owned-organizations-limit-exceeded", options);
+		this.name = "OwnedOrganizationsLimitError";
+	}
+}
+
+export interface CreateOrganizationResponse {
+	organizationId: string;
+	redirectUrl: string;
+	apiUrl: string;
+}
+
+export interface DeleteOrganizationResponse {
+	organizationId: string;
+	redirectUrl: string;
+}
 
 interface GetUserOrganizationsResponse {
 	organizations: OrganizationListItem[];
@@ -420,13 +476,13 @@ export class GesCloudApi {
 	private readonly _fetchMode: "desktop" | "web" = "web";
 
 	static async getCloudInstanceUrl(signal?: AbortSignal): Promise<string | undefined> {
+		if (!getConfig().isRelease) return "https://app.dev-cloud.gram.ax/";
+
 		try {
 			const response = await fetch("https://gram.ax/cloud-instance.txt", { signal });
 			if (!response.ok) return;
-
 			const url = (await response.text()).trim();
 			if (!URL.canParse(url)) return;
-
 			return url;
 		} catch {
 			return;
@@ -533,6 +589,114 @@ export class GesCloudApi {
 		return data;
 	}
 
+	async buildStaticSite(
+		resourceId: string,
+		scopePath: string,
+		branch: string,
+		searchIndexing: boolean,
+	): Promise<void> {
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/static-site`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ resourceId, scopePath, branch, searchIndexing }),
+				credentials: "include",
+			}),
+		);
+	}
+
+	async unpublishStaticSite(resourceId: string, scopePath: string): Promise<void> {
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/static-site-unpublish`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ resourceId, scopePath }),
+				credentials: "include",
+			}),
+		);
+	}
+
+	async cancelStaticSiteBuild(resourceId: string, scopePath: string): Promise<void> {
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/static-site/cancel`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ resourceId, scopePath }),
+				credentials: "include",
+			}),
+		);
+	}
+
+	async setStaticSiteSearchIndexing(resourceId: string, scopePath: string, searchIndexing: boolean): Promise<void> {
+		await requestGes("POST", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/static-site-search-indexing`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ resourceId, scopePath, searchIndexing }),
+				credentials: "include",
+			}),
+		);
+	}
+
+	/** The sites of the catalog that are published, or being published or taken down. */
+	async getStaticSites(resourceId: string): Promise<StaticSiteState[]> {
+		const res = await requestGes("GET", () =>
+			this._fetch(
+				`${this._gesCloudUrl}/enterprise-cloud/catalog/static-sites?resourceId=${encodeURIComponent(resourceId)}`,
+				{ credentials: "include" },
+			),
+		);
+		return res.json();
+	}
+
+	/** The latest events first. */
+	async getStaticSiteEvents(resourceId: string, scopePath: string): Promise<StaticSiteEventRecord[]> {
+		const query = new URLSearchParams({ resourceId, scopePath });
+		const res = await requestGes("GET", () =>
+			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/static-site-events?${query}`, {
+				credentials: "include",
+			}),
+		);
+		return res.json();
+	}
+
+	/** `null` when the site is not published or cannot be copied. */
+	async getStaticSiteCopy(siteId: string): Promise<StaticSiteCopy | null> {
+		const query = new URLSearchParams({ siteId });
+		const res = await requestGes(
+			"GET",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/static-site-copy?${query}`, {
+					credentials: "include",
+				}),
+			[404],
+		);
+		if (res.status === 404) return null;
+		return res.json();
+	}
+
+	/** The files of a published site as a tar stream. */
+	async getStaticSiteCopyArchive(siteId: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+		const query = new URLSearchParams({ siteId });
+		const res = await requestGes("GET", () =>
+			this._fetch(
+				`${this._gesCloudUrl}/enterprise-cloud/catalog/static-site-copy-archive?${query}`,
+				{ credentials: "include", signal },
+				{ timeout: { type: "off" } },
+			),
+		);
+		if (!res.body) throw new Error("Static site copy archive response has no body");
+		return res.body;
+	}
+
 	async getAvailableCatalogs(): Promise<AvailableCatalog[]> {
 		const res = await requestGes("GET", () =>
 			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/available`, {
@@ -543,6 +707,28 @@ export class GesCloudApi {
 
 		const data: AvailableCatalogsResponse = await res.json();
 		return data.catalogs ?? [];
+	}
+
+	async checkCatalogTitle(title: string, excludeRepos: string[]): Promise<CatalogTitleCheckResult> {
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/catalog/check-title`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ title, excludeRepos }),
+					credentials: "include",
+					signal: AbortSignal.timeout(AVAILABLE_CATALOGS_TIMEOUT_MS),
+				}),
+			[404],
+		);
+		if (res.status === 404) return { supported: false };
+		const data: unknown = await res.json().catch((cause) => {
+			throw new GesError("malformed", { cause });
+		});
+		if (!data || typeof data !== "object" || typeof (data as { taken?: unknown }).taken !== "boolean")
+			throw new GesError("malformed");
+		return { taken: (data as { taken: boolean }).taken };
 	}
 
 	async getCatalogLogo(repo: string, theme: Theme): Promise<Blob | null> {
@@ -1138,6 +1324,29 @@ export class GesCloudApi {
 		return data.organizations;
 	}
 
+	async createOrganization(name: string): Promise<CreateOrganizationResponse> {
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/user/organizations/create`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ name }),
+					credentials: "include",
+				}),
+			[403],
+		);
+		if (res.status === 403) {
+			const body = (await res.json().catch(() => null)) as { reason?: string; limit?: unknown } | null;
+			if (body?.reason === "OwnedOrganizationsLimitExceeded") {
+				const limit = typeof body.limit === "number" ? body.limit : undefined;
+				throw new OwnedOrganizationsLimitError(limit, { cause: httpCause("POST", res) });
+			}
+			throw new GesError(gesErrorCodeByStatus(res.status), { cause: httpCause("POST", res) });
+		}
+		return res.json() as Promise<CreateOrganizationResponse>;
+	}
+
 	async getOrganization(): Promise<Organization> {
 		const res = await requestGes("GET", () =>
 			this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/get`, {
@@ -1160,6 +1369,21 @@ export class GesCloudApi {
 				credentials: "include",
 			}),
 		);
+	}
+
+	async deleteOrganization(): Promise<DeleteOrganizationResponse> {
+		const res = await requestGes(
+			"POST",
+			() =>
+				this._fetch(`${this._gesCloudUrl}/enterprise-cloud/organization/delete`, {
+					method: "POST",
+					credentials: "include",
+				}),
+			[409],
+		);
+		if (res.status === 409)
+			throw new GesError(await gesErrorCodeByResponse(res), { cause: httpCause("POST", res) });
+		return res.json() as Promise<DeleteOrganizationResponse>;
 	}
 
 	async updateMember(payload: {
@@ -1217,10 +1441,7 @@ export class GesCloudApi {
 				throw new DefaultError(t("enterprise.init-repo.forbidden"), httpCause("POST", res), {
 					titleTemplate: { key: "enterprise.init-repo.forbidden-title", values: {} },
 				});
-			if (res.status === 409)
-				throw new DefaultError(t("enterprise.init-repo.already-exists"), httpCause("POST", res), {
-					titleTemplate: { key: "enterprise.init-repo.already-exists-title", values: {} },
-				});
+			if (res.status === 409) throw new RepositoryAlreadyExistsError(httpCause("POST", res));
 			if (await isGitMaintenance(res)) throw gitMaintenanceError("POST", res);
 
 			return res.ok;
@@ -1242,6 +1463,17 @@ export class GesCloudApi {
 
 		const data: Partial<Settings> = await res.json();
 		return data;
+	}
+
+	async getRepositoryResource(resourceId: string): Promise<ResourcesSettings> {
+		const res = await requestGes("GET", () =>
+			this._fetch(
+				`${this._gesCloudUrl}/enterprise-cloud/organization/repositories/getOne?resourceId=${encodeURIComponent(resourceId)}`,
+				{ credentials: "include" },
+			),
+		);
+
+		return res.json();
 	}
 
 	async getGitResources(): Promise<string[]> {
@@ -1401,13 +1633,13 @@ export class GesCloudApi {
 		return `${this._gesCloudUrl}/enterprise-cloud/sso/logout`;
 	}
 
-	private _fetch(url: string, options?: RequestInit): Promise<Response> {
+	private _fetch(url: string, options?: RequestInit, httpOptions?: HttpFetchOptions): Promise<Response> {
 		// Bodies and query strings carry emails, codes and requisites — only method, path and status are logged.
 		return traced("ges-cloud-request", { level: Level.Important, omitArgs: true, omitResult: true }, async () => {
 			span()?.setAttributes({ method: options?.method ?? "GET", path: new URL(url).pathname });
 			const res =
 				this._fetchMode === "desktop"
-					? await resolveModule("httpFetch")(url, options)
+					? await resolveModule("httpFetch")(url, options, httpOptions)
 					: await fetch(url, options);
 			span()?.setAttribute("status", res.status);
 			return res;

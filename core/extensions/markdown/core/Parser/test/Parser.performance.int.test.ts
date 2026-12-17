@@ -4,7 +4,6 @@ import type NodeTransformerFunc from "@ext/markdown/core/edit/logic/Prosemirror/
 import type TokenTransformerFunc from "@ext/markdown/core/edit/logic/Prosemirror/TokenTransformerFunc";
 import { getTokens } from "@ext/markdown/core/edit/logic/Prosemirror/tokens";
 import { Transformer } from "@ext/markdown/core/edit/logic/Prosemirror/transformer";
-import editTreeToRenderTree from "@ext/markdown/core/Parser/EditTreeToRenderTree";
 import MdParser from "@ext/markdown/core/Parser/MdParser/MdParser";
 import type PrivateParserContext from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
 import { createPrivateParserContext } from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
@@ -23,8 +22,8 @@ import inlineImageTokenTransformer from "@ext/markdown/elements/inlineImage/edit
 import inlinePropertyTokenTransformer from "@ext/markdown/elements/inlineProperty/edit/logic/inlinePropertyTokenTransformer";
 import tableTokenTransformer from "@ext/markdown/elements/table/logic/tableTokenTransformer";
 import type { JSONContent } from "@tiptap/core";
-import testData from "./EditTreeToRenderTreeTestData.json";
 import { getParserTestData } from "./getParserTestData";
+import testData from "./longTree.json";
 
 jest.mock("react", () => ({
 	...jest.requireActual("react"),
@@ -33,7 +32,6 @@ jest.mock("react", () => ({
 
 const WARMUP_RUNS = 1;
 const MEASURED_RUNS = 5;
-const EDIT_TREE_TO_RENDER_TREE_BUDGET_MS = 100;
 const FULL_PARSE_BUDGET_MS = 1_000;
 const GET_HTML_BUDGET_MS = 1_000;
 const TRANSFORM_TREE_BUDGET_MS = 500;
@@ -50,8 +48,6 @@ const FROM_MARKDOWN_TOKEN_COUNT = 5_000;
 const PREPARSE_PARAGRAPH_COUNT = 5_000;
 const PREPARSE_BUDGET_MS = 500;
 const TOKENIZE_BUDGET_MS = 500;
-const MD_COMPONENT_NODE_COUNT = 5_000;
-const MD_COMPONENT_TRANSFORM_BUDGET_MS = 500;
 const PRE_TRANSFORM_BUDGET_MS = 500;
 
 interface BenchmarkResult {
@@ -59,7 +55,7 @@ interface BenchmarkResult {
 	p95Ms: number;
 }
 
-const editTree = testData.editTree as JSONContent;
+const tree = testData.tree as JSONContent;
 
 describe("MarkdownParser performance", () => {
 	jest.setTimeout(120_000);
@@ -73,7 +69,7 @@ describe("MarkdownParser performance", () => {
 
 	beforeAll(async () => {
 		const formatter = new MarkdownFormatter();
-		markdown = await formatter.render(structuredClone(editTree));
+		markdown = await formatter.render(structuredClone(tree));
 		parserData = await getParserTestData();
 		privateContext = createPrivateParserContext(parserData.parseContext);
 		const tags = getTagElementRenderModels(privateContext);
@@ -95,17 +91,6 @@ describe("MarkdownParser performance", () => {
 			quizTokensTransformer,
 		];
 		tokenTransformer = new Transformer(schemes, [], tokenTransformers, privateContext, getSchema());
-	});
-
-	test("converts a long edit tree within the regression budget", () => {
-		const trees = Array.from({ length: WARMUP_RUNS + MEASURED_RUNS }, () => structuredClone(editTree));
-		let treeIndex = 0;
-		const result = benchmarkSync(() => {
-			editTreeToRenderTree(trees[treeIndex++], getSchema());
-		});
-
-		writeResult("edit-tree-to-render-tree", result);
-		expect(result.p95Ms).toBeLessThan(EDIT_TREE_TO_RENDER_TREE_BUDGET_MS);
 	});
 
 	test("parses a long article within the regression budget", async () => {
@@ -186,10 +171,10 @@ describe("MarkdownParser performance", () => {
 		expect(result.p95Ms).toBeLessThan(TOKENIZE_BUDGET_MS);
 	});
 
-	test("transforms a long edit tree within the regression budget", async () => {
+	test("transforms a long article tree within the regression budget", async () => {
 		const noOpTransformer: NodeTransformerFunc = async (node) => ({ isSet: false, value: node });
 		const transformer = new Transformer({}, [noOpTransformer], [], undefined as PrivateParserContext, getSchema());
-		const trees = Array.from({ length: WARMUP_RUNS + MEASURED_RUNS }, () => structuredClone(editTree));
+		const trees = Array.from({ length: WARMUP_RUNS + MEASURED_RUNS }, () => structuredClone(tree));
 		let treeIndex = 0;
 		const result = await benchmarkAsync(async () => {
 			await transformer.transformTree(trees[treeIndex++], null, null, 0);
@@ -197,30 +182,6 @@ describe("MarkdownParser performance", () => {
 
 		writeResult("transform-tree", result);
 		expect(result.p95Ms).toBeLessThan(TRANSFORM_TREE_BUDGET_MS);
-	});
-
-	test("walks a large tree without Markdown components within the regression budget", async () => {
-		const transformer = new Transformer({}, [], [], privateContext, getSchema());
-		const trees = Array.from({ length: WARMUP_RUNS + MEASURED_RUNS }, () => createPlainEditTree());
-		let treeIndex = 0;
-		const result = await benchmarkAsync(async () => {
-			await transformer.transformMdComponents(trees[treeIndex++], async () => []);
-		});
-
-		writeResult("transform-md-components-plain", result);
-		expect(result.p95Ms).toBeLessThan(MD_COMPONENT_TRANSFORM_BUDGET_MS);
-	});
-
-	test("renders many Markdown components within the regression budget", async () => {
-		const transformer = new Transformer({}, [], [], privateContext, getSchema());
-		const trees = Array.from({ length: WARMUP_RUNS + MEASURED_RUNS }, () => createMdComponentEditTree());
-		let treeIndex = 0;
-		const result = await benchmarkAsync(async () => {
-			await transformer.transformMdComponents(trees[treeIndex++], async (content) => content);
-		});
-
-		writeResult("transform-md-components-many", result);
-		expect(result.p95Ms).toBeLessThan(MD_COMPONENT_TRANSFORM_BUDGET_MS);
 	});
 
 	test("transforms tokens from a long article within the regression budget", () => {
@@ -330,7 +291,7 @@ describe("MarkdownParser performance", () => {
 	test("renders HTML from a parsed long article within the regression budget", async () => {
 		const parsed = await parserData.parser.parse(markdown, parserData.parseContext, "requestURL.com");
 		const result = benchmarkSync(() => {
-			parserData.parser.getHtml(parsed.renderTree, parserData.parseContext, "requestURL.com");
+			parserData.parser.getHtml(parsed.tree, parserData.parseContext, "requestURL.com");
 		});
 
 		writeResult("get-html", result);
@@ -385,27 +346,6 @@ function createParagraphTokens(count: number): Array<Record<string, unknown>> {
 		{ type: "text", content: `Text ${index}` },
 		{ type: "paragraph_close" },
 	]).flat();
-}
-
-function createPlainEditTree(): JSONContent {
-	return {
-		type: "doc",
-		content: Array.from({ length: MD_COMPONENT_NODE_COUNT }, (_, index) => ({
-			type: "paragraph",
-			content: [{ type: "text", text: `Text ${index}` }],
-		})),
-	};
-}
-
-function createMdComponentEditTree(): JSONContent {
-	return {
-		type: "doc",
-		content: Array.from({ length: MD_COMPONENT_NODE_COUNT }, (_, index) => ({
-			type: "text",
-			text: `Inline ${index}`,
-			marks: [{ type: "inlineMd" }],
-		})),
-	};
 }
 
 function benchmarkSync(run: () => void): BenchmarkResult {

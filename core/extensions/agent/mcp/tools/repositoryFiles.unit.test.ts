@@ -51,7 +51,10 @@ const catalog = {
 	findItemByItemPath: (path: Path) => (ITEMS.includes(path.value) ? { ref: { path } } : null),
 	getRootCategoryPath: () => new Path("docs"),
 	getRootCategory: () => ({ ref: { path: new Path("docs/_index.md") } }),
-	customProviders: { agentResourcesProvider: { getSkillArticleByPath: async () => null } },
+	customProviders: {
+		agentResourcesProvider: { getSkillArticleByPath: async () => null },
+		fragmentProvider: { findArticleByPath: () => undefined },
+	},
 };
 
 const createContext = (input: unknown, fileHandles = new AgentFileHandler()) =>

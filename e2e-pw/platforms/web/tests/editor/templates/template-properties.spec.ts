@@ -33,7 +33,7 @@ catalogTest("edits a variable defined by the template owner", async ({ sharedPag
 					title: { en: "Template owner" },
 					resolve: async (type, id) => {
 						const article =
-							type === "template" ? owner.customProviders.templateProvider.getArticle(id) : null;
+							type === "template" ? await owner.customProviders.templateProvider.getArticle(id) : null;
 						return article ? { article, owner } : null;
 					},
 				});

@@ -14,6 +14,7 @@ import {
 	type GesCloudSubscription,
 } from "@ext/enterprise-cloud/GesCloudApi";
 import t from "@ext/localization/locale/translate";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 import { Button } from "@ui-kit/Button";
 import { getCoreRowModel, getFilteredRowModel, type Row, useReactTable } from "@ui-kit/DataTable";
 import { Skeleton } from "@ui-kit/Skeleton";
@@ -30,7 +31,6 @@ import { TableComponent } from "../../../../../enterprise/components/admin/ui-ki
 import { TableToolbar } from "../../../../../enterprise/components/admin/ui-kit/table/TableToolbar";
 import type { PurchaseSeatPayModal } from "../../../payModals/PurchaseSeatPayModal";
 import { SubscriptionInactiveAlert } from "../../../SubscriptionInactiveAlert/SubscriptionInactiveAlert";
-import { OrganizationSettingsEmptyState } from "../../components/OrganizationSettingsEmptyState";
 import { RefreshDataButton } from "../../components/RefreshDataButton";
 import { StickyHeader } from "../../components/StickyHeader";
 import { EditMemberCard } from "../components/EditMemberCard";
@@ -292,7 +292,7 @@ const GesCloudUsersContent = ({ subscription, refreshSubscription }: GesCloudUse
 			{isOnlyCurrentUser && !loadError ? (
 				<>
 					<StickyHeader title={t("enterprise-cloud.org-settings.pages.users")} />
-					<OrganizationSettingsEmptyState
+					<SettingsEmptyState
 						action={{
 							label: t("enterprise-cloud.org-settings.users.invite-colleagues"),
 							onClick: inviteSheet.open,
@@ -339,7 +339,7 @@ const GesCloudUsersContent = ({ subscription, refreshSubscription }: GesCloudUse
 									<TableToolbar
 										input={
 											<TableToolbarTextInput
-												onChange={handleFilterChange}
+												onChange={(event) => handleFilterChange(event.target.value)}
 												placeholder={t("enterprise-cloud.org-settings.users.placeholder")}
 												value={searchQuery}
 											/>
@@ -370,7 +370,7 @@ const GesCloudUsersContent = ({ subscription, refreshSubscription }: GesCloudUse
 										columns={columns}
 										emptyState={
 											isEmptySearch ? (
-												<OrganizationSettingsEmptyState
+												<SettingsEmptyState
 													description={t(
 														"enterprise-cloud.org-settings.users.empty-search.description",
 														{

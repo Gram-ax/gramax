@@ -22,9 +22,11 @@ export const emailKey = (email: string) => email.toLowerCase();
 
 export const mapSsoToUserMember = (x: searchUserInfo, usersByValue: Map<string, UserMember>): UserMember => {
 	const user = usersByValue.get(emailKey(x.email));
+	const trimmedName = x.name?.trim() ?? "";
+	const normalizedName = trimmedName.toLowerCase() === emailKey(x.email) ? "" : trimmedName;
 	return {
 		value: user?.value ?? x.email,
-		name: x.name,
+		name: normalizedName,
 		isEditor: user?.isEditor,
 		isWorkspaceOwner: user?.isWorkspaceOwner,
 		isSso: true,
@@ -68,6 +70,7 @@ export interface GroupMember extends MemberBase {
 	isSystem: boolean;
 	source: GroupSource;
 	isArchived?: boolean;
+	pendingCreation?: true;
 }
 
 export interface UserMember extends MemberBase {
@@ -123,7 +126,7 @@ export interface MemberAggregate {
 	users: UserMember[];
 	guests: GuestMember[];
 	editors: UserMember[];
-	editorsCount: number;
+	editorLimit: { count: number; unlimited: boolean };
 	repoById: Map<string, GesRepo>;
 	usersByValue: Map<string, UserMember>;
 	guestsByValue: Map<string, GuestMember>;

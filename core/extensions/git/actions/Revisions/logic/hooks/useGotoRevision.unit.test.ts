@@ -9,6 +9,7 @@ const mockRouter = { path: "/gx/catalog/article", pushPath: jest.fn() };
 const mockPage = { catalogName: "catalog", articlePath: "catalog/article.md" };
 const mockEditor = { isDestroyed: false, view: {} };
 const mockStopVideoUploadsForRevision = jest.fn();
+const mockDisableLiveDiff = jest.fn();
 let mockAttached = false;
 
 jest.mock("@core-ui/hooks/useApi", () => ({
@@ -26,7 +27,7 @@ jest.mock("@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider", () => 
 		selector({ data: { ref: { path: mockPage.articlePath } } }),
 }));
 jest.mock("@ext/git/core/Diff/logic/live/liveDiffStore", () => ({
-	disableLiveDiff: jest.fn(),
+	disableLiveDiff: (...args: unknown[]) => mockDisableLiveDiff(...args),
 	useLiveDiffAttached: () => mockAttached,
 }));
 jest.mock("@core-ui/stores/EditorStore", () => ({ getEditorStore: () => ({ editor: mockEditor }) }));
@@ -40,7 +41,9 @@ const lastDeferOpts = () => mockDeferOpts[mockDeferOpts.length - 1];
 describe("useGotoRevision", () => {
 	beforeEach(() => {
 		mockDeferOpts.length = 0;
+		mockRouter.path = "/gx/catalog/article";
 		mockRouter.pushPath.mockClear();
+		mockDisableLiveDiff.mockClear();
 		mockStopVideoUploadsForRevision.mockClear();
 		mockPage.catalogName = "catalog";
 		mockPage.articlePath = "catalog/article.md";
@@ -81,6 +84,25 @@ describe("useGotoRevision", () => {
 		act(() => void result.current("head"));
 		act(() => lastDeferOpts().onDone("gx/catalog/other"));
 
+		expect(mockDisableLiveDiff).toHaveBeenCalledWith(mockRouter);
+		expect(opening()).toBeNull();
+	});
+
+	it("navigates to live pathname instead of disableLiveDiff when exiting a catalog revision in markdown mode", () => {
+		mockAttached = true;
+		mockRouter.path = "/gx/catalog:commit-c1/article";
+		mockPage.catalogName = "catalog:commit-c1";
+		const { result, rerender } = renderHook(() => useGotoRevision());
+
+		act(() => void result.current("HEAD"));
+		act(() => lastDeferOpts().onDone("gx/catalog/article"));
+
+		expect(mockDisableLiveDiff).not.toHaveBeenCalled();
+		expect(mockRouter.pushPath).toHaveBeenCalledWith("gx/catalog/article");
+		expect(opening()).toBe("HEAD");
+
+		mockPage.catalogName = "catalog";
+		rerender();
 		expect(opening()).toBeNull();
 	});
 

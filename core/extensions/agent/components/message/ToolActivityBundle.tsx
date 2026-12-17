@@ -208,11 +208,17 @@ const ToolPairCard = ({
 					<Icon className="h-4 w-4" icon={toolIcon} />
 				</span>
 
-				<TextOverflowTooltip className={cn("min-w-0 flex-1 truncate text-sm", "text-muted-foreground")}>
+				<TextOverflowTooltip
+					className={cn(
+						"min-w-0 flex-1 truncate text-sm",
+						"text-muted-foreground",
+						isPending && "animate-pulse motion-reduce:animate-none",
+					)}
+				>
 					{label}
 				</TextOverflowTooltip>
 
-				<ToolStatusIcons isError={isError} isPending={isPending} showCheck={showCheck} />
+				<ToolStatusIcons isError={isError} showCheck={showCheck} />
 			</div>
 		);
 	}
@@ -224,7 +230,7 @@ const ToolPairCard = ({
 					<span className="grid h-4 w-4 shrink-0 place-content-center place-items-center text-muted-foreground [&>*]:[grid-area:1/1]">
 						<span
 							className={cn(
-								"transition-[opacity,transform] duration-150",
+								"transition-[opacity,scale] duration-150",
 								open
 									? "scale-75 opacity-0"
 									: "scale-100 opacity-100 group-hover:scale-75 group-hover:opacity-0",
@@ -234,7 +240,7 @@ const ToolPairCard = ({
 						</span>
 						<Icon
 							className={cn(
-								"h-4 w-4 transition-[opacity,transform] duration-150",
+								"h-4 w-4 transition-[opacity,scale,rotate] duration-150",
 								open
 									? "rotate-90 scale-100 opacity-100"
 									: "scale-75 opacity-0 group-hover:scale-100 group-hover:opacity-100",
@@ -243,11 +249,17 @@ const ToolPairCard = ({
 						/>
 					</span>
 
-					<TextOverflowTooltip className={cn("min-w-0 flex-1 truncate text-sm", "text-muted-foreground")}>
+					<TextOverflowTooltip
+						className={cn(
+							"min-w-0 flex-1 truncate text-sm",
+							"text-muted-foreground",
+							isPending && "animate-pulse motion-reduce:animate-none",
+						)}
+					>
 						{label}
 					</TextOverflowTooltip>
 
-					<ToolStatusIcons isError={isError} isPending={isPending} showCheck={showCheck} />
+					<ToolStatusIcons isError={isError} showCheck={showCheck} />
 				</div>
 			</CollapsibleTrigger>
 

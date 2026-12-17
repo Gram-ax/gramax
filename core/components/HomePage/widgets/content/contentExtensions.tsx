@@ -24,12 +24,17 @@ const withCorrectHref = (extension: ReturnType<typeof getExtensions>[number]) =>
 		: extension;
 
 // The article's complete extension registry; only its document shell and links differ.
-export const contentExtensions = [
+const contentExtensions = [
 	...getExtensions({ includeResources: true }).map(withCorrectHref),
 	ScaleExtension,
 	Comment,
 	Document,
 ];
+
+// Keep resource nodes in the schema so existing widgets still open with uploads disabled.
+const resourceUploadExtensions = new Set(["fileHandler", "copyMsO"]);
+export const getContentExtensions = (allowResources: boolean) =>
+	allowResources ? contentExtensions : contentExtensions.filter(({ name }) => !resourceUploadExtensions.has(name));
 
 // A picture or a video that ends the block leaves nowhere to put the cursor after it.
 export const trailingParagraph = TrailingNode.configure({ node: "paragraph", notAfter: ["paragraph"] });

@@ -7,6 +7,7 @@ use crate::shared::commands::*;
 pub fn generate_handler<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 	builder.invoke_handler(generate_handler![
 		read_env,
+		total_memory,
 		quit,
 		get_user_language,
 		http_listen_once,
@@ -25,9 +26,13 @@ pub fn generate_handler<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 		#[cfg(desktop)]
 		open_directory,
 		#[cfg(desktop)]
-		open_in_explorer,
+		open_in_default_app,
+		#[cfg(desktop)]
+		show_in_folder,
 		#[cfg(desktop)]
 		collect_logs,
+		#[cfg(desktop)]
+		read_logs,
 		#[cfg(desktop)]
 		open_window_with_url,
 		#[cfg(desktop)]
@@ -62,8 +67,6 @@ pub fn generate_handler<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 		crate::platform::print::choose_pdf_destination,
 		#[cfg(any(target_os = "macos", target_os = "windows"))]
 		crate::platform::print::save_pdf,
-		#[cfg(any(target_os = "macos", target_os = "windows"))]
-		crate::platform::print::show_in_folder,
 		set_badge,
 		set_otel_level
 	])

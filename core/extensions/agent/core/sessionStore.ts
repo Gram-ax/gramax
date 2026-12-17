@@ -2,6 +2,7 @@ import assert from "assert";
 import type { AgentDraftSnapshot } from "../components/types/chat";
 import { agentLlmConfig } from "../llm/agentLlmConfig";
 import { AgentFileHandler } from "../mcp/parser/agentFileHandler";
+import type { DocumentRevisionStore } from "../mcp/utils/documentRevision";
 import { agentConfig } from "./agentConfig";
 import type { AgentFileStore } from "./agentFileStore";
 import type { AgentEvent } from "./events";
@@ -82,7 +83,8 @@ export class AgentSessionStore {
 
 	async saveDraft(id: string, draft: AgentDraftSnapshot): Promise<void> {
 		if (!this._persistent) return;
-		const empty = !draft.text.trim() && !draft.selectedSkillName && !draft.attachments?.length;
+		const empty =
+			!draft.text.trim() && !draft.selectedSkillName && !draft.attachments?.length && !draft.quote?.text?.trim();
 		if (empty) {
 			await this._fileStore.deletePath(this._getDraftFilePath(id));
 			return;
@@ -136,9 +138,15 @@ export class AgentSessionStore {
 	}
 
 	async create(): Promise<AgentSession> {
-		const id = this._persistent
-			? `session-${new Date().toISOString().replace(/[-T:]/g, ".")}`
-			: `session-${crypto.randomUUID()}`;
+		let id: string;
+		if (this._persistent) {
+			let timestamp = Date.now();
+			do {
+				id = `session-${new Date(timestamp++).toISOString().replace(/[-T:]/g, ".")}`;
+			} while (this._sessions.has(id));
+		} else {
+			id = `session-${crypto.randomUUID()}`;
+		}
 		const session = new AgentSession(id, "");
 		this._sessions.set(id, session);
 		await this._save(id);
@@ -189,6 +197,10 @@ export class AgentSessionStore {
 
 	fileHandles(id: string | undefined): AgentFileHandler | undefined {
 		return id ? this._sessions.get(id)?.fileHandles : undefined;
+	}
+
+	documentRevisions(id: string | undefined): DocumentRevisionStore | undefined {
+		return id ? this._sessions.get(id)?.documentRevisions : undefined;
 	}
 
 	async list(): Promise<ReturnType<AgentSession["toSnapshot"]>[]> {

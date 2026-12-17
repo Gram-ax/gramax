@@ -1,7 +1,6 @@
 import { MinimizedArticleStyled } from "@components/Article/MiniArticle";
 import ArticleContextWrapper from "@core-ui/ScopedContextWrapper/ArticleContextWrapper";
 import { DiffLinePopoverHeader, DiscardButton } from "@ext/git/core/Diff/components/DiffLine/DiffLinePopover";
-import DiffPreviewCollapse from "@ext/git/core/Diff/components/DiffPreviewCollapse";
 import { DIFF_PREVIEW_CLASS } from "@ext/git/core/Diff/components/diffPreviewClass";
 import attributeRows from "@ext/git/core/Diff/logic/attributeRows";
 import { resolveCompareOptions } from "@ext/git/core/Diff/logic/canonicalChanges";
@@ -66,7 +65,6 @@ const ProsemirrorDiffLineContent = (props: ProsemirrorDiffLineContentProps) => {
 		{
 			extensions: [
 				...extensions,
-				DiffPreviewCollapse,
 				DiffExtension.configure({
 					...resolveCompareOptions(),
 					baseline: newContent,

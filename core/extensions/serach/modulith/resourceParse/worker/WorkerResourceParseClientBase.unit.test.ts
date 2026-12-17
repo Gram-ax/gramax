@@ -38,36 +38,24 @@ describe("WorkerResourceParseClientBase", () => {
 		expect(client.posted[0].transfer).toEqual([]);
 	});
 
+	it("sends its memory limit with every request", async () => {
+		const client = new ImmediateResourceParseClient(200 * 1024 * 1024);
+
+		await client.parseResource("article" as never, "report.pdf", "pdf", Buffer.from(new ArrayBuffer(16)));
+
+		expect(client.posted[0].message.maxMemoryBytes).toBe(200 * 1024 * 1024);
+	});
+
 	const parseTimes = async (client: ImmediateResourceParseClient, times: number) => {
 		for (let i = 0; i < times; i++) {
 			await client.parseResource("article" as never, "report.pdf", "pdf", Buffer.from(new ArrayBuffer(16)));
 		}
 	};
 
-	it("replaces a worker after twenty tasks by default", async () => {
+	it("keeps one worker for a whole run by default: every fresh worker is a chance for a failed parse", async () => {
 		const client = new ImmediateResourceParseClient();
 
 		await parseTimes(client, 21);
-
-		expect(client.workersCreated).toBe(2);
-	});
-
-	const unlimited = { idleTimeoutMs: Number.POSITIVE_INFINITY, maxTasks: Number.POSITIVE_INFINITY };
-
-	it("keeps one worker when a platform lifts the task limit", async () => {
-		const client = new ImmediateResourceParseClient(unlimited);
-
-		await parseTimes(client, 21);
-
-		expect(client.workersCreated).toBe(1);
-	});
-
-	it("keeps an idle worker when a platform lifts the idle timeout", async () => {
-		const client = new ImmediateResourceParseClient(unlimited);
-
-		await parseTimes(client, 1);
-		await new Promise((resolve) => setTimeout(resolve, 20));
-		await parseTimes(client, 1);
 
 		expect(client.workersCreated).toBe(1);
 	});

@@ -134,8 +134,9 @@ const DraggableWidget = ({ widget, place, isDrawn }: DraggableWidgetProps) => {
 	const widgetEdit = useWidgetEdit(widget);
 	const isShared = widget.shared === true;
 	const edit = isShared ? undefined : widgetEdit;
+	const canDrag = editMode && !(widget.widget === "content" && edit?.selected);
 	const { attributes, listeners, setNodeRef, isDragging } = useHomeItemDrag(widgetId(widget.id), {
-		disabled: !editMode,
+		disabled: !canDrag,
 	});
 	const setRefs = useCallback(
 		(node: HTMLElement | null) => {
@@ -152,21 +153,21 @@ const DraggableWidget = ({ widget, place, isDrawn }: DraggableWidgetProps) => {
 				aria-label={getWidgetLabel(widget)}
 				className={cn(
 					"relative rounded-xl",
-					editMode && "touch-none cursor-grab",
+					canDrag && "touch-none cursor-grab",
 					editMode && edit?.selected && "ring-2 ring-accent",
 					editMode && edit?.error && "ring-2 ring-status-error",
 				)}
 				data-widget-id={widget.id}
 				ref={setRefs}
 				style={{ ...place, opacity: isDragging ? 0.35 : 1 }}
-				{...(editMode
+				{...(canDrag
 					? {
 							...attributes,
 							...listeners,
-							...(isShared ? {} : { onClick: () => selectWidget(widget.id) }),
 							onDragStartCapture: preventNativeDrag,
 						}
 					: {})}
+				{...(editMode && !isShared ? { onClick: () => selectWidget(widget.id) } : {})}
 			>
 				<div className="h-full">
 					<WidgetContent edit={editMode ? edit : undefined} widget={widget} />

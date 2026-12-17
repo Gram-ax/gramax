@@ -1,29 +1,6 @@
-import Icon from "@components/Atoms/Icon";
-import { css } from "@emotion/react";
-import styled from "@emotion/styled";
+import { cn } from "@core-ui/utils/cn";
+import { Icon } from "@ui-kit/Icon";
 import type { ReactNode } from "react";
-
-const Wrapper = styled.span<{ changeColorOnHover?: boolean }>`
-	background: var(--merge-branch-code-bg);
-	color: var(--merge-branch-code-text);
-	font-weight: 400;
-	padding: 0 2px;
-	border-radius: var(--radius-x-small);
-	font-size: 12px;
-	line-height: 16px;
-
-	> i {
-		margin-right: 2px;
-	}
-
-	${({ changeColorOnHover }) =>
-		changeColorOnHover &&
-		css`
-			:hover {
-				background: var(--merge-branch-code-bg-hover);
-			}
-		`}
-`;
 
 interface FormattedBranchProps {
 	name: ReactNode;
@@ -34,10 +11,15 @@ const FormattedBranch = (props: FormattedBranchProps) => {
 	const { name, changeColorOnHover = false } = props;
 
 	return (
-		<Wrapper changeColorOnHover={changeColorOnHover}>
-			<Icon code="git-branch" strokeWidth={"2.5px"} style={{ lineHeight: "normal" }} />
+		<span
+			className={cn(
+				"bg-[var(--merge-branch-code-bg)] text-[var(--merge-branch-code-text)] font-normal px-0.5 rounded-xs text-xs [&>svg]:mr-0.5",
+				changeColorOnHover && "hover:bg-[var(--merge-branch-code-bg-hover)]",
+			)}
+		>
+			<Icon icon="git-branch" size="em" />
 			{name}
-		</Wrapper>
+		</span>
 	);
 };
 

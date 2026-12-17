@@ -21,11 +21,11 @@ const itemClassName = (value: number, props: ScaleButtonsProps) => {
 	return cn(
 		"h-9 min-w-9 flex-1 px-2 tabular-nums",
 		selected && props.isCorrected === true && "border-status-success-secondary-border bg-status-success-bg",
-		selected && props.isCorrected === false && "border-status-error-border bg-status-error-bg",
+		selected && props.isCorrected === false && "border-status-error-secondary-border bg-status-error-bg",
 		!selected &&
 			props.isCorrected === false &&
 			props.correctValue === value &&
-			"border-status-success-secondary-border",
+			"border-status-success-secondary-border bg-status-success-bg",
 	);
 };
 

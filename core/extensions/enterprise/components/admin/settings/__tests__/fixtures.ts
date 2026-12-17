@@ -52,7 +52,7 @@ export type AggregateDeps = {
 	guests?: GuestMember[];
 	repos?: GesRepo[];
 	editors?: UserMember[];
-	editorsCount?: number;
+	editorLimit?: Partial<MemberAggregate["editorLimit"]>;
 	groupAccesses?: [string, MemberAccess[]][];
 	userAccesses?: [string, MemberAccess[]][];
 	guestAccesses?: [string, MemberAccess[]][];
@@ -67,7 +67,10 @@ export const makeAggregate = (deps: AggregateDeps = {}): MemberAggregate => {
 	const guests = deps.guests ?? [];
 	const repos = deps.repos ?? [];
 	const editors = deps.editors ?? [];
-	const editorsCount = deps.editorsCount ?? (deps.editors ? deps.editors.length : 0);
+	const editorLimit = {
+		count: deps.editorLimit?.count ?? editors.length,
+		unlimited: deps.editorLimit?.unlimited ?? false,
+	};
 	const groupAccesses = new Map(deps.groupAccesses ?? []);
 	const userAccesses = new Map(deps.userAccesses ?? []);
 	const guestAccesses = new Map(deps.guestAccesses ?? []);
@@ -81,7 +84,7 @@ export const makeAggregate = (deps: AggregateDeps = {}): MemberAggregate => {
 		users,
 		guests,
 		editors,
-		editorsCount,
+		editorLimit,
 		repoById: new Map(repos.map((r) => [r.id, r])),
 		usersByValue: new Map(users.map((u) => [emailKey(u.value), u])),
 		guestsByValue: new Map(guests.map((g) => [emailKey(g.value), g])),

@@ -11,8 +11,14 @@ const fileAttrsOf = (types: Record<string, { spec: { attrs?: object } }>) =>
 			.map((attr) => [name, attr] as const),
 	);
 
-/** A video's own file follows the video (`followVideoFiles`); a link names an article, not a file. */
-const FILES_ELSEWHERE: Record<string, string> = { video: "path", link: "resourcePath" };
+/** Video files follow the video. Links, fragments and includes reference articles. DB diagram schemas are shared. */
+const FILES_ELSEWHERE: Record<string, string> = {
+	video: "path",
+	link: "resourcePath",
+	fragment: "path",
+	include: "path",
+	"db-diagram": "src",
+};
 
 const isKnown = (name: string, attr: string) => FILE_ATTRS[name] === attr || FILES_ELSEWHERE[name] === attr;
 

@@ -30,10 +30,17 @@ div#root {
 	border-radius: 3px;
 }
 
-input,
-select {
-	font-family: "Roboto", sans-serif;
-	font-weight: 300;
+/* In a layer: unlayered, `input[data-plain-field]` would outweigh the utilities on a field, `font-normal` among them. */
+@layer base {
+	input,
+	select {
+		font-family: var(--font-sans);
+		font-weight: 300;
+	}
+
+	input[data-plain-field] {
+		font: inherit;
+	}
 }
 
 body {

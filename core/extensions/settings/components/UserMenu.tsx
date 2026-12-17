@@ -14,7 +14,6 @@ import { useEnterpriseSignIn } from "@ext/enterprise/components/SingInOut/SignIn
 import {
 	NotificationsAvatarBadge,
 	NotificationsMenuItem,
-	NotificationsSignInHint,
 } from "@ext/enterprise/notifications/center/components/NotificationsMenu";
 import { GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import t from "@ext/localization/locale/translate";
@@ -167,10 +166,7 @@ const UserMenu = ({
 							</DropdownMenuItem>
 						</>
 					) : (
-						<>
-							<DropdownMenuLabel className="text-sm font-semibold">{t("account")}</DropdownMenuLabel>
-							{canSignIn && <NotificationsSignInHint />}
-						</>
+						<DropdownMenuLabel className="text-sm font-semibold">{t("account")}</DropdownMenuLabel>
 					)}
 					<DropdownMenuSeparator />
 

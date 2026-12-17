@@ -224,10 +224,7 @@ impl<C: Creds> Branch for Repo<'_, C> {
 impl<C: ActualCreds> RemoteBranch for Repo<'_, C> {
 	fn delete_branch_remote<S: AsRef<str>>(&self, shorthand: S) -> Result<()> {
 		info!(target: TAG, "delete branch {}; pushing to origin", shorthand.as_ref());
-		let mut cbs = RemoteCallbacks::new();
-		cbs.credentials(make_credentials_callback(&self.1));
-		cbs.certificate_check(ssl_callback);
-		cbs.push_update_reference(push_update_reference_callback);
+		let cbs = self.1.create_remote_callbacks();
 
 		let mut push_opts = PushOptions::new();
 		push_opts.remote_callbacks(cbs);
@@ -274,10 +271,7 @@ impl<C: ActualCreds> RemoteBranch for Repo<'_, C> {
 	fn create_branch_remote<S: AsRef<str>>(&self, shorthand: S) -> Result<()> {
 		let mut push_opts = PushOptions::new();
 
-		let mut cbs = RemoteCallbacks::new();
-		cbs.credentials(make_credentials_callback(&self.1));
-		cbs.certificate_check(ssl_callback);
-		cbs.push_update_reference(push_update_reference_callback);
+		let cbs = self.1.create_remote_callbacks();
 
 		push_opts.follow_redirects(RemoteRedirect::All);
 		push_opts.remote_callbacks(cbs);

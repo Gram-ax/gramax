@@ -29,15 +29,15 @@ const getContext = async () => {
 /** Reads the source into the article model and writes it back out. */
 const save = async (markdown: string) => {
 	const { app, context } = await getContext();
-	const { editTree } = await app.parser.parse(markdown, context);
-	return new MarkdownFormatter().render(editTree, context);
+	const { tree } = await app.parser.parse(markdown, context);
+	return new MarkdownFormatter().render(tree, context);
 };
 
 /** The HTML a reader gets: what the static site and the doc portal serve. */
 const toHtml = async (markdown: string) => {
 	const { app, context } = await getContext();
-	const { renderTree } = await app.parser.parse(markdown, context);
-	return app.parser.getHtml(renderTree, context);
+	const { tree } = await app.parser.parse(markdown, context);
+	return app.parser.getHtml(tree, context);
 };
 
 describe("Inline HTML in an article", () => {

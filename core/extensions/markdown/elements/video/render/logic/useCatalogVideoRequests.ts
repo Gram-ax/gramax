@@ -4,7 +4,10 @@ import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
-import { useResourceStore } from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
+import {
+	type ResourceVideoStream,
+	useResourceStore,
+} from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
@@ -18,6 +21,7 @@ import { useMemo } from "react";
 export interface ResolvedVideoSource {
 	source: VideoSource;
 	fromCache: boolean;
+	stream?: ResourceVideoStream;
 }
 
 export interface CatalogVideoRequests {
@@ -51,6 +55,8 @@ const useCatalogVideoRequests = (path: string): CatalogVideoRequests => {
 
 		const getUrl = async (signal: AbortSignal): Promise<ResolvedVideoSource> => {
 			if (embedded) {
+				const stream = embedded.videoStream?.(path);
+				if (stream) return { source: { kind: "file", url: stream.url }, fromCache: false, stream };
 				const url = embedded.videoDownloadUrl(path);
 				const source: VideoSource = !url
 					? { kind: "unavailable" }
@@ -73,8 +79,8 @@ const useCatalogVideoRequests = (path: string): CatalogVideoRequests => {
 
 		const download = async (signal: AbortSignal): Promise<Blob> => {
 			if (embedded) {
-				const { buffer, error } = await embedded.getResource(path);
-				if (error || !buffer) throw error ?? new Error(`video ${path}: resource unavailable`);
+				const { buffer, error } = await embedded.getResource(path, { signal });
+				if (error || !buffer?.length) throw error ?? new Error(`video ${path}: resource unavailable`);
 				return new Blob([new Uint8Array(buffer)], { type: mime });
 			}
 			const url = apiUrlCreator.getArticleResource(path, undefined, catalogName, id, provider, articleScope);

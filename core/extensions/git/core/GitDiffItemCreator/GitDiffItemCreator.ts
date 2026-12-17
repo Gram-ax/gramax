@@ -1,4 +1,5 @@
 import type Path from "@core/FileProvider/Path/Path";
+import { type CatalogSettingsFiles, getCatalogSettingsFiles } from "@core/FileStructue/Catalog/catalogSettingsFiles";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import { MarkdownExtension } from "@core/FileStructue/Item/ItemExtensions";
@@ -6,7 +7,8 @@ import type SitePresenter from "@core/SitePresenter/SitePresenter";
 import schedulerYield from "@core-ui/utils/schedulerYield";
 import readProviderArticles from "@ext/articleProvider/logic/readProviderArticles";
 import type { DiffTree2TreeFile, DiffTree2TreeInfo } from "@ext/git/core/GitCommands/model/GitCommandsModel";
-import GitDiffItemAliasApplier from "@ext/git/core/GitDiffItemCreator/GitDiffItemAliasApplier";
+import groupServiceFiles from "@ext/git/core/GitDiffItemCreator/groupServiceFiles";
+import { partitionDiffFiles } from "@ext/git/core/GitDiffItemCreator/partitionDiffFiles";
 import type GitVersionControl from "@ext/git/core/GitVersionControl/GitVersionControl";
 import { getDiff } from "@ext/VersionControl/DiffHandler/DiffHandler";
 import type {
@@ -47,19 +49,17 @@ export default abstract class GitDiffItemCreator {
 
 		await schedulerYield();
 
-		if (resources.length === 0) {
-			GitDiffItemAliasApplier.apply(items);
-			return { items, resources: [] };
-		}
+		if (resources.length === 0) return { items, resources: [] };
 
 		const remainingResources = await this._assignResourcesToItems(resources, items);
 
 		await schedulerYield();
 
-		GitDiffItemAliasApplier.apply(items);
-		GitDiffItemAliasApplier.apply(remainingResources);
+		return { items, resources: groupServiceFiles(remainingResources, this._getSettingsFiles()) };
+	}
 
-		return { items, resources: remainingResources };
+	protected _getSettingsFiles(): CatalogSettingsFiles {
+		return getCatalogSettingsFiles(this._catalog);
 	}
 
 	private async _resolveDiffItems(
@@ -134,19 +134,8 @@ export default abstract class GitDiffItemCreator {
 			resources: DiffTree2TreeFile[];
 		}>
 	> {
-		const items: DiffTree2TreeFile[] = [];
-		const resources: DiffTree2TreeFile[] = [];
-
 		const diff = await this._getDiffFiles();
-
-		diff.files.forEach((c) => {
-			if (
-				c.path.allExtensions?.length &&
-				MarkdownExtension === (c.path.allExtensions[c.path.allExtensions.length - 1] ?? "")
-			)
-				return items.push(c);
-			return resources.push(c);
-		});
+		const { items, resources } = partitionDiffFiles(diff.files);
 
 		return { items, resources, mergeBase: diff.mergeBase.toString() };
 	}

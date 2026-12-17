@@ -10,6 +10,7 @@ type MutableMediaQueryList = Omit<MediaQueryList, "matches"> & { matches: boolea
 const mediaQueryLists = new Map<string, MutableMediaQueryList>();
 let initialLgMatches = true;
 let mockCanSeeNavigationBottom = false;
+let mockCanSeeCatalogSync = false;
 let mockLeftNavContentRenderCount = 0;
 const mockItemLinks: never[] = [];
 let mockPath = "/catalog/a";
@@ -52,12 +53,23 @@ jest.mock("@core-ui/stores/ItemLinksStore/ItemLinksStore.provider", () => ({
 jest.mock("@core-ui/utils/stopOpeningPanels ", () => () => undefined);
 jest.mock("../useCanSeeNavigationBottom", () => ({
 	useCanSeeNavigationBottom: () => mockCanSeeNavigationBottom,
+	useCanSeeCatalogSync: () => mockCanSeeCatalogSync,
 }));
-jest.mock("../MobileNavigationBottom", () => () => null);
+jest.mock(
+	"../MobileNavigationBottom",
+	() =>
+		({ syncOnly }: { syncOnly?: boolean }) =>
+			syncOnly ? "mobile sync only" : "mobile bottom navigation",
+);
 jest.mock("./CollapsedNavigationToolbar", () => ({
 	CollapsedNavigationToolbar: () => "collapsed navigation toolbar",
 }));
-jest.mock("./LeftNavigationBottom", () => () => "bottom navigation");
+jest.mock(
+	"./LeftNavigationBottom",
+	() =>
+		({ syncOnly }: { syncOnly?: boolean }) =>
+			syncOnly ? "sync only navigation" : "bottom navigation",
+);
 jest.mock("./LeftNavigationTop", () => () => null);
 jest.mock("./MobileNavigationHeader", () => ({ MobileNavigationHeader: () => null }));
 
@@ -76,6 +88,7 @@ describe("LeftNavigationComponent", () => {
 		mediaQueryLists.clear();
 		initialLgMatches = true;
 		mockCanSeeNavigationBottom = false;
+		mockCanSeeCatalogSync = false;
 		mockLeftNavContentRenderCount = 0;
 		mockPath = "/catalog/a";
 		jest.spyOn(window, "matchMedia").mockImplementation((query) => {
@@ -109,6 +122,16 @@ describe("LeftNavigationComponent", () => {
 		);
 
 		expect(container.textContent.includes("bottom navigation")).toBe(canSeeNavigationBottom);
+	});
+
+	it("renders sync-only bottom navigation when only catalog sync is allowed", () => {
+		mockCanSeeCatalogSync = true;
+		const { container } = renderWithTooltips(
+			createElement(SidebarProvider, null, createElement(LeftNavigationComponent)),
+		);
+
+		expect(container.textContent).toContain("sync only navigation");
+		expect(container.textContent).not.toContain("bottom navigation");
 	});
 
 	it("ignores hover collected while the sidebar is leaving", () => {

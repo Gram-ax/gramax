@@ -36,6 +36,8 @@ pub struct FileInfo {
 	created: u128,
 	#[serde(rename = "mtimeMs")]
 	modified: u128,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	signature: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -75,16 +77,22 @@ impl FileInfo {
 		self.created
 	}
 
+	/// Tells one version of a file from another without reading it; `None` where the file system cannot.
+	pub fn signature(&self) -> Option<&str> {
+		self.signature.as_deref()
+	}
+
 	pub fn new_raw(file_kind: String, size: u64, created: u128, modified: u128) -> Self {
 		Self {
 			file_kind,
 			size,
 			created,
 			modified,
+			signature: None,
 		}
 	}
 
-	pub fn new(meta: Metadata) -> Result<Self> {
+	pub fn new(meta: Metadata, path: &std::path::Path) -> Result<Self> {
 		let kind = if meta.is_file() {
 			"file"
 		} else if meta.is_dir() {
@@ -103,8 +111,14 @@ impl FileInfo {
 				.unwrap_or_default()
 				.as_millis(),
 			modified: meta.modified()?.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis(),
+			signature: if meta.is_file() { signature::of(&meta, path) } else { None },
 		};
 
 		Ok(info)
 	}
 }
+
+mod signature;
+
+#[cfg(feature = "test-support")]
+pub use signature::settle_signatures_after;

@@ -3,13 +3,16 @@ import DiffContent from "@components/Atoms/DiffContent";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import { formatBytes } from "@core-ui/utils/formatBytes";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
-import { requestEnableAutoLfsAttachments } from "@ext/git/actions/Sync/logic/autoLfsAttachmentsRequests";
+import {
+	type AutoLfsEnableOutcome,
+	requestEnableAutoLfsAttachments,
+} from "@ext/git/actions/Sync/logic/autoLfsAttachmentsRequests";
+import PublishFilesDialog, { type PublishFiles } from "@ext/git/core/GitPublish/PublishFilesDialog";
 import t from "@ext/localization/locale/translate";
 import type { DiffHunk } from "@ext/VersionControl/DiffHandler/model/DiffHunk";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
-import { AlertProgressConfirm } from "@ui-kit/AlertDialog";
 import { diffLines } from "diff";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef } from "react";
 
 const toLineHunks = ({ before, after }: { before: string; after: string }): DiffHunk[] =>
 	diffLines(before, after).map((c) => ({
@@ -69,32 +72,19 @@ export interface LfsAutoAttachmentsDialogProps {
 	onSettled: (enabled: boolean, mergeData?: MergeData, patterns?: string[]) => void;
 }
 
+const NOTHING_TO_PUBLISH: PublishFiles = { files: [], commitMessage: "" };
+
 const LfsAutoAttachmentsDialog = ({ apiUrlCreator, exclude, stats, onSettled }: LfsAutoAttachmentsDialogProps) => {
-	const [open, setOpen] = useState(true);
-	const [migrating, setMigrating] = useState(false);
+	const outcome = useRef<AutoLfsEnableOutcome>({ enabled: false });
 
-	const handleDismiss = () => {
-		if (migrating) return;
-		setOpen(false);
-		onSettled(false);
-	};
-
-	const handleMigrate = async () => {
-		setMigrating(true);
-		try {
-			const { enabled, mergeData, patterns } = await requestEnableAutoLfsAttachments(apiUrlCreator, exclude);
-			onSettled(enabled, mergeData, patterns);
-		} catch (e) {
-			// A network-level throw lands here instead of a non-ok response; without this `migrating` stays
-			// true and the dialog becomes undismissible. Settle as a failure, then re-throw for global handlers.
-			setMigrating(false);
-			onSettled(false);
-			throw e;
-		}
+	const prepare = async () => {
+		outcome.current = await requestEnableAutoLfsAttachments(apiUrlCreator, exclude);
+		return outcome.current.publish ?? NOTHING_TO_PUBLISH;
 	};
 
 	return (
-		<AlertProgressConfirm
+		<PublishFilesDialog
+			apiUrlCreator={apiUrlCreator}
 			cancelText={t("git.lfs-auto-attachments.alert.cancel")}
 			confirmText={t("git.lfs-auto-attachments.alert.migrate")}
 			description={
@@ -119,12 +109,13 @@ const LfsAutoAttachmentsDialog = ({ apiUrlCreator, exclude, stats, onSettled }: 
 				)
 			}
 			detailsText={t("git.lfs-auto-attachments.alert.details-trigger")}
-			icon="cloud-upload"
-			onCancel={handleDismiss}
-			onConfirm={handleMigrate}
-			open={open}
-			running={migrating}
-			title={t(`git.lfs-auto-attachments.alert.${migrating ? "migrating" : "title"}`)}
+			onSettled={() => {
+				const { enabled, mergeData, patterns } = outcome.current;
+				onSettled(enabled, mergeData, patterns);
+			}}
+			prepare={prepare}
+			runningTitle={t("git.lfs-auto-attachments.alert.migrating")}
+			title={t("git.lfs-auto-attachments.alert.title")}
 		/>
 	);
 };

@@ -1,13 +1,21 @@
 import type { DiffFlattenTreeAnyItem, TotalOverview } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
+import { isOwnedResource } from "@ext/git/core/GitPublish/logic/isSelectableEntry";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
-
-const isCommentsResource = (entry: DiffFlattenTreeAnyItem): boolean =>
-	entry.type === "resource" &&
-	(entry.filepath.new.endsWith(".comments.yaml") || entry.filepath.old.endsWith(".comments.yaml"));
 
 export const isDiffEntryVisible = (entry: DiffFlattenTreeAnyItem, extendedMode: boolean): boolean => {
 	if (extendedMode || entry.type !== "resource") return true;
-	return !entry.parentPath?.path && !isCommentsResource(entry);
+	return !isOwnedResource(entry);
+};
+
+/** How many file and article rows the user sees in the current display mode. */
+export const countVisibleEntries = (changes: DiffFlattenTreeAnyItem[], extendedMode: boolean): number =>
+	changes?.filter((entry) => entry.type !== "node" && isDiffEntryVisible(entry, extendedMode)).length ?? 0;
+
+/** How many changed files go out with this row: its own and the files published with it. */
+export const countRowFiles = (entry: DiffFlattenTreeAnyItem): number => {
+	if (entry.type === "node") return 0;
+	const own = entry.type === "item" && !entry.isChanged ? 0 : 1;
+	return own + (entry.resources?.length ?? 0);
 };
 
 /** How many selected entries the user sees in the current display mode. */

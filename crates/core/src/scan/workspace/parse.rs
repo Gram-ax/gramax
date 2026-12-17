@@ -86,9 +86,9 @@ impl<'a> WorkspaceScanner<'a> {
 			return None;
 		}
 
-		let docroot_abs = find_docroot(self.fp, &dir_path, self.opts);
+		let (docroot_abs, _) = find_docroot(self.fp, &dir_path, self.opts);
 		let docroot_rel = docroot_abs.as_ref().and_then(|p| p.strip_prefix(&dir_path).ok()).map(|p| p.to_path_buf());
-		let catalog_props = read_docroot_props(self.fp, docroot_abs.as_deref());
+		let (catalog_props, _) = read_docroot_props(self.fp, docroot_abs.as_deref());
 
 		Some(WorkspaceEntryDto {
 			rel_path: PathBuf::from(&entry.name),

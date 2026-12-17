@@ -155,11 +155,11 @@ describe("Reading the workspace tools from a clone of their repository", () => {
 		const { parser, formatter, parserContextFactory } = fixture.app;
 
 		await parseContent(article, docs, ctx, parser, parserContextFactory);
-		const editTree = await article.parsedContent.read((parsed) => parsed.editTree);
+		const tree = await article.parsedContent.read((parsed) => parsed.tree);
 		const context = await parserContextFactory.fromArticle(article, docs, UiLanguage.ru);
 
-		expect(JSON.stringify(editTree)).toContain("Requisites v1");
-		expect(await formatter.render(editTree, context)).toBe('<fragment id="req" />');
+		expect(JSON.stringify(tree)).toContain("Requisites v1");
+		expect(await formatter.render(tree, context)).toBe('<fragment id="req" />');
 	});
 
 	test("lays the working tree over the published tree of a group", async () => {
@@ -258,23 +258,27 @@ describe("Reading the workspace tools from a clone of their repository", () => {
 		await fetched("Unauthorized", GitErrorCode.NotAuthorizedError);
 		expect(runtime.error).toMatchObject({
 			kind: "fetch",
-			message: t("workspace-tools.error-no-access"),
+			message: t("workspace-tools.error-server-no-access"),
 			code: "no-access",
 		});
 		await fetched("Repository not found", GitErrorCode.RemoteRepositoryNotFoundError);
 		expect(runtime.error).toMatchObject({
 			kind: "fetch",
-			message: t("workspace-tools.error-no-access"),
+			message: t("workspace-tools.error-server-no-access"),
 			code: "no-access",
 		});
 		await fetched("failed to connect to gitlab.test", GitErrorCode.NetworkConntectionError);
 		expect(runtime.error).toMatchObject({
 			kind: "fetch",
-			message: "failed to connect to gitlab.test",
+			message: t("workspace-tools.error-network"),
 			code: "network",
 		});
 		await fetched("unexpected http status code: 502", GitErrorCode.HttpError);
-		expect(runtime.error).toMatchObject({ kind: "fetch", message: "unexpected http status code: 502" });
+		expect(runtime.error).toMatchObject({
+			kind: "fetch",
+			message: t("workspace-tools.error-unexpected"),
+			details: "unexpected http status code: 502",
+		});
 		expect(runtime.error).not.toHaveProperty("code");
 
 		await repo.events.emit("fetch", { repo, force: false, remoteHeadChanged: false });

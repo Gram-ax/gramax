@@ -13,9 +13,10 @@ const setDefaultPath: Command<{ path: Path }, void> = Command.create({
 
 	async do({ path }) {
 		const { wm } = this._app;
-		const workspacePath = await wm.addWorkspace(path.value, null, true, true);
-		if (!workspacePath) return this._app.wm.setDefaultPath(path);
+		const workspacePath = await wm.addWorkspace(path.value, null, true);
 		await wm.setWorkspace(workspacePath);
+		wm.setDefaultPath(path);
+		await wm.saveWorkspaces();
 		applyWorkspaceServices(this._app.settings, wm.current());
 	},
 

@@ -1,11 +1,9 @@
 import DiagramType from "@core/components/Diagram/DiagramType";
 import t from "@ext/localization/locale/translate";
-import type { RenderableTreeNode, Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { isTextNode, readChildren } from "@ext/markdown/core/render/logic/readContent";
 import isMermaidExportedAsSource from "@ext/markdown/elements/diagrams/diagrams/mermaid/isMermaidExportedAsSource";
 import { Display } from "@ext/properties/models/display";
 import type { JSONContent } from "@tiptap/core";
-
-const MD_COMPONENT_TYPES = new Set(["inlineMd_component", "blockMd"]);
 
 class MarkdownElementsFilter {
 	private _errors: Map<string, number>;
@@ -14,22 +12,16 @@ class MarkdownElementsFilter {
 		this._errors = new Map<string, number>();
 	}
 
-	private _isPlainText(tag: Tag | JSONContent): boolean {
-		return typeof tag === "string";
+	private _getChildren(node: JSONContent) {
+		return readChildren(node);
 	}
 
-	private _getChildren(node: Tag | JSONContent) {
-		if ("children" in node) return node.children;
-		return MD_COMPONENT_TYPES.has(node.type) ? [node.attrs.tag].flat() : node.content;
-	}
+	private _findUnsupportedElements(view: JSONContent): void {
+		this._getChildren(view)?.forEach((child) => {
+			if (!child || isTextNode(child)) return;
 
-	private _findUnsupportedElements(renderTree: Tag | JSONContent): void {
-		this._getChildren(renderTree).forEach((child) => {
-			const tag = child;
-			if (!tag || this._isPlainText(tag)) return;
-
-			const name = (("name" in tag && tag.name) || ("type" in tag && tag.type)) as string;
-			const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+			const name = child.type;
+			const attrs = child.attrs;
 			if (name === "view" && this._exportedKeys?.has(name)) {
 				if (attrs.display === Display.Kanban) {
 					this._incrementErrorCount(t("pdf.kanban-view-export-error"));
@@ -42,9 +34,9 @@ class MarkdownElementsFilter {
 				return;
 			}
 
-			const children = this._getChildren(tag);
+			const children = this._getChildren(child);
 			if (this._exportedKeys?.has(name)) {
-				if (children?.length) this._findUnsupportedElements(tag);
+				if (children?.length) this._findUnsupportedElements(child);
 			} else {
 				this._incrementErrorCount(name);
 			}
@@ -59,13 +51,13 @@ class MarkdownElementsFilter {
 		}
 	}
 
-	public getUnsupportedElements(renderTree: Tag) {
+	public getUnsupportedElements(view: JSONContent) {
 		this._errors = new Map<string, number>();
-		this._findUnsupportedElements(renderTree);
+		this._findUnsupportedElements(view);
 		return this._errors;
 	}
 
-	public getSupportedTree(node: RenderableTreeNode | JSONContent) {
+	public getSupportedTree(node: JSONContent) {
 		return node;
 	}
 }

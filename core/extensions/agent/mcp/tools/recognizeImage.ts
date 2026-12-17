@@ -1,9 +1,11 @@
 import assert from "assert";
 import { agentConfig } from "../../core/agentConfig";
+import { getAgentMode } from "../../core/agentMode";
 import type { AgentLlmImage } from "../../llm/agentLlmContracts";
 import type { AgentLlmEndpoint } from "../../llm/agentLlmEndpoint";
 import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
 import { FileConverter } from "../parser";
+import { type DrawioImage, DrawioReader } from "../parser/drawioReader";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
 import { Attachment } from "../utils/attachment";
 
@@ -11,6 +13,7 @@ type RecognizeImageInput = {
 	attachmentItemPaths: string[];
 	prompt: string;
 	pages?: number[];
+	mode?: "embedded-images" | "visual-fallback";
 };
 
 type ImageSource = { kind: "image"; filename: string; image: AgentLlmImage };
@@ -45,26 +48,76 @@ export const getImageRecognitionEndpoint = (endpoint: AgentLlmEndpoint): AgentLl
 
 const toBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 
-const loadSource = async (
-	attachmentItemPath: string,
-	context: ToolExecutionContext,
-): Promise<ImageSource | PdfSource> => {
-	const parsed = Attachment.parsePath(attachmentItemPath);
-	const { filename, bytes } = await Attachment.load(parsed, context);
-	if (isPdf(bytes)) {
-		assert(
-			FileConverter.canRenderPdfPages(),
-			`pdf pages cannot be rendered in this environment: read ${filename} as text with read_document`,
-		);
-		return { kind: "pdf", filename, baseName: Attachment.baseName(parsed, context), bytes };
-	}
+const dataUriBytes = (dataUri: string): Uint8Array => {
+	const comma = dataUri.indexOf(",");
+	assert(comma >= 0, "invalid image data URI");
+	const metadata = dataUri.slice(0, comma);
+	const payload = dataUri.slice(comma + 1);
+	if (metadata.includes(";base64")) return Uint8Array.from(Buffer.from(payload, "base64"));
+	const base64 = Uint8Array.from(Buffer.from(payload, "base64"));
+	if (detectImageMime(base64) || FileConverter.isSvg(base64)) return base64;
+	return new TextEncoder().encode(decodeURIComponent(payload));
+};
+
+const toImageSource = async (filename: string, bytes: Uint8Array): Promise<ImageSource> => {
 	assert(
 		bytes.byteLength <= agentConfig.maxImageAttachmentBytes,
 		`image exceeds ${agentConfig.maxImageAttachmentMb} MB: ${filename}`,
 	);
 	const mime = detectImageMime(bytes);
+	if (!mime && FileConverter.isSvg(bytes)) {
+		const png = await FileConverter.renderSvg(bytes);
+		return { kind: "image", filename, image: { mime: "image/png", base64: toBase64(png) } };
+	}
 	assert(mime, `unsupported image type: ${filename}`);
 	return { kind: "image", filename, image: { mime, base64: toBase64(bytes) } };
+};
+
+const loadDrawioImage = async (
+	image: DrawioImage,
+	index: number,
+	context: ToolExecutionContext,
+): Promise<ImageSource | null> => {
+	if (image.dataUri) return toImageSource(`drawio-image-${index + 1}`, dataUriBytes(image.dataUri));
+	if (getAgentMode() === "readOnly") return null;
+	if (image.url?.startsWith("http://") || image.url?.startsWith("https://")) {
+		const loaded = await Attachment.load(Attachment.parsePath(image.url), context);
+		return toImageSource(loaded.filename || `drawio-image-${index + 1}`, loaded.bytes);
+	}
+	return null;
+};
+
+const loadSources = async (
+	attachmentItemPath: string,
+	context: ToolExecutionContext,
+	mode: RecognizeImageInput["mode"],
+): Promise<(ImageSource | PdfSource)[]> => {
+	const parsed = Attachment.parsePath(attachmentItemPath);
+	const { filename, bytes } = await Attachment.load(parsed, context);
+	if (isPdf(bytes)) {
+		assert(
+			getAgentMode() !== "readOnly" && FileConverter.canRenderPdfPages(),
+			`pdf pages cannot be rendered in this environment: read ${filename} as text with read_document`,
+		);
+		return [{ kind: "pdf", filename, baseName: Attachment.baseName(parsed, context), bytes }];
+	}
+	const drawio = await DrawioReader.readFile(filename, bytes);
+	if (drawio) {
+		if (mode === "visual-fallback") return [await toImageSource(filename, bytes)];
+		if (drawio.images.length) {
+			const images = await Promise.all(
+				drawio.images.map((image, index) => loadDrawioImage(image, index, context)),
+			);
+			const available = images.filter((image): image is ImageSource => image !== null);
+			assert(available.length, "draw.io diagram references images, but none can be loaded");
+			return available;
+		}
+		assert(
+			false,
+			"draw.io diagram has no embedded images; use read_document for structure, or visual-fallback only for SVG text converted to curves",
+		);
+	}
+	return [await toImageSource(filename, bytes)];
 };
 
 const choosePdfPages = async (pdf: PdfSource | undefined, pages: number[] | undefined): Promise<number[]> => {
@@ -86,7 +139,7 @@ const choosePdfPages = async (pdf: PdfSource | undefined, pages: number[] | unde
 
 export async function runRecognizeImage(context: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { app, input, llmClient, signal } = context;
-	const { attachmentItemPaths, prompt, pages } = input as RecognizeImageInput;
+	const { attachmentItemPaths, prompt, pages, mode } = input as RecognizeImageInput;
 	if (!llmClient) return fail("recognize_image: missing execution context");
 
 	const imageEndpoint = getImageRecognitionEndpoint(llmClient.adapter.endpoint);
@@ -97,7 +150,7 @@ export async function runRecognizeImage(context: ToolExecutionContext): Promise<
 	try {
 		assert(Array.isArray(attachmentItemPaths) && attachmentItemPaths.length > 0, "attachmentItemPaths is required");
 		assert(typeof prompt === "string" && prompt.trim(), "prompt is required");
-		const sources = await Promise.all(attachmentItemPaths.map((path) => loadSource(path, context)));
+		const sources = (await Promise.all(attachmentItemPaths.map((path) => loadSources(path, context, mode)))).flat();
 		const pdfs = sources.filter((source): source is PdfSource => source.kind === "pdf");
 		assert(pdfs.length <= 1, `only one pdf per call, got ${pdfs.length}`);
 		const [pdf] = pdfs;
@@ -130,6 +183,13 @@ export async function runRecognizeImage(context: ToolExecutionContext): Promise<
 		);
 		const { content } = await imageClient.chat.streamIteration(imageClient.adapter, requestBody, () => {}, signal);
 		assert(content?.trim(), "image recognition model returned no description");
+		if (getAgentMode() === "readOnly") {
+			const text =
+				content.length > agentConfig.readMaxChars
+					? `${content.slice(0, agentConfig.readMaxChars)}\n...`
+					: content;
+			return ok({ text });
+		}
 		const filename = `${Attachment.baseName(Attachment.parsePath(attachmentItemPaths[0]), context) || "image"}-description.md`;
 		const description = await Attachment.saveText(context, filename, content);
 		if (!pdf) return ok(description);

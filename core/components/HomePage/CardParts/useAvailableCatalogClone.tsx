@@ -10,11 +10,15 @@ import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/get
 import CloneModal from "@ext/git/actions/Clone/components/CloneModal";
 import getClonePathname from "@ext/git/actions/Clone/logic/getClonePathname";
 import { useCloneRepo } from "@ext/git/actions/Clone/logic/useCloneRepo";
+import type GitStorageData from "@ext/git/core/model/GitStorageData";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
 import { useState } from "react";
 
-const useAvailableCatalogClone = (link: Pick<CatalogLink, "name" | "repo" | "branch">) => {
+const useAvailableCatalogClone = (
+	link: Pick<CatalogLink, "name" | "repo" | "branch">,
+	{ onError, onFallbackCancel }: { onError?: () => void; onFallbackCancel?: () => void } = {},
+) => {
 	const { isWeb, isTauri, isDocportal } = usePlatform();
 	const [showFallbackForm, setShowFallbackForm] = useState(false);
 
@@ -43,18 +47,31 @@ const useAvailableCatalogClone = (link: Pick<CatalogLink, "name" | "repo" | "bra
 		skipLfsPull: isWeb || isTauri,
 		existingCatalogPath,
 		onStart: refreshPage,
-		onError: refreshPage,
+		onError: () => {
+			onError?.();
+			return refreshPage();
+		},
 	});
 
 	const start = () => {
 		if (!source) {
 			setShowFallbackForm(true);
-			return;
+			return false;
 		}
 		void startClone();
+		return true;
 	};
 
-	const fallback = showFallbackForm ? <CloneModal onClose={() => setShowFallbackForm(false)} /> : null;
+	const matchesCatalog = ({ group, name }: GitStorageData) => [group, name].filter(Boolean).join("/") === link.repo;
+	const fallback = showFallbackForm ? (
+		<CloneModal
+			branchFor={(repo) => (matchesCatalog(repo) ? link.branch : undefined)}
+			onClose={(started) => {
+				setShowFallbackForm(false);
+				if (!started || !matchesCatalog(started)) onFallbackCancel?.();
+			}}
+		/>
+	) : null;
 
 	return { start, fallback };
 };

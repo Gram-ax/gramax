@@ -3,6 +3,7 @@ import type Context from "@core/Context/Context";
 import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import isCatalogListed from "@core/FileStructue/Catalog/isCatalogListed";
 import multiLayoutSearcher from "@core-ui/languageConverter/multiLayoutSearcher";
+import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
 import { getAccessibleCatalogs } from "@ext/security/logic/getAccessibleCatalogs";
 import SecurityRules from "@ext/security/logic/SecurityRules";
 import { type ArticleLanguage, isArticleLanguage } from "@ext/serach/modulith/SearchArticle";
@@ -53,6 +54,10 @@ const searchCommand: Command<
 		articlesLanguage,
 		catalogNames,
 	}) {
+		const searcher = this._app.searcherManager.getSearcher(type);
+		if (signal?.aborted) return [];
+
+		const catalogViews: Record<string, CatalogView> = {};
 		const getSearchData = async (
 			query: string | undefined,
 			articleRefPaths: Set<string>,
@@ -61,13 +66,14 @@ const searchCommand: Command<
 		) => {
 			const synonyms = query ? await getSearchSynonyms(this._app.wm.current()) : undefined;
 			const search = async (query: string) => {
-				const result = await this._app.searcherManager.getSearcher(type).search({
+				const result = await searcher.search({
 					query,
 					articleRefPaths,
 					catalogNames,
 					propertyFilter: modPropertyFilter ?? propertyFilter,
 					resourceFilter,
 					articlesLanguage,
+					catalogViews,
 				});
 				return result;
 			};
@@ -95,6 +101,8 @@ const searchCommand: Command<
 				catalogNamesSet.add(c.name);
 				const catalog = await this._app.wm.current().getContextlessCatalog(c.name);
 				if (!catalog) return;
+				const view = catalog.ctx(ctx).props.resolvedView;
+				if (view) catalogViews[catalog.name] = view;
 				const articleIds = await getAccessibleArticleIds(ctx, catalog);
 				keepArticlesInView(ctx, catalog, articleIds).forEach((id) => articleRefPaths.add(id));
 			});
@@ -111,6 +119,8 @@ const searchCommand: Command<
 			return [];
 		const realCatalog = await this._app.wm.current().getContextlessCatalog(BaseCatalog.parseName(catalogName).name);
 		const accessibleArticleIds = await getAccessibleArticleIds(ctx, realCatalog, true);
+		const view = realCatalog.ctx(ctx).props.resolvedView;
+		if (view) catalogViews[realCatalog.name] = view;
 		const accessibleRefPaths = new Set(keepArticlesInView(ctx, realCatalog, accessibleArticleIds));
 		let articleRefPaths = new Set<string>();
 		if (articleRefFilter) {

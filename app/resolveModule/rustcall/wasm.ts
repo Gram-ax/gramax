@@ -9,6 +9,8 @@ import { span } from "@ext/loggers/opentelemetry";
 import { parseCommand, type RustCallOptions } from "./index";
 import { printableArgs } from "./printableArgs";
 import redactCreds from "./redactCreds";
+import { withRepositoryTurn } from "./repositoryTurn";
+import { withWebCatalogChanges } from "./WebCatalogChanges";
 
 let callbackId = 0;
 const callbacks: Record<number, { resolve: (data: any) => void; reject: (err: unknown) => void }> = {};
@@ -29,45 +31,66 @@ export const dispatchRemoteProgress = (progress: any) => {
 	progressHandlers.get(progress?.data?.id)?.(progress);
 };
 
+class WasmResponseError extends Error {
+	constructor(readonly response: any) {
+		super("WASM call failed");
+	}
+}
+
 export const callWasm = async <O>(command: string, args: any = {}, opts?: RustCallOptions): Promise<O> => {
 	const [namespace, cmd] = parseCommand(command);
 
-	const promise = new Promise<any>((resolve, reject) => {
-		callbacks[++callbackId] = { resolve, reject };
-	});
+	let response: any;
+	try {
+		const holdsRepository = namespace === "git" && typeof args?.repoPath === "string";
+		return await withWebCatalogChanges(namespace, cmd, args, async () => {
+			const post = async () => {
+				const promise = new Promise<any>((resolve, reject) => {
+					callbacks[++callbackId] = { resolve, reject };
+				});
 
-	const ctx = span()?.spanContext();
-	if (ctx) {
-		args.spanId = ctx.spanId;
-		args.traceId = ctx.traceId;
+				const ctx = span()?.spanContext();
+				if (ctx) {
+					args.spanId = ctx.spanId;
+					args.traceId = ctx.traceId;
+				}
+
+				(window as any).wasm.postMessage({
+					type: "call",
+					namespace,
+					command: cmd,
+					args,
+					callbackId,
+				});
+
+				const stopProgress = routeProgress(args, opts?.onProgress);
+				const data = await promise.finally(stopProgress);
+				if (!data.ok) throw new WasmResponseError(data.res);
+				return data.res;
+			};
+			// Innermost: the turn is held only while the worker runs the call, which waits for nothing, so the catalog
+			// journal's locks around it cannot deadlock with it.
+			return holdsRepository ? withRepositoryTurn(args.repoPath, post) : post();
+		});
+	} catch (error) {
+		if (!(error instanceof WasmResponseError)) throw error;
+		response = error.response;
 	}
 
-	(window as any).wasm.postMessage({
-		type: "call",
-		namespace,
-		command: cmd,
-		args,
-		callbackId,
-	});
-
-	const stopProgress = routeProgress(args, opts?.onProgress);
-	const data = await promise.finally(stopProgress);
-	if (data.ok) return data.res;
-
 	if (namespace === "git") {
-		let message = typeof data.res === "string" ? data.res : data.res?.message;
+		let message = typeof response === "string" ? response : response?.message;
 		// libgit2 in wasm echoes the url with credentials into the message, so scrub it there too.
 		if (args?.creds?.accessToken && typeof message === "string")
 			message = message.replace(args.creds.accessToken, "<redacted>");
 		redactCreds(args);
 		const libGit2Error = new LibGit2Error(
-			`git (${cmd}, ${data.res?.subset ?? "<unknown subset>"}, ${data.res?.class ?? "<unknown class>"}, ${
-				data.res?.code ?? "<unknown code>"
+			`git (${cmd}, ${response?.subset ?? "<unknown subset>"}, ${response?.class ?? "<unknown class>"}, ${
+				response?.code ?? "<unknown code>"
 			})`,
 			`${message?.trim()}`,
-			data.res?.subset,
-			data.res?.class,
-			data.res?.code,
+			response?.subset,
+			response?.class,
+			response?.code,
 			cmd,
 			args,
 		);
@@ -77,7 +100,7 @@ export const callWasm = async <O>(command: string, args: any = {}, opts?: RustCa
 		throw libGit2Error;
 	}
 
-	const err = typeof data.res === "string" ? JSON.parse(data.res) : data.res;
+	const err = typeof response === "string" ? JSON.parse(response) : response;
 	const ioError = new IoError({
 		name: `IO (${cmd})`,
 		code: err?.name,

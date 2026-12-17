@@ -18,7 +18,6 @@ import type InboxProvider from "@ext/inbox/logic/InboxProvider";
 import type CommentProvider from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
 import type FragmentProvider from "@ext/markdown/elements/fragment/logic/FragmentProvider";
 import type IconProvider from "@ext/markdown/elements/icon/logic/IconProvider";
-import type CatalogLinksProvider from "@ext/properties/logic/CatalogLinksProvider";
 import type IPermission from "@ext/security/logic/Permission/IPermission";
 import type TemplateProvider from "@ext/templates/logic/TemplateProvider";
 
@@ -33,7 +32,6 @@ export interface ReadonlyCatalog<P extends CatalogProps = CatalogProps> extends 
 		agentResourcesProvider: AgentResourcesProvider;
 		fragmentProvider: FragmentProvider;
 		iconProvider: IconProvider;
-		linksProvider: CatalogLinksProvider;
 		commentProvider: CommentProvider;
 		viewProvider: CatalogViewProvider;
 	};
@@ -60,8 +58,8 @@ export interface ReadonlyCatalog<P extends CatalogProps = CatalogProps> extends 
 
 	getNeededPermission(): IPermission;
 
-	getPathname(item?: Item): Promise<string>;
-	getPathnameData(item: Item): Promise<PathnameData>;
+	getPathname(item?: Pick<Item, "logicPath">): Promise<string>;
+	getPathnameData(item: Pick<Item, "logicPath">): Promise<PathnameData>;
 }
 
 export interface ReadonlyBaseCatalog<P extends CatalogProps = CatalogProps, I extends ItemProps = ItemProps> {
@@ -75,6 +73,6 @@ export interface ReadonlyBaseCatalog<P extends CatalogProps = CatalogProps, I ex
 	getRootCategoryDirectoryPath(): Path;
 	getRelativeRootCategoryPath(): Path;
 	toCatalogRelativePath(workspaceRel: Path): Path | null;
-	getPathname(item?: Item<I>): Promise<string>;
-	getPathnameData(item: Item<I>): Promise<PathnameData>;
+	getPathname(item?: Pick<Item<I>, "logicPath">): Promise<string>;
+	getPathnameData(item: Pick<Item<I>, "logicPath">): Promise<PathnameData>;
 }

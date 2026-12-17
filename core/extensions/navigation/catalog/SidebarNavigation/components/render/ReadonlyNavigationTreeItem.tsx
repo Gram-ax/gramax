@@ -53,7 +53,6 @@ const ReadonlyNavigationTreeItemInner = ({ id, level, virtualized = false }: Rea
 				{!virtualized && (
 					<CollapsibleContent
 						className={cn(!animating && "data-[state=open]:!overflow-visible")}
-						data-navigation-children
 						onAnimationEnd={handleAnimationEnd}
 					>
 						<div className="relative ml-4">

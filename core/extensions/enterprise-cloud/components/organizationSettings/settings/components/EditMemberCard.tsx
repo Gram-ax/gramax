@@ -8,7 +8,7 @@ import { SaveButton } from "@ext/enterprise/components/admin/ui-kit/SaveButton";
 import { SheetComponent } from "@ext/enterprise/components/admin/ui-kit/SheetComponent";
 import t from "@ext/localization/locale/translate";
 import { Field } from "@ui-kit/Field";
-import { TextInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { useCallback, useMemo } from "react";
 import { useAnyTargetEditorSheet } from "../../../../../enterpriseCommon/hooks/useEditorSheet";
 import type {
@@ -127,7 +127,7 @@ export const EditMemberCard = (props: EditMemberCardProps) => {
 							canManageAdmins={canManageAdmins}
 							emailField={
 								<Field
-									control={(fieldProps) => <TextInput disabled value={email} {...fieldProps} />}
+									control={(fieldProps) => <Input disabled value={email} {...fieldProps} />}
 									layout="vertical"
 									readonly
 									title={t("email")}

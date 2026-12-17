@@ -41,7 +41,15 @@ export const useGroupAccessPickerDialogContent = (args: UseGroupAccessPickerDial
 
 	const { roleRules } = useGroupRoleRules();
 
-	const existingIds = useMemo(() => new Set(aggregate.groups.map((x) => x.id)), [aggregate.groups]);
+	const existingIds = useMemo(
+		() =>
+			new Set([
+				...aggregate.groups.map((group) => group.id),
+				...preselected,
+				...createdGroups.map((group) => group.id),
+			]),
+		[aggregate.groups, preselected, createdGroups],
+	);
 	const archivedIds = useMemo(
 		() => new Set(aggregate.groups.filter((x) => x.isArchived).flatMap((x) => [x.id, x.name])),
 		[aggregate.groups],
@@ -74,12 +82,16 @@ export const useGroupAccessPickerDialogContent = (args: UseGroupAccessPickerDial
 	});
 
 	const rows = useMemo(() => {
-		const others = groupList.data.groups.filter((x) => !preselected.has(x.id));
+		const others = groupList.data.groups.filter(
+			(group) =>
+				!preselected.has(group.id) &&
+				(group.source !== GroupSource.GX_GROUPS || group.isSystem || aggregate.groupToUsers.has(group.id)),
+		);
 
 		return [...createdGroups, ...others].map<RepoGroupAccess>(
 			(x) => rowsMap.get(x.id) ?? { group: x, role: "reader" },
 		);
-	}, [rowsMap, groupList.data.groups, preselected, createdGroups]);
+	}, [rowsMap, groupList.data.groups, preselected, createdGroups, aggregate.groupToUsers]);
 
 	const columns = useMemo<ColumnDef<RepoGroupAccess>[]>(
 		() => [
@@ -113,10 +125,10 @@ export const useGroupAccessPickerDialogContent = (args: UseGroupAccessPickerDial
 					isSystem: false,
 					source: GroupSource.GX_GROUPS,
 					isWorkspaceOwner: false,
+					pendingCreation: true,
 				},
 				role: "reader",
 			};
-			access.add([newRow]);
 			setCreatedGroups((prev) => [...prev, newRow.group]);
 			setSelection((prev) => ({ ...prev, [id]: true }));
 			setRowsMap((prev) => {
@@ -125,7 +137,7 @@ export const useGroupAccessPickerDialogContent = (args: UseGroupAccessPickerDial
 				return next;
 			});
 		},
-		[setSelection, access.add, setRowsMap],
+		[setSelection, setRowsMap],
 	);
 
 	const bulkRoleChange = useCallback(

@@ -1,8 +1,7 @@
-import { useRouter } from "@core/Api/useRouter";
-import { useMemo } from "react";
+import { useDiffMode } from "@ext/git/core/Diff/logic/hooks/useDiffMode";
 
 export const useToolbarMode = () => {
-	const router = useRouter();
+	const { isWysiwyg } = useDiffMode();
 
-	return useMemo(() => router.query.mode !== "markdown", [router.query.mode]);
+	return isWysiwyg;
 };

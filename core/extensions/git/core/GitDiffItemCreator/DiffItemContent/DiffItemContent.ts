@@ -19,7 +19,7 @@ import assert from "assert";
 
 export interface DiffItemContentData {
 	content: string;
-	editTree: JSONContent;
+	tree: JSONContent;
 }
 
 export type DiffItemContentScope = TreeReadScope | "workdir";
@@ -31,10 +31,10 @@ export default class DiffItemContent {
 	private _contentCache: Map<string, string> = new Map();
 
 	constructor(
-		private _workdirCatalog: Catalog,
+		workdirCatalog: Catalog,
 		private _fs: FileStructure,
 	) {
-		this._repo = this._workdirCatalog.repo;
+		this._repo = workdirCatalog.repo;
 		this._fp = this._fs.fp;
 		this._handleRepoEvents();
 	}
@@ -48,8 +48,8 @@ export default class DiffItemContent {
 	): Promise<DiffItemContentData> {
 		const resolvedScope = scope === "workdir" ? scope : await convertScopeToCommitScope(scope, this._repo.gvc);
 
-		// Catalog.update() puts a new catalog object into the workspace while this one keeps the first, so the
-		// caller passes the current one — otherwise the workdir tree stays at whatever that first object read.
+		// Catalog.update() puts a new catalog object into the workspace and keeps the repository, so the caller
+		// passes the current one: its tree and its path, not those of the catalog this loader was made for.
 		let content: string;
 		try {
 			content = await this._getCachedContent(resolvedScope, filePath, workdirCatalog);
@@ -57,15 +57,13 @@ export default class DiffItemContent {
 			if (!isResource && error instanceof GitError && error.props.errorCode === GitErrorCode.FileNotFoundError) {
 				const manifest = await this._repo.conflictManifest?.read();
 				if (isIncomingDeletion(manifest?.files[filePath.value]))
-					return { content: "", editTree: { type: "doc", content: [] } };
+					return { content: "", tree: { type: "doc", content: [] } };
 			}
 			throw error;
 		}
-		const editTree = isResource
-			? null
-			: await this._getEditTree(resolvedScope, filePath, articleParser, workdirCatalog);
+		const tree = isResource ? null : await this._getTree(resolvedScope, filePath, articleParser, workdirCatalog);
 
-		return { content, editTree };
+		return { content, tree };
 	}
 
 	private async _getCatalog(scope: CommitOrWorkdir, workdirCatalog: Catalog) {
@@ -74,11 +72,7 @@ export default class DiffItemContent {
 			return workdirCatalog;
 		}
 
-		const catalog = await this._repo.scopedCatalogs.getScopedCatalog(
-			this._workdirCatalog.basePath,
-			this._fs,
-			scope,
-		);
+		const catalog = await this._repo.scopedCatalogs.getScopedCatalog(workdirCatalog.basePath, this._fs, scope);
 		return catalog;
 	}
 
@@ -113,7 +107,7 @@ export default class DiffItemContent {
 		return this._repo.gvc.showFileContent(filePath, new GitVersion(scope.commit));
 	}
 
-	private async _getEditTree(
+	private async _getTree(
 		scope: CommitOrWorkdir,
 		filePath: Path,
 		articleParser: ArticleParser,
@@ -150,14 +144,14 @@ export default class DiffItemContent {
 				return null;
 			}
 		}
-		const parsedEditTree = await article.parsedContent.read((p) => p?.editTree);
-		if (!parsedEditTree) {
-			span()?.addEvent("empty-edit-tree", { scope: scopeName, path: filePath.value });
+		const parsedTree = await article.parsedContent.read((p) => p?.tree);
+		if (!parsedTree) {
+			span()?.addEvent("empty-tree", { scope: scopeName, path: filePath.value });
 			return null;
 		}
 
-		const editTree = { ...parsedEditTree };
-		return getArticleWithTitle(article.props.title, editTree);
+		const tree = { ...parsedTree };
+		return getArticleWithTitle(article.props.title, tree);
 	}
 
 	private _getCacheKey(scope: CommitScope, filePath: Path) {

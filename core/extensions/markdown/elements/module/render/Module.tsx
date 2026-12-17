@@ -1,9 +1,9 @@
-import Icon from "@components/Atoms/Icon";
+import { Icon } from "@ui-kit/Icon";
 
 export default function Module({ id }: { id: string }) {
 	return (
 		<span className="module">
-			<Icon code="box" strokeWidth="2" style={{ paddingRight: "4px" }} />
+			<Icon className="mr-1" icon="box" size="em" />
 			{id}
 		</span>
 	);

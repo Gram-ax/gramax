@@ -1,6 +1,5 @@
 import Path from "@core/FileProvider/Path/Path";
 import t from "@ext/localization/locale/translate";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { PDFImageExporter } from "@ext/markdown/elements/image/pdf/PdfImageProcessor";
 import catalogVideoCaption from "@ext/markdown/elements/video/logic/catalogVideoCaption";
 import isCatalogVideoPath, { isCatalogCoverPath } from "@ext/markdown/elements/video/logic/isCatalogVideoPath";
@@ -13,6 +12,7 @@ import {
 	MAX_WIDTH,
 } from "@ext/pdfExport/config";
 import type { NodeOptions, pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
+import type { JSONContent } from "@tiptap/core";
 import type { Content, ContentStack, ContentText } from "pdfmake/interfaces";
 
 const videoLabel = (path: string): ContentText => {
@@ -46,8 +46,12 @@ const coverImage = async (cover: string, context: pdfRenderContext, options?: No
 	}
 };
 
-export async function videoHandler(node: Tag, context: pdfRenderContext, options?: NodeOptions): Promise<ContentStack> {
-	const { path, cover, title } = node.attributes;
+export async function videoHandler(
+	node: JSONContent,
+	context: pdfRenderContext,
+	options?: NodeOptions,
+): Promise<ContentStack> {
+	const { path, cover, title } = node.attrs;
 	const withCover = isCatalogVideoPath(path) && isCatalogCoverPath(cover);
 	return {
 		stack: [

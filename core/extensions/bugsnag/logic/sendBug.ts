@@ -4,7 +4,6 @@ import bugsnag from "@dynamicImports/bugsnag";
 import BootError from "@ext/errorHandlers/logic/BootError";
 import NetworkApiError from "@ext/errorHandlers/network/NetworkApiError";
 import { LibGit2Error } from "@ext/git/core/GitCommands/errors/LibGit2Error";
-import { getRecentSpans } from "@ext/loggers/opentelemetry";
 import DefaultError from "../../errorHandlers/logic/DefaultError";
 
 const ignoredErrors = [NetworkApiError, DefaultError];
@@ -16,13 +15,10 @@ const sendBug = async (error: Error, onError?: OnErrorCallback, silentError = tr
 	const Bugsnag = (await bugsnag()).default;
 	if (!Bugsnag.isStarted()) return;
 
-	const spans = getRecentSpans();
-
 	return new Promise((resolve, reject) =>
 		Bugsnag.notify(
 			error,
 			(event) => {
-				event.addMetadata("logs", { spans });
 				const gitCommand = getGitCommand(error);
 				if (gitCommand) event.groupingHash = gitCommand;
 				onError?.(event, () => {});

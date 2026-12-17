@@ -12,6 +12,9 @@ interface LinkResult {
 	hash: string;
 	resourcePath: Path;
 	isFile?: boolean;
+	/** Where it points depends on which articles and catalogs there are, not only on the text: see `resolvesByTree`. */
+	resolvedByTree?: boolean;
+	local?: boolean;
 }
 
 const emptyResult = (href: string): LinkResult => ({
@@ -34,10 +37,16 @@ class LinkCreator {
 
 		const [, path, hash] = hashAndPath;
 
-		const resultByPath = await this._getLinkByPath(path, hash, context);
-		if (resultByPath) return resultByPath;
+		const local = this._isInCurrentCatalog(path, context);
+		const resolvedByTree = !local || !new Path(path).extension;
+		const result = (await this._getLinkByPath(path, hash, context)) ?? this._buildFallbackLink(path, hash);
+		return { ...result, resolvedByTree, local };
+	}
 
-		return this._buildFallbackLink(path, hash);
+	private _isInCurrentCatalog(path: string, context: ParserContext): boolean {
+		const currentCatalog = context.getCatalog();
+		const target = this._getHrefTarget(path, context.getArticle().ref.path, currentCatalog);
+		return Boolean(currentCatalog.toCatalogRelativePath(target));
 	}
 
 	getLinkPath(rootPath: Path, mainPath: Path, href: string): Path {
@@ -91,11 +100,16 @@ class LinkCreator {
 	}
 
 	private async _getLinkByPath(path: string, hash: string, context: ParserContext): Promise<LinkResult> {
-		const catalog = await this._getCatalogFromPath(path, context);
+		const articlePath = context.getArticle().ref.path;
+		const target = this._getHrefTarget(path, articlePath, context.getCatalog());
+		const catalog = await this._getCatalogFromPath(target, context);
 		if (!catalog) return null;
 
+		if (path !== "./" && catalog.toCatalogRelativePath(target)?.value === "") {
+			return { href: await catalog.getPathname(), resourcePath: new Path(path), hash };
+		}
+
 		const basePath = context.getBasePath().value;
-		const articlePath = context.getArticle().ref.path;
 		const articleExtension = articlePath.extension;
 		const docsPath = catalog.getRootCategoryRef().path.parentDirectoryPath;
 
@@ -200,9 +214,8 @@ class LinkCreator {
 		return (await fp.exists(path)) && !(await fp.isFolder(path));
 	}
 
-	private async _getCatalogFromPath(path: string, context: ParserContext): Promise<Catalog | ReadonlyCatalog> {
+	private async _getCatalogFromPath(target: Path, context: ParserContext): Promise<Catalog | ReadonlyCatalog> {
 		const currentCatalog = context.getCatalog();
-		const target = this._getHrefTarget(path, context.getArticle().ref.path, currentCatalog);
 		if (currentCatalog.toCatalogRelativePath(target)) return currentCatalog;
 
 		const baseCatalog = context.getWorkspaceManager().current().getBaseCatalogByPath(target);

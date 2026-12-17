@@ -30,7 +30,7 @@ const SectionBox = ({ label, children }: SectionBoxProps) => {
 			<div className="flex items-center justify-between gap-2">
 				<Label>{label}</Label>
 			</div>
-			<div className="w-full rounded-lg border border-secondary-border bg-secondary-bg pl-3 pr-1 py-2.5 shadow-soft-sm outline-none transition-colors lg:py-2 font-sans text-xs text-primary-fg">
+			<div className="w-full rounded-lg border border-secondary-border bg-secondary-bg pl-3 pr-1 py-2.5 shadow-soft-sm outline-hidden transition-colors lg:py-2 font-sans text-xs text-primary-fg">
 				{children}
 			</div>
 		</div>

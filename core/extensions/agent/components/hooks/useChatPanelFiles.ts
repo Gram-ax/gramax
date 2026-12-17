@@ -21,7 +21,7 @@ export const useChatPanelFiles = () => {
 			const isOfficeSelection = e.clipboardData.getData("text/plain") && e.clipboardData.getData("text/html");
 			if (attachDisabled || !files.length || isOfficeSelection) return;
 			e.preventDefault();
-			attachFiles(files);
+			void attachFiles(files);
 		},
 		[attachFiles, attachDisabled],
 	);

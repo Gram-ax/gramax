@@ -1,3 +1,4 @@
+import { logError } from "@ext/loggers/opentelemetry";
 import { getLangImportFuncByName } from "@ext/markdown/elements/codeBlockLowlight/edit/logic/LowlightLangs";
 import noneLang from "@ext/markdown/elements/codeBlockLowlight/edit/logic/langs/none";
 import { createLowlight } from "lowlight";
@@ -22,7 +23,7 @@ export async function loadLanguage(languageName: string): Promise<typeof lowligh
 
 		return lowlight;
 	} catch (error) {
-		console.error(error);
+		logError("lowlight-language-load-failed", error);
 	}
 }
 

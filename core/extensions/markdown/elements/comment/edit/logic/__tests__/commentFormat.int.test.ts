@@ -169,7 +169,7 @@ const LEGACY_FORMS: { name: string; from: string; toXml: string }[] = [
 const roundTrip = async (markdown: string, syntax: Syntax) => {
 	const { parser, formatter, parseContext } = await getParserTestData("emptyArticle", { syntax });
 	const content = await parser.parse(markdown, parseContext);
-	return formatter.render(content.editTree, parseContext);
+	return formatter.render(content.tree, parseContext);
 };
 
 describe("a comment survives a round trip through markdown", () => {
@@ -244,7 +244,7 @@ describe("a self-closing comment tag is neither read nor written", () => {
 describe("a commented block reaches the editor as a node that carries the comment", () => {
 	const parseTree = async (markdown: string) => {
 		const { parser, parseContext } = await getParserTestData("emptyArticle", { syntax: Syntax.xml });
-		return (await parser.parse(markdown, parseContext)).editTree;
+		return (await parser.parse(markdown, parseContext)).tree;
 	};
 
 	type TreeNode = { type?: string; attrs?: { comment?: { id?: string } }; content?: TreeNode[] };

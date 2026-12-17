@@ -1,4 +1,5 @@
 import TableComponent from "@ext/markdown/elements/table/edit/components/TableComponent";
+import { copyTableFragment } from "@ext/markdown/elements/table/edit/logic/copyTableFragment";
 import {
 	updateSortingOrderOnAddCol,
 	updateSortingOrderOnDeleteCol,
@@ -30,6 +31,9 @@ const deleteSelectedRowsOrColumns = (editor: Editor) => {
 
 const CustomTable = Table.extend({
 	...getExtensionOptions({ schema: table, name: Table.name }),
+	addCopyFragmentHandler() {
+		return copyTableFragment;
+	},
 	addNodeView() {
 		return ReactNodeViewRenderer(TableComponent, {
 			contentDOMElementTag: "tbody",

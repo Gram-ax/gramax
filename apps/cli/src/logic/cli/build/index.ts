@@ -251,6 +251,8 @@ const buildCommandFunction = async (options: BuildOptions) => {
 		customCss,
 		docxTemplates,
 		baseUrl,
+		copySiteUrl,
+		siteFiles,
 		pdfTemplates,
 		Versions: versions,
 		...configOptions
@@ -273,6 +275,7 @@ const buildCommandFunction = async (options: BuildOptions) => {
 
 	const appConfig = getConfig();
 	appConfig.versioning.enabled = versions;
+	appConfig.staticSiteCopyUrl = copySiteUrl || null;
 	const app = await getApp(appConfig);
 	app.parser.events.on("get-edit-transformers", ({ mutable, context }) => {
 		if (context) mutable.nodeTransformers.push(dropStaticSrcOfMissingVideo(context));
@@ -338,7 +341,7 @@ const buildCommandFunction = async (options: BuildOptions) => {
 			tree: getStorageTree(sitePath, targetDir, fp),
 		};
 
-		await new StaticSiteBuilder({ fp, app, html: templateHtml, getCache, videos, lfs }).generate(
+		return await new StaticSiteBuilder({ fp, app, html: templateHtml, getCache, videos, lfs }).generate(
 			siteCatalog,
 			targetDir,
 			{
@@ -371,7 +374,9 @@ const buildCommandFunction = async (options: BuildOptions) => {
 		// Every site's catalog is called `docs`, and the application caches per catalog name: the
 		// navigation the previous site built would otherwise be served to this one.
 		app.cache.invalidateCatalog({ workspacePath: wm.path(), catalogName: siteCatalog.name });
-		await buildOne(siteCatalog, site);
+		const { catalogFiles } = await buildOne(siteCatalog, site);
+		// The files of the unversioned site, the one built last: a copy of a site is taken of that one.
+		if (siteFiles && !version) await fp.write(new Path(resolve(siteFiles)), JSON.stringify(catalogFiles));
 	}
 };
 

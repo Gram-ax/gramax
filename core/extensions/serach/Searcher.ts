@@ -1,5 +1,9 @@
+import type Context from "@core/Context/Context";
+import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
+import type { SerializedError } from "@ext/errorHandlers/logic/serializeError";
 import type { PropertyValue } from "@ext/properties/models";
 import type { ArticleLanguage } from "@ext/serach/modulith/SearchArticle";
+import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 
 export default interface Searcher {
 	progress: (args: ProgressArgs) => SearcherProgressGenerator;
@@ -7,7 +11,75 @@ export default interface Searcher {
 	search: (args: SearchArgs) => Promise<SearchResult[]>;
 	/** Grows whenever the index content changes, so an open search knows to search again. */
 	indexVersion: () => Promise<number>;
+	materialUsages?: (query: MaterialUsageQuery) => AsyncGenerator<MaterialUsageEvent, void, void>;
 }
+
+export interface MaterialIdentity {
+	kind: "fragment" | "template";
+	owner: string;
+	path: string;
+}
+
+export interface MaterialReference {
+	kind: MaterialIdentity["kind"];
+	id: string;
+	lookedUpIn: string;
+	scope?: string;
+}
+
+export const sameMaterialIdentity = (left: MaterialIdentity, right: MaterialIdentity): boolean =>
+	left.kind === right.kind && left.owner === right.owner && left.path === right.path;
+
+export interface MaterialUsageQuery {
+	material: MaterialIdentity;
+	selectionReference: MaterialReference;
+	workspacePath: WorkspacePath;
+	coverage:
+		| { type: "catalog"; catalogName: string }
+		| { type: "workspace" }
+		| { type: "article"; catalogName: string; articlePath: string; language: ArticleLanguage };
+	ctx: Context;
+	signal?: AbortSignal;
+}
+
+export type MaterialUsageRequest = Omit<MaterialUsageQuery, "ctx" | "signal" | "material"> & {
+	material?: MaterialIdentity;
+};
+
+export interface MaterialUsageTarget {
+	material: MaterialIdentity;
+	selectionReference: MaterialReference;
+	consumer: { catalogName: string; articlePath: string; language: ArticleLanguage };
+	chain: { material: MaterialIdentity; reference: MaterialReference }[];
+}
+
+export interface MaterialUsageItem {
+	catalog: { name: string; title: string };
+	article: { path: string; pathname: string; title: string; language: ArticleLanguage };
+	target: MaterialUsageTarget;
+}
+
+export interface MaterialUsageDiagnostic {
+	reason: "content-unavailable" | "catalog-unavailable" | "changed";
+	articles?: { title: string; pathname: string }[];
+}
+
+export interface MaterialUsageFailedCatalog {
+	name: string;
+	title: string;
+	pathname: string;
+	diagnostic?: MaterialUsageDiagnostic;
+	error?: SerializedError;
+}
+
+export type MaterialUsageEvent =
+	| { type: "catalog"; catalog: { name: string; title: string }; items: MaterialUsageItem[] }
+	| { type: "complete"; failedCatalogs: [] }
+	| {
+			type: "partial";
+			failedCatalogs: MaterialUsageFailedCatalog[];
+			error?: SerializedError;
+	  };
 
 export interface ProgressArgs {
 	resourceFilter?: ResourceFilter;
@@ -20,6 +92,7 @@ export interface UpdateIndexArgs {
 }
 
 export interface SearchArgs {
+	catalogViews?: Record<string, CatalogView>;
 	query?: string;
 	propertyFilter?: PropertyFilter;
 	resourceFilter?: ResourceFilter;

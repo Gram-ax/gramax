@@ -1,0 +1,25 @@
+[
+	{
+		"text": "catalogMarkdown emptyArticle title",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "catalogMarkdown_emptyArticle_title"
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "test text",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	]
+]

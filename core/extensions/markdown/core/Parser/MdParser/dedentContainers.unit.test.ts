@@ -142,6 +142,29 @@ describe("Indentation that is content is not structure", () => {
 		expect(dedentContainers(article)).toEqual(article);
 	});
 
+	test("an indented XML example inside a nested list item stays code", () => {
+		const article = md("- Parent", "  - Child", "", "        <table>", "          <tr/>", "        </table>");
+		expect(dedentContainers(article)).toEqual(article);
+	});
+
+	test("a fence starting after a list marker keeps its XML example unchanged", () => {
+		const article = md("- Parent", "  - ```xml", "    <table>", "      <tr/>", "    </table>", "    ```");
+		expect(dedentContainers(article)).toEqual(article);
+	});
+
+	test("a table after the list ends can still be an indented code example", () => {
+		const article = md("- Parent", "  - Child", "", "Paragraph.", "", "    <table>", "      <tr/>", "    </table>");
+		expect(dedentContainers(article)).toEqual(article);
+	});
+
+	test.each(["2026. A continuation of the paragraph.", "- - -"])(
+		"%s does not give a code example the indentation of a list",
+		(line) => {
+			const article = md("Paragraph.", line, "", "    <table>", "      <tr/>", "    </table>");
+			expect(dedentContainers(article)).toEqual(article);
+		},
+	);
+
 	test("the body of a pre tag is copied through untouched", () => {
 		const article = md("<pre>", "  keep", "    deeper", "</pre>");
 		expect(dedentContainers(article)).toEqual(article);

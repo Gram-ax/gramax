@@ -21,14 +21,14 @@ const getBrotherNames: Command<
 		const catalog = await workspace.getCatalog(catalogName, ctx);
 		if (!catalog) return;
 		const provider = providerType ? ArticleProvider.getProvider(catalog, providerType) : undefined;
-		const article = provider ? provider.getArticle(articlePath.value) : undefined;
+		const article = provider ? await provider.getArticle(articlePath.value) : undefined;
 		if (provider && !article) return;
 
 		const items = provider
-			? await fp.getItems(provider.getArticle(articlePath.value).ref.path.parentDirectoryPath)
+			? await fp.getItems(article.ref.path.parentDirectoryPath)
 			: await fp.getItems(articlePath.parentDirectoryPath);
 
-		return items.map((i) => "./" + i.name);
+		return items.map((i) => `./${i.name}`);
 	},
 
 	params(ctx, q) {

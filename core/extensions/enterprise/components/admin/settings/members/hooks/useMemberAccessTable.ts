@@ -40,6 +40,7 @@ export const useMemberAccessTable = ({ email, aggregate, roleRules }: UseMemberA
 		rowVersions: accessRowVersions,
 		demoteToReader: demoteAccessesToReader,
 	} = useMemberAccessDraft({
+		getRepoId: getAccessRowId,
 		rowsMap: accessRowsMap,
 		setRowsMap: setAccessRowsMap,
 		roleRules,

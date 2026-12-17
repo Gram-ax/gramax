@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button } from "@ui-kit/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { PanelList, PanelListItem, PanelListItemActionsTrigger } from "@ui-kit/FloatingPanel";
-import { PopoverInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { VirtualList } from ".";
@@ -26,11 +26,12 @@ const VariableHeightPanel = () => {
 	return (
 		<ComponentVariantProvider variant="glass">
 			<div className="flex h-96 w-80 min-w-64 resize-x flex-col overflow-hidden rounded-xl border bg-background p-2">
-				<PopoverInput
+				<Input
 					aria-label="Поиск фрагментов"
-					onChange={(value) => setQuery(value ?? "")}
+					onChange={(event) => setQuery(event.target.value)}
 					placeholder="Поиск фрагментов..."
 					value={query}
+					variant="panel"
 				/>
 				<Button disabled={!selected} onClick={() => setSelected(undefined)} variant="ghost">
 					Закрыть редактор

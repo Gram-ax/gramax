@@ -146,6 +146,155 @@ pub(crate) fn attach_untracked_mine(repo: &Repository, stash_commit: &Commit, co
 	Ok(())
 }
 
+pub(crate) fn coalesce_one_sided_renames(
+	repo: &Repository,
+	ancestor: &Tree,
+	mine_tree: &Tree,
+	incoming_tree: &Tree,
+	conflicts: &mut Vec<MergeConflictInfo>,
+) -> Result<Vec<PathBuf>> {
+	let collect_renames = |side: &Tree| -> Result<HashMap<PathBuf, PathBuf>> {
+		let mut diff = repo.diff_tree_to_tree(Some(ancestor), Some(side), None)?;
+		diff.find_similar(Some(
+			DiffFindOptions::new().renames(true).renames_from_rewrites(true).break_rewrites(true),
+		))?;
+		let mut renames = HashMap::new();
+		for delta in diff.deltas().filter(|delta| delta.status() == Delta::Renamed) {
+			if let (Some(old_path), Some(new_path)) = (delta.old_file().path(), delta.new_file().path()) {
+				renames.insert(old_path.to_path_buf(), new_path.to_path_buf());
+			}
+		}
+		Ok(renames)
+	};
+
+	let mine_renames = collect_renames(mine_tree)?;
+	let incoming_renames = collect_renames(incoming_tree)?;
+	let mine_rename_targets: HashSet<&PathBuf> = mine_renames.values().collect();
+	let incoming_rename_targets: HashSet<&PathBuf> = incoming_renames.values().collect();
+	let mut retired_old_paths = Vec::new();
+	let mut drop_indices = HashSet::new();
+	let mut replacements: HashMap<usize, MergeConflictInfo> = HashMap::new();
+
+	for (old_path, new_path) in &incoming_renames {
+		if mine_renames.contains_key(old_path)
+			|| mine_rename_targets.contains(old_path)
+			|| mine_tree.get_path(old_path).is_err()
+			|| mine_tree.get_path(new_path).is_ok()
+		{
+			continue;
+		}
+		let at_old = conflicts.iter().enumerate().find(|(i, c)| {
+			!drop_indices.contains(i)
+				&& !replacements.contains_key(i)
+				&& c.base.as_ref().is_some_and(|s| &s.path == old_path)
+				&& c.mine.as_ref().is_some_and(|s| &s.path == old_path)
+				&& c.incoming.is_none()
+		});
+		let at_new = conflicts.iter().enumerate().find(|(i, c)| {
+			!drop_indices.contains(i)
+				&& !replacements.contains_key(i)
+				&& c.base.is_none()
+				&& c.mine.is_none()
+				&& c.incoming.as_ref().is_some_and(|s| &s.path == new_path)
+		});
+		if let (Some((old_idx, old_c)), Some((new_idx, new_c))) = (at_old, at_new) {
+			replacements.insert(
+				new_idx,
+				MergeConflictInfo {
+					base: old_c.base.clone(),
+					mine: old_c.mine.clone(),
+					incoming: new_c.incoming.clone(),
+					incoming_commit: new_c.incoming_commit.clone(),
+					incoming_change: new_c.incoming_change.clone().or_else(|| old_c.incoming_change.clone()),
+				},
+			);
+			drop_indices.insert(old_idx);
+			retired_old_paths.push(old_path.clone());
+		}
+	}
+
+	for (old_path, new_path) in &mine_renames {
+		if incoming_renames.contains_key(old_path)
+			|| incoming_rename_targets.contains(old_path)
+			|| incoming_tree.get_path(old_path).is_err()
+			|| incoming_tree.get_path(new_path).is_ok()
+		{
+			continue;
+		}
+		let at_old = conflicts.iter().enumerate().find(|(i, c)| {
+			!drop_indices.contains(i)
+				&& !replacements.contains_key(i)
+				&& c.base.as_ref().is_some_and(|s| &s.path == old_path)
+				&& c.mine.is_none()
+				&& c.incoming.as_ref().is_some_and(|s| &s.path == old_path)
+		});
+		let at_new = conflicts.iter().enumerate().find(|(i, c)| {
+			!drop_indices.contains(i)
+				&& !replacements.contains_key(i)
+				&& c.base.is_none()
+				&& c.mine.as_ref().is_some_and(|s| &s.path == new_path)
+				&& c.incoming.is_none()
+		});
+		if let (Some((old_idx, old_c)), Some((new_idx, new_c))) = (at_old, at_new) {
+			replacements.insert(
+				new_idx,
+				MergeConflictInfo {
+					base: old_c.base.clone(),
+					mine: new_c.mine.clone(),
+					incoming: old_c.incoming.clone(),
+					incoming_commit: old_c.incoming_commit.clone(),
+					incoming_change: old_c.incoming_change.clone().or_else(|| new_c.incoming_change.clone()),
+				},
+			);
+			drop_indices.insert(old_idx);
+			retired_old_paths.push(old_path.clone());
+		}
+	}
+
+	if !drop_indices.is_empty() {
+		let taken = std::mem::take(conflicts);
+		for (i, item) in taken.into_iter().enumerate() {
+			if drop_indices.contains(&i) {
+				continue;
+			}
+			conflicts.push(replacements.remove(&i).unwrap_or(item));
+		}
+	}
+
+	Ok(retired_old_paths)
+}
+
+pub(crate) fn retire_old_rename_paths(repo: &Repository, retired: &[PathBuf]) -> Result<()> {
+	if retired.is_empty() {
+		return Ok(());
+	}
+	if let Some(workdir) = repo.workdir() {
+		for old_path in retired {
+			let full = workdir.join(old_path);
+			match fs::remove_file(&full) {
+				Ok(()) => {}
+				Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+				Err(err) => return Err(err.into()),
+			}
+		}
+	}
+	let mut index = repo.index()?;
+	for old_path in retired {
+		match index.conflict_remove(old_path) {
+			Ok(()) => {}
+			Err(err) if err.code() == git2::ErrorCode::NotFound => {}
+			Err(err) => return Err(err.into()),
+		}
+		match index.remove_path(old_path) {
+			Ok(()) => {}
+			Err(err) if err.code() == git2::ErrorCode::NotFound => {}
+			Err(err) => return Err(err.into()),
+		}
+	}
+	index.write()?;
+	Ok(())
+}
+
 /// Takes the base of a file both sides moved from the path it was moved away from.
 ///
 /// The ancestor holds the file only under its old name, so the conflict at the new one comes without

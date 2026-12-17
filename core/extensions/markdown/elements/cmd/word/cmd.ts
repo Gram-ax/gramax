@@ -7,11 +7,11 @@ import type { WordInlineChild } from "../../../../wordExport/options/WordTypes";
 export const cmdWordLayout: WordInlineChild = async ({ tag, addOptions }) => {
 	const icons: ImageRun[] = [];
 
-	if (tag.attributes?.icon) icons.push(await getIconFromString(tag.attributes.icon));
+	if (tag.attrs?.icon) icons.push(await getIconFromString(tag.attrs.icon));
 
 	return [
 		...icons,
-		await createContent(NON_BREAKING_SPACE + tag.attributes.text + NON_BREAKING_SPACE, {
+		await createContent(NON_BREAKING_SPACE + tag.attrs.text + NON_BREAKING_SPACE, {
 			...addOptions,
 			style: WordFontStyles.button,
 		}),

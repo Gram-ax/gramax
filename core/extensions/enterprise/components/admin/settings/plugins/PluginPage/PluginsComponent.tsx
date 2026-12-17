@@ -1,4 +1,3 @@
-import Input from "@components/Atoms/Input";
 import { useSettingsWriteLock } from "@ext/enterprise/components/admin/contexts/ConfigStorageStatusContext";
 import { useAdminHeader } from "@ext/enterprise/components/admin/hooks/useAdminHeader";
 import { PluginsEmptyState } from "@ext/enterprise/components/admin/settings/plugins/PluginPage/components/PluginsEmptyState";
@@ -7,13 +6,13 @@ import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import { DeleteSelectedButton } from "@ext/enterprise/components/admin/ui-kit/DeleteSelectedButton";
 import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
-import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip";
 import { Page } from "@ext/enterprise/types/Page";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
 import t from "@ext/localization/locale/translate";
 import { Icon } from "@ui-kit/Icon";
+import { Input } from "@ui-kit/Input";
 import { usePluginsViewModel } from "./usePluginsViewModel";
 
 const getPluginRowId = (row: PluginTableRow) => row.id;
@@ -45,6 +44,9 @@ const PluginsComponent = () => {
 				{getAdminPageTitle(Page.PLUGINS)} <Spinner show={isRefreshing} size="small" />
 			</>
 		),
+		compactAction: isContentUnavailable
+			? undefined
+			: { icon: "plus", label: t("plugins.list.add-button"), onClick: triggerFileSelect, disabled: locked },
 		actions: isContentUnavailable ? undefined : (
 			<WithTooltip tooltip={hint}>
 				<Button disabled={locked} onClick={triggerFileSelect}>
@@ -55,7 +57,6 @@ const PluginsComponent = () => {
 		),
 	});
 
-	if (isInitialLoading) return <TabInitialLoader />;
 	if (tabError) return <TabErrorBlock code={tabError} onRetry={retry} />;
 
 	return (
@@ -67,13 +68,15 @@ const PluginsComponent = () => {
 				multiple
 				onChange={handleFolderSelect}
 				style={{ display: "none" }}
+				variant="plain"
 			/>
 
-			{hasPlugins ? (
+			{hasPlugins || isInitialLoading ? (
 				<SelectableTable<PluginTableRow>
 					columns={columns}
 					data={tableData}
 					getRowId={getPluginRowId}
+					isLoading={isInitialLoading}
 					onRowSelectionChange={setRowSelection}
 					rowSelection={rowSelection}
 					searchColumnId="name"

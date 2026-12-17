@@ -5,12 +5,13 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import parseContent from "@core/FileStructue/Article/parseContent";
 import type { TitleItem } from "@core-ui/ContextServices/LinkTitleTooltip";
+import { logWarn } from "@ext/loggers/opentelemetry";
 import {
 	flatTitleItems,
 	getTitleItemsByTocItems,
 } from "@ext/markdown/elements/link/edit/logic/titleItemsActions/getTitleItemsByTocItems";
 import linkCreator from "@ext/markdown/elements/link/render/logic/linkCreator";
-import getTocItems, { getLevelTocItemsByRenderableTree } from "@ext/navigation/article/logic/createTocItems";
+import getTocItems, { getLevelTocItemsByContent } from "@ext/navigation/article/logic/createTocItems";
 import SecurityRules from "@ext/security/logic/SecurityRules";
 
 const getArticleHeadersByRelativePath: Command<
@@ -40,14 +41,13 @@ const getArticleHeadersByRelativePath: Command<
 		try {
 			await parseContent(article, catalog, ctx, parser, parserContextFactory);
 		} catch (e) {
-			console.warn(e);
+			logWarn("article-headers-parse-failed", e);
 		}
 
 		return await article.parsedContent.read((p) => {
-			const renderTree = p.renderTree;
-			if (!renderTree || typeof renderTree === "string") return [];
+			if (!p?.tree) return [];
 
-			const headersTocItem = getLevelTocItemsByRenderableTree(renderTree.children);
+			const headersTocItem = getLevelTocItemsByContent(p.tree.content);
 			if (headersTocItem.length === 0) return [];
 
 			const tocItems = getTocItems(headersTocItem);

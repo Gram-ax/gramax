@@ -4,6 +4,7 @@ import MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter
 import { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/model/Syntax";
 import TestContext from "@ext/markdown/core/Parser/ParserContext/TestContext";
 import getItemRef from "@ext/workspace/test/getItemRef";
+import type { JSONContent } from "@tiptap/core";
 
 /**
  * Input that the standard formatter has to carry through unharmed.
@@ -29,24 +30,17 @@ const parse = async (markdown: string) => {
 
 const format = async (markdown: string) => {
 	const { content, context } = await parse(markdown);
-	return new MarkdownFormatter().render(content.editTree, context);
+	return new MarkdownFormatter().render(content.tree, context);
 };
-
-type RenderNode = { name?: string; children?: RenderNode[]; content?: RenderNode[] } | string | null;
-
-const nested = (node: RenderNode) =>
-	node && typeof node === "object" ? [...(node.children ?? []), ...(node.content ?? [])] : [];
-
-const textOf = (node: RenderNode): string => (typeof node === "string" ? node : nested(node).map(textOf).join(""));
 
 const inlineCodeTheReaderSees = async (markdown: string) => {
 	const { content } = await parse(markdown);
 	const code: string[] = [];
-	const visit = (node: RenderNode) => {
-		if (node && typeof node === "object" && node.name === "Code") code.push(textOf(node));
-		else nested(node).forEach(visit);
+	const visit = (node: JSONContent) => {
+		if (node.marks?.some((mark) => mark.type === "code")) code.push(node.text);
+		else node.content?.forEach(visit);
 	};
-	visit(content.renderTree as RenderNode);
+	visit(content.tree);
 	return code;
 };
 
@@ -108,9 +102,9 @@ describe("Inline markup keeps its meaning after format", () => {
 		["A Unicode line separator touches a bold span", "*a***b**\u2028z", "*a*__b__&#8232;z"],
 		["A control character touches a bold span", "*a***b**\u0085z", "*a***b**\u0085z"],
 	])("%s", async (_, input, expected) => {
-		const original = (await parse(input)).content.editTree;
+		const original = (await parse(input)).content.tree;
 		const written = await format(input);
-		expect((await parse(written)).content.editTree).toEqual(original);
+		expect((await parse(written)).content.tree).toEqual(original);
 		expect(written).toEqual(expected);
 		expect(await format(written)).toEqual(written);
 	});
@@ -119,13 +113,13 @@ describe("Inline markup keeps its meaning after format", () => {
 		const input =
 			"***Последний день**, когда можно купить акции…,** чтобы соблюсти условия **обмена на 2 этапе -** 20 сентября 2024 года***";
 		const written = await format(input);
-		expect((await parse(written)).content.editTree).toEqual((await parse(input)).content.editTree);
+		expect((await parse(written)).content.tree).toEqual((await parse(input)).content.tree);
 		expect(await format(written)).toEqual(written);
 	});
 
 	test.each(["> Quote", "- List"])("An unknown angle tag terminates %s", async (opening) => {
 		const { content } = await parse(md(opening, "<x-example/>", "Outside text."));
-		const blocks = content.editTree.content;
+		const blocks = content.tree.content;
 		expect(blocks).toHaveLength(2);
 		expect(blocks[1]).toMatchObject({
 			type: "paragraph",
@@ -147,8 +141,8 @@ describe("An empty cell of a legacy table is a cell", () => {
 		const itemRef = getItemRef(catalog, "category/emptyArticle.md");
 		const fp = app.wm.current().getFileProvider();
 		const context = new XmlSyntaxContext(itemRef, catalog, fp, app.parser, app.formatter);
-		const { editTree } = await app.parser.parse(markdown, context);
-		return new MarkdownFormatter().render(editTree);
+		const { tree } = await app.parser.parse(markdown, context);
+		return new MarkdownFormatter().render(tree);
 	};
 
 	test("a table whose cells are mostly empty is written so that it can be read back", async () => {
@@ -476,8 +470,8 @@ describe("A catalog on the Legacy syntax keeps its containers flat", () => {
 		const itemRef = getItemRef(catalog, "category/emptyArticle.md");
 		const fp = app.wm.current().getFileProvider();
 		const context = new LegacySyntaxContext(itemRef, catalog, fp, app.parser, app.formatter);
-		const { editTree } = await app.parser.parse(markdown, context);
-		return new MarkdownFormatter().render(editTree, context);
+		const { tree } = await app.parser.parse(markdown, context);
+		return new MarkdownFormatter().render(tree, context);
 	};
 
 	test("A picture in the tag form keeps each attribute in its place", async () => {
@@ -562,7 +556,7 @@ describe("An arrow or a dash written escaped stays literal", () => {
 
 	test("The reader sees the arrow and the dash as typed", async () => {
 		const { content } = await parse("- Стрелка \\-> и дефисы \\-- в тексте.");
-		expect(JSON.stringify(content.editTree)).toContain("Стрелка -> и дефисы -- в тексте.");
+		expect(JSON.stringify(content.tree)).toContain("Стрелка -> и дефисы -- в тексте.");
 	});
 
 	test("An arrow and a dash read as typography are still written as `->` and `--`", async () => {
@@ -601,7 +595,7 @@ describe("Triple backticks inside a line do not hide the text after them", () =>
 
 	test("The reader sees the dash and the arrow after the code", async () => {
 		const { content } = await parse(article);
-		expect(JSON.stringify(content.editTree)).toContain(" — как писалось раньше, а стрелка → ведёт дальше.");
+		expect(JSON.stringify(content.tree)).toContain(" — как писалось раньше, а стрелка → ведёт дальше.");
 	});
 
 	test("The article is saved once and then stays as saved", async () => {
@@ -628,7 +622,7 @@ describe("Triple backticks inside a line do not hide the text after them", () =>
 		],
 	])("%s keeps its arrows and dashes", async (_, input) => {
 		const { content } = await parse(input);
-		expect(JSON.stringify(content.editTree)).toContain("a -> b -- c");
+		expect(JSON.stringify(content.tree)).toContain("a -> b -- c");
 		expect(await format(await format(input))).toEqual(await format(input));
 	});
 });

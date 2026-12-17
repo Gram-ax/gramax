@@ -1,9 +1,7 @@
 import type { UpdateCheckResult } from "@app/resolveModule";
 import resolveModule from "@app/resolveModule/frontend";
 // import Divider from "@components/Atoms/Divider";
-import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import t from "@ext/localization/locale/translate";
-import SectionHeader from "@ext/settings/components/SectionHeader";
 // import { useSetting } from "@ext/settings/logic/hooks";
 // import { markUpdateCheck, UpdateCheckFrequency } from "@ext/settings/logic/updateCheckPolicy";
 import { markUpdateCheck } from "@ext/settings/logic/updateCheckPolicy";
@@ -11,6 +9,7 @@ import { Button } from "@ui-kit/Button";
 // import { Field } from "@ui-kit/Field";
 import { Icon } from "@ui-kit/Icon";
 import { Loader } from "@ui-kit/Loader";
+import { SettingsSection } from "@ui-kit/SettingsWindow";
 // import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
 import { useCallback, useState } from "react";
 
@@ -91,14 +90,10 @@ const UpdatesSection = ({ onClose }: { onClose?: () => void }) => {
 	const statusText = checkStatusText(checkStatus);
 
 	return (
-		<SectionContainer
-			header={
-				<SectionHeader
-					description={t("app-settings.sections.updates.description")}
-					title={t("app-settings.sections.updates.title")}
-				/>
-			}
+		<SettingsSection
+			description={t("app-settings.sections.updates.description")}
 			stackClassName="space-y-6"
+			title={t("app-settings.sections.updates.title")}
 		>
 			{/*
 			<Field
@@ -127,7 +122,7 @@ const UpdatesSection = ({ onClose }: { onClose?: () => void }) => {
 					</Select>
 				)}
 				description={t("app-settings.updates.frequency.description")}
-				labelClassName="w-[30%] shrink-0"
+				labelClassName={SETTINGS_LABEL_CLASS}
 				layout="horizontal"
 				title={t("app-settings.updates.frequency.title")}
 			/>
@@ -182,7 +177,7 @@ const UpdatesSection = ({ onClose }: { onClose?: () => void }) => {
 					</span>
 				)}
 			</div>
-		</SectionContainer>
+		</SettingsSection>
 	);
 };
 

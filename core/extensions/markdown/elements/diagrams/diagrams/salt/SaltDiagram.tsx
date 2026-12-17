@@ -1,6 +1,7 @@
 import WidthWrapper from "@components/WidthWrapper/WidthWrapper";
 import DiagramType from "@core/components/Diagram/DiagramType";
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
 import { reportDiagramError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
@@ -51,16 +52,17 @@ export const SaltMockup = ({ source, fit = false, floating = false, onDoubleClic
 	const markup = { __html: html };
 	// The canvas carries the diagram kit's values: a flow draws its lines, labels, steps and notes with them.
 	const canvas = (
-		<figure
-			aria-label={t("diagram.names.salt")}
-			className="salt-canvas"
-			data-focusable="true"
-			onDoubleClick={onDoubleClick}
-			ref={canvasRef}
-			style={DIAGRAM_CSS_VARS}
-		>
-			<div className="salt-frame" dangerouslySetInnerHTML={markup} ref={frameRef} />
-		</figure>
+		<BlockFrame asChild>
+			<figure
+				aria-label={t("diagram.names.salt")}
+				className="salt-canvas"
+				onDoubleClick={onDoubleClick}
+				ref={canvasRef}
+				style={DIAGRAM_CSS_VARS}
+			>
+				<div className="salt-frame" dangerouslySetInnerHTML={markup} ref={frameRef} />
+			</figure>
+		</BlockFrame>
 	);
 
 	// On screen a wide mockup scrolls in the same container as a wide table: into the article margins, edges fading.

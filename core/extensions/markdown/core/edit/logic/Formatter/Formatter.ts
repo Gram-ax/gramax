@@ -26,18 +26,18 @@ class MarkdownFormatter {
 		return this._events;
 	}
 
-	async render(editTree: JSONContent, context?: ParserContext): Promise<string> {
-		const markdown = await this._render(editTree, context);
-		await this._events.emit("render", { context, editTree, markdown });
+	async render(tree: JSONContent, context?: ParserContext): Promise<string> {
+		const markdown = await this._render(tree, context);
+		await this._events.emit("render", { context, tree, markdown });
 		return markdown;
 	}
 
-	private async _render(editTree: JSONContent, context?: ParserContext): Promise<string> {
-		const content = editTree.content;
+	private async _render(tree: JSONContent, context?: ParserContext): Promise<string> {
+		const content = tree.content;
 		if (content?.length === 1 && content?.[0]?.type === "paragraph" && !content?.[0]?.content) return "";
-		trimEndEmptyParagraphs(content);
+		const trimmedTree = { ...tree, content: trimEndEmptyParagraphs(content) };
 
-		const transformEditTree = JSONTransformer.transform(editTree, [
+		const transformedTree = JSONTransformer.transform(trimmedTree, [
 			filesFormatterTransformer,
 			inlineCommentFormatterTransformer,
 		]);
@@ -46,7 +46,7 @@ class MarkdownFormatter {
 			getMarkFormatters(context),
 			getGlobalFormatters(context),
 		);
-		const markdown = await markdownSerializer.serialize(Node.fromJSON(getSchema(), transformEditTree));
+		const markdown = await markdownSerializer.serialize(Node.fromJSON(getSchema(), transformedTree));
 		const privateContext = context ? createPrivateParserContext(context) : undefined;
 		const tags: Record<string, Schema> = getTagElementRenderModels(privateContext);
 		const mdParser = new MdParser({ tags });

@@ -1,7 +1,6 @@
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { type RefObject, useEffect, useRef } from "react";
-import { useNavigationTreeStoreApi } from "../store/navigationTreeStore";
-import { orderByTree, pruneToTopmost } from "../utils/multiSelection";
+import { selectionToDelete, useNavigationTreeStoreApi } from "../store/navigationTreeStore";
 
 export type RemoveNavigationItems = (items: ItemLink[]) => Promise<boolean>;
 
@@ -36,14 +35,7 @@ export const useNavigationBackspaceDelete = (
 			const state = storeApi.getState();
 			if (state.draggedIds.length > 0 || state.isDragLocked) return;
 
-			const selectedIds =
-				state.multiSelectedIds.size > 0
-					? pruneToTopmost(
-							orderByTree(state.multiSelectedIds, state.rootIds, state.childrenMap),
-							state.parentMap,
-						)
-					: [state.selectedId];
-			const items = selectedIds.flatMap((id) => (id && state.flatIndex[id] ? [state.flatIndex[id]] : []));
+			const items = selectionToDelete(state);
 			if (items.length === 0) return;
 
 			event.preventDefault();

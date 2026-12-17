@@ -71,14 +71,13 @@ export default class DiffTreeCreator {
 	}
 
 	private async _gitIndexAddInDesktop() {
-		const isWeb = getExecutingEnvironment() === "web";
-		if (isWeb) return;
-
-		// `repo.gvc` is built for any path, whether a repository lives there or not, so a non-null gvc
-		// is no proof that `.git` exists: `add` on a catalog without one raised a bare libgit2 error
-		// (class 6 / code 3) that reached the user as raw text. Same guard as `versionControl/statuses`.
 		const repo = this._catalog.repo;
 		if (!repo || repo instanceof BrokenRepository || !this._gvc) return;
+
+		await repo.flushGitStaging?.({ resume: false });
+
+		const isWeb = getExecutingEnvironment() === "web";
+		if (isWeb) return;
 
 		await this._gvc.add();
 	}

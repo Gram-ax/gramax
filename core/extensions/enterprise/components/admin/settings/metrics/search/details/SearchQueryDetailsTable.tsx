@@ -18,6 +18,7 @@ interface SearchQueryDetailsTableProps {
 	onSortChange: (tableKey: string) => (sortBy: string, sortOrder: SortOrder) => void;
 	tableKey: string;
 	selectedUserEmails?: string[];
+	isLoading: boolean;
 }
 
 const getRowId = (row: SearchQueryDetailRow, index: number) => `${row.articleUrl}-${index}`;
@@ -37,6 +38,7 @@ const SearchQueryDetailsTableInner = ({
 	onSortChange,
 	tableKey,
 	selectedUserEmails,
+	isLoading,
 }: SearchQueryDetailsTableProps) => {
 	const { getSearchQueryDetails } = useSettings();
 
@@ -81,7 +83,7 @@ const SearchQueryDetailsTableInner = ({
 			dependencies={dependencies}
 			getRowId={getRowId}
 			initialData={emptyInitialData}
-			responsive={false}
+			isLoading={isLoading}
 			sorting={sorting}
 			title={`${t("metrics.search.query-details-title")} (${selectedQuery ?? 0})`}
 		/>

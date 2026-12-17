@@ -1,3 +1,5 @@
+import { getExecutingEnvironment, isTauriMobile } from "@app/resolveModule/env";
+import { isHtmlContentType, readPublicHtml, requestPublicPage } from "../../browser/publicHttp";
 import { AgentAttachmentStore } from "../../core/attachmentStore";
 import { LinkAdapter } from "../parser/adapters/linkAdapter";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
@@ -18,6 +20,8 @@ export async function runHttpRequest({
 	ctx,
 	input,
 	sessionId,
+	signal,
+	containsResolvedSecrets,
 }: ToolExecutionContext): Promise<ToolExecutionResult> {
 	const { url, method: rawMethod, headers, body, auth } = input as HttpRequestInput;
 
@@ -44,19 +48,58 @@ export async function runHttpRequest({
 		method !== "GET" && body !== undefined ? await LinkAdapter.toExternal(body, app.wm, ctx.domain) : undefined;
 
 	let result: HttpRequestResult;
+	let sourceUrl = url;
 	try {
-		result = await HttpRequest.request({
-			url,
-			method,
-			headers: requestHeaders,
-			body: requestBody !== undefined ? { type: "text", data: requestBody } : undefined,
-		});
+		const parsed = new URL(url);
+		if (
+			getExecutingEnvironment() === "tauri" &&
+			!isTauriMobile() &&
+			sessionId &&
+			method === "GET" &&
+			!auth &&
+			body === undefined &&
+			!Object.keys(headers ?? {}).length &&
+			!parsed.username &&
+			!parsed.password
+		) {
+			const page = await requestPublicPage({
+				url,
+				sessionId,
+				signal,
+				allowExceptions: !containsResolvedSecrets,
+			});
+			sourceUrl = page.url;
+			result = await HttpRequest.fromResponse(sourceUrl, page.response);
+			if (page.exceptionUsed && isHtmlContentType(result.contentType)) {
+				result.body = readPublicHtml(result.body, sourceUrl).accessibilityTree;
+			}
+		} else
+			result = await HttpRequest.request({
+				url,
+				method,
+				headers: requestHeaders,
+				body: requestBody !== undefined ? { type: "text", data: requestBody } : undefined,
+			});
 	} catch (e) {
-		return fail(HttpRequest.describeFailure(e));
+		return fail(
+			HttpRequest.describeFailure(e),
+			getExecutingEnvironment() === "tauri" ? { url: sourceUrl } : undefined,
+		);
 	}
 
+	signal?.throwIfAborted();
+	return reportHttpResult(result, sourceUrl, app, sessionId);
+}
+
+export async function reportHttpResult(
+	result: HttpRequestResult,
+	url: string,
+	app: ToolExecutionContext["app"],
+	sessionId?: string,
+): Promise<ToolExecutionResult> {
 	try {
-		if (!HttpRequest.isTextContentType(result.contentType) && result.bytes) {
+		if ((result.attachment || !HttpRequest.isTextContentType(result.contentType)) && result.bytes) {
+			if (!result.ok) return fail(`HTTP request failed: ${result.status} ${result.statusText} (${url})`);
 			if (!sessionId) return fail("Session is required to store a binary HTTP response");
 			AgentAttachmentStore.assertAttachmentExtension(result.filename);
 			const fileHandles = app.agentManager.sessions.fileHandles(sessionId);
@@ -92,6 +135,6 @@ export async function runHttpRequest({
 		});
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
-		return fail(`Failed to store binary HTTP response: ${msg}`);
+		return fail(`Failed to store binary HTTP response: ${msg}`, { url });
 	}
 }

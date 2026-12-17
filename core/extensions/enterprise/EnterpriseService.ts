@@ -3,8 +3,22 @@
 import { withRetries } from "@core/utils/withRetries";
 import type { EditorsSettings } from "@ext/enterprise/components/admin/settings/editors/types/EditorsComponentTypes";
 import type { ErrorCheckSettings } from "@ext/enterprise/components/admin/settings/errorCheck/ErrorCheckComponent";
+import type { FeedbackSettings } from "@ext/enterprise/components/admin/settings/feedback/FeedbackComponent";
+import { reportParams } from "@ext/enterprise/components/admin/settings/feedback/reportParams";
+import type {
+	CommentsReportItem,
+	CommentThread,
+	FeedbackKind,
+	ProcessedChange,
+	RatingsReportItem,
+	ReportExportParams,
+	ReportOptionsList,
+	ReportOptionsPage,
+	ReportOptionsQuery,
+	ReportPage,
+	ReportQuery,
+} from "@ext/enterprise/components/admin/settings/feedback/reportTypes";
 import type { GuestsSettings } from "@ext/enterprise/components/admin/settings/guests/types/GuestsComponent";
-import type { MailSettings } from "@ext/enterprise/components/admin/settings/MailComponent";
 import type { AccessSave } from "@ext/enterprise/components/admin/settings/members/model/AccessSave";
 import type { AnonymousFilter } from "@ext/enterprise/components/admin/settings/metrics/filters";
 import type { ArticleRatingsResponse } from "@ext/enterprise/components/admin/settings/metrics/search/ratings/ArticleRatingsTableConfig";
@@ -20,15 +34,15 @@ import type {
 	TableDataResponse,
 } from "@ext/enterprise/components/admin/settings/metrics/types";
 import type { QuizTableFilters } from "@ext/enterprise/components/admin/settings/quiz/components/QuizTableControls";
-import { normalizeQuizTestData } from "@ext/enterprise/components/admin/settings/quiz/logic/normalizeQuizTestData";
+import { normalizeQuizAttemptData } from "@ext/enterprise/components/admin/settings/quiz/logic/normalizeQuizTestData";
 import type { QuizSettings } from "@ext/enterprise/components/admin/settings/quiz/QuizComponent";
 import type {
+	QuizAttemptData,
+	QuizFormAnswers,
+	QuizFormSummary,
 	QuizTest,
-	QuizTestData,
 	SearchedAnsweredUsers,
 	SearchedAnsweredUsersResponse,
-	SearchedQuizTest,
-	SearchedQuizTestResponse,
 } from "@ext/enterprise/components/admin/settings/quiz/types/QuizComponentTypes";
 import type { SearchSettings } from "@ext/enterprise/components/admin/settings/search/types/SearchComponent";
 import type { StyleGuideSettings } from "@ext/enterprise/components/admin/settings/styleGuide/StyleGuideComponent";
@@ -41,9 +55,11 @@ import type {
 	RequestData,
 } from "@ext/enterprise/components/admin/ui-kit/table/LazyInfinityTable/LazyInfinityTable";
 import { GesError, gesErrorCodeByResponse, gesErrorCodeByStatus } from "@ext/enterprise/errors/GesError";
-import type { Settings } from "@ext/enterprise/types/EnterpriseAdmin";
+import type { ProcessedFields } from "@ext/enterprise/feedback/types";
+import type { MailSettings } from "@ext/enterprise/logic/mailSettings";
+import type { ScheduledPublishSettings, Settings } from "@ext/enterprise/types/EnterpriseAdmin";
 import t from "@ext/localization/locale/translate";
-import { addEvent, Level, trace } from "@ext/loggers/opentelemetry";
+import { addEvent, Level, logError, trace } from "@ext/loggers/opentelemetry";
 import type { CheckChunk, CheckOverrideSettings, CheckSuggestion } from "@ics/gx-vector-search";
 import type { PluginsSettings } from "./types/PluginsSettings";
 
@@ -115,18 +131,33 @@ export interface QuizResultsExportParams {
 	locale: "en" | "ru";
 }
 
+const endOfDay = (date: Date): Date => {
+	const end = new Date(date);
+	end.setHours(23, 59, 59, 999);
+	return end;
+};
+
+const quizRangeBody = (filters: QuizTableFilters) => ({
+	articleId: filters.articleId,
+	hash: filters.hash,
+	from: filters.from?.toISOString(),
+	to: filters.to ? endOfDay(filters.to).toISOString() : undefined,
+});
+
 type ConfigTabMap = Omit<Settings, "searchMetrics">;
 
 const specialConfigNameMap: Partial<Record<keyof ConfigTabMap, string>> = {
 	styleGuide: "style-guide",
 	errorCheck: "error-check",
 	metrics: "metrics-config",
+	scheduledPublish: "scheduled-publish",
 };
 
 const REQUEST_RETRY_COUNT = 3;
 const REQUEST_RETRY_DELAY_MS = 1000;
+const MAIL_CONFIG_REQUEST_TIMEOUT_MS = 10_000;
 
-type RetryPolicy = { serverErrors: boolean };
+type RetryPolicy = { serverErrors: boolean; maxAttempts?: number; body?: () => string };
 
 const isRetryableStatus = (status: number, retry: RetryPolicy): boolean =>
 	status === 408 || status === 429 || (retry.serverErrors && status >= 500);
@@ -135,11 +166,37 @@ const REQUEST_RETRY: RetryPolicy = { serverErrors: true };
 
 // GES may have applied a save that answers 5xx (a proxy timed out on it), or refuses it for an outage a retry meets too.
 const SAVE_RETRY: RetryPolicy = { serverErrors: false };
+const MAIL_SAVE_RETRY: RetryPolicy = { serverErrors: false, maxAttempts: 1 };
 
 /** Where GES finds users: a user directory, its own registry of SSO sign-ins, or nowhere. */
 export type UsersConnector = "none" | "directory" | "registry";
 
 export type ConfigStorageStatus = { available: boolean; unavailableSince: string | null };
+
+export type ShareNotification = {
+	eventId: string;
+	retry?: boolean;
+};
+
+type MetricsChartFilter = [
+	startDate: string,
+	endDate: string,
+	articleIds?: number[],
+	userEmails?: string[],
+	anonymousFilter?: AnonymousFilter,
+	catalogFilter?: string[],
+];
+
+const getMetricsChartParams = (
+	...[startDate, endDate, articleIds, userEmails, anonymousFilter, catalogFilter]: MetricsChartFilter
+) => {
+	const params = new URLSearchParams({ startDate, endDate });
+	if (articleIds?.length) params.append("articleIds", articleIds.join(","));
+	if (userEmails?.length) params.append("userEmails", userEmails.join(","));
+	if (anonymousFilter) params.append("anonymousFilter", anonymousFilter);
+	if (catalogFilter?.length) params.append("catalogFilter", catalogFilter.join(","));
+	return params.toString();
+};
 
 class EnterpriseService {
 	constructor(private _url: string) {}
@@ -172,6 +229,10 @@ class EnterpriseService {
 		return this._fetchGet<ConfigStorageStatus>("/enterprise/config/storage-status", token);
 	}
 
+	async getSystemStatus(token: string, signal?: AbortSignal): Promise<import("./types/SystemStatus").SystemStatus> {
+		return this._fetchGet("/enterprise/config/system-status/get", token, signal);
+	}
+
 	async getLicenseInfo(token: string): Promise<LicenseInfo> {
 		return this._fetchGet<LicenseInfo>("/enterprise/config/license/get", token);
 	}
@@ -182,7 +243,7 @@ class EnterpriseService {
 			if (!res.ok) return false;
 			return res.status === 200;
 		} catch (error) {
-			console.error(error);
+			logError("enterprise-data-provider-health-failed", error);
 			return false;
 		}
 	}
@@ -193,7 +254,7 @@ class EnterpriseService {
 			if (!res.ok) return false;
 			return res.status === 200;
 		} catch (error) {
-			console.error(error);
+			logError("enterprise-style-guide-health-failed", error);
 			return false;
 		}
 	}
@@ -255,21 +316,18 @@ class EnterpriseService {
 		}
 	}
 
-	async getMetricsChartData(
-		token: string,
-		startDate: string,
-		endDate: string,
-		articleIds?: number[],
-		userEmails?: string[],
-		anonymousFilter?: AnonymousFilter,
-		catalogFilter?: string[],
-	): Promise<ChartDataPoint[]> {
-		const params = new URLSearchParams({ startDate, endDate });
-		if (articleIds?.length) params.append("articleIds", articleIds.join(","));
-		if (userEmails?.length) params.append("userEmails", userEmails.join(","));
-		if (anonymousFilter) params.append("anonymousFilter", anonymousFilter);
-		if (catalogFilter?.length) params.append("catalogFilter", catalogFilter.join(","));
-		return this._fetchGet<ChartDataPoint[]>(`/enterprise/modules/metrics/getChartData?${params.toString()}`, token);
+	async getMetricsChartData(token: string, ...filter: MetricsChartFilter): Promise<ChartDataPoint[]> {
+		const params = getMetricsChartParams(...filter);
+		return this._fetchGet<ChartDataPoint[]>(`/enterprise/modules/metrics/getChartData?${params}`, token);
+	}
+
+	async getMetricsVisitorsCount(token: string, ...filter: MetricsChartFilter): Promise<number> {
+		const params = getMetricsChartParams(...filter);
+		const { visitors } = await this._fetchGet<{ visitors: number }>(
+			`/enterprise/modules/metrics/getVisitorsCount?${params}`,
+			token,
+		);
+		return visitors;
 	}
 
 	async getSearchMetricsTableData(
@@ -426,6 +484,7 @@ class EnterpriseService {
 				users: params.filters.users,
 				tests: params.filters.tests,
 				result: params.filters.result,
+				...quizRangeBody(params.filters),
 				locale: params.locale,
 			},
 			signal,
@@ -433,7 +492,11 @@ class EnterpriseService {
 	}
 
 	private async _exportFile(
-		endpoint: "metrics/exportViewHistory" | "metrics/exportSearchStatistics" | "quiz/answer/export",
+		endpoint:
+			| "metrics/exportViewHistory"
+			| "metrics/exportSearchStatistics"
+			| "quiz/answer/export"
+			| `feedback/reports/${FeedbackKind}/export`,
 		token: string,
 		body: Record<string, unknown>,
 		signal?: AbortSignal,
@@ -537,18 +600,45 @@ class EnterpriseService {
 		return this._postConfig("editors/set", token, editors);
 	}
 
-	saveAccess(token: string, save: AccessSave) {
-		const upserts = save.resources.upserts.map(({ id, mainBranch, mainBranchProtected, access }) => ({
-			id,
-			mainBranch,
-			mainBranchProtected,
-			access,
-		}));
-		return this._postConfig("access/set", token, { ...save, resources: { ...save.resources, upserts } });
+	async saveAccess(token: string, save: AccessSave & { shareNotification?: ShareNotification }) {
+		const upserts = save.resources.upserts.map(
+			({ id, mainBranch, mainBranchProtected, accessRevision, access }) => ({
+				id,
+				mainBranch,
+				mainBranchProtected,
+				accessRevision,
+				access,
+			}),
+		);
+		const body = { ...save, resources: { ...save.resources, upserts } };
+		const replay = save.shareNotification && {
+			...body,
+			shareNotification: { ...save.shareNotification, retry: true },
+		};
+		const response = await this._postConfigResponse(
+			"access/set",
+			token,
+			body,
+			replay ? { ...SAVE_RETRY, body: () => JSON.stringify(replay) } : SAVE_RETRY,
+		);
+		if (save.shareNotification && response.headers.get("Content-Type")?.includes("application/json")) {
+			return this._parseJson<{ shareNotification?: "failed" | "partial" | "empty" }>(response);
+		}
 	}
 
-	setMail(token: string, mail: MailSettings) {
-		return this._postConfig("mail/set", token, mail);
+	async setMail(token: string, mail: MailSettings): Promise<void> {
+		try {
+			await this._withMailConfigDeadline((signal) =>
+				this._postConfig("mail/set", token, mail, signal, MAIL_SAVE_RETRY),
+			);
+		} catch (error) {
+			if (
+				(error instanceof DOMException && error.name === "TimeoutError") ||
+				(error instanceof GesError && ["offline", "unavailable", "malformed"].includes(error.code))
+			)
+				throw new GesError("save-outcome-unknown", { cause: error });
+			throw error;
+		}
 	}
 
 	setGuests(token: string, guests: GuestsSettings) {
@@ -594,13 +684,93 @@ class EnterpriseService {
 			const response = await res.json();
 			return response;
 		} catch (e) {
-			console.error(e);
+			logError("enterprise-check-failed", e);
 			throw e;
 		}
 	}
 
 	setQuizConfig(token: string, quiz: QuizSettings) {
 		return this._postConfig("quiz/set", token, quiz);
+	}
+
+	setFeedbackConfig(token: string, feedback: FeedbackSettings) {
+		return this._postConfig("feedback/set", token, feedback);
+	}
+
+	getFeedbackRatingsReport(token: string, query: ReportQuery) {
+		return this._fetchGet<ReportPage<RatingsReportItem>>(
+			`/enterprise/modules/feedback/reports/ratings/get?${reportParams(query)}`,
+			token,
+		);
+	}
+
+	getFeedbackComments(token: string, query: ReportQuery) {
+		return this._fetchGet<ReportPage<CommentsReportItem>>(
+			`/enterprise/modules/feedback/reports/comments/get?${reportParams(query)}`,
+			token,
+		);
+	}
+
+	/** Answers the mark as GES set it: who and when, or none after taking it back. */
+	async setFeedbackProcessed(token: string, change: ProcessedChange): Promise<ProcessedFields> {
+		if (!this._url) throw new GesError("not-configured");
+		const res = await this._request(`${this._url}/enterprise/modules/feedback/reports/processed/set`, {
+			method: "POST",
+			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(change),
+		});
+		this._checkUnauthorized(res);
+		if (!res.ok) throw new GesError(gesErrorCodeByStatus(res.status));
+		return res.json();
+	}
+
+	/** The comment call of the portal: an administrator of the workspace moderates every catalog. */
+	async deleteFeedbackComment(token: string, id: string): Promise<void> {
+		if (!this._url) throw new GesError("not-configured");
+		const res = await this._request(`${this._url}/enterprise/modules/feedback/comments/delete`, {
+			method: "POST",
+			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify({ id }),
+		});
+		this._checkUnauthorized(res);
+		if (!res.ok) throw new GesError(gesErrorCodeByStatus(res.status));
+	}
+
+	/** The rating call of the portal, as a comment is deleted: an administrator of the workspace moderates every catalog. */
+	async deleteFeedbackRating(token: string, id: string): Promise<void> {
+		if (!this._url) throw new GesError("not-configured");
+		const res = await this._request(`${this._url}/enterprise/modules/feedback/rating/delete`, {
+			method: "POST",
+			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify({ id }),
+		});
+		this._checkUnauthorized(res);
+		if (!res.ok) throw new GesError(gesErrorCodeByStatus(res.status));
+	}
+
+	exportFeedbackReport(token: string, kind: FeedbackKind, params: ReportExportParams, signal?: AbortSignal) {
+		return this._exportFile(`feedback/reports/${kind}/export`, token, { ...params }, signal);
+	}
+
+	getFeedbackCommentThread(token: string, messageId: string) {
+		return this._fetchGet<CommentThread>(
+			`/enterprise/modules/feedback/reports/comments/thread?${new URLSearchParams({ id: messageId })}`,
+			token,
+		);
+	}
+
+	getFeedbackReportOptions(token: string, list: ReportOptionsList, query: ReportOptionsQuery) {
+		return this._fetchGet<ReportOptionsPage>(
+			`/enterprise/modules/feedback/reports/${list}/get?${reportParams(query)}`,
+			token,
+		);
+	}
+
+	setScheduledPublishConfig(token: string, config: ScheduledPublishSettings) {
+		return this._postConfig("scheduled-publish/set", token, config);
 	}
 
 	setMetricsConfig(token: string, metrics: MetricsConfigSettings) {
@@ -611,16 +781,17 @@ class EnterpriseService {
 		return this._postConfig("plugins/set", token, plugins);
 	}
 
-	async checkConnector(): Promise<UsersConnector> {
-		if (!this._url) return "none";
+	async checkConnector(): Promise<UsersConnector | null> {
+		if (!this._url) return null;
 		try {
 			const res = await fetch(`${this._url}/sso/connectors/enabled`, { credentials: "include" });
-			if (!res.ok) return "none";
-			const body = await res.json().catch((): { type?: string } => ({}));
+			if (!res.ok && res.status !== 404) return null;
+			const body: { type?: string; enabled?: boolean } | null = await res.json().catch(() => null);
+			if (res.status === 404) return body?.enabled === false ? "none" : null;
 			return body?.type === "db" ? "registry" : "directory";
 		} catch (error) {
-			console.error(error);
-			return "none";
+			logError("enterprise-sso-connectors-failed", error);
+			return null;
 		}
 	}
 
@@ -630,7 +801,7 @@ class EnterpriseService {
 			const res = await fetch(`${this._url}/sso/connectors/groups/enabled`, { credentials: "include" });
 			return res.ok;
 		} catch (error) {
-			console.error(error);
+			logError("enterprise-sso-groups-failed", error);
 			return false;
 		}
 	}
@@ -650,6 +821,10 @@ class EnterpriseService {
 			if (filters?.users.length) params.set("users", encodeURIComponent(JSON.stringify(filters.users)));
 			if (filters?.tests?.length) params.set("tests", encodeURIComponent(JSON.stringify(filters.tests)));
 			if (filters?.result?.length) params.set("result", encodeURIComponent(JSON.stringify(filters.result)));
+			if (filters?.articleId !== undefined) params.set("articleId", String(filters.articleId));
+			if (filters?.hash) params.set("hash", filters.hash);
+			if (filters?.from) params.set("from", filters.from.toISOString());
+			if (filters?.to) params.set("to", endOfDay(filters.to).toISOString());
 			if (cursor) params.set("cursor", encodeURIComponent(JSON.stringify(cursor)));
 
 			const res = await fetch(`${baseUrl}?${params.toString()}`, {
@@ -657,37 +832,45 @@ class EnterpriseService {
 					Authorization: `Bearer ${token}`,
 				},
 			});
-			return res.ok ? await res.json() : { data: [], has_more: false, next_cursor: null };
+			if (!res.ok) return { data: [], has_more: false, next_cursor: null };
+			const result: RequestData<
+				Omit<QuizTest, "started_at" | "timed_out"> & { started_at?: string | null; timed_out?: boolean }
+			> = await res.json();
+			return {
+				...result,
+				data: result.data.map((row) => ({
+					...row,
+					started_at: row.started_at ? new Date(row.started_at) : null,
+					timed_out: row.timed_out ?? false,
+				})),
+			};
 		} catch (error) {
-			console.error(error);
+			logError("enterprise-quiz-results-failed", error);
 			return { data: [], has_more: false, next_cursor: null };
 		}
 	}
 
-	async searchQuizTest(token: string, query: string): Promise<SearchedQuizTest[]> {
-		try {
-			const params = new URLSearchParams({
-				select: '["title"]',
-				distinct: "true",
-			});
-			if (query) params.set("query", query);
+	async getQuizForms(token: string): Promise<QuizFormSummary[]> {
+		const { data } = await this._fetchGet<{ data: QuizFormSummary[] }>(
+			"/enterprise/modules/quiz/forms/list",
+			token,
+		);
+		return data;
+	}
 
-			const url = `${this._url}/enterprise/modules/quiz/test/get?${params.toString()}`;
-
-			const res = await fetch(url, {
-				headers: {
-					Authorization: `Bearer ${token}`,
-				},
-			});
-
-			if (!res.ok) return [];
-
-			const data: SearchedQuizTestResponse = await res.json();
-			return data?.data || [];
-		} catch (error) {
-			console.error(error);
-			return [];
-		}
+	async getQuizFormAnswers(
+		token: string,
+		articleId: number,
+		range: { from?: Date; to?: Date },
+	): Promise<QuizFormAnswers> {
+		const params = new URLSearchParams({ articleId: String(articleId) });
+		if (range.from) params.set("from", range.from.toISOString());
+		if (range.to) params.set("to", endOfDay(range.to).toISOString());
+		const { data } = await this._fetchGet<{ data: QuizFormAnswers }>(
+			`/enterprise/modules/quiz/forms/answers?${params.toString()}`,
+			token,
+		);
+		return data;
 	}
 
 	async searchQuizAnsweredUsers(token: string, query: string): Promise<SearchedAnsweredUsers[]> {
@@ -711,38 +894,23 @@ class EnterpriseService {
 			const data: SearchedAnsweredUsersResponse = await res.json();
 			return data?.data || [];
 		} catch (error) {
-			console.error(error);
+			logError("enterprise-quiz-answer-failed", error);
 			return [];
 		}
 	}
 
-	async getQuizDetailedUserAnswers(token: string, id: number): Promise<QuizTestData> {
-		try {
-			const params = new URLSearchParams({
-				id: String(id),
-				select: '["answers", "qt.questions as questions"]',
-			});
-
-			const url = `${this._url}/enterprise/modules/quiz/answer/get?${params.toString()}`;
-
-			const res = await fetch(url, {
-				headers: {
-					Authorization: `Bearer ${token}`,
-				},
-			});
-
-			if (!res.ok) return { answers: null, questions: null };
-
-			const json = await res.json();
-
-			return normalizeQuizTestData({
-				answers: json.data?.[0].answers,
-				questions: json.data?.[0].questions,
-			});
-		} catch (error) {
-			console.error(error);
-			return { answers: null, questions: null };
-		}
+	async getQuizDetailedUserAnswers(token: string, id: number): Promise<QuizAttemptData> {
+		const params = new URLSearchParams({
+			id: String(id),
+			select: '["qua.*", "qt.questions as questions"]',
+		});
+		const res = await fetch(`${this._url}/enterprise/modules/quiz/answer/get?${params.toString()}`, {
+			headers: { Authorization: `Bearer ${token}` },
+		});
+		if (!res.ok) throw new Error(`Attempt ${id} was not loaded: ${res.status}`);
+		const row = (await res.json()).data?.[0];
+		if (!row?.answers || !row.questions) throw new Error(`Attempt ${id} has no stored answers or questions`);
+		return normalizeQuizAttemptData(row);
 	}
 
 	async getUsers(query: string, token: string): Promise<searchUserInfo[]> {
@@ -832,16 +1000,37 @@ class EnterpriseService {
 	}
 
 	private _getConfig<T>(name: string, token: string, etag?: string): Promise<EtagResult<T>> {
-		return this._getWithEtag<T>(`${this._url}/enterprise/config/${name}/get`, token, etag);
+		const url = `${this._url}/enterprise/config/${name}/get`;
+		return name === "mail"
+			? this._withMailConfigDeadline((signal) => this._getWithEtag<T>(url, token, etag, signal))
+			: this._getWithEtag<T>(url, token, etag);
 	}
 
-	private async _getWithEtag<T>(url: string, token: string, etag?: string): Promise<EtagResult<T | null>> {
+	private async _withMailConfigDeadline<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+		const controller = new AbortController();
+		const timeout = setTimeout(
+			() => controller.abort(new DOMException("Mail settings request timed out", "TimeoutError")),
+			MAIL_CONFIG_REQUEST_TIMEOUT_MS,
+		);
+		try {
+			return await request(controller.signal);
+		} finally {
+			clearTimeout(timeout);
+		}
+	}
+
+	private async _getWithEtag<T>(
+		url: string,
+		token: string,
+		etag?: string,
+		signal?: AbortSignal,
+	): Promise<EtagResult<T | null>> {
 		if (!this._url || !token) throw new GesError("not-configured");
 
 		const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
 		if (etag) headers["If-None-Match"] = etag;
 
-		const res = await this._request(url, { headers, credentials: "include" });
+		const res = await this._request(url, { headers, credentials: "include", signal });
 		this._checkUnauthorized(res);
 
 		if (res.status === 304) return { data: null, etag: etag ?? null, notModified: true };
@@ -850,7 +1039,23 @@ class EnterpriseService {
 		return { data: await this._parseJson<T>(res), etag: res.headers.get("ETag"), notModified: false };
 	}
 
-	private async _postConfig(endpoint: string, token: string, body: unknown): Promise<void> {
+	private async _postConfig(
+		endpoint: string,
+		token: string,
+		body: unknown,
+		signal?: AbortSignal,
+		retry: RetryPolicy = SAVE_RETRY,
+	): Promise<void> {
+		await this._postConfigResponse(endpoint, token, body, retry, signal);
+	}
+
+	private async _postConfigResponse(
+		endpoint: string,
+		token: string,
+		body: unknown,
+		retry: RetryPolicy = SAVE_RETRY,
+		signal?: AbortSignal,
+	): Promise<Response> {
 		if (!this._url) throw new GesError("not-configured");
 
 		const res = await this._request(
@@ -863,31 +1068,35 @@ class EnterpriseService {
 				},
 				body: JSON.stringify(body),
 				credentials: "include",
+				signal,
 			},
-			SAVE_RETRY,
+			retry,
 		);
 		this._checkUnauthorized(res);
 		if (!res.ok) throw new GesError(await gesErrorCodeByResponse(res));
+		return res;
 	}
 
 	private async _request(url: string, init: RequestInit, retry: RetryPolicy = REQUEST_RETRY): Promise<Response> {
 		let lastResponse: Response;
 		let lastError: unknown;
+		let request = init;
 
 		const response = await withRetries<Response>(
 			async () => {
 				init.signal?.throwIfAborted();
 				try {
-					const res = await fetch(url, init);
+					const res = await fetch(url, request);
 					if (!isRetryableStatus(res.status, retry)) return { type: "success", value: res };
 					lastResponse = res;
 				} catch (error) {
 					init.signal?.throwIfAborted();
 					lastError = error;
 				}
+				if (retry.body && request === init) request = { ...init, body: retry.body() };
 				return { type: "continue" };
 			},
-			REQUEST_RETRY_COUNT,
+			retry.maxAttempts ?? REQUEST_RETRY_COUNT,
 			REQUEST_RETRY_DELAY_MS,
 		);
 

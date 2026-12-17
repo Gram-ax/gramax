@@ -120,7 +120,7 @@ const TooltipContent = ({ item, articleType, extensions, onUpdate, onClose, opti
 
 	const fetchContent = useCallback(async () => {
 		setIsLoading(true);
-		const res = await FetchService.fetch(apiUrlCreator.getEditTreeInGramaxDir(item.id, articleType));
+		const res = await FetchService.fetch(apiUrlCreator.getTreeInGramaxDir(item.id, articleType));
 
 		if (!res.ok) return setIsLoading(false);
 		const content = await res.json();

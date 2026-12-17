@@ -1,5 +1,4 @@
 import { PRINT_CATALOG, PRINT_PREVIEW } from "@utils/budgets";
-import { articleActionsButton, navItem } from "@utils/catalogTree";
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 import type { FileTree } from "@web/utils";
 import { expect, type Page } from "playwright/test";
@@ -46,11 +45,12 @@ catalogTest.afterEach(async ({ sharedPage }) => {
 });
 
 catalogTest("A printed scenario has every step, with answers that name their steps", async ({ sharedPage }) => {
-	await navItem(sharedPage, "Talk").hover();
-	await articleActionsButton(sharedPage, "Talk").click();
-	await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
-	await sharedPage.getByRole("menuitem", { name: /Article to PDF/i }).click();
-	await sharedPage.getByRole("button", { name: /Open print dialog/i }).click();
+	await sharedPage.getByRole("button", { name: "Share", exact: true }).click();
+	const popover = sharedPage.getByRole("dialog");
+	await popover.getByRole("radio", { name: "Export", exact: true }).click();
+	await popover.getByRole("tab", { name: "Article", exact: true }).click();
+	await popover.getByRole("radio", { name: "PDF", exact: true }).click();
+	await popover.getByRole("button", { name: "Download PDF" }).click();
 	const body = printPreview(sharedPage);
 	await expect(body.getByRole("button", { name: "Close", exact: true })).toBeVisible({ timeout: PRINT_CATALOG });
 

@@ -19,6 +19,19 @@ const Harness = () => {
 			"button",
 			{
 				type: "button",
+				onClick: () =>
+					void checkoutBranch("release/docs", undefined, {
+						catalogName: "cards",
+						articlePath: "cards/B.md",
+						currentBranch: "card-feature",
+					}),
+			},
+			"open notified article",
+		),
+		createElement(
+			"button",
+			{
+				type: "button",
 				onClick: () => void checkoutBranch("feature", { mode: "transfer", hideConfirmation: true }),
 			},
 			"checkout with choice",
@@ -55,6 +68,20 @@ describe("checkout preference in the UI", () => {
 		);
 	});
 	afterEach(() => jest.restoreAllMocks());
+
+	test("opening another catalog checks its working tree and switches its own branch", async () => {
+		mount();
+		fireEvent.click(screen.getByText("open notified article"));
+		await screen.findByRole("checkbox");
+		expect(fetch.mock.calls[0][0].query.catalogName).toBe("cards");
+		fireEvent.click(screen.getByRole("button", { name: t("git.checkout.transfer") }));
+		await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+		expect(fetch.mock.calls[1][0].query).toMatchObject({
+			catalogName: "cards",
+			articlePath: "cards/B.md",
+			branch: "release%2Fdocs",
+		});
+	});
 
 	test("asks before the first checkout and defaults to transferring changes", async () => {
 		mount();

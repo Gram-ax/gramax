@@ -1,7 +1,9 @@
 import { CATEGORY_ROOT_FILENAMES, DOC_ROOT_FILENAMES, WORKSPACE_CONFIG_FILENAME } from "@app/config/const";
 import rustCall from "@app/resolveModule/rustcall";
+import type { FsScope } from "@core/FileProvider/DiskFileProvider/DFPIntermediateCommands";
 import type MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import type Path from "@core/FileProvider/Path/Path";
+import { type ScannedTree, scanWithSnapshot } from "@core/FileStructue/backend/CatalogTreeSnapshot";
 import type FileStructureBackend from "@core/FileStructue/backend/FileStructureBackend";
 import type {
 	CatalogTreeDto,
@@ -55,12 +57,20 @@ export default class NativeFileStructureBackend implements FileStructureBackend 
 	@trace({ level: Level.Internal, omitArgs: true, omitResult: true })
 	async scanCatalog(path: Path, options?: ScanCatalogOptions): Promise<CatalogTreeDto> {
 		const { scope, scopedPath } = this._scopeOf(path);
-		return await rustCall<CatalogTreeDto>("fs.scan_catalog", {
-			scope,
-			path: scopedPath,
-			docrootRel: options?.docrootRel ?? null,
-			opts: this._opts({ excludeDirs: FS_EXCLUDE_FILENAMES, maxConcurrency: 5 }),
-		});
+		const docrootRel = options?.docrootRel ?? null;
+		const opts = this._opts({ excludeDirs: FS_EXCLUDE_FILENAMES, maxConcurrency: 5 });
+		const scan = (knownSignatures: Record<string, string> = {}) =>
+			rustCall<ScannedTree>("fs.scan_catalog", {
+				scope,
+				path: scopedPath,
+				docrootRel,
+				opts: { ...opts, knownSignatures },
+			});
+		// A bare repository is read from its git tree: no file there has a signature to check.
+		if (scope.kind !== "disk") return (await scan()) as CatalogTreeDto;
+		// How many files the scan reads at once changes nothing in the tree it stores.
+		const { maxConcurrency, ...treeOpts } = opts;
+		return await scanWithSnapshot(this._fp.at(path).rootPath.join(path).value, docrootRel, treeOpts, scan);
 	}
 
 	/**
@@ -88,7 +98,7 @@ export default class NativeFileStructureBackend implements FileStructureBackend 
 	 * builds the `FsScope::Git` (repository plus tree read scope) and a tree-relative path so the
 	 * Rust side reads straight from the git tree; disk providers scan from the workspace-relative path.
 	 */
-	private _scopeOf(path: Path): { scope: unknown; scopedPath: string } {
+	private _scopeOf(path: Path): { scope: FsScope; scopedPath: string } {
 		const fp = this._fp.at(path);
 		if (fp.kind === "git") return (fp as unknown as GitTreeFileProvider).getNativeScope(path);
 		return { scope: { kind: "disk" as const, root: fp.rootPath.value }, scopedPath: path.value };

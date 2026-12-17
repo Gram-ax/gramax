@@ -1,9 +1,8 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
-import type { FragmentError, FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
+import type { FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
 
-export type ShownFragment = { content: RenderableTreeNodes | null; error?: FragmentError };
+export type ShownFragment = Pick<FragmentRenderData, "content" | "error" | "owner" | "path" | "material" | "reference">;
 
 type SetContent = (shown: ShownFragment) => void;
 
@@ -43,7 +42,8 @@ const FragmentUpdateService = {
 	async updateContent(id: string, apiUrlCreator: ApiUrlCreator, scope?: string) {
 		const data = await getContentById(id, apiUrlCreator, scope);
 		if (!data) return;
-		setContents.get(keyOf(id, scope))?.map((f) => f({ content: data.content, error: data.error }));
+		const { content, error, owner, path, material, reference } = data;
+		setContents.get(keyOf(id, scope))?.map((f) => f({ content, error, owner, path, material, reference }));
 	},
 };
 

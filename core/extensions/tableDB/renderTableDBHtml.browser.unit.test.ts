@@ -24,11 +24,12 @@ jest.mock("react-dom/client", () => {
 
 describe("renderTableDBHtml in the browser", () => {
 	test("renders each link in its own root and unmounts every root", async () => {
-		const { renderTree } = await new MarkdownParser().parse(
+		const parser = new MarkdownParser();
+		const { tree } = await parser.parse(
 			"See [docs](https://example.com/docs) and [guide](https://example.com/guide)",
 		);
 
-		const html = renderTableDBHtml(renderTree);
+		const html = renderTableDBHtml(tree);
 
 		expect(html).toBe(
 			'<article><p>See <a data-component="link" href="https://example.com/docs" rel="noopener" target="_blank">docs</a>' +

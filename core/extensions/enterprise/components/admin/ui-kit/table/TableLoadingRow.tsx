@@ -1,16 +1,15 @@
 import t from "@ext/localization/locale/translate";
-import type { ColumnDef } from "@ui-kit/DataTable";
 import { Loader } from "@ui-kit/Loader";
 import { TableCell, TableRow } from "@ui-kit/Table";
 
-interface TableLoadingRowProps<T> {
-	columns: ColumnDef<T>[];
+interface TableLoadingRowProps {
+	colSpan: number;
 }
 
-export const TableLoadingRow = <T,>({ columns }: TableLoadingRowProps<T>) => {
+export const TableLoadingRow = ({ colSpan }: TableLoadingRowProps) => {
 	return (
 		<TableRow>
-			<TableCell className="h-[84px] text-center" colSpan={columns.length}>
+			<TableCell className="h-[84px] text-center" colSpan={colSpan}>
 				<Loader>{t("loading")}</Loader>
 			</TableCell>
 		</TableRow>

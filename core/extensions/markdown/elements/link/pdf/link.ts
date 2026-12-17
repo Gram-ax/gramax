@@ -1,21 +1,21 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { extractNameAndAnchor } from "@ext/markdown/elements/link/word/link";
 import { COLOR_CONFIG } from "@ext/pdfExport/config";
 import type { pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
 import { parseInlineContent } from "@ext/pdfExport/utils/parseInlineContent";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
+import type { JSONContent } from "@tiptap/core";
 import type { ContentText } from "pdfmake/interfaces";
 
-export const linkHandler = async (node: Tag, context: pdfRenderContext): Promise<ContentText[]> => {
+export const linkHandler = async (node: JSONContent, context: pdfRenderContext): Promise<ContentText[]> => {
 	const contentPromises = parseInlineContent(node);
-	const isInternalLink = node.attributes.resourcePath !== "";
+	const isInternalLink = node.attrs.resourcePath !== "";
 
 	let linkToDestination: string;
-	const link = isInternalLink ? undefined : node.attributes?.href || "";
+	const link = isInternalLink ? undefined : node.attrs?.href || "";
 
 	if (isInternalLink) {
 		const { title, order, anchor } = extractNameAndAnchor(
-			node.attributes as { href: string; hash: string },
+			node.attrs as { href: string; hash: string },
 			context.titlesMap,
 		);
 

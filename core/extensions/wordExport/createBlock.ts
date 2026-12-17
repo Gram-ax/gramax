@@ -1,5 +1,5 @@
 import docx from "@dynamicImports/docx";
-import { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { isTextNode, readChildren } from "@ext/markdown/core/render/logic/readContent";
 import type { AddOptionsWord } from "@ext/wordExport/options/WordTypes";
 import {
 	getWordBordersType,
@@ -14,18 +14,18 @@ import type { JSONContent } from "@tiptap/core";
 
 export const createBlock = async (
 	state: WordSerializerState,
-	tag: Tag | JSONContent,
+	tag: JSONContent,
 	addOptions: AddOptionsWord,
 	blockType: WordBlockType,
 	style: string,
 ) => {
-	const children = "children" in tag ? tag.children : tag.content;
+	const children = readChildren(tag);
 	const fileChildren = [
 		await createBlockTitle(tag, blockType),
 		...(
 			await Promise.all(
 				children
-					.filter((child) => child instanceof Tag || "type" in child || "name" in child)
+					.filter((child) => !isTextNode(child))
 					.map((child) =>
 						state.renderBlock(child, {
 							...addOptions,
@@ -71,9 +71,9 @@ export const createBlockChild = async (
 	return table;
 };
 
-export const createBlockTitle = async (tag: Tag | JSONContent, blockType: WordBlockType) => {
+export const createBlockTitle = async (tag: JSONContent, blockType: WordBlockType) => {
 	const { Paragraph, TextRun } = await docx();
-	const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+	const attrs = tag.attrs;
 	const title = (attrs?.title as string) ?? (attrs?.text as string);
 	if (!title) return Promise.resolve({});
 

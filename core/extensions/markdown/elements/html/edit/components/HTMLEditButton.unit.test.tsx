@@ -3,6 +3,9 @@ import { TooltipProvider } from "@ui-kit/Tooltip";
 import { createElement } from "react";
 import HTMLEditor from "./HTMLEditButton";
 
+// jest.setup stubs the kit's dialog, and the editor opens in the glass window built on it.
+jest.unmock("ics-ui-kit/components/dialog");
+
 jest.mock("@components/Atoms/FileInput/FileInput", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest's ESM interop flag has this fixed name.
 	__esModule: true,
@@ -68,11 +71,13 @@ describe("HTMLEditor", () => {
 		expect(screen.queryByRole("alert")).toBeNull();
 	});
 
-	test("cancel closes without saving", () => {
+	test("closing with an edit asks first, and Don't save closes without saving", () => {
 		const { onSave, onClose } = renderEditor();
 
 		typeCode("<p>b</p>");
-		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		fireEvent.click(screen.getByRole("button", { name: "Close" }));
+		expect(onClose).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "Don't save" }));
 
 		expect(onSave).not.toHaveBeenCalled();
 		expect(onClose).toHaveBeenCalled();

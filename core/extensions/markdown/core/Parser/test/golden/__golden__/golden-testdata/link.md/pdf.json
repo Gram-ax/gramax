@@ -1,0 +1,71 @@
+[
+	{
+		"text": "Link",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Link"
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Gramax",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"link": "https://ics-it.gram.ax/",
+					"color": "#126199"
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Очень важный файл",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"color": "#126199"
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Ссылка",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"color": "#126199"
+				}
+			]
+		}
+	]
+]

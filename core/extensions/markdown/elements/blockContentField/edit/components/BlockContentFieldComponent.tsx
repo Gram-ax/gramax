@@ -1,4 +1,5 @@
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
+import { Input } from "@ui-kit/Input";
 import { type ChangeEvent, useCallback, useRef, useState } from "react";
 import BlockWrapper from "./BlockWrapper";
 
@@ -25,7 +26,11 @@ const BlockContentFieldComponent = ({ node, extension, updateAttributes }: NodeV
 	return (
 		<NodeViewWrapper ref={hoverElementRef}>
 			<BlockWrapper readOnly={!isEditable}>
-				{isEditable ? <NodeViewContent /> : <input onChange={onChange} type="text" value={placeholder} />}
+				{isEditable ? (
+					<NodeViewContent />
+				) : (
+					<Input onChange={onChange} type="text" value={placeholder} variant="plain" />
+				)}
 			</BlockWrapper>
 		</NodeViewWrapper>
 	);

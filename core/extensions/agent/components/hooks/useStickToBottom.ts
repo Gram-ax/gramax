@@ -31,13 +31,31 @@ export const useStickToBottom = (
 
 		let alive = true;
 		let rafId: number | null = null;
+		const root = scroller.rootRef.current;
+		let lastScrollHeight: number | null = root?.isConnected ? root.scrollHeight : null;
 		const shouldFollow = () => alive && !scroller.isUserScrolledUp.current && !scrollGuardStore.hasOpenGuard();
 
+		const syncBaseline = () => {
+			const el = scroller.rootRef.current;
+			lastScrollHeight = el?.isConnected ? el.scrollHeight : null;
+		};
+
+		const ro = root && typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncBaseline) : null;
+		if (root) ro?.observe(root);
+
 		const mo = new MutationObserver(() => {
-			if (!shouldFollow() || rafId !== null) return;
+			if (rafId !== null) return;
 			rafId = requestAnimationFrame(() => {
 				rafId = null;
-				if (shouldFollow()) scroller.scrollToEnd("instant");
+				const el = scroller.rootRef.current;
+				if (!el?.isConnected) {
+					lastScrollHeight = null;
+					return;
+				}
+				const nextScrollHeight = el.scrollHeight;
+				const grew = lastScrollHeight !== null && nextScrollHeight > lastScrollHeight;
+				lastScrollHeight = nextScrollHeight;
+				if (grew && shouldFollow()) scroller.scrollToEnd("instant");
 			});
 		});
 		mo.observe(inner, { childList: true, subtree: true, characterData: true });
@@ -45,6 +63,7 @@ export const useStickToBottom = (
 		return () => {
 			alive = false;
 			if (rafId !== null) cancelAnimationFrame(rafId);
+			ro?.disconnect();
 			mo.disconnect();
 		};
 	}, [sessionId, lastUserMessageId, scroller, innerContentRef, scrollGuardStore]);

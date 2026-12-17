@@ -115,7 +115,7 @@ describe("A file an edit takes out of an article", () => {
 			ctx: ctx(),
 			catalogName: "docs",
 			articlePath: new Path("docs/sub/other.md"),
-			editTree: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Edited" }] }] },
+			tree: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Edited" }] }] },
 		});
 		release();
 

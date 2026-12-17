@@ -1,9 +1,10 @@
-import Input from "@components/Atoms/Input";
+import Tooltip from "@components/Atoms/Tooltip";
 import ButtonsLayout from "@components/Layouts/ButtonLayout";
 import ModalLayoutDark from "@components/Layouts/ModalLayoutDark";
 import debounceFunction from "@core-ui/debounceFunction";
 import t from "@ext/localization/locale/translate";
 import Button from "@ext/markdown/core/edit/components/Menu/Button";
+import { Input } from "@ui-kit/Input";
 import { type FormEventHandler, useEffect, useRef, useState } from "react";
 import type { DirectionType } from "../../model/imageEditorTypes";
 
@@ -79,7 +80,7 @@ const AnnotationMenu = (props: AnnotationMenuProps) => {
 	};
 
 	return (
-		<div id={"toolbar/" + index} style={{ position: "relative" }}>
+		<div id={`toolbar/${index}`} style={{ position: "relative" }}>
 			<ModalLayoutDark>
 				<ButtonsLayout>
 					<Input
@@ -93,26 +94,28 @@ const AnnotationMenu = (props: AnnotationMenuProps) => {
 						style={{ width: "15rem" }}
 						type="text"
 						value={text}
+						variant="plain"
 					/>
 
 					{maxIndex > 1 && (
 						<>
 							<div className="divider" />
 
-							<Input
-								disabled={maxIndex === 1}
-								errorText={indexErrorText}
-								max={maxIndex}
-								min={1}
-								onChange={(event) => setIndex(index, +event.target.value)}
-								onInput={validateIndex}
-								placeholder={`#${cIndex}`}
-								ref={indexRef}
-								showErrorText={indexErrorText && indexErrorText.length > 0}
-								style={{ width: "2rem" }}
-								type="number"
-								value=""
-							/>
+							<Tooltip content={<span>{indexErrorText}</span>} visible={Boolean(indexErrorText)}>
+								<Input
+									disabled={maxIndex === 1}
+									max={maxIndex}
+									min={1}
+									onChange={(event) => setIndex(index, +event.target.value)}
+									onInput={validateIndex}
+									placeholder={`#${cIndex}`}
+									ref={indexRef}
+									style={{ width: "2rem" }}
+									type="number"
+									value=""
+									variant="plain"
+								/>
+							</Tooltip>
 						</>
 					)}
 

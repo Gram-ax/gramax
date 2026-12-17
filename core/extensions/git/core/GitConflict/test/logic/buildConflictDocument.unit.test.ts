@@ -90,4 +90,69 @@ describe("buildConflictDocument", () => {
 
 		expect(() => schema.nodeFromJSON(built).check()).not.toThrow();
 	});
+
+	test("flattens pre-existing gitConflict nodes inside disputed sides", () => {
+		const nestedConflict: JSONContent = {
+			attrs: { raw: "", resolution: null },
+			content: [
+				{
+					attrs: { author: null, date: null, kind: "mine", label: "HEAD", raw: "" },
+					content: [p("Nested mine")],
+					type: "gitConflictMineSide",
+				},
+				{
+					attrs: { author: null, date: null, kind: "base", label: "", raw: "" },
+					content: [p("Nested base")],
+					type: "gitConflictBaseSide",
+				},
+				{
+					attrs: { author: null, date: null, kind: "incoming", label: "origin/master", raw: "" },
+					content: [p("Nested incoming")],
+					type: "gitConflictIncomingSide",
+				},
+			],
+			type: "gitConflict",
+		};
+		const base = doc(p("First"), p("Second"), p("Third"));
+		const built = build(
+			base,
+			doc(p("First"), nestedConflict, p("Third")),
+			doc(p("First"), p("Second, incoming"), p("Third")),
+		);
+
+		const conflict = built.content.find((node) => node.type === "gitConflict");
+		expect(conflict).toBeDefined();
+		expect(sideOf(conflict, "mine")?.content?.some((node) => node.type === "gitConflict")).toBe(false);
+		expect(() => schema.nodeFromJSON(built).check()).not.toThrow();
+	});
+
+	test("flattens pre-existing gitConflict nodes in untouched non-dispute blocks", () => {
+		const staleConflict: JSONContent = {
+			attrs: { raw: "", resolution: null },
+			content: [
+				{
+					attrs: { author: null, date: null, kind: "mine", label: "HEAD", raw: "" },
+					content: [p("Stale mine")],
+					type: "gitConflictMineSide",
+				},
+				{
+					attrs: { author: null, date: null, kind: "base", label: "", raw: "" },
+					content: [p("Stale base")],
+					type: "gitConflictBaseSide",
+				},
+				{
+					attrs: { author: null, date: null, kind: "incoming", label: "origin/master", raw: "" },
+					content: [p("Stale incoming")],
+					type: "gitConflictIncomingSide",
+				},
+			],
+			type: "gitConflict",
+		};
+		const base = doc(staleConflict, p("Second"));
+		const built = build(base, doc(staleConflict, p("Second, mine")), doc(staleConflict, p("Second, incoming")));
+
+		expect(built.content.map((node) => node.type)).toEqual(["paragraph", "gitConflict"]);
+		expect(blockTexts([built.content[0]])).toEqual(["Stale mine"]);
+		expect(() => schema.nodeFromJSON(built).check()).not.toThrow();
+	});
 });

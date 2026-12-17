@@ -4,8 +4,8 @@ import t from "@ext/localization/locale/translate";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ButtonProps } from "@ui-kit/Button";
 import { Form, FormField, FormStack } from "@ui-kit/Form";
-import { TextInput } from "@ui-kit/Input";
-import { useCallback, useMemo, useState } from "react";
+import { Input } from "@ui-kit/Input";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { isValidEmailDomain } from "../utils/isValidEmailDomain";
@@ -14,6 +14,7 @@ interface GuestsToolbarAddBtnProps {
 	onAddDomain: (domain: string) => void;
 	disabled?: boolean;
 	existingDomains?: string[];
+	trigger?: ReactNode;
 }
 
 const createFormSchema = (existingDomains: string[]) =>
@@ -28,7 +29,12 @@ const createFormSchema = (existingDomains: string[]) =>
 			),
 	});
 
-export const GuestsToolbarAddBtn = ({ onAddDomain, disabled, existingDomains = [] }: GuestsToolbarAddBtnProps) => {
+export const GuestsToolbarAddBtn = ({
+	onAddDomain,
+	disabled,
+	existingDomains = [],
+	trigger,
+}: GuestsToolbarAddBtnProps) => {
 	const [isOpen, setIsOpen] = useState(false);
 
 	const formSchema = createFormSchema(existingDomains);
@@ -78,7 +84,7 @@ export const GuestsToolbarAddBtn = ({ onAddDomain, disabled, existingDomains = [
 					<form className="contents" onSubmit={form.handleSubmit(onSubmit)}>
 						<FormStack>
 							<FormField
-								control={({ field }) => <TextInput placeholder="example.com" {...field} />}
+								control={({ field }) => <Input placeholder="example.com" {...field} />}
 								description={t("enterprise.admin.guests.domains.add-domain-hint")}
 								layout="vertical"
 								name="domain"
@@ -90,7 +96,7 @@ export const GuestsToolbarAddBtn = ({ onAddDomain, disabled, existingDomains = [
 			}
 			onOpenChange={setIsOpen}
 			title={t("enterprise.admin.guests.domains.add-domain")}
-			trigger={<AddButton disabled={disabled} />}
+			trigger={trigger ?? <AddButton disabled={disabled} />}
 		/>
 	);
 };

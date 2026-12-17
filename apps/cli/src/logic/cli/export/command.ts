@@ -1,4 +1,4 @@
-import type { ExportFormat } from "@ext/wordExport/components/ItemExport";
+import type { ExportFormat } from "@ext/wordExport/ExportFormat";
 import type { Command } from "commander";
 import { join } from "path";
 import ChalkLogger from "../../../utils/ChalkLogger";

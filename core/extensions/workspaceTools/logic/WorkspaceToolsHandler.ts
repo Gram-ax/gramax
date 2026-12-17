@@ -9,7 +9,7 @@ import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
 import type { FsEventDto } from "@ext/Watchers/FsEvent";
 import type { CatalogFsChanged, Workspace } from "@ext/workspace/Workspace";
 import { GROUP_FOLDER, TOOLS_FOLDER } from "../model/constants";
-import { cloneOnServer, ensureOnServer } from "./ensureTools";
+import { cloneOnServer, ensureOnServer, probeServerSource } from "./ensureTools";
 import { reloadTools } from "./reloadTools";
 import ToolsRuntime from "./ToolsRuntime";
 import { toolsBehavior } from "./toolsBehavior";
@@ -178,7 +178,8 @@ export default class WorkspaceToolsHandler implements EventHandlerCollection {
 	}
 
 	/** The server keeps no unpublished work: it reloads a broken or wrong repository without asking. */
-	private _reloadOnServer(): Promise<void> {
+	private async _reloadOnServer(): Promise<void> {
+		if (probeServerSource(this._runtime)) return;
 		return traced("workspace-tools-reload-on-server", { level: Level.Important }, async () => {
 			try {
 				await reloadTools(this._runtime, {

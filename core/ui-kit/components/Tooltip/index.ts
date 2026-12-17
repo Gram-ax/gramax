@@ -1,9 +1,9 @@
 export { useOverflowTooltip } from "ics-ui-kit/components/overflow-tooltip";
-export { TooltipArrow, TooltipText, TooltipTitle } from "ics-ui-kit/components/tooltip";
+export { TooltipText, TooltipTitle } from "ics-ui-kit/components/tooltip";
 export { DisabledReason } from "./DisabledReason";
 export { OverflowTooltip } from "./OverflowTooltip";
 export { TextOverflowTooltip } from "./TextOverflowTooltip";
-export { TooltipContent } from "./TooltipContent";
+export { TooltipContent, tooltipSurface } from "./TooltipContent";
 export { TooltipLinkButton } from "./TooltipLinkButton";
 export { TooltipShortcut } from "./TooltipShortcut";
 export { Tooltip, TooltipProvider, TooltipTrigger } from "./TooltipWithContextCheck";

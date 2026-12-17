@@ -12,8 +12,8 @@ export interface ArticleHealthcheckIssue {
  */
 export interface ArticleHealthcheck {
 	group: { type: string; title: string; message: string };
-	check: (editTree: JSONContent) => ArticleHealthcheckIssue[];
-	anchors?: (editTree: JSONContent) => string[];
+	check: (tree: JSONContent) => ArticleHealthcheckIssue[];
+	anchors?: (tree: JSONContent) => string[];
 }
 
 const articleHealthchecks = [scenarioHealthcheck] as const satisfies readonly ArticleHealthcheck[];

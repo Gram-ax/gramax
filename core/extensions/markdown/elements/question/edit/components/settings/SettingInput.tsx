@@ -1,4 +1,4 @@
-import { PopoverInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { type KeyboardEvent, useState } from "react";
 
 interface SettingInputProps {
@@ -32,17 +32,18 @@ export const SettingInput = ({
 	};
 
 	return (
-		<PopoverInput
+		<Input
 			aria-describedby={describedBy}
 			aria-invalid={invalid}
 			className="h-8 text-sm"
 			id={id}
 			inputMode={inputMode}
 			onBlur={commit}
-			onChange={(next) => setDraft(next ?? "")}
+			onChange={(event) => setDraft(event.target.value)}
 			onKeyDown={onKeyDown}
 			placeholder={placeholder}
 			value={draft ?? value}
+			variant="panel"
 		/>
 	);
 };

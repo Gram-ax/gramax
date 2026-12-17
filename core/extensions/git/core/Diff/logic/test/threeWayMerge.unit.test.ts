@@ -215,6 +215,181 @@ describe("threeWayMerge", () => {
 	});
 });
 
+describe("threeWayMerge with comments", () => {
+	type Inline = string | { comment: string; text: string };
+
+	const para = (...inline: Inline[]): JSONContent => ({
+		content: inline.map((item) =>
+			typeof item === "string"
+				? { text: item, type: "text" }
+				: { marks: [{ attrs: { id: item.comment }, type: "comment" }], text: item.text, type: "text" },
+		),
+		type: "paragraph",
+	});
+	const orderedList = (...items: JSONContent[]): JSONContent => ({
+		attrs: { start: 1, tight: true },
+		content: items.map((item) => ({ content: [item], type: "listItem" })),
+		type: "orderedList",
+	});
+
+	const commentsOf = (merged: JSONContent) => {
+		const covered: Record<string, string> = {};
+		schema.nodeFromJSON(merged).descendants((node) => {
+			for (const mark of node.marks)
+				if (mark.type.name === "comment") covered[mark.attrs.id] = (covered[mark.attrs.id] ?? "") + node.text;
+		});
+		return covered;
+	};
+	const plainText = (merged: JSONContent) => blockTexts(merged.content);
+
+	it("keeps a comment that is the only change of its side", () => {
+		const base = doc(para("First"), para("Second"));
+		const mine = doc(para("First"), para({ comment: "c1", text: "Second" }));
+
+		const { doc: merged, conflicts } = merge(base, mine, base);
+
+		expect(conflicts).toEqual([]);
+		expect(commentsOf(merged)).toEqual({ c1: "Second" });
+	});
+
+	it("keeps a comment of one side next to an edit of the other in another paragraph", () => {
+		const base = doc(para("First"), para("Second"));
+		const mine = doc(para("First"), para({ comment: "c1", text: "Second" }));
+		const incoming = doc(para("First, incoming"), para("Second"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(plainText(merged)).toEqual(["First, incoming", "Second"]);
+		expect(commentsOf(merged)).toEqual({ c1: "Second" });
+	});
+
+	it("keeps a moved paragraph when the adjacent paragraph gets a comment and an incoming edit", () => {
+		const first = para("A");
+		const second = para("B");
+		const base = doc(first, second, para("C"));
+		const mine = doc(second, first, para({ comment: "c1", text: "C" }));
+		const incoming = doc(first, second, para("C x"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(plainText(merged)).toEqual(["B", "A", "C x"]);
+		expect(commentsOf(merged)).toEqual({ c1: "C" });
+	});
+
+	it("keeps the two halves of a move together when the moved paragraph also gets a comment", () => {
+		const first = para("A");
+		const second = para("B");
+		const third = para("C");
+		const base = doc(first, second, third);
+		const mine = doc(second, para({ comment: "c1", text: "A" }), third);
+		const incoming = doc(para("A x"), second, third);
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(plainText(merged)).toEqual(["A", "B", "C"]);
+		expect(conflicts).toHaveLength(1);
+		expect(blockTexts(conflicts[0].base)).toEqual(["A", "B"]);
+		expect(blockTexts(conflicts[0].mine)).toEqual(["B", "A"]);
+		expect(blockTexts(conflicts[0].incoming)).toEqual(["A x", "B"]);
+		expect(commentsOf(doc(...conflicts[0].mine))).toEqual({ c1: "A" });
+	});
+
+	it("keeps both anchors inside the dispute when a commented duplicate paragraph moves", () => {
+		const first = para({ comment: "c1", text: "A" });
+		const second = para({ comment: "c2", text: "A" });
+		const editedSecond = para({ comment: "c2", text: "A x" });
+		const between = para("B");
+		const end = para("C");
+		const base = doc(first, between, second, end);
+		const mine = doc(second, first, between, end);
+		const incoming = doc(first, between, editedSecond, end);
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(plainText(merged)).toEqual(["A", "B", "A", "C"]);
+		expect(conflicts).toHaveLength(1);
+		expect(commentsOf(doc(...conflicts[0].incoming))).toEqual({ c1: "A", c2: "A x" });
+		expect(commentsOf(doc(...conflicts[0].mine))).toEqual({ c1: "A", c2: "A" });
+	});
+
+	it("keeps the comments both sides added to the items of one list", () => {
+		const base = doc(orderedList(para("Install the app"), para("Open the catalog"), para("Sync")));
+		const mine = doc(
+			orderedList(para("Install ", { comment: "mine", text: "the app" }), para("Open the catalog"), para("Sync")),
+		);
+		const incoming = doc(
+			orderedList(para("Install the app"), para("Open the catalog"), para({ comment: "incoming", text: "Sync" })),
+		);
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(commentsOf(merged)).toEqual({ incoming: "Sync", mine: "the app" });
+	});
+
+	it("keeps the comments both sides added to one paragraph", () => {
+		const base = doc(para("The release ships in autumn"));
+		const mine = doc(para({ comment: "mine", text: "The release" }, " ships in autumn"));
+		const incoming = doc(para("The release ships ", { comment: "incoming", text: "in autumn" }));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(plainText(merged)).toEqual(["The release ships in autumn"]);
+		expect(commentsOf(merged)).toEqual({ incoming: "in autumn", mine: "The release" });
+	});
+
+	it("applies an edit of one side and keeps the comment of the other on the text that is still there", () => {
+		const base = doc(para("The release ships in autumn"));
+		const mine = doc(para("The release ships ", { comment: "c1", text: "in autumn" }));
+		const incoming = doc(para("The new release ships in autumn"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(plainText(merged)).toEqual(["The new release ships in autumn"]);
+		expect(commentsOf(merged)).toEqual({ c1: "in autumn" });
+	});
+
+	it("applies an edit that removed the commented words without asking about the comment", () => {
+		const base = doc(para("The release ships in autumn"));
+		const mine = doc(para("The release ships ", { comment: "c1", text: "in autumn" }));
+		const incoming = doc(para("The release ships on Monday"));
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(plainText(merged)).toEqual(["The release ships on Monday"]);
+		expect(commentsOf(merged)).toEqual({});
+	});
+
+	it("drops a comment one side removed while the other side commented the same paragraph", () => {
+		const base = doc(para({ comment: "old", text: "The release" }, " ships in autumn"));
+		const mine = doc(para("The release ships in autumn"));
+		const incoming = doc(
+			para({ comment: "old", text: "The release" }, " ships ", { comment: "new", text: "in autumn" }),
+		);
+
+		const { doc: merged, conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toEqual([]);
+		expect(commentsOf(merged)).toEqual({ new: "in autumn" });
+	});
+
+	it("still asks about a paragraph both sides rewrote when one of them also commented it", () => {
+		const base = doc(para("The release ships in autumn"));
+		const mine = doc(para({ comment: "c1", text: "The release" }, " ships on Friday"));
+		const incoming = doc(para("The release ships on Monday"));
+
+		const { conflicts } = merge(base, mine, incoming);
+
+		expect(conflicts).toHaveLength(1);
+		expect(commentsOf(doc(...conflicts[0].mine))).toEqual({ c1: "The release" });
+	});
+});
+
 describe("threeWayMerge across two rounds", () => {
 	const base = doc(p("Intro"), p("The release ships in autumn"));
 	const mine = doc(p("Intro"), p("The release ships on Friday"));

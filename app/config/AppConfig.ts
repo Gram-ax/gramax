@@ -52,6 +52,7 @@ export interface MetricsConfig {
 export type AppConfig = {
 	version: string;
 	buildVersion: string;
+	telemetryUrl: string;
 
 	isRelease: boolean;
 	isReadOnly: boolean;
@@ -88,6 +89,9 @@ export type AppConfig = {
 	};
 
 	forceUiLangSync: boolean;
+
+	/** Where a reader of a GES Cloud static site takes a copy of it; set only for the sites Cloud builds. */
+	staticSiteCopyUrl: string | null;
 };
 
 const getNumber = (value: string) => {
@@ -135,6 +139,8 @@ const getPaths = (): AppConfigPaths => {
 	};
 };
 
+export const DEFAULT_TELEMETRY_URL = "https://telemetry.gram.ax";
+
 export const getConfig = (): AppConfig => {
 	if (global.config) return global.config;
 
@@ -150,6 +156,7 @@ export const getConfig = (): AppConfig => {
 		if (!aiToken) requiredEnvVars.push("AI_TOKEN");
 	}
 	if (requiredEnvVars.length > 0) {
+		// biome-ignore lint/suspicious/noConsole: the config is read before logging starts
 		console.warn(`To enable AI, also environment variable(s) must have value: [${requiredEnvVars.join(", ")}]`);
 	}
 
@@ -170,6 +177,7 @@ export const getConfig = (): AppConfig => {
 
 		version: env("GRAMAX_VERSION") || null,
 		buildVersion: env("BUILD_VERSION") || null,
+		telemetryUrl: env("TELEMETRY_SERVICE_URL") || null,
 
 		isProduction: env("PRODUCTION") === "true",
 		isRelease: (env("BRANCH") || "develop") === "master",
@@ -225,6 +233,8 @@ export const getConfig = (): AppConfig => {
 
 		forceUiLangSync: env("FORCE_UI_LANG_SYNC") === "true",
 
+		staticSiteCopyUrl: null,
+
 		allowedGramaxUrls: (env("ALLOWED_GRAMAX_URLS") || null)?.split(",").map((origin) => origin.trim()) || [],
 
 		versioning: {
@@ -233,6 +243,7 @@ export const getConfig = (): AppConfig => {
 	} as AppConfig;
 
 	if (getExecutingEnvironment() === "docportal" && !global.config.tokens.healthcheck) {
+		// biome-ignore lint/suspicious/noConsole: the config is read before logging starts
 		console.warn("WARNING: You need to set HEALTHCHECK_TOKEN if you run gramax in production.");
 	}
 

@@ -84,9 +84,6 @@ const SingleLineErrorButton = styled.button`
 	/* 14px against the dialog's 16px message. */
 	font-size: 0.875em;
 	text-align: left;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
 	text-decoration: underline;
 	cursor: pointer;
 `;
@@ -103,7 +100,10 @@ export const ErrorLine = ({ error, className }: ErrorLineProps) => {
 		<ErrorDetailsDialog
 			error={error}
 			trigger={
-				<SingleLineErrorButton className={`text-status-error ${className ?? ""}`} title={error.message}>
+				<SingleLineErrorButton
+					className={`truncate text-status-error ${className ?? ""}`}
+					title={error.message}
+				>
 					{error.message}
 				</SingleLineErrorButton>
 			}

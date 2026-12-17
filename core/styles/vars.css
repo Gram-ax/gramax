@@ -367,7 +367,7 @@ body {
 	/* Logos */
 	--width-image-lodaer: 20rem;
 	--gap-app-loader: 0;
-	--mb-app-lodaer: 10%;
+	--pb-app-loader: 10%;
 
 	/* Right sidebar */
 	--font-weight-right-nav-active-item: 400;

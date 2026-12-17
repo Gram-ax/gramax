@@ -1,7 +1,7 @@
 import type { SearchSortByColumn, SortOrder } from "@ext/enterprise/components/admin/settings/metrics/filters";
 import t from "@ext/localization/locale/translate";
 import type { ColumnDef } from "@ui-kit/DataTable";
-import { SortableHeader, TruncatedText } from "../../view/table/TableHelpers";
+import { SortableHeader, TruncatedLink, TruncatedText } from "../../view/table/TableHelpers";
 
 export interface SearchMetricsTableRow {
 	id: string; // Use normalizedQuery as id
@@ -35,7 +35,7 @@ export const createSearchMetricsTableColumns = (sortConfig: SearchSortConfig): C
 	return [
 		{
 			accessorKey: "normalizedQuery",
-			size: 250,
+			size: 136,
 			header: () => (
 				<SortableHeader<SearchSortByColumn>
 					align="left"
@@ -50,7 +50,7 @@ export const createSearchMetricsTableColumns = (sortConfig: SearchSortConfig): C
 		},
 		{
 			accessorKey: "mostClickedTitle",
-			size: 250,
+			size: 142,
 			header: () => (
 				<SortableHeader<SearchSortByColumn>
 					align="left"
@@ -64,33 +64,19 @@ export const createSearchMetricsTableColumns = (sortConfig: SearchSortConfig): C
 			cell: ({ row }) => {
 				const { mostClickedTitle, mostClickedUrl, mostClickedType } = row.original;
 
-				if (!mostClickedTitle || !mostClickedUrl) {
-					return <div className="text-left px-2 text-gray-400">—</div>;
-				}
+				if (!mostClickedTitle || !mostClickedUrl) return <span className="text-muted">—</span>;
 
-				const itemType =
-					mostClickedType === "catalog" ? t("metrics.table.catalog") : t("metrics.table.article");
-				const displayText = `${mostClickedTitle} (${itemType})`;
+				const text =
+					mostClickedType === "catalog"
+						? `${mostClickedTitle} (${t("metrics.table.catalog")})`
+						: mostClickedTitle;
 
-				return (
-					<div className="text-left px-2" style={{ maxWidth: "200px" }}>
-						<a
-							className="text-blue-600 hover:text-blue-800 hover:underline block overflow-hidden text-ellipsis whitespace-nowrap"
-							href={mostClickedUrl}
-							rel="noopener noreferrer"
-							style={{ maxWidth: "100%" }}
-							target="_blank"
-							title={displayText}
-						>
-							<TruncatedText text={displayText} />
-						</a>
-					</div>
-				);
+				return <TruncatedLink href={mostClickedUrl} text={text} />;
 			},
 		},
 		{
 			accessorKey: "searchCount",
-			size: 150,
+			size: 82,
 			header: () => (
 				<SortableHeader<SearchSortByColumn>
 					align="right"
@@ -105,7 +91,7 @@ export const createSearchMetricsTableColumns = (sortConfig: SearchSortConfig): C
 		},
 		{
 			accessorKey: "uniqueVisitors",
-			size: 200,
+			size: 122,
 			header: () => (
 				<SortableHeader<SearchSortByColumn>
 					align="right"
@@ -120,7 +106,7 @@ export const createSearchMetricsTableColumns = (sortConfig: SearchSortConfig): C
 		},
 		{
 			accessorKey: "ctrPercent",
-			size: 100,
+			size: 60,
 			header: () => (
 				<SortableHeader<SearchSortByColumn>
 					align="right"
@@ -136,7 +122,7 @@ export const createSearchMetricsTableColumns = (sortConfig: SearchSortConfig): C
 		},
 		{
 			accessorKey: "avgClickPosition",
-			size: 200,
+			size: 80,
 			header: () => (
 				<SortableHeader<SearchSortByColumn>
 					align="right"
@@ -156,7 +142,7 @@ export const createSearchMetricsTableColumns = (sortConfig: SearchSortConfig): C
 		},
 		{
 			accessorKey: "refinementPercent",
-			size: 150,
+			size: 98,
 			header: () => (
 				<SortableHeader<SearchSortByColumn>
 					align="right"

@@ -11,7 +11,7 @@ const childNames = (paragraph: unknown) =>
 		.filter((name) => name !== "ParagraphProperties");
 
 const layout = async (attributes: Record<string, unknown>) =>
-	videoWordLayout({ tag: { attributes } } as unknown as Parameters<typeof videoWordLayout>[0]);
+	videoWordLayout({ tag: { type: "Video", attrs: attributes } } as unknown as Parameters<typeof videoWordLayout>[0]);
 
 describe("videoWordLayout", () => {
 	it("does not emit a hyperlink when a video block has no url", async () => {
@@ -46,7 +46,7 @@ describe("videoWordLayout", () => {
 		const getImage = jest.spyOn(WordImageExporter, "getImageByPath");
 		const params = (cover: string) =>
 			({
-				tag: { attributes: { path: "./clip.mp4", cover } },
+				tag: { type: "Video", attrs: { path: "./clip.mp4", cover } },
 				wordRenderContext: { resourceManager: {} },
 			}) as unknown as Parameters<typeof videoWordLayout>[0];
 

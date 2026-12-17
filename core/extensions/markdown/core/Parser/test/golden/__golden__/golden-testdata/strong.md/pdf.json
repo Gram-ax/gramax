@@ -1,0 +1,26 @@
+[
+	{
+		"text": "Strong",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Strong"
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "strong text",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"bold": true
+				}
+			]
+		}
+	]
+]

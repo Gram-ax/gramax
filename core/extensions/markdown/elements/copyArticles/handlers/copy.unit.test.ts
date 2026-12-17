@@ -1,8 +1,9 @@
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import type { CommentBlock } from "@core-ui/CommentBlock";
+import { createCodeBlockFragment } from "@ext/markdown/elements/codeBlockLowlight/edit/logic/copyCodeBlockFragment";
 import type { ClipboardSource } from "@ext/markdown/elements/copyArticles/handlers/copy";
-import { copy, createCodeBlockFragment } from "@ext/markdown/elements/copyArticles/handlers/copy";
+import { copy } from "@ext/markdown/elements/copyArticles/handlers/copy";
 import { readGramaxClipboard } from "@ext/markdown/elements/copyArticles/handlers/loneImage";
 import { Fragment, Schema } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";

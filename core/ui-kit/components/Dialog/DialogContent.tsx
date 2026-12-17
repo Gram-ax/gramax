@@ -2,9 +2,10 @@ import { DialogContent as UiKitDialogContent } from "ics-ui-kit/components/dialo
 import { forwardRef } from "react";
 import { tv } from "tailwind-variants";
 import type { ExtractComponentGeneric } from "../../lib/extractComponentGeneric";
+import { previewModalStyles } from "./previewModalStyles";
 
 // FS - full screen
-export type ModalContentSize = "default" | "M" | "L" | "FS";
+export type ModalContentSize = "default" | "M" | "L" | "FS" | "preview";
 
 const dialogContentStyles = tv({
 	variants: {
@@ -25,6 +26,10 @@ const dialogContentStyles = tv({
 				"max-w-[calc(95vw-2rem)] max-h-[calc(95vh-2rem)]",
 				"lg:max-w-[calc(95vw-2rem)] lg:max-h-[calc(95vh-2rem)]",
 			],
+			preview: [
+				previewModalStyles.surface,
+				"top-1/2 max-h-none max-w-none -translate-y-1/2 lg:top-1/2 lg:max-h-none lg:max-w-none lg:-translate-y-1/2",
+			],
 		},
 	},
 	defaultVariants: {
@@ -34,7 +39,7 @@ const dialogContentStyles = tv({
 
 type UiKitDialogContentProps = ExtractComponentGeneric<typeof UiKitDialogContent>;
 
-export interface DialogContentTemplateProps extends UiKitDialogContentProps {
+export interface DialogContentTemplateProps extends Omit<UiKitDialogContentProps, "overlayType" | "overlayBlur"> {
 	size?: ModalContentSize;
 }
 
@@ -47,6 +52,8 @@ export const DialogContent = forwardRef<HTMLDivElement, DialogContentTemplatePro
 			className={dialogContentStyles({ size, className })}
 			data-qa="modal-content"
 			data-testid="modal"
+			overlayBlur={size === "preview"}
+			overlayType={size === "preview" ? "default" : "dimmed"}
 			ref={ref}
 		/>
 	);

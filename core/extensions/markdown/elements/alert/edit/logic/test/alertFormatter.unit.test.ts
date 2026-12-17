@@ -21,13 +21,13 @@ describe("alert formatter", () => {
 	it("keeps the alert through the legacy markup and back", async () => {
 		const parser = new MarkdownParser();
 		const first = await parser.parse(LEGACY);
-		const markup = await new MarkdownFormatter().render(first.editTree);
+		const markup = await new MarkdownFormatter().render(first.tree);
 		const second = await parser.parse(markup);
 
-		expect(alertOf(first.editTree)?.attrs).toEqual({ type: "info", title: "Важно" });
+		expect(alertOf(first.tree)?.attrs).toEqual({ type: "info", title: "Важно" });
 		expect(markup).toContain("[alert:info:Важно]");
-		expect(alertOf(second.editTree)?.attrs).toEqual({ type: "info", title: "Важно" });
-		expect(bodyOf(alertOf(second.editTree))).toBe(TEXT);
+		expect(alertOf(second.tree)?.attrs).toEqual({ type: "info", title: "Важно" });
+		expect(bodyOf(alertOf(second.tree))).toBe(TEXT);
 	});
 
 	it.each([
@@ -38,25 +38,25 @@ describe("alert formatter", () => {
 	])("keeps %s through the legacy round trip", async (head, attrs) => {
 		const parser = new MarkdownParser();
 		const first = await parser.parse(`${head}\n\n${TEXT}\n\n[/alert]`);
-		const markup = await new MarkdownFormatter().render(first.editTree);
+		const markup = await new MarkdownFormatter().render(first.tree);
 		const second = await parser.parse(markup);
 
-		expect(alertOf(first.editTree)?.attrs).toEqual(attrs);
-		expect(alertOf(second.editTree)?.attrs).toEqual(attrs);
-		expect(bodyOf(alertOf(second.editTree))).toBe(TEXT);
+		expect(alertOf(first.tree)?.attrs).toEqual(attrs);
+		expect(alertOf(second.tree)?.attrs).toEqual(attrs);
+		expect(bodyOf(alertOf(second.tree))).toBe(TEXT);
 	});
 
 	it.each(["a: b", "x]y", "back\\slash"])("keeps the title %s that the legacy tag cannot hold", async (title) => {
 		const parser = new MarkdownParser();
 		const first = await parser.parse(LEGACY);
-		const alert = alertOf(first.editTree);
+		const alert = alertOf(first.tree);
 		if (alert) alert.attrs = { type: "info", title };
-		const markup = await new MarkdownFormatter().render(first.editTree);
+		const markup = await new MarkdownFormatter().render(first.tree);
 		const second = await parser.parse(markup);
 
 		expect(markup).not.toContain("[alert");
-		expect(alertOf(second.editTree)?.attrs).toEqual({ type: "info", title });
-		expect(bodyOf(alertOf(second.editTree))).toBe(TEXT);
+		expect(alertOf(second.tree)?.attrs).toEqual({ type: "info", title });
+		expect(bodyOf(alertOf(second.tree))).toBe(TEXT);
 	});
 
 	it("writes the xml form and reads it back", async () => {
@@ -74,7 +74,7 @@ describe("alert formatter", () => {
 		expect(markup).toContain('<alert type="info" title="Важно">');
 		expect(markup).toContain("</alert>");
 
-		const parsed = alertOf((await new MarkdownParser().parse(markup)).editTree);
+		const parsed = alertOf((await new MarkdownParser().parse(markup)).tree);
 		expect(parsed?.attrs).toEqual({ type: "info", title: "Важно" });
 		expect(bodyOf(parsed)).toBe(TEXT);
 	});

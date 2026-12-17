@@ -70,7 +70,7 @@ test.describe("publishing what reformatting changed", () => {
 		await catalogPage.openCatalogSettings("Advanced");
 		// A catalog with a repository has colleagues to warn: under the button and in the dialog.
 		await expect(catalogPage.modal.getByText(/once your colleagues have published theirs/)).toBeVisible();
-		await catalogPage.modal.getByRole("button", { name: /Reformat the catalog/ }).click();
+		await catalogPage.modal.getByRole("button", { name: "Reformat", exact: true }).click();
 
 		const dialog = sharedPage.getByRole("alertdialog");
 		await expect(dialog.getByText(/Publish your changes first/)).toBeVisible();
@@ -101,7 +101,7 @@ test.describe("publishing what reformatting changed", () => {
 		await catalogPage.waitForLoad();
 
 		await catalogPage.openCatalogSettings("Advanced");
-		await catalogPage.modal.getByRole("button", { name: /Reformat the catalog/ }).click();
+		await catalogPage.modal.getByRole("button", { name: "Reformat", exact: true }).click();
 
 		const dialog = sharedPage.getByRole("alertdialog");
 		await dialog.getByRole("button", { name: "Reformat", exact: true }).click();

@@ -10,6 +10,7 @@ import type { ResourceFilter } from "@ext/serach/Searcher";
 import { Document, HeadingLevel, Packer, Paragraph } from "docx";
 import { readFileSync } from "fs";
 import { resolve } from "path";
+import { stopSearchApp } from "./stopSearchApp";
 
 process.env.ROOT_PATH = resolve(__dirname, "search_resource_tests");
 const p = (s: string) => new Path(s);
@@ -55,6 +56,7 @@ const h = (text: string) => ({ type: "highlight", text });
 const reindex = (app: Application) => app.searcherManager.getSearcher().updateIndex({ force: true });
 
 const setupApp = async (): Promise<Application> => {
+	await stopSearchApp();
 	delete global.app;
 	delete global.commands;
 	delete global.config;
@@ -75,6 +77,8 @@ const refPathsOf = (results: Awaited<ReturnType<typeof searchCommand.do>>) =>
 	results.filter((r) => r.type === "article").map((r) => r.refPath);
 
 describe("searchCommand resources", () => {
+	afterEach(stopSearchApp);
+
 	beforeAll(async () => {
 		await dfp.delete(p("."));
 		await dfp.write(p("docsA/.doc-root.yaml"), catalogRoot("docsA"));
@@ -337,16 +341,13 @@ describe("searchCommand resources", () => {
 		expect(attachmentRowsOf(await search("twicefile", "docsA", "only"))).toHaveLength(1);
 	});
 
-	test("a spreadsheet too large to read is found by its name", async () => {
+	test("a spreadsheet next to a 30 MB part it does not use is read row by row", async () => {
 		await dfp.write(p("docsA/huge.md"), article("Huge Host", "[таблица](hugesheet.xlsx)"));
 		await dfp.write(p("docsA/hugesheet.xlsx"), sample("huge.xlsx"));
 
 		await setupApp();
 
-		expect(attachmentRowsOf(await search("hugesheet", "docsA", "only"))).toEqual([
-			{ file: "hugesheet.xlsx", texts: [] },
-		]);
-		expect(refPathsOf(await search("creditmarker", "docsA"))).not.toContain("docsA/huge.md");
+		expect(refPathsOf(await search("creditmarker", "docsA"))).toContain("docsA/huge.md");
 	});
 
 	test("a file deleted from disk drops out of search while the link stays", async () => {

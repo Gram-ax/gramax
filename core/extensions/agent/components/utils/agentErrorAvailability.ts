@@ -17,7 +17,12 @@ export const refreshAgentAvailabilityOnErrors = (events: AgentEvent[]) => {
 		if (event.type !== "error") continue;
 		const reason = UNAVAILABLE_REASONS[event.errorType];
 		if (!reason) continue;
-		const { target } = useAgentChatHealthcheckStore.getState().state;
-		setAgentChatHealthcheck({ status: "unavailable", target, reason });
+		const { target, docportalEnabled } = useAgentChatHealthcheckStore.getState().state;
+		const next = { status: "unavailable" as const, target, reason };
+		setAgentChatHealthcheck(
+			target === "docportal"
+				? { ...next, docportalEnabled: reason === "balance_empty" && docportalEnabled }
+				: next,
+		);
 	}
 };

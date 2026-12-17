@@ -24,11 +24,9 @@ catalogTest.use({
 
 const handle = (page: Page) => page.getByRole("separator", { name: "Article width" });
 const paragraph = (page: Page) => page.getByText(OPENING);
-const articleArea = (page: Page) => page.getByTestId("article-scroll-container");
 // The space between the navigation and the right panel: the column, the strip beside it and its tooltip.
 // biome-ignore lint/plugin: the wrapper around the column and its strip has no role to select by
 const articleColumns = (page: Page) => page.locator(".article-content-wrapper");
-const articleActions = (page: Page) => articleArea(page).getByRole("button", { name: "Article actions" });
 
 const columnWidth = async (page: Page) => Math.round((await paragraph(page).boundingBox()).width);
 const columnCentre = async (page: Page) => {
@@ -38,9 +36,9 @@ const columnCentre = async (page: Page) => {
 const freeSpace = async (page: Page) => Number(await handle(page).getAttribute("aria-valuemax"));
 const fillsFreeSpace = async (page: Page) => (await columnWidth(page)) === (await freeSpace(page));
 
-// The search field spells out "Search..." under the same condition that makes room for the right navigation,
-// so the article has its final place once it shows; measuring earlier catches the column before that shift.
-const expectSettledLayout = (page: Page) => expect(page.getByText("Search...", { exact: true })).toBeVisible();
+// The search button comes with the right navigation's toolbar, so the article has its place once it shows.
+const expectSettledLayout = (page: Page) =>
+	expect(page.getByRole("button", { name: "Search", exact: true })).toBeVisible();
 
 // Hovering first waits the article out: it slides for 300ms whenever the navigation changes its inset.
 // The handle reaches above the article's top, so the pointer takes it just above its lower end.
@@ -61,20 +59,26 @@ const open = async (target: Locator) => {
 	await target.click();
 };
 
+const closePreviewButton = (page: Page) =>
+	page.getByRole("region", { name: "Print preview" }).getByRole("button", { name: "Close", exact: true });
+
 /** Stops at the paginated preview: `NO_PRINT` (base.fixture) keeps the browser's print dialog shut. */
 const exportArticleToPdf = async (page: Page) => {
-	await open(articleActions(page));
-	await open(page.getByRole("menuitem", { name: /Export/i }));
-	await open(page.getByRole("menuitem", { name: /Article to PDF/i }));
-	await open(page.getByRole("button", { name: /Open print dialog/i }));
-	// The dialog has a Close button of its own; once it is gone the only one left is the finished preview's.
-	await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: PRINT_CATALOG });
-	await expect(page.getByRole("button", { name: "Close", exact: true })).toBeVisible({ timeout: PRINT_CATALOG });
+	await open(page.getByRole("button", { name: "Share", exact: true }));
+	const popover = page.getByRole("dialog");
+	await open(popover.getByRole("radio", { name: "Export", exact: true }));
+	await open(popover.getByRole("tab", { name: "Article", exact: true }));
+	await open(popover.getByRole("radio", { name: "PDF", exact: true }));
+	await open(popover.getByRole("button", { name: "Download PDF" }));
+	await expect(closePreviewButton(page)).toBeVisible({ timeout: PRINT_CATALOG });
 };
 
+/** Closes the preview, then the share popover the export was started from. */
 const closePreview = async (page: Page) => {
-	await page.getByRole("button", { name: "Close", exact: true }).click();
-	await expect(page.getByRole("button", { name: "Close", exact: true })).toHaveCount(0, { timeout: PRINT_PREVIEW });
+	await closePreviewButton(page).click();
+	await expect(closePreviewButton(page)).toHaveCount(0, { timeout: PRINT_PREVIEW });
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toHaveCount(0);
 };
 
 /** Roboto draws Cyrillic «к» and Latin «ĸ» with one glyph, and the PDF's text layer names it by the Latin one. */

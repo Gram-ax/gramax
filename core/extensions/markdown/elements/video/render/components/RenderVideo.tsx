@@ -2,6 +2,7 @@ import { getExecutingEnvironment } from "@app/resolveModule/env";
 import GifImage from "@components/Atoms/Image/GifImage";
 import { classNames } from "@components/libs/classNames";
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import { BROWSER_VIDEO_EXTENSIONS } from "@ext/markdown/elements/video/logic/videoFormats";
 import { videoBoxAspectRatio } from "@ext/markdown/elements/video/logic/videoSize";
 import type { HTMLAttributes, ReactEventHandler } from "react";
@@ -123,15 +124,16 @@ export const IFrameVideo = ({ url, onLoad, onError }: RenderVideoProps) => {
 	};
 
 	return (
-		<iframe
-			className="video-js focus-pointer-events"
-			data-focusable="true"
-			onError={onError}
-			onLoad={onLoad}
-			src={url}
-			style={{ border: "none" }}
-			{...props}
-		/>
+		<BlockFrame asChild>
+			<iframe
+				className="video-js focus-pointer-events"
+				onError={onError}
+				onLoad={onLoad}
+				src={url}
+				style={{ border: "none" }}
+				{...props}
+			/>
+		</BlockFrame>
 	);
 };
 
@@ -140,21 +142,22 @@ type RawVideoProps = Omit<RenderVideoProps, "onError"> & {
 };
 
 const RawVideo = ({ url, onLoad, onError }: RawVideoProps) => (
-	<video
-		aria-label={t("editor.video.name")}
-		className="video-js"
-		controls
-		crossOrigin="anonymous"
-		data-focusable="true"
-		data-setup="{}"
-		onError={onError}
-		onLoad={onLoad}
-		onLoadedData={onLoad}
-		preload="auto"
-		src={url}
-		// Under `auto` the video's own ratio takes the box once its metadata is in.
-		style={{ aspectRatio: `auto ${videoBoxAspectRatio(null)}` }}
-	/>
+	<BlockFrame asChild>
+		<video
+			aria-label={t("editor.video.name")}
+			className="video-js"
+			controls
+			crossOrigin="anonymous"
+			data-setup="{}"
+			onError={onError}
+			onLoad={onLoad}
+			onLoadedData={onLoad}
+			preload="auto"
+			src={url}
+			// Under `auto` the video's own ratio takes the box once its metadata is in.
+			style={{ aspectRatio: `auto ${videoBoxAspectRatio(null)}` }}
+		/>
+	</BlockFrame>
 );
 
 const RenderVideo = ({ url, setIsError, setIsLoaded }: RenderVideoPropsWithoutLoad) => {

@@ -215,3 +215,36 @@ test.describe("a revision from History", () => {
 		await expectCurrentTree(sharedPage);
 	});
 });
+
+test.describe("History maximized to full screen", () => {
+	// `sharedPage` is worker-scoped, so the viewport set here would leak into the next spec of the worker.
+	let viewport: { width: number; height: number } | null = null;
+
+	test.beforeEach(async ({ sharedPage }) => {
+		viewport = sharedPage.viewportSize();
+		await sharedPage.setViewportSize({ width: 1600, height: 900 });
+	});
+
+	test.afterEach(async ({ sharedPage }) => {
+		if (viewport) await sharedPage.setViewportSize(viewport);
+	});
+
+	test("shows the revision card at full width on hover", async ({ catalogPage, sharedPage }) => {
+		const revisions = await openHistory(catalogPage, sharedPage);
+		await sharedPage.getByRole("button", { name: /^(Panel actions|Действия с панелью)$/ }).click();
+		await sharedPage
+			.getByRole("menuitem", { name: /^(Maximize to full screen|Развернуть на весь экран)$/ })
+			.click();
+		await expect.poll(async () => (await revisions.nth(2).boundingBox())?.width).toBeGreaterThan(1400);
+
+		await revisions.nth(2).hover();
+		const revisionCard = sharedPage.getByRole("dialog").filter({ hasText: "c2: edit A" });
+		await expect(revisionCard).toBeVisible();
+
+		const card = await revisionCard.boundingBox();
+		expect(card?.width).toBeGreaterThanOrEqual(300);
+		expect(card?.x).toBeGreaterThanOrEqual(0);
+		expect((card?.x ?? 0) + (card?.width ?? 0)).toBeLessThanOrEqual(1600);
+		await expect(revisionCard.getByText("Статья А", { exact: true })).toBeVisible();
+	});
+});

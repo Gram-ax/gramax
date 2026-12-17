@@ -6,7 +6,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "release-notes",
 					"isCustomId": false
 				},
 				"content": [
@@ -52,7 +52,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "release-notes",
 					"isCustomId": false
 				},
 				"content": [

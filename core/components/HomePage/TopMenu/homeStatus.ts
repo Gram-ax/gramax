@@ -6,3 +6,9 @@ export type HomeStatus = {
 	hint?: string;
 	retry?: { label: string; run: () => void };
 };
+
+export const HOME_STATUS_ICONS = {
+	loading: { icon: "loader-circle", className: "", iconClassName: "animate-spin motion-reduce:animate-none" },
+	warning: { icon: "triangle-alert", className: "text-status-warning-fg", iconClassName: "" },
+	error: { icon: "alert-circle", className: "text-status-error-fg", iconClassName: "" },
+} as const;

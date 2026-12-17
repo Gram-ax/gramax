@@ -3,7 +3,7 @@ import t from "@ext/localization/locale/translate";
 import { Button, type ButtonProps, LoadingButtonTemplate } from "@ui-kit/Button";
 import { type ConfirmOptions, ConfirmPopover } from "@ui-kit/ConfirmPopover";
 import { Icon } from "@ui-kit/Icon";
-import { TextOverflowTooltip } from "@ui-kit/Tooltip";
+import { TextOverflowTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { createPortal } from "react-dom";
 import { useHomeLayoutEditBarSlot } from "./HomeLayoutEditBarSlot";
 import HomeLayoutExitPopover from "./HomeLayoutExitPopover";
@@ -54,18 +54,25 @@ const HomeLayoutEditBar = ({
 	if (!editScope || !slot) return null;
 
 	const title = editScope === "personal" ? t("editing-personal-homepage-view") : t("editing-shared-homepage-view");
+	const scopeIcon = editScope === "personal" ? "user-round" : "users";
 	return createPortal(
 		<div className="flex min-w-0 flex-1 items-center gap-2">
-			<div className="flex min-w-0 flex-1 items-center gap-2.5" title={compactActions ? title : undefined}>
-				<Icon
-					className="shrink-0 text-muted"
-					icon={editScope === "personal" ? "user-round" : "users"}
-					size="sm"
-				/>
+			<div className="flex min-w-0 flex-1 items-center gap-2.5">
 				{compactActions ? (
-					<span className="sr-only">{title}</span>
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<span className="flex shrink-0">
+								<Icon className="text-muted" icon={scopeIcon} size="sm" />
+								<span className="sr-only">{title}</span>
+							</span>
+						</TooltipTrigger>
+						<TooltipContent>{title}</TooltipContent>
+					</Tooltip>
 				) : (
-					<TextOverflowTooltip className="text-sm font-medium">{title}</TextOverflowTooltip>
+					<>
+						<Icon className="shrink-0 text-muted" icon={scopeIcon} size="sm" />
+						<TextOverflowTooltip className="text-sm font-medium">{title}</TextOverflowTooltip>
+					</>
 				)}
 			</div>
 

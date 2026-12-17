@@ -28,7 +28,11 @@ export const readToolsCloneState = async (page: Page, catalogName: string): Prom
 		async ({ folder, catalogName }) => {
 			const app = await window.app;
 			if (!app) return "the app is not up";
-			const workspaceDir = app.wm.current().path().split("/").pop()!;
+			const workspace = app.wm.current();
+			const busyState = () => JSON.stringify(window.appBusy?.().counts ?? {});
+			const cloning = () => Boolean(window.appBusy?.().counts?.clone);
+			if (cloning()) return `Git state skipped during cloning; busy ${busyState()}`;
+			const workspaceDir = workspace.path().split("/").pop()!;
 			let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(workspaceDir);
 			for (const part of folder.split("/")) dir = await dir.getDirectoryHandle(part);
 			const git = await dir.getDirectoryHandle(".git");
@@ -49,14 +53,17 @@ export const readToolsCloneState = async (page: Page, catalogName: string): Prom
 			// A hung git call would hang this read too: the changes are given a few seconds, not the whole budget.
 			const changes = await Promise.race([
 				(async () => {
-					const catalog = await app.wm.current().getContextlessCatalog(catalogName);
-					const found = (await catalog?.repo.gvc?.getChanges()) ?? [];
+					if (cloning()) return "skipped: clone in progress";
+					// Loading an entry here would inspect a partially cloned repository.
+					const catalog = workspace.getAllCatalogs().get(catalogName)?.upgrade("catalog");
+					if (!catalog?.repo.gvc) return "unreadable: catalog is not loaded";
+					const found = await catalog.repo.gvc.getChanges();
 					return found.map((change) => change.path.value);
 				})().catch((error: Error) => `unreadable: ${error.message}`),
 				new Promise<string>((resolve) => setTimeout(() => resolve("unreadable: no answer in 3 s"), 3000)),
 			]);
 
-			const busy = JSON.stringify(window.appBusy?.().counts ?? {});
+			const busy = busyState();
 			return { locks, stashed, changes, busy };
 		},
 		{ folder: TOOLS_FOLDER, catalogName },

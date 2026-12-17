@@ -1,8 +1,8 @@
 import CatalogItem from "@components/Actions/CatalogItems/Base";
-import Icon from "@components/Atoms/Icon";
 import { CATALOG_REPORT_PANEL_ID } from "@ext/catalog/report/models/consts";
 import t from "@ext/localization/locale/translate";
 import { usePanelToggle } from "@ui-kit/FloatingPanel";
+import { Icon } from "@ui-kit/Icon";
 import type { ReactNode } from "react";
 
 interface ReportItemProps {
@@ -16,7 +16,7 @@ const ReportItem = ({ children }: ReportItemProps) => {
 		<CatalogItem
 			renderLabel={(Item) => (
 				<Item onSelect={toggle}>
-					<Icon code="chart-no-axes-column" />
+					<Icon icon="chart-no-axes-column" />
 					{t("catalog.report.name")}
 				</Item>
 			)}

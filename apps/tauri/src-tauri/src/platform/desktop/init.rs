@@ -20,16 +20,39 @@ type InitResult = std::result::Result<(), Box<dyn std::error::Error>>;
 #[tracing::instrument(skip_all)]
 pub fn window_post_init<R: Runtime>(w: &WebviewWindow<R>) -> Result<()> {
 	#[cfg(target_os = "macos")]
+	show_after_restored_zoom(w)?;
+
+	#[cfg(target_os = "macos")]
 	w.with_webview(|webview| unsafe {
 		let webview: &objc2_web_kit::WKWebView = &*webview.inner().cast();
 		// webview.setAllowsBackForwardNavigationGestures(true);
 		webview.setAllowsMagnification(true);
 	})?;
 
-	w.app_handle().manage(DefaultFallbackUrl(w.url()?));
+	w.app_handle().manage(DefaultFallbackUrl(app_base_url(w.app_handle())));
 
 	crate::logging::force_find_processes(w.app_handle())?;
 
+	Ok(())
+}
+
+// The window-state plugin shows a restored window at once and queues the zoom of a maximized one on the main
+// queue. Zooming a visible window runs AppKit's resize animation in a nested run loop: ~0.4 s during which the
+// page does not start loading. Hidden until that queued zoom has run, the window zooms instantly.
+// Only a window built on the main thread is ahead of that zoom: the windows of a session, restored at start. There
+// `hide` runs at once. From another thread (a new window from the menu or a command) it goes through the event loop
+// and may come after the `show` below, leaving the window hidden.
+#[cfg(target_os = "macos")]
+fn show_after_restored_zoom<R: Runtime>(w: &WebviewWindow<R>) -> Result<()> {
+	if objc2::MainThreadMarker::new().is_none() || !w.is_visible()? {
+		return Ok(());
+	}
+	w.hide()?;
+	let w = w.clone();
+	dispatch2::DispatchQueue::main().exec_async(move || {
+		_ = w.show();
+		_ = w.set_focus();
+	});
 	Ok(())
 }
 
@@ -68,9 +91,7 @@ pub fn init_app<R: Runtime>(app: &mut App<R>) -> InitResult {
 	}
 
 	if let Some(ref path) = opened_path {
-		let path = path.split_once("://").map(|(_, path)| path).unwrap_or(path.as_str());
-		let mut url = window.url()?;
-		url.set_path(path);
+		let url = deep_link_url(&app_base_url(app.handle()), path);
 		info!("open url in window: {label:?}, url: {url}", label = window.label());
 		window.navigate(url)?;
 	}
@@ -114,6 +135,49 @@ pub fn init_app<R: Runtime>(app: &mut App<R>) -> InitResult {
 
 pub fn user_data_path<R: Runtime, M: Manager<R>>(app: &M) -> std::path::PathBuf {
 	app.path().app_config_dir().expect("Config directory doesn't exists")
+}
+
+// Mirrors tauri's own `AppManager::get_app_url(false)`: WebView2 on Windows returns `about:blank` from
+// `window.url()` until the initial async navigation commits, so startup code cannot derive the app URL from it.
+fn app_base_url<R: Runtime>(app: &AppHandle<R>) -> Url {
+	let build = &app.config().build;
+	let frontend_dist_url = match build.frontend_dist.as_ref() {
+		Some(tauri::utils::config::FrontendDist::Url(url)) => Some(url),
+		_ => None,
+	};
+
+	resolve_app_base_url(tauri::is_dev(), build.dev_url.as_ref(), frontend_dist_url, cfg!(target_os = "windows"))
+}
+
+fn resolve_app_base_url(is_dev: bool, dev_url: Option<&Url>, frontend_dist_url: Option<&Url>, is_windows: bool) -> Url {
+	let configured = if is_dev { dev_url } else { frontend_dist_url };
+	if let Some(url) = configured {
+		return url.clone();
+	}
+
+	if is_windows {
+		Url::parse("http://tauri.localhost/").unwrap()
+	} else {
+		Url::parse("tauri://localhost/").unwrap()
+	}
+}
+
+fn deep_link_url(base: &Url, opened_path: &str) -> Url {
+	let path = opened_path.split_once("://").map(|(_, path)| path).unwrap_or(opened_path);
+	let (rest, fragment) = match path.split_once('#') {
+		Some((rest, fragment)) => (rest, Some(fragment)),
+		None => (path, None),
+	};
+	let (pathname, query) = match rest.split_once('?') {
+		Some((pathname, query)) => (pathname, Some(query)),
+		None => (rest, None),
+	};
+	let trimmed = pathname.trim_start_matches('/');
+	let mut url = base.clone();
+	url.set_path(if trimmed.is_empty() { "/" } else { trimmed });
+	url.set_query(query);
+	url.set_fragment(fragment);
+	url
 }
 
 #[cfg(target_os = "windows")]
@@ -174,4 +238,80 @@ pub fn windows_init_badges<R: Runtime>(app: &App<R>) -> anyhow::Result<()> {
 	app.manage(badges);
 
 	Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::{deep_link_url, resolve_app_base_url, Url};
+
+	#[test]
+	fn windows_prod_base_url_is_tauri_localhost() {
+		let dev_url = Url::parse("http://localhost:5173").unwrap();
+		assert_eq!(
+			resolve_app_base_url(false, Some(&dev_url), None, true).as_str(),
+			"http://tauri.localhost/"
+		);
+	}
+
+	#[test]
+	fn unix_prod_base_url_is_tauri_scheme() {
+		let dev_url = Url::parse("http://localhost:5173").unwrap();
+		assert_eq!(resolve_app_base_url(false, Some(&dev_url), None, false).as_str(), "tauri://localhost/");
+	}
+
+	#[test]
+	fn dev_build_prefers_dev_url() {
+		let dev_url = Url::parse("http://localhost:5173").unwrap();
+		let dist_url = Url::parse("https://app.gram.ax/").unwrap();
+		assert_eq!(
+			resolve_app_base_url(true, Some(&dev_url), Some(&dist_url), true).as_str(),
+			"http://localhost:5173/"
+		);
+	}
+
+	#[test]
+	fn prod_build_uses_frontend_dist_url_when_configured() {
+		let dev_url = Url::parse("http://localhost:5173").unwrap();
+		let dist_url = Url::parse("https://app.gram.ax/").unwrap();
+		assert_eq!(
+			resolve_app_base_url(false, Some(&dev_url), Some(&dist_url), true).as_str(),
+			"https://app.gram.ax/"
+		);
+	}
+
+	#[test]
+	fn windows_deep_link_builds_http_tauri_localhost_url() {
+		let base = resolve_app_base_url(false, None, None, true);
+		let url = deep_link_url(&base, "gramax://haleon/modul-prognozirovaniya/opisanie-biznes-processov-prognozirovaniya");
+		assert_eq!(
+			url.as_str(),
+			"http://tauri.localhost/haleon/modul-prognozirovaniya/opisanie-biznes-processov-prognozirovaniya"
+		);
+	}
+
+	#[test]
+	fn deep_link_preserves_query_fragment_and_trims_extra_slashes() {
+		let base = resolve_app_base_url(false, None, None, true);
+		let url = deep_link_url(&base, "gramax:///ics/haleon/develop/-/article?tab=1#section");
+		assert_eq!(url.as_str(), "http://tauri.localhost/ics/haleon/develop/-/article?tab=1#section");
+	}
+
+	#[test]
+	fn empty_deep_link_lands_on_root() {
+		for is_windows in [true, false] {
+			let base = resolve_app_base_url(false, None, None, is_windows);
+			assert_eq!(deep_link_url(&base, "gramax://").as_str(), base.as_str());
+			assert_eq!(deep_link_url(&base, "gramax:///").as_str(), base.as_str());
+		}
+	}
+
+	#[test]
+	fn deep_link_cannot_escape_app_origin() {
+		let base = resolve_app_base_url(false, None, None, true);
+		for raw in ["gramax:////evil.com/phish", "gramax://https://evil.com/phish"] {
+			let url = deep_link_url(&base, raw);
+			assert_eq!(url.scheme(), "http");
+			assert_eq!(url.domain(), Some("tauri.localhost"));
+		}
+	}
 }

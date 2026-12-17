@@ -5,7 +5,7 @@ export const mailSkill: AgentSkill = {
 	name: "mail",
 	itemPath: `${agentConfig.skillPrefix}/mail`,
 	catalogName: agentConfig.systemPrefix,
-	description: "Чтение и отправка писем через IMAP и SMTP.",
+	description: "Чтение писем и скачивание вложений через IMAP, отправка писем через SMTP.",
 	content: `Текущая дата и часовой пояс — в последней строке «Сегодня:» в контексте сообщений пользователя. Даты в SEARCH считай от неё.
 
 ## Учётные данные
@@ -53,7 +53,13 @@ export const mailSkill: AgentSkill = {
 
 ## Одно письмо
 
-\`UID FETCH 42 (ENVELOPE BODY.PEEK[TEXT])\`. Вложения — только имена и размеры, не выгружай целиком.
+Сначала запроси \`UID FETCH 42 (ENVELOPE BODYSTRUCTURE)\`. Для текста письма вызови \`UID FETCH 42 (BODY.PEEK[1])\`, подставив номер нужной текстовой MIME-части. Для вложений покажи имена и размеры.
+
+## Скачивание вложений
+
+- По просьбе пользователя скачай выбранные вложения. В \`BODYSTRUCTURE\` определи номер MIME-части (например, \`2\` или \`1.2\`), имя файла, MIME-тип и кодировку передачи. При необходимости уточни заголовки части через \`UID FETCH 42 (BODY.PEEK[2.MIME])\`.
+- Вызови \`mail_request\` с теми же \`url\` и \`auth\` и объектом \`attachment\`, например \`{ "uid": 42, "section": "2", "encoding": "base64", "filename": "report.pdf", "mime": "application/pdf" }\`. Передавай одно вложение за вызов. Поля \`command\` и \`body\` опусти.
+- Дай ссылку на каждый полученный файл, например \`[report.pdf](@attachments/a1)\`, подставив \`filename\` и \`attachmentItemPath\` из результата. Если загрузка не удалась, сообщи причину.
 
 ## Отправка
 

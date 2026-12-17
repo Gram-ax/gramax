@@ -70,4 +70,29 @@ describe("agent/session/state", () => {
 		expect(before).toMatchObject({ events: [] });
 		expect(after).toMatchObject({ events: [{ type: "turn_finished" }] });
 	});
+
+	test("the returned queue leaves out the endpoint and request context", async () => {
+		const session = new AgentSession("live", "");
+		session.queue.push({
+			id: "queued-1",
+			text: "later",
+			attachments: [],
+			llmClient: { adapter: { endpoint: { apiKey: "secret" } } } as never,
+			ctx: {} as never,
+			commands: {} as never,
+			pushed: false,
+			ts: 1,
+		});
+		Reflect.set(sessionState, "_app", {
+			agentManager: { sessions: { get: () => session, resolveBrowserAllowed: () => false } },
+		});
+
+		const state = await sessionState.do({ ...args, sessionId: "live" });
+
+		expect(state).toMatchObject({
+			queue: [{ id: "queued-1", text: "later", attachments: [], pushed: false, ts: 1 }],
+		});
+		const [queued] = "queue" in state ? state.queue : [];
+		expect(Object.keys(queued).sort()).toEqual(["attachments", "id", "pushed", "quote", "text", "ts"]);
+	});
 });

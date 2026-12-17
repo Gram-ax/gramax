@@ -1,3 +1,4 @@
+import IoError from "@core/FileProvider/DiskFileProvider/DFPIOError";
 import { LibGit2Error } from "@ext/git/core/GitCommands/errors/LibGit2Error";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { attachRunning, listRunning } from "./running";
@@ -156,6 +157,48 @@ describe("tauri reads over the gx-fs protocol", () => {
 		await call("fs.read_file", { scope: { kind: "disk", root: "/workspace" }, path });
 
 		expect(pathTheHandlerReads()).toBe(path);
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+		expect(mockInvoke).not.toHaveBeenCalled();
+	});
+
+	test("an optional read uses one invocation and preserves every binary byte", async () => {
+		const scope = { kind: "disk", root: "/workspace" };
+		const bytes = new Uint8Array([0, 255, 128, 65, 10]).buffer;
+		mockInvoke.mockResolvedValue(bytes);
+
+		const result = await call<ArrayBuffer>("fs.read_file", { scope, path }, { expectedNotFound: true });
+
+		expect(Array.from(new Uint8Array(result))).toEqual([0, 255, 128, 65, 10]);
+
+		expect(mockInvoke.mock.calls).toEqual([
+			["plugin:plugin-gramax-core|read_file_range", { scope, path, offset: 0, length: null }],
+		]);
+		expect(mockFetch).not.toHaveBeenCalled();
+	});
+
+	test.each(["NotFound", "PermissionDenied"])("an optional read preserves the typed %s error", async (code) => {
+		mockInvoke.mockRejectedValue({ name: code, message: "Read refused" });
+
+		const error = await call(
+			"fs.read_file",
+			{ scope: { kind: "disk", root: "/workspace" }, path },
+			{ expectedNotFound: true },
+		).catch((error: unknown) => error);
+
+		expect(error).toBeInstanceOf(IoError);
+		expect(error).toMatchObject({ code });
+		expect(mockInvoke).toHaveBeenCalledTimes(1);
+		expect(mockFetch).not.toHaveBeenCalled();
+	});
+
+	test("a numeric media range keeps its existing invocation arguments", async () => {
+		const args = { scope: { kind: "disk", root: "/workspace" }, path, offset: 5, length: 20 };
+		mockInvoke.mockResolvedValue(new ArrayBuffer(20));
+
+		await call("fs.read_file_range", args, { expectedNotFound: true });
+
+		expect(mockInvoke.mock.calls).toEqual([["plugin:plugin-gramax-core|read_file_range", args]]);
+		expect(mockFetch).not.toHaveBeenCalled();
 	});
 });
 

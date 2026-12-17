@@ -1,27 +1,26 @@
-// biome-ignore-all lint/style/useNamingConvention: Markdoc tag protocol field
+import type { JSONContent } from "@tiptap/core";
 import { placeQuestions } from "./placeQuestions";
 
-const tag = (name: string, attributes: Record<string, unknown>, children: unknown[] = []) => ({
-	$$mdtype: "Tag",
-	name,
-	attributes,
-	children,
+const node = (type: string, attrs: Record<string, unknown>, content: JSONContent[] = []): JSONContent => ({
+	type,
+	attrs,
+	content,
 });
 
 describe("placeQuestions", () => {
-	test("moves Markdoc question tags between their slots and keeps the rest in place", () => {
-		const a = tag("Question", { id: "a" }, ["A"]);
-		const b = tag("Question", { id: "b" }, ["B"]);
-		const c = tag("Question", { id: "c" }, ["C"]);
-		const intro = tag("p", {}, ["intro"]);
-		const tree = tag("article", {}, [intro, a, tag("Tabs", {}, [b]), c]);
+	test("moves the questions of the reader view between their slots and keeps the rest in place", () => {
+		const a = node("Question", { id: "a" });
+		const b = node("Question", { id: "b" });
+		const c = node("Question", { id: "c" });
+		const intro = node("p", {});
+		const tree = node("article", {}, [intro, a, node("Tabs", {}, [b]), c]);
 
 		const placed = placeQuestions(tree, ["c", "a", "b"]);
 
-		expect(placed.children[0]).toBe(intro);
-		expect(placed.children[1]).toBe(c);
-		expect((placed.children[2] as typeof tree).children[0]).toBe(a);
-		expect(placed.children[3]).toBe(b);
+		expect(placed.content[0]).toBe(intro);
+		expect(placed.content[1]).toBe(c);
+		expect(placed.content[2].content[0]).toBe(a);
+		expect(placed.content[3]).toBe(b);
 	});
 
 	test("moves editor JSON question nodes", () => {
@@ -33,7 +32,7 @@ describe("placeQuestions", () => {
 	});
 
 	test("returns the same tree for the document order", () => {
-		const tree = tag("article", {}, [tag("Question", { id: "a" }), tag("Question", { id: "b" })]);
+		const tree = node("article", {}, [node("Question", { id: "a" }), node("Question", { id: "b" })]);
 		expect(placeQuestions(tree, ["a", "b"])).toBe(tree);
 	});
 });

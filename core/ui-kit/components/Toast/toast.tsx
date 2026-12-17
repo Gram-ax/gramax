@@ -1,5 +1,7 @@
-import Icon from "@components/Atoms/Icon";
 import RichText from "@components/Atoms/RichText/RichText";
+import { cn } from "@core-ui/utils/cn";
+import { PlayAnimatedIcon } from "@ui-kit/AnimatedIcon";
+import { Icon } from "@ui-kit/Icon";
 import { toast as toastIcs } from "ics-ui-kit/components/toast";
 
 export type ToastOptions = Parameters<typeof toastIcs>[1] & {
@@ -12,6 +14,10 @@ export const toast = (message: string, options: ToastOptions = {}) => {
 	const { icon, iconClassName, ...otherOptions } = options;
 	return toastIcs(<RichText text={message} />, {
 		...otherOptions,
-		icon: icon ? <Icon className={iconClassName} code={icon} style={{ verticalAlign: "top" }} /> : undefined,
+		icon: icon ? (
+			<PlayAnimatedIcon delay={150} play>
+				<Icon className={cn("align-top", iconClassName)} icon={icon} />
+			</PlayAnimatedIcon>
+		) : undefined,
 	});
 };

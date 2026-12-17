@@ -10,10 +10,8 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { CLI as cli, CLI_DIR as cliDir, CLI_DIST as dist, prepareBuiltCli } from "../../../__testutils__/builtCli";
 
-const cliDir = resolve(__dirname, "../../../..");
-const dist = join(cliDir, "dist");
-const cli = join(dist, "index.js");
 const sandbox = join(tmpdir(), `cli-lfs-${Date.now()}-${process.pid}`);
 
 const nativeLoads = () => {
@@ -98,6 +96,7 @@ class MockLfsServer {
 	}
 
 	stop() {
+		if (!this._server) return Promise.resolve();
 		return new Promise<void>((done) => this._server.close(() => done()));
 	}
 }
@@ -142,7 +141,7 @@ const buildWith = (entry: string, source: string, out: string, env: NodeJS.Proce
 	});
 
 beforeAll(async () => {
-	if (!existsSync(cli)) execFileSync("bun", ["run", "--cwd", cliDir, "build"], { stdio: "inherit" });
+	prepareBuiltCli();
 	rmSync(sandbox, { recursive: true, force: true });
 	mkdirSync(sandbox, { recursive: true });
 	await server.start();

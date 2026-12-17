@@ -1,3 +1,5 @@
+import t from "@ext/localization/locale/translate";
+
 export const PAGE_CLASS = "page";
 export const PAGE_CONTENT_CLASS = "page-content";
 
@@ -7,6 +9,8 @@ export const createPage = (
 ): HTMLElement => {
 	const page = document.createElement("div");
 	page.classList.add(PAGE_CLASS, ...(options.classNames || []));
+	page.setAttribute("role", "group");
+	page.setAttribute("aria-label", t("page"));
 
 	switch (true) {
 		case !!options.afterend:

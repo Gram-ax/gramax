@@ -108,20 +108,24 @@ const MergeResolver = ({ mergeData, onResolve, onAbort, onUpdateBranch = true, d
 						title={t("git.merge.conflict.resolver.title")}
 					/>
 					{loading ? (
-						<div className="flex h-full min-h-[20rem] items-center justify-center">{spinnerLoader}</div>
+						<div className="flex h-full min-h-80 items-center justify-center">{spinnerLoader}</div>
 					) : (
 						<MergeConflictHandler
 							onMerge={async (mergedFiles) => {
 								setLoading(true);
-								await FetchService.fetch(
-									apiUrlCreator.resolveMerge(),
-									JSON.stringify(mergedFiles),
-									MimeTypes.json,
-								);
-								isMerged.current = true;
-								setLoading(false);
-								setIsOpen(false);
-								await onClose();
+								try {
+									const res = await FetchService.fetch(
+										apiUrlCreator.resolveMerge(),
+										JSON.stringify(mergedFiles),
+										MimeTypes.json,
+									);
+									if (!res.ok) return;
+									isMerged.current = true;
+									await onClose();
+									setIsOpen(false);
+								} finally {
+									setLoading(false);
+								}
 							}}
 							rawFiles={mergeData.mergeFiles}
 							reverseMerge={mergeData.reverseMerge}

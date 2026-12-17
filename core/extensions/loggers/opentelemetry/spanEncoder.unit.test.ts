@@ -1,3 +1,4 @@
+import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
 import { otelSpanEncoder } from "./span";
 
 describe("OtelSpanEncoder.serialize binary payloads", () => {
@@ -21,7 +22,7 @@ describe("OtelSpanEncoder.serialize binary payloads", () => {
 	});
 
 	test("a multi-megabyte screenshot stays bounded — no byte-wise expansion", () => {
-		const screenshot = { name: "image.png", content: Buffer.alloc(4 * 1024 * 1024) };
+		const screenshot = { name: "image.png", data: Buffer.alloc(4 * 1024 * 1024) };
 
 		const serialized = otelSpanEncoder.serialize(screenshot) as string;
 
@@ -78,13 +79,12 @@ describe("OtelSpanEncoder.serialize size cap", () => {
 });
 
 describe("OtelSpanEncoder.serialize long strings", () => {
-	test("a nested base64 payload is cut to the budget", () => {
+	test("a nested base64 payload leaves only its length", () => {
 		const dataUrl = `data:image/png;base64,${"A".repeat(3_000_000)}`;
 
 		const serialized = otelSpanEncoder.serialize({ src: dataUrl }) as string;
 
-		expect(serialized.length).toBeLessThan(4096);
-		expect(serialized).toContain("<truncated>");
+		expect(JSON.parse(serialized)).toEqual({ src: `<text ${dataUrl.length} chars>` });
 	});
 });
 
@@ -114,9 +114,9 @@ describe("OtelSpanEncoder.serialize secret masking", () => {
 					// biome-ignore lint/style/useNamingConvention: field names copied from the reported log record
 					_config: {
 						portalAi: { enabled: true, apiUrl: "https://ai.local", token: "<redacted>" },
-						admin: { login: "root", password: "<redacted>" },
+						admin: { login: "<redacted>", password: "<redacted>" },
 						tokens: { share: "<redacted>", cookie: "<redacted>", healthcheck: "<redacted>" },
-						mail: { user: "bot@gram.ax", password: "<redacted>" },
+						mail: "<redacted>",
 					},
 				},
 			},
@@ -148,9 +148,9 @@ describe("OtelSpanEncoder.serialize secret masking", () => {
 	});
 
 	test("a secret that is absent stays absent instead of turning into a fake value", () => {
-		const serialized = otelSpanEncoder.serialize({ admin: { login: "root", password: null } }) as string;
+		const serialized = otelSpanEncoder.serialize({ admin: { password: null } }) as string;
 
-		expect(JSON.parse(serialized)).toEqual({ admin: { login: "root", password: null } });
+		expect(JSON.parse(serialized)).toEqual({ admin: { password: null } });
 	});
 
 	test("non-string secrets are masked too", () => {
@@ -188,8 +188,75 @@ describe("OtelSpanEncoder.serialize secret masking", () => {
 	});
 
 	test("ordinary payloads are untouched", () => {
-		const serialized = otelSpanEncoder.serialize({ path: "a/b.md", user: "root", count: 2 }) as string;
+		const serialized = otelSpanEncoder.serialize({ path: "a/b.md", catalogName: "docs", count: 2 }) as string;
 
-		expect(JSON.parse(serialized)).toEqual({ path: "a/b.md", user: "root", count: 2 });
+		expect(JSON.parse(serialized)).toEqual({ path: "a/b.md", catalogName: "docs", count: 2 });
+	});
+});
+
+describe("OtelSpanEncoder.serialize personal data", () => {
+	test("a comment keeps its shape and loses its author and text", () => {
+		const comment = {
+			user: { id: "ivan@example.com", mail: "ivan@example.com", name: "Иван" },
+			content: [{ type: "paragraph", content: [{ type: "text", text: "Секрет" }] }],
+			dateTime: "2026-11-03",
+		};
+
+		expect(JSON.parse(otelSpanEncoder.serialize({ comment }) as string)).toEqual({
+			comment: { user: "<redacted>", content: "<redacted>", dateTime: "2026-11-03" },
+		});
+	});
+
+	test("a home directory in a path and an email in a plain string are gone", () => {
+		const serialized = otelSpanEncoder.serialize(["/Users/ivan/docs/a.md", "ivan@example.com"]) as string;
+
+		expect(JSON.parse(serialized)).toEqual(["~/docs/a.md", "<email>"]);
+	});
+
+	test("a path used as a key loses the home directory too", () => {
+		const serialized = otelSpanEncoder.serialize({ "/Users/ivan/docs": 1 }) as string;
+
+		expect(JSON.parse(serialized)).toEqual({ "~/docs": 1 });
+	});
+
+	test("a bare string result is judged like a nested one", () => {
+		expect(otelSpanEncoder.serialize("first line\nsecond line")).toBe("<text 22 chars>");
+	});
+});
+
+describe("OtelSpanEncoder.fromReadableSpan", () => {
+	test("an error and the exception recorded with it lose what is sensitive", () => {
+		const message = "no access to '/Users/ivan/docs' for ivan@example.com";
+		const span = {
+			attributes: {},
+			duration: [0, 0],
+			events: [{ name: "exception", attributes: { "exception.message": message, "exception.count": 1 } }],
+			name: "fetch",
+			spanContext: () => ({ spanId: "s", traceId: "t" }),
+			startTime: [1, 0],
+			status: { code: 2, message },
+		} as unknown as ReadableSpan;
+
+		const encoded = otelSpanEncoder.fromReadableSpan(span);
+
+		expect(encoded.error).toBe("no access to '~/docs' for <email>");
+		expect(encoded.events?.[0].attributes).toEqual({
+			"exception.message": "no access to '~/docs' for <email>",
+			"exception.count": 1,
+		});
+	});
+
+	test("timestamp keeps the fraction of a second", () => {
+		const span = {
+			name: "boot",
+			duration: [0, 0],
+			startTime: [1793693442, 250000000],
+			status: { code: 0 },
+			attributes: {},
+			events: [],
+			spanContext: () => ({ spanId: "s", traceId: "t" }),
+		} as never;
+
+		expect(otelSpanEncoder.fromReadableSpan(span).timestamp).toBeCloseTo(1793693442.25, 3);
 	});
 });

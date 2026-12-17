@@ -1,4 +1,4 @@
-import { CYLINDER_CAP, EDGE, LABEL } from "./tokens";
+import { CYLINDER_CAP, EDGE, LABEL, QUESTION } from "./tokens";
 
 export type Point = readonly [number, number];
 
@@ -51,6 +51,23 @@ export const roundedPath = (points: readonly Point[], arc = EDGE.arc) => {
 };
 
 export const labelRadius = (height: number) => Math.min(height / 2, LABEL.radius);
+
+// The points stand half the height out on either side, so the slanted sides go one across for one along.
+export const questionPath = ({ x, y, width, height }: Box) => {
+	const slant = height / 2;
+	const [middle, right, bottom] = [y + height / 2, x + width, y + height];
+	const outline: Point[] = [
+		[x + width / 2, y],
+		[right - slant, y],
+		[right, middle],
+		[right - slant, bottom],
+		[x + slant, bottom],
+		[x, middle],
+		[x + slant, y],
+		[x + width / 2, y],
+	];
+	return `${roundedPath(outline, QUESTION.radius)}Z`;
+};
 
 export const cylinderPaths = ({ x, y, width, height }: Box) => {
 	const rx = width / 2;

@@ -1,4 +1,5 @@
 import Path from "@core/FileProvider/Path/Path";
+import { ArticleSaveMode } from "@core/FileStructue/Article/ArticleSaveMode";
 import type { ArticleDiffData } from "@core/SitePresenter/types/ArticlePage";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
@@ -16,6 +17,7 @@ import LoadingWithDiffBottomBar from "@ext/git/core/Diff/components/LoadingWithD
 import { setDiffEnabled, setSideBarData, useSideBarData } from "@ext/git/core/Diff/components/store/DiffViewModeStore";
 import useFetchDiffData from "@ext/git/core/Diff/logic/hooks/useFetchDiffData";
 import { useResetArticleView } from "@ext/git/core/Diff/logic/hooks/useResetArticleView";
+import { logError } from "@ext/loggers/opentelemetry";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import type { JSONContent } from "@tiptap/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -51,10 +53,10 @@ const ArticleDiffViewWrapper = ({ data, isReadOnly: propsIsReadOnly }: ArticleDi
 	);
 
 	const content = useRef<string>(null);
-	const editTree = useRef<JSONContent>(null);
+	const tree = useRef<JSONContent>(null);
 
 	const oldContent = useRef<string>(null);
-	const oldEditTree = useRef<JSONContent>(null);
+	const oldTree = useRef<JSONContent>(null);
 
 	const activeDiffKeyRef = useRef(diffKey);
 	activeDiffKeyRef.current = diffKey;
@@ -68,17 +70,17 @@ const ArticleDiffViewWrapper = ({ data, isReadOnly: propsIsReadOnly }: ArticleDi
 	const fetchDiffData = useFetchDiffData({ isAdded, isDeleted, scope, oldScope, newPath, oldPath });
 
 	const tryGetNewData = async () => {
-		const haveNewDataAlready = editTree.current && typeof content.current === "string";
+		const haveNewDataAlready = tree.current && typeof content.current === "string";
 		if (!isRevision && haveNewDataAlready) return;
 
 		if (isRevision) {
-			const haveOldDataAlready = oldEditTree.current && typeof oldContent.current === "string";
-			const haveNewDataAlready = isAdded || (editTree.current && typeof content.current === "string");
+			const haveOldDataAlready = oldTree.current && typeof oldContent.current === "string";
+			const haveNewDataAlready = isAdded || (tree.current && typeof content.current === "string");
 			const haveOldDataAlreadyOrNotNeeded = isDeleted || haveOldDataAlready;
 			if (haveNewDataAlready && haveOldDataAlreadyOrNotNeeded) return;
 		}
 
-		const haveOldDataAlready = oldEditTree.current && typeof oldContent.current === "string";
+		const haveOldDataAlready = oldTree.current && typeof oldContent.current === "string";
 		const onlyNew = !isRevision && !isAddedOrDeleted && !!haveOldDataAlready;
 		const requestId = ++requestIdRef.current;
 		const isCurrentRequest = () => requestId === requestIdRef.current && activeDiffKeyRef.current === diffKey;
@@ -90,14 +92,14 @@ const ArticleDiffViewWrapper = ({ data, isReadOnly: propsIsReadOnly }: ArticleDi
 
 			if (!isDeleted) {
 				content.current = newData?.content;
-				editTree.current = newData?.editTree;
+				tree.current = newData?.tree;
 			}
 			if (!isAdded && !onlyNew) {
 				oldContent.current = oldData?.content;
-				oldEditTree.current = oldData?.editTree;
+				oldTree.current = oldData?.tree;
 			}
 		} catch (error) {
-			if (isRevision) console.error(error);
+			if (isRevision) logError("diff-revision-load-failed", error);
 			else throw error;
 		} finally {
 			if (isCurrentRequest()) setLoadState({ diffKey, isLoading: false });
@@ -111,9 +113,9 @@ const ArticleDiffViewWrapper = ({ data, isReadOnly: propsIsReadOnly }: ArticleDi
 		requestIdRef.current += 1;
 		sideBarDataRef.current = sideBarData;
 		content.current = null;
-		editTree.current = null;
+		tree.current = null;
 		oldContent.current = null;
-		oldEditTree.current = null;
+		oldTree.current = null;
 
 		setDiffEnabled(true);
 		setSideBarData(sideBarData);
@@ -177,20 +179,20 @@ const ArticleDiffViewWrapper = ({ data, isReadOnly: propsIsReadOnly }: ArticleDi
 			changeType={changeType}
 			key={newPath}
 			newContent={content.current}
-			newEditTree={editTree.current}
 			newScope={scope}
+			newTree={tree.current}
 			oldArticlePath={oldPath === newPath ? undefined : oldPath}
 			oldContent={oldContent.current}
-			oldEditTree={oldEditTree.current}
 			oldScope={oldScope}
+			oldTree={oldTree.current}
 			onMonacoUpdate={(content) => {
 				if (isReadOnly) return;
-				editTree.current = null;
+				tree.current = null;
 				debounceFunction(
 					DEBOUNCE_SYMBOL,
 					async () => {
 						await FetchService.fetch(
-							apiUrlCreator.setArticleContent(fullArticlePath, true),
+							apiUrlCreator.setArticleContent(fullArticlePath, ArticleSaveMode.File),
 							JSON.stringify(content),
 						);
 					},

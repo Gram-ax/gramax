@@ -135,7 +135,7 @@ describe("Registering the workspace tools", () => {
 
 		await parseContent(article, docs, new TestContext(), parser, parserContextFactory);
 		const errors = await article.parsedContent.read((parsed) =>
-			parsed.editTree.content.map((node) => getFragmentErrorMessage(node.attrs.error)),
+			parsed.tree.content.map((node) => getFragmentErrorMessage(node.attrs.error)),
 		);
 
 		expect(toolsEntry()).toBeUndefined();
@@ -262,19 +262,19 @@ describe("Registering the workspace tools", () => {
 		expect(signal).toHaveBeenCalled();
 	});
 
-	test("on the server loads the new repository in place of the one the folder holds", async () => {
+	test("on the server keeps the old repository when its replacement has no GES address", async () => {
 		fixture = new ToolsFixture(PUBLISHED, DOCS);
 		await fixture.start();
 
 		await configUpdated("tools-group/other-tools");
 
-		await waitFor(() => expect(existsSync(join(fixture.tools, "fragments/req.md"))).toBe(false));
 		await waitFor(async () =>
 			expect(enabled(await runtime().state()).error).toMatchObject({
-				kind: "clone",
-				message: t("workspace-tools.error-no-server-source"),
+				kind: "mismatch",
+				message: t("workspace-tools.error-mismatch"),
 			}),
 		);
+		expect(existsSync(join(fixture.tools, "fragments/req.md"))).toBe(true);
 	});
 
 	test("turns the feature off when the path is gone, frees the name, and keeps the files", async () => {
@@ -356,6 +356,31 @@ describe("Cloning the workspace tools on the server", () => {
 			message: expect.stringMatching(/\S/),
 		});
 		expect(existsSync(fixture.tools)).toBe(false);
+	});
+
+	test("reports a missing server token error without cloning when neither server token is configured", async () => {
+		jest.spyOn(AutoPull, "getWebhookSourceData").mockReturnValue(null);
+		const clone = jest.spyOn(Workspace.prototype, "cloneCatalog");
+		fixture = new ToolsFixture({}, DOCS, "none");
+
+		await fixture.start(SERVED, { enterpriseCloud: { url: `http://${MOCK_SERVER}` } });
+
+		await waitFor(async () =>
+			expect(await runtime().state()).toMatchObject({
+				status: "error",
+				onDisk: false,
+				error: {
+					kind: "clone",
+					code: "no-access",
+					message: t("workspace-tools.error-no-server-token"),
+				},
+			}),
+		);
+		expect(await runtime().state()).not.toHaveProperty("noSource");
+		expect(await fixture.current.getFileStructure().articleScopes.get("workspace").notReady()).toMatchObject({
+			state: "failed",
+		});
+		expect(clone).not.toHaveBeenCalled();
 	});
 
 	test("reports that it cannot clone without a GES address", async () => {

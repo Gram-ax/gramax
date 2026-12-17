@@ -43,13 +43,23 @@ class FragmentService implements ProviderContextService {
 	}
 
 	async fetchItems(apiUrlCreator: ApiUrlCreator) {
+		await this._fetchItems(apiUrlCreator);
+	}
+
+	async openFetchedItem(apiUrlCreator: ApiUrlCreator, id: string) {
+		const fragment = (await this._fetchItems(apiUrlCreator))?.find((item) => item.id === id);
+		if (fragment) this.openItem(fragment);
+	}
+
+	private async _fetchItems(apiUrlCreator: ApiUrlCreator): Promise<FragmentItemProps[] | undefined> {
 		const url = apiUrlCreator.getArticleListInGramaxDir("fragment");
-		const res = await FetchService.fetch(url);
+		const res = await FetchService.fetch<FragmentItemProps[]>(url);
 
 		if (!res.ok) return;
 		const fragments = await res.json();
 
 		this.setItems(fragments);
+		return fragments;
 	}
 
 	setItems(fragments: FragmentItemProps[]) {

@@ -1,4 +1,3 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { aggregateTable } from "@ext/markdown/elements/table/edit/logic/exportUtils";
 import type { JSONContent } from "@tiptap/core";
 
@@ -7,11 +6,10 @@ jest.mock("@ext/localization/locale/translate", () => (key: string) => key);
 const cell = (text: string, aggregation: string | null = null): JSONContent => ({
 	type: "tableCell",
 	attrs: { aggregation, colspan: 1 },
-	content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+	content: [{ type: "p", content: [{ type: "text", text }] }],
 });
 
-const footerTexts = (row: JSONContent) =>
-	row.content.map((cell) => ((cell.content[0] as unknown as Tag).children[0] as string) ?? "");
+const footerTexts = (row: JSONContent) => row.content.map((cell) => cell.content[0].content[0]?.text ?? "");
 
 describe("aggregateTable", () => {
 	test("leaves the footer cell of a column with an unknown aggregation method empty", () => {

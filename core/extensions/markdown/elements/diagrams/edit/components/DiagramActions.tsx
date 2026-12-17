@@ -71,7 +71,7 @@ const DiagramActions = ({
 		const response = await FetchService.fetch(apiUrlCreator.getResourcePath(src));
 		if (!response.ok) return;
 		const absolutePath = await response.text();
-		await resolveFrontendModule("openInExplorer")?.(new Path(workspace.path).join(new Path(absolutePath)).value);
+		await resolveFrontendModule("showInFolder")?.(new Path(workspace.path).join(new Path(absolutePath)).value);
 	};
 
 	return (

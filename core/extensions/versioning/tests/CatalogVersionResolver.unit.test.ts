@@ -5,6 +5,7 @@ import type { AppConfig } from "@app/config/AppConfig";
 import { createEventEmitter } from "@core/Event/EventEmitter";
 import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
+import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
 import type Repository from "@ext/git/core/Repository/Repository";
 import type { RepositoryEvents } from "@ext/git/core/Repository/Repository";
 import Navigation from "@ext/navigation/catalog/main/logic/Navigation";
@@ -56,7 +57,13 @@ describe("CatalogVersionResolver", () => {
 		const version = { setRepository: jest.fn(), setLoadCallback: jest.fn(), load: jest.fn() };
 		const fs = { fp: { mount: jest.fn() }, getCatalogEntryByPath: jest.fn().mockResolvedValue(version) };
 		const git = Object.create(GitTreeFileProvider.prototype) as GitTreeFileProvider;
-		const workspace = { events, getFileProvider: () => ({ at: () => git }), getFileStructure: () => fs };
+		const update = jest.fn().mockResolvedValue(catalog);
+		const workspace = {
+			events,
+			getContextlessCatalog: jest.fn().mockResolvedValue({ update }),
+			getFileProvider: () => ({ at: () => git }),
+			getFileStructure: () => fs,
+		};
 		const resolver = new CatalogVersionResolver(
 			workspace as unknown as Workspace,
 			{ versioning: { enabled: true } } as AppConfig,
@@ -80,6 +87,13 @@ describe("CatalogVersionResolver", () => {
 		expect(mutableEntry.entry).toBe(version);
 		expect(version.setRepository).toHaveBeenCalledWith(repo);
 		expect(version.load).toHaveBeenCalledTimes(1);
+
+		const loadedVersion = { events: createEventEmitter<CatalogEvents>(), setRepository: jest.fn() };
+		version.setLoadCallback.mock.calls[0][0](loadedVersion);
+		expect(loadedVersion.setRepository).toHaveBeenCalledWith(repo, false);
+		await loadedVersion.events.emit("update", { catalog: loadedVersion as unknown as Catalog });
+		expect(workspace.getContextlessCatalog).toHaveBeenCalledWith("docs");
+		expect(update).toHaveBeenCalledTimes(1);
 	});
 
 	test("invalidates cached version navigation after sync updates versions", async () => {

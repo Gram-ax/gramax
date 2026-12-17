@@ -1,4 +1,4 @@
-import { normalizeQuizTestData } from "./normalizeQuizTestData";
+import { normalizeQuizAttemptData, normalizeQuizTestData } from "./normalizeQuizTestData";
 
 describe("normalizeQuizTestData", () => {
 	it("restores type and answer map for tests saved before question types", () => {
@@ -58,5 +58,31 @@ describe("normalizeQuizTestData", () => {
 		};
 
 		expect(normalizeQuizTestData(raw)).toEqual(raw);
+	});
+});
+
+it("normalizes standalone completion metadata including legacy missing fields", () => {
+	const raw = {
+		questions: [],
+		answers: [],
+		created_at: "2026-11-01T10:02:00Z",
+		started_at: "2026-11-01T10:00:00Z",
+		timed_out: true,
+		successful: true,
+		score: 1,
+	};
+	expect(normalizeQuizAttemptData(raw)).toMatchObject({
+		createdAt: new Date(raw.created_at),
+		startedAt: new Date(raw.started_at),
+		timedOut: true,
+		successful: true,
+		score: 1,
+	});
+	expect(normalizeQuizAttemptData({ questions: [], answers: [] })).toMatchObject({
+		createdAt: null,
+		startedAt: null,
+		timedOut: false,
+		successful: null,
+		score: null,
 	});
 });

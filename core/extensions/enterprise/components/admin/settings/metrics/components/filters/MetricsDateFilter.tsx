@@ -13,24 +13,21 @@ import { getDateRangeForInterval, type MetricsInterval, type PresetInterval } fr
 interface MetricsDateFilterProps {
 	interval: MetricsInterval;
 	disabled: boolean;
+	label?: string;
 	dateRange: { startDate: string; endDate: string };
 	onChange: (interval: MetricsInterval, startDate: string, endDate: string) => Promise<void>;
+	allTime?: { label: string; isActive: boolean; onSelect: () => void };
 }
 
-type PresetOption = {
-	key: PresetInterval;
-	label: string;
-};
-
-const presetOptions: PresetOption[] = [
-	{ key: "day", label: t("metrics.filters.date.today") },
-	{ key: "yesterday", label: t("metrics.filters.date.yesterday") },
-	{ key: "thisWeek", label: t("metrics.filters.date.this-week") },
-	{ key: "week", label: t("metrics.filters.date.last-7-days") },
-	{ key: "last28Days", label: t("metrics.filters.date.last-28-days") },
-	{ key: "month", label: t("metrics.filters.date.this-month") },
-	{ key: "lastMonth", label: t("metrics.filters.date.last-month") },
-	{ key: "year", label: t("metrics.filters.date.this-year") },
+const PRESET_OPTIONS: { key: PresetInterval; labelKey: Parameters<typeof t>[0] }[] = [
+	{ key: "day", labelKey: "metrics.filters.date.today" },
+	{ key: "yesterday", labelKey: "metrics.filters.date.yesterday" },
+	{ key: "thisWeek", labelKey: "metrics.filters.date.this-week" },
+	{ key: "week", labelKey: "metrics.filters.date.last-7-days" },
+	{ key: "last28Days", labelKey: "metrics.filters.date.last-28-days" },
+	{ key: "month", labelKey: "metrics.filters.date.this-month" },
+	{ key: "lastMonth", labelKey: "metrics.filters.date.last-month" },
+	{ key: "year", labelKey: "metrics.filters.date.this-year" },
 ];
 
 const StyledDropdownMenuTriggerButton = styled(DropdownMenuTriggerButton)`
@@ -46,7 +43,7 @@ const StyledDropdownMenuTriggerButton = styled(DropdownMenuTriggerButton)`
 	}
 `;
 
-const MetricsDateFilter: FC<MetricsDateFilterProps> = ({ interval, disabled, dateRange, onChange }) => {
+const MetricsDateFilter: FC<MetricsDateFilterProps> = ({ interval, disabled, label, dateRange, onChange, allTime }) => {
 	const [isOpen, setIsOpen] = useState(false);
 
 	const currentDateRange = useMemo(
@@ -84,32 +81,50 @@ const MetricsDateFilter: FC<MetricsDateFilterProps> = ({ interval, disabled, dat
 			<DropdownMenuTrigger asChild>
 				<StyledDropdownMenuTriggerButton disabled={disabled} variant="outline">
 					<Icon icon="calendar" />
-					<p className="whitespace-nowrap">{getDisplayValue()}</p>
+					<p className="whitespace-nowrap">{label ?? getDisplayValue()}</p>
 				</StyledDropdownMenuTriggerButton>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="p-0 font-sans font-normal">
-				<div className="flex">
-					<div className="flex flex-col border-r min-w-[150px]">
-						{presetOptions.map((preset) => (
+			<DropdownMenuContent
+				align="end"
+				className="max-w-none p-0 font-sans font-normal"
+				style={{ maxWidth: "var(--radix-dropdown-menu-content-available-width)" }}
+			>
+				<div className="flex flex-col sm:flex-row">
+					<div className="grid grid-cols-2 shrink-0 border-b border-secondary-border sm:flex sm:flex-col sm:border-b-0 sm:border-r">
+						{allTime && (
 							<button
-								className={`px-4 py-2 text-left text-sm hover:bg-secondary-bg-hover transition-colors ${
-									interval === preset.key ? "bg-primary-bg-hover font-medium" : ""
+								className={`col-span-2 min-h-11 px-3 py-2 text-left text-sm sm:col-span-1 sm:min-h-0 sm:px-4 sm:whitespace-nowrap hover:bg-secondary-bg-hover transition-colors ${
+									allTime.isActive ? "bg-primary-bg-hover font-medium" : ""
+								}`}
+								onClick={allTime.onSelect}
+								type="button"
+							>
+								{allTime.label}
+							</button>
+						)}
+						{PRESET_OPTIONS.map((preset) => (
+							<button
+								className={`min-h-11 px-3 py-2 text-left text-sm sm:min-h-0 sm:px-4 sm:whitespace-nowrap hover:bg-secondary-bg-hover transition-colors ${
+									!allTime?.isActive && interval === preset.key
+										? "bg-primary-bg-hover font-medium"
+										: ""
 								}`}
 								key={preset.key}
 								onClick={() => handlePresetClick(preset.key)}
 								type="button"
 							>
-								{preset.label}
+								{t(preset.labelKey)}
 							</button>
 						))}
 					</div>
-					<div>
+					<div className="flex justify-center shrink-0">
 						<Calendar
-							className="rounded-md border-0"
+							className="rounded-md border-0 bg-transparent shadow-none"
 							disabled={{ after: new Date() }}
 							mode="range"
 							onSelect={handleCalendarChange}
 							selected={currentDateRange}
+							style={{ boxShadow: "none" }}
 						/>
 					</div>
 				</div>

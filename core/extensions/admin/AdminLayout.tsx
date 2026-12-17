@@ -6,7 +6,7 @@ import t from "@ext/localization/locale/translate";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@ui-kit/Button";
 import { Form, FormBody, FormField, FormFooter, FormHeaderBase, FormStack } from "@ui-kit/Form";
-import { Input, SecretInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { type FormEvent, useCallback, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -95,7 +95,8 @@ const AdminLoginLayout = () => {
 									/>
 									<FormField
 										control={({ field }) => (
-											<SecretInput
+											<Input
+												secret
 												{...field}
 												data-qa="qa-password"
 												placeholder={t("forms.admin-login-props.props.password.placeholder")}

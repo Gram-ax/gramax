@@ -6,6 +6,7 @@ import {
 	type StyleGuideRule,
 } from "@ext/enterprise/components/admin/settings/styleGuide/helpers/StyleGuideRuleAdapter";
 import { hasRelevantSuggestions } from "@ext/enterprise/components/admin/settings/styleGuide/utils/hasRelevantSuggestions";
+import { logError, logWarn } from "@ext/loggers/opentelemetry";
 import type {
 	CheckChunk,
 	CheckOverrideSettings,
@@ -294,9 +295,9 @@ export const useTestManager = (
 				return await fn(controller.signal);
 			} catch (error) {
 				if (error instanceof Error && error.name === "AbortError") {
-					console.log(`Aborted: ${label}`);
+					logWarn("style-guide-test-aborted", undefined, { label });
 				} else {
-					console.error(`Failed: ${label}`, error);
+					logError("style-guide-test-failed", error, { label });
 				}
 				return undefined;
 			} finally {

@@ -1,4 +1,4 @@
-import dedentContainers from "@ext/markdown/core/Parser/MdParser/dedentContainers";
+import dedentContainers, { getContainerLineRanges } from "@ext/markdown/core/Parser/MdParser/dedentContainers";
 import MdParser, { type HiddenRange } from "@ext/markdown/core/Parser/MdParser/MdParser";
 import Tokenizer from "@ext/markdown/core/render/logic/Markdoc/src/tokenizer";
 import getChildTextId from "@ext/markdown/elements/heading/logic/getChildTextId";
@@ -20,12 +20,94 @@ export type HeadingAnchor = { id: string; title: string };
 
 export const MESSAGE_RE = /<message(\s[^>]*)?>([\s\S]*?)<\/message>/gi;
 
+export const FRAGMENT_BLOCK_RE = /<fragment(?=[\s/>])([^>]*?)(?:\/>|>([\s\S]*?)<\/fragment>)/gi;
+const COMMENT_BLOCK_RE = /<comment\b[^>]*(?<!\/)>([\s\S]*?)<\/comment>/gi;
+
 export class MarkdownDocumentParser {
 	private constructor() {}
 
 	private static readonly _ATTR_PAIR_RE = /(\w+)\s*=\s*(["'])(.*?)\2/g;
 	private static readonly _tokenizer = new Tokenizer({ linkify: false });
 	private static readonly _mdParser = new MdParser();
+
+	static getCodeRanges(source: string): HiddenRange[] {
+		const ranges = MarkdownDocumentParser._mdParser.getCodeRanges(source);
+		if (!/```|~~~|^(?: {4}| {0,3}\t)[ \t]*\S/m.test(source)) return ranges;
+		const starts = [0, ...Array.from(source.matchAll(/\n/g), (match) => match.index + 1)];
+		for (const { type, map } of MarkdownDocumentParser._tokenizer.tokenize(dedentContainers(source))) {
+			if (map && (type === "fence" || type === "code_block")) {
+				ranges.push({ start: starts[map[0]]!, end: starts[map[1]] ?? source.length });
+			}
+		}
+		return ranges;
+	}
+
+	private static _getMarkdocContainerLineRanges(source: string): [number, number][] {
+		if (!source.includes("{%")) return [];
+		const codeRanges = MarkdownDocumentParser.getCodeRanges(source);
+		const ranges: [number, number][] = [];
+		const open: { tag: string; line: number }[] = [];
+		const lines = source.split("\n");
+		let offset = 0;
+		for (let i = 0; i < lines.length; i++) {
+			const line = lines[i]!;
+			const lineOffset = offset;
+			offset += line.length + 1;
+			if (codeRanges.some(({ start, end }) => start <= lineOffset && lineOffset < end)) continue;
+			const trimmed = line.trim();
+			const match = /^\{%[ \t]*(\/?)([a-zA-Z][\w-]*)\b([\s\S]*?)(\/?)%\}$/.exec(trimmed);
+			if (!match || match[4]) continue;
+			const [, closing, tag] = match;
+			if (!closing) {
+				open.push({ tag: tag!, line: i });
+				continue;
+			}
+			let depth = open.length - 1;
+			while (depth >= 0 && open[depth]!.tag !== tag) depth--;
+			if (depth === -1) continue;
+			ranges.push([open[depth]!.line, i]);
+			open.length = depth;
+		}
+		return ranges;
+	}
+
+	static blockBoundaries(source: string, headingSectionStart?: number): number[] {
+		const tokens = MarkdownDocumentParser._tokenizer.tokenize(dedentContainers(source));
+		const nestedLines = new Set<number>();
+		for (const { map } of tokens) {
+			if (!map) continue;
+			for (let line = map[0] + 1; line < map[1]; line++) nestedLines.add(line);
+		}
+		const headingLine =
+			headingSectionStart === undefined ? -1 : source.slice(0, headingSectionStart).split("\n").length - 1;
+		for (const [start, end] of getContainerLineRanges(source)) {
+			// A heading edit can target blocks inside the containers that surround its heading.
+			if (start < headingLine && headingLine < end) nestedLines.add(end);
+			else for (let line = start + 1; line <= end; line++) nestedLines.add(line);
+		}
+		for (const [start, end] of MarkdownDocumentParser._getMarkdocContainerLineRanges(source)) {
+			for (let line = start + 1; line <= end; line++) nestedLines.add(line);
+		}
+		const offsets = [0];
+		const hidden = [
+			...MarkdownDocumentParser._mdParser.getHiddenRanges(source),
+			...[...source.matchAll(COMMENT_BLOCK_RE), ...source.matchAll(FRAGMENT_BLOCK_RE)].map((match) => ({
+				start: match.index,
+				end: match.index + match[0].length,
+			})),
+		];
+		for (
+			let index = source.indexOf("\n"), line = 1;
+			index !== -1;
+			index = source.indexOf("\n", index + 1), line++
+		) {
+			const offset = index + 1;
+			if (!nestedLines.has(line) && !hidden.some(({ start, end }) => start < offset && offset < end))
+				offsets.push(offset);
+		}
+		if (offsets.at(-1) !== source.length) offsets.push(source.length);
+		return offsets;
+	}
 
 	static splitFirstParagraph(markdown: string): { firstParagraph: string; rest: string } {
 		const [firstParagraph = "", ...rest] = markdown.replace(/\r\n/g, "\n").split(/\n\s*\n/);
@@ -66,10 +148,23 @@ export class MarkdownDocumentParser {
 		content: string,
 		anchors?: HeadingAnchor[],
 	): string {
+		return MarkdownDocumentParser.applyHeadingSectionEditWithRange(source, headingId, content, anchors).markdown;
+	}
+
+	static applyHeadingSectionEditWithRange(
+		source: string,
+		headingId: string,
+		content: string,
+		anchors?: HeadingAnchor[],
+	): { markdown: string; range: { start: number; end: number } } {
 		const { lineStart, lineEnd } = MarkdownDocumentParser._findHeading(source, headingId, true, anchors);
-		const headingLine = source.split("\n")[lineStart - 1]!;
+		const lines = source.split("\n");
+		const headingLine = lines[lineStart - 1]!;
 		const aligned = MarkdownDocumentParser._alignToIndent(content, MarkdownDocumentParser._indentOf(headingLine));
-		return MarkdownDocumentParser._applyLineRangeEdit(source, lineStart, lineEnd, aligned);
+		const markdown = MarkdownDocumentParser._applyLineRangeEdit(source, lineStart, lineEnd, aligned);
+		const prefix = lines.slice(0, lineStart - 1).join("\n");
+		const start = lineStart === 1 ? 0 : prefix.length + 1;
+		return { markdown, range: { start, end: start + aligned.length } };
 	}
 
 	static parseXmlAttrs(attrString: string): Record<string, string> {
@@ -233,7 +328,7 @@ export class MarkdownDocumentParser {
 	private static _getHiddenLines(source: string, lines: string[]): Set<number> {
 		const ranges: HiddenRange[] = [
 			...MarkdownDocumentParser._mdParser.getHiddenRanges(source),
-			...[...source.matchAll(MESSAGE_RE)].map((match) => ({
+			...[...source.matchAll(MESSAGE_RE), ...source.matchAll(FRAGMENT_BLOCK_RE)].map((match) => ({
 				start: match.index,
 				end: match.index + match[0].length,
 			})),

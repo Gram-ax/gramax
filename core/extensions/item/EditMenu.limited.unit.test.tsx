@@ -2,7 +2,7 @@ import { ItemType } from "@core/FileStructue/Item/ItemType";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@ui-kit/Dropdown";
-import EditMenu, { useHasItemActions, useIsDeleteOnlyItem } from "./EditMenu";
+import EditMenu, { useHasItemActions } from "./EditMenu";
 
 jest.mock("@ext/localization/locale/translate", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -32,6 +32,10 @@ jest.mock("@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore",
 		select({ catalogBehavior: { limitedActions: true } }),
 }));
 jest.mock("@ext/item/actions/DeleteArticleTrigger", () => ({ DeleteItemTrigger: () => <div>delete</div> }));
+jest.mock("@ext/item/actions/SearchInScopeTrigger", () => ({ SearchInScopeTrigger: () => <div>search-in-scope</div> }));
+jest.mock("../enterprise/components/ArticleFavoriteSettingsButton", () => ({
+	ArticleFavoriteSettingsButton: () => <div>favorite</div>,
+}));
 
 const link = (path: string, type: ItemType): ItemLink =>
 	({ ref: { path }, type, pathname: path }) as unknown as ItemLink;
@@ -55,25 +59,40 @@ describe("an item of a catalog with limited actions", () => {
 		mockPageData.conf.isReadOnly = false;
 	});
 
-	test("is only deleted, so an editor gets a delete button instead of a menu of one item", () => {
-		expect(renderHook(() => useIsDeleteOnlyItem()).result.current).toBe(true);
-		mockPlatform.environment = "tauri";
-		expect(renderHook(() => useIsDeleteOnlyItem()).result.current).toBe(true);
-	});
-
-	test("keeps its menu where it cannot be deleted: in a read-only catalog and on DocPortal", () => {
-		mockPageData.conf.isReadOnly = true;
-		expect(renderHook(() => useIsDeleteOnlyItem()).result.current).toBe(false);
-		mockPageData.conf.isReadOnly = false;
-		mockPlatform.environment = "docportal";
-		expect(renderHook(() => useIsDeleteOnlyItem()).result.current).toBe(false);
-	});
-
-	test("has no menu of its own to open", async () => {
+	test.each(["web", "tauri"] as const)("opens a menu with only Delete in %s", async (environment) => {
+		mockPlatform.environment = environment;
 		await renderMenu(link("group/tool", ItemType.article));
 
-		expect(screen.queryByText("delete")).toBeNull();
+		expect(screen.getByText("article.actions.title")).toBeTruthy();
+		expect(screen.getByText("delete")).toBeTruthy();
+		expect(screen.queryByText("search-in-scope")).toBeNull();
+		expect(screen.queryByText("favorite")).toBeNull();
+	});
+
+	test("renders nothing for a read-only top-level group", async () => {
+		await renderMenu(link("group", ItemType.category));
+
 		expect(screen.queryByText("article.actions.title")).toBeNull();
+		expect(screen.queryByText("delete")).toBeNull();
+	});
+
+	test("keeps the read-only menu where it cannot be deleted: in a read-only catalog and on DocPortal", async () => {
+		mockPageData.conf.isReadOnly = true;
+		await renderMenu(link("group/tool", ItemType.article));
+
+		expect(screen.getByText("article.actions.title")).toBeTruthy();
+		expect(screen.getByText("search-in-scope")).toBeTruthy();
+		expect(screen.getByText("favorite")).toBeTruthy();
+		expect(screen.queryByText("delete")).toBeNull();
+	});
+
+	test("keeps the read-only menu on DocPortal", async () => {
+		mockPlatform.environment = "docportal";
+		await renderMenu(link("group/tool", ItemType.article));
+
+		expect(screen.getByText("article.actions.title")).toBeTruthy();
+		expect(screen.getByText("search-in-scope")).toBeTruthy();
+		expect(screen.queryByText("delete")).toBeNull();
 	});
 });
 

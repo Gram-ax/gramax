@@ -12,11 +12,12 @@ interface CloneModalProps {
 	description?: string;
 	trigger?: JSX.Element;
 	selectedStorage?: string;
+	branchFor?: (repo: GitStorageData) => string | undefined;
 	onSubmit?: (storageData: StorageData) => void;
-	onClose?: () => void;
+	onClose?: (started?: GitStorageData) => void;
 }
 
-const CloneModal = ({ trigger, onClose, selectedStorage, onSubmit, ...props }: CloneModalProps) => {
+const CloneModal = ({ trigger, onClose, selectedStorage, branchFor, onSubmit, ...props }: CloneModalProps) => {
 	const [isOpen, setIsOpen] = useState(!trigger);
 	const { isDocportal, isTauri, isWeb } = usePlatform();
 
@@ -31,18 +32,19 @@ const CloneModal = ({ trigger, onClose, selectedStorage, onSubmit, ...props }: C
 		},
 	});
 
-	const closeForm = () => {
+	const closeForm = (started?: GitStorageData) => {
 		setIsOpen(false);
-		onClose?.();
+		onClose?.(started);
 	};
 
 	const handleSubmit = async (storageData: GitStorageData) => {
-		await startClone({
+		const started = await startClone({
 			storageData,
+			branch: branchFor?.(storageData),
 			skipLfsPull: isWeb || isTauri,
 		});
 		onSubmit?.(storageData);
-		closeForm();
+		closeForm(started ? storageData : undefined);
 	};
 
 	const onOpenChange = (open: boolean) => {

@@ -22,8 +22,9 @@ export const describeError = (error: DefaultError): ErrorDescription => {
 		message: error.message,
 		template: error.props?.messageTemplate as MessageTemplate | undefined,
 		title: describeTitle(error),
-		// On by default: most throw sites, rethrows included, never set it. `hideErrorCause` still wins.
-		showCause: error.props?.showCause ?? true,
+		// A handled error's sentence is the whole story; a wrapped failure (`cause`) or an error that is not
+		// a `DefaultError` at all (no `props`) keeps the details. `hideErrorCause` still wins.
+		showCause: error.props?.showCause ?? (!error.props || Boolean(error.cause)),
 		kind: error.isWarning ? "user-action" : undefined,
 	};
 };

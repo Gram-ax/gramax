@@ -24,6 +24,11 @@ const TouchTooltipContext = createContext<(() => void) | undefined>(undefined);
 
 export const useIsTouchTooltip = () => useContext(TouchTooltipContext) !== undefined;
 
+/** False until the tooltip first opens: a closed one does not mount its content. Outside our `Tooltip` — true. */
+const TooltipHasOpenedContext = createContext(true);
+
+export const useTooltipHasOpened = () => useContext(TooltipHasOpenedContext);
+
 export const TooltipProvider = ({
 	delayDuration = tooltipDelay.standard,
 	skipDelayDuration = tooltipDelay.skip,
@@ -44,26 +49,52 @@ export const TooltipProvider = ({
  *
  * `showOnTouch` keeps the tooltip on touch screens: a tap on the trigger opens it, a tap outside
  * closes it. Use it only where the tooltip is the sole way to read its text.
+ *
+ * `interactive` keeps it open while the pointer travels to it, for a link or a button inside. Off by
+ * default: Radix keeps a tooltip open over the hull of its trigger and content, and next to a wide
+ * tooltip that hull covers the neighbouring buttons, whose own tooltips then never showed.
  */
-type TooltipProps = Omit<ComponentPropsWithoutRef<typeof UiKitTooltip>, "delayDuration"> & {
+type TooltipProps = Omit<ComponentPropsWithoutRef<typeof UiKitTooltip>, "delayDuration" | "disableHoverableContent"> & {
 	delay?: TooltipDelayTier;
 	showOnTouch?: boolean;
+	interactive?: boolean;
 	/** Stays on the shared provider, so it opens at once after a neighbour, like the buttons of a toolbar. */
 	chained?: boolean;
 };
 
-export const Tooltip = ({ delay, showOnTouch, chained, ...props }: TooltipProps) => {
+export const Tooltip = ({ delay, showOnTouch, chained, interactive = false, onOpenChange, ...props }: TooltipProps) => {
 	const isInsideProvider = useContext(TooltipProviderContext);
+	const [hasOpened, setHasOpened] = useState(false);
+	if (props.open === true && !hasOpened) setHasOpened(true);
+	const changeOpen = (open: boolean) => {
+		if (open) setHasOpened(true);
+		onOpenChange?.(open);
+	};
 	if (!isInsideProvider) {
+		// biome-ignore lint/suspicious/noConsole: a hint for the developer; the kit does not depend on the logger
 		console.error("[Tooltip] Tooltip rendered outside of TooltipProvider context.");
 	}
 	// After the spread, not before: a `delayDuration` smuggled in through a spread or an `as any`
 	// must not win over the named tier.
 	const delayDuration = delayOf(delay ?? "standard");
-	const tooltip = showOnTouch ? (
-		<TouchTooltip {...props} delayDuration={delayDuration} />
-	) : (
-		<UiKitTooltip {...props} delayDuration={delayDuration} />
+	const tooltip = (
+		<TooltipHasOpenedContext.Provider value={hasOpened || props.open === true || props.defaultOpen === true}>
+			{showOnTouch ? (
+				<TouchTooltip
+					{...props}
+					delayDuration={delayDuration}
+					disableHoverableContent={!interactive}
+					onOpenChange={changeOpen}
+				/>
+			) : (
+				<UiKitTooltip
+					{...props}
+					delayDuration={delayDuration}
+					disableHoverableContent={!interactive}
+					onOpenChange={changeOpen}
+				/>
+			)}
+		</TooltipHasOpenedContext.Provider>
 	);
 	// Radix reports an open to the provider even when a controlled `open` refuses it, and no close
 	// follows: a shared provider would then skip the pause for every tooltip in the app.

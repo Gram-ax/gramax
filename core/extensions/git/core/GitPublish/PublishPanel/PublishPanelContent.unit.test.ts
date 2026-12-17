@@ -5,6 +5,7 @@ let mockExtendedMode = false;
 const mockSelectAllRow = jest.fn();
 let mockHealth: { status: string; data?: unknown } = { status: "ready" };
 const mockCheckHealth = jest.fn();
+const mockBeforeArticleCheck = jest.fn();
 let mockArticleCheck: { state: string; problems: Map<string, unknown[]>; waitResult?: Map<string, unknown[]> } = {
 	state: "done",
 	problems: new Map(),
@@ -22,6 +23,11 @@ jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () =
 });
 let mockShownView: { isDefault: boolean; component: unknown } = { isDefault: true, component: null };
 const mockSetDefaultView = jest.fn();
+const mockSetView = jest.fn();
+const mockSetArticleDiffView = jest.fn();
+const mockUsePublishSelectionArgs = jest.fn();
+const mockPublishTreeConflictPaths = jest.fn();
+let mockSelectedFiles = new Set(["article.md"]);
 jest.mock("@core-ui/ContextServices/views/articleView/ArticleViewService", () => ({
 	__esModule: true,
 	default: {
@@ -30,11 +36,12 @@ jest.mock("@core-ui/ContextServices/views/articleView/ArticleViewService", () =>
 			return mockShownView.component;
 		},
 		setDefaultView: mockSetDefaultView,
+		setView: mockSetView,
 	},
 }));
 jest.mock("@core-ui/hooks/diff/useSetArticleDiffView", () => ({
 	__esModule: true,
-	default: () => jest.fn(),
+	default: () => mockSetArticleDiffView,
 }));
 jest.mock("@core-ui/hooks/useApi", () => ({
 	RequestStatus: { Init: "init", Loading: "loading", Ready: "ready", Error: "error" },
@@ -46,7 +53,10 @@ jest.mock("@ext/git/core/GitPublish/articleCheck/usePublishArticleCheck", () => 
 	default: () => ({
 		state: mockArticleCheck.state,
 		problems: mockArticleCheck.problems,
-		checkNow: async () => mockArticleCheck.waitResult ?? mockArticleCheck.problems,
+		checkNow: async () => {
+			await mockBeforeArticleCheck();
+			return mockArticleCheck.waitResult ?? mockArticleCheck.problems;
+		},
 	}),
 }));
 jest.mock("@core-ui/stores/ItemLinksStore/ItemLinksStore.provider", () => ({ useItemLinks: () => [] }));
@@ -88,14 +98,17 @@ jest.mock("@ext/git/core/GitPublish/usePublishDiffEntries", () => ({
 }));
 jest.mock("@ext/git/core/GitPublish/usePublishSelectedFiles", () => ({
 	__esModule: true,
-	default: () => ({
-		selectedFiles: new Set(["article.md"]),
-		isSelectedAll: true,
-		selectFile: jest.fn(),
-		selectAll: jest.fn(),
-		isSelected: () => true,
-		resetSelection: jest.fn(),
-	}),
+	default: (props: unknown) => {
+		mockUsePublishSelectionArgs(props);
+		return {
+			selectedFiles: mockSelectedFiles,
+			isSelectedAll: true,
+			selectFile: jest.fn(),
+			selectAll: jest.fn(),
+			isSelected: () => true,
+			resetSelection: jest.fn(),
+		};
+	},
 }));
 jest.mock("@ext/localization/locale/translate", () => ({
 	__esModule: true,
@@ -157,22 +170,27 @@ jest.mock("./components/PublishTree", () => ({
 	PublishTree: ({
 		entries,
 		canDiscard,
+		conflictPaths,
 		onOpen,
 	}: {
 		entries: Array<{ name?: string }>;
 		canDiscard: boolean;
+		conflictPaths?: ReadonlySet<string>;
 		onOpen: (entry: unknown) => void;
-	}) =>
-		require("react").createElement(
+	}) => {
+		mockPublishTreeConflictPaths(conflictPaths);
+		return require("react").createElement(
 			"div",
 			{ "data-testid": "publish-tree", "data-can-discard": String(canDiscard) },
 			entries.map((entry) =>
 				require("react").createElement("span", { key: entry.name, onClick: () => onOpen(entry) }, entry.name),
 			),
-		),
+		);
+	},
 }));
 
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
+import GitIndexService from "@core-ui/ContextServices/GitIndexService";
 import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import usePublish from "@ext/git/core/GitPublish/usePublish";
 import usePublishDiffEntries from "@ext/git/core/GitPublish/usePublishDiffEntries";
@@ -224,6 +242,7 @@ describe("PublishPanelContent", () => {
 	afterEach(() => {
 		mockHealth = { status: "ready" };
 		mockShownView = { isDefault: true, component: null };
+		mockSelectedFiles = new Set(["article.md"]);
 		jest.clearAllMocks();
 	});
 
@@ -464,6 +483,26 @@ describe("PublishPanelContent", () => {
 		expect(screen.getByTestId("publish-footer").getAttribute("data-protected-branch")).toBe("true");
 	});
 
+	it("waits for the fetch triggered by saving the article during the final check", async () => {
+		const publish = jest.fn(async () => true);
+		mockUsePublish.mockReturnValue({ isPublishing: false, message: "m", publish, setMessage: jest.fn() });
+		await act(async () => {
+			render(createElement(PublishPanelContent));
+		});
+		let finishFetch!: () => void;
+		mockCheckHealth.mockImplementationOnce(() => new Promise<void>((resolve) => (finishFetch = resolve)));
+		mockBeforeArticleCheck.mockImplementationOnce(() =>
+			GitIndexService.events.emitSync("index-changed", { catalogName: "docs", changed: 1 }),
+		);
+		await act(async () => {
+			fireEvent.click(screen.getByTestId("publish-footer"));
+		});
+		expect(finishFetch).toBeDefined();
+		expect(publish).not.toHaveBeenCalled();
+		await act(async () => finishFetch());
+		expect(publish).toHaveBeenCalledTimes(1);
+	});
+
 	it("publishes on a reported conflict: the publish sync resolves it", async () => {
 		const publish = jest.fn(() => Promise.resolve(true));
 		mockUsePublish.mockReturnValue({
@@ -553,5 +592,108 @@ describe("PublishPanelContent", () => {
 		act(() => jest.advanceTimersByTime(1));
 		expect(mockSetIsOpen).toHaveBeenCalledWith("publish", false);
 		jest.useRealTimers();
+	});
+
+	it("does not show empty state when diffTree is empty but git conflicts exist", () => {
+		mockHealth = {
+			status: "ready",
+			data: {
+				code: "has-git-conflicts",
+				conflicts: [{ count: 1, kind: "file", path: "fallback.md" }],
+			},
+		};
+		mockUsePublishDiffEntries.mockReturnValue({
+			diffTree: { data: [], overview: { added: 0, deleted: 0, modified: 0 } } as never,
+			isEntriesLoading: false,
+			isEntriesReady: true,
+			resetDiffTree: jest.fn(),
+		});
+
+		render(createElement(PublishPanelContent));
+
+		expect(screen.queryByText("git.publish.empty-state.title")).toBeNull();
+	});
+
+	it("forwards health conflict paths and blocks publishing a colliding sibling", () => {
+		mockSelectedFiles = new Set(["guide.md"]);
+		mockHealth = {
+			status: "ready",
+			data: {
+				canPublishAround: true,
+				code: "has-unresolved-article-conflicts",
+				conflicts: [
+					{ count: 1, path: "article.md" },
+					{ count: 1, kind: "file", path: "guide/_index.md" },
+				],
+			},
+		};
+
+		render(createElement(PublishPanelContent));
+
+		expect(mockUsePublishSelectionArgs.mock.calls.at(-1)?.[0].conflictPaths).toEqual(
+			new Set(["article.md", "guide/_index.md"]),
+		);
+		expect(mockPublishTreeConflictPaths.mock.calls.at(-1)?.[0]).toEqual(new Set(["article.md", "guide/_index.md"]));
+		const footer = screen.getByTestId("publish-footer");
+		expect(footer.getAttribute("data-disabled")).toBe("true");
+		expect(footer.getAttribute("data-reason")).toBe("disabled-reason.publish-unresolved-conflicts");
+	});
+
+	it("opens ArticleConflictFileView directly for conflicted markdown items with file conflict kind", () => {
+		mockHealth = {
+			status: "ready",
+			data: {
+				code: "has-unresolved-article-conflicts",
+				conflicts: [
+					{ count: 1, path: "regular-conflict.md" },
+					{ count: 1, kind: "file", path: "fallback-conflict.md" },
+				],
+			},
+		};
+		const conflictTree: DiffTree = {
+			overview: { added: 0, deleted: 0, modified: 0 },
+			data: [
+				{
+					type: "item",
+					name: "fallback-conflict.md",
+					pathname: "fallback-conflict.md",
+					logicpath: "fallback-conflict.md",
+					filepath: { new: "fallback-conflict.md", old: "fallback-conflict.md" },
+					overview: { added: 0, removed: 0, isLfs: false, size: 1, status: FileStatus.conflict },
+					isChanged: true,
+					resources: [],
+					hasChilds: false,
+					indent: 0,
+				},
+				{
+					type: "item",
+					name: "regular-conflict.md",
+					pathname: "regular-conflict.md",
+					logicpath: "regular-conflict.md",
+					filepath: { new: "regular-conflict.md", old: "regular-conflict.md" },
+					overview: { added: 0, removed: 0, isLfs: false, size: 1, status: FileStatus.conflict },
+					isChanged: true,
+					resources: [],
+					hasChilds: false,
+					indent: 0,
+				},
+			],
+		};
+		mockUsePublishDiffEntries.mockReturnValue({
+			diffTree: conflictTree,
+			isEntriesLoading: false,
+			isEntriesReady: true,
+			resetDiffTree: jest.fn(),
+		});
+
+		render(createElement(PublishPanelContent));
+
+		fireEvent.click(screen.getByText("fallback-conflict.md"));
+		expect(mockSetView).toHaveBeenCalledTimes(1);
+		expect(mockSetArticleDiffView).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByText("regular-conflict.md"));
+		expect(mockSetView).toHaveBeenCalledTimes(1);
+		expect(mockSetArticleDiffView).toHaveBeenCalledTimes(1);
 	});
 });

@@ -106,7 +106,7 @@ describe("resolvePageDataByPathname", () => {
 								path: () => "open-source",
 								config: async () => ({}),
 								getContextlessCatalog: async (name: string) =>
-									name === "gramax-board" ? catalog("gitlab.ics-it.ru") : null,
+									name === "gramax-board" ? catalog("gitlab.example.com") : null,
 							} as unknown as Workspace,
 						],
 					]);
@@ -128,7 +128,7 @@ describe("resolvePageDataByPathname", () => {
 					stubDiskSources(wm, workspaces);
 
 					const resolved = await resolvePageDataByPathname(
-						"gitlab.ics-it.ru/dr/gramax-board/master/board/uncategorized/article-properties-popover",
+						"gitlab.example.com/dr/gramax-board/master/board/uncategorized/article-properties-popover",
 						wm,
 					);
 

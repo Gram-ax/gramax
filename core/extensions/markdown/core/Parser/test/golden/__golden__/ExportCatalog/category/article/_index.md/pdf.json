@@ -1,0 +1,104 @@
+[
+	{
+		"text": "Дочерняя статья",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Дочерняя_статья"
+	},
+	{
+		"ul": [
+			{
+				"stack": [
+					[
+						{
+							"text": [
+								{
+									"text": "Без названия",
+									"lineHeight": 1.35,
+									"preserveLeadingSpaces": true,
+									"fontSize": 12,
+									"color": "#126199"
+								}
+							]
+						}
+					]
+				],
+				"margin": [
+					2,
+					0,
+					0,
+					0
+				]
+			}
+		],
+		"margin": [
+			1,
+			0,
+			0,
+			0
+		]
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			15.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Текст дочерней статьи",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"dontBreakRows": true,
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"text": "sequenceDiagram\n\tAlice->>+John: Hello John, how are you?\n\tAlice->>+John: John, can you hear me?\n\tJohn-->>-Alice: Hi Alice, I can hear you!\n\tJohn-->>-Alice: I feel great!",
+						"fontSize": 10,
+						"fillColor": "#ededed",
+						"margin": [
+							20,
+							20,
+							20,
+							15.002
+						],
+						"lineHeight": 1.2,
+						"font": "Menlo",
+						"color": "#111111",
+						"preserveLeadingSpaces": true
+					}
+				]
+			]
+		},
+		"layout": "noBorders"
+	}
+]

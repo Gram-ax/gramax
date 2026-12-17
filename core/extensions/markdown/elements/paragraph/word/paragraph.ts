@@ -1,15 +1,17 @@
 import docx from "@dynamicImports/docx";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { imageWordLayout } from "@ext/markdown/elements/image/word/image";
+import type { JSONContent } from "@tiptap/core";
 import type { WordBlockChild } from "../../../../wordExport/options/WordTypes";
 
 export const paragraphWordLayout: WordBlockChild = async ({ state, tag, addOptions, wordRenderContext }) => {
 	const { Bookmark, Paragraph } = await docx();
-	const children = "children" in tag ? tag.children : tag.content;
-	const tagChild = children[0] as Tag;
-	if (tagChild?.name === "Image") return imageWordLayout(tagChild, addOptions, wordRenderContext);
+	const children = readChildren(tag);
+	const tagChild = children[0] as JSONContent;
+	if (tagChild?.type === "Image" || tagChild?.type === "image")
+		return imageWordLayout(tagChild, addOptions, wordRenderContext);
 
-	const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+	const attrs = tag.attrs;
 	return [
 		new Paragraph({
 			children: [

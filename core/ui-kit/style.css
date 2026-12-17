@@ -12,10 +12,6 @@ ol[data-sonner-toaster] {
 	pointer-events: auto !important;
 }
 
-[data-diagram-editor-modal] > :nth-child(2) {
-	height: 100%;
-}
-
 [data-modal-root] .monaco-editor {
 	outline: none !important;
 }

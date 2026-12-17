@@ -1,4 +1,5 @@
 import Date from "@components/Atoms/Date";
+// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import { Accent, Author } from "@ext/git/core/GitMergeRequest/components/Elements";
 import type { Signature } from "@ext/git/core/model/Signature";
@@ -9,7 +10,6 @@ const Wrapper = styled.span<{ padding?: boolean }>`
 	align-items: center;
 	gap: 0.33em;
 	${({ padding }) => padding && "padding-top: 4px; padding-bottom: 4px;"}
-	text-overflow: ellipsis;
 	white-space: nowrap;
 
 	> *:not(:last-of-type)::after {
@@ -26,7 +26,7 @@ const Creator = ({ from, created }: { from: Signature; created: Date }) => {
 				<Author author={from} />
 			</Wrapper>
 			<Wrapper style={{ maxWidth: "100%", overflow: "hidden" }}>
-				<Accent bold>
+				<Accent bold className="truncate">
 					<Date date={created?.toString()} />
 				</Accent>
 			</Wrapper>

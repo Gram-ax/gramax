@@ -62,13 +62,47 @@ pub fn open_directory(_otel: OtelContext) -> Option<PathBuf> {
 }
 
 #[command]
-pub fn open_in_explorer(_otel: OtelContext, path: &Path) -> Result<()> {
+pub fn open_in_default_app(_otel: OtelContext, path: &Path) -> Result<()> {
 	if plugin_gramax_core::utils::is_lfs_pointer(path)? {
 		return Err(anyhow::anyhow!("lfs-pointer").into());
 	}
 
 	crate::open_path(path)?;
 	Ok(())
+}
+
+#[command(async)]
+pub fn show_in_folder(_otel: OtelContext, path: PathBuf) -> Result<()> {
+	if path.is_dir() {
+		return crate::open_path(&path);
+	}
+
+	#[cfg(target_os = "macos")]
+	{
+		let status = std::process::Command::new("open").arg("-R").arg(&path).status()?;
+		match status.success() {
+			true => Ok(()),
+			false => Err(anyhow::anyhow!("open -R {} exited with {status}", path.display()).into()),
+		}
+	}
+
+	#[cfg(target_os = "windows")]
+	{
+		use std::os::windows::process::CommandExt;
+
+		// Explorer exits with 1 even after it selected the file, so only a failed start is an error.
+		// Raw, because Explorer wants the quotes around the path only, not around the whole `/select,` switch.
+		// Explorer rejects forward slashes in `/select,`, while frontend `Path` values always use them.
+		let path = path.to_string_lossy().replace('/', "\\");
+		std::process::Command::new("explorer").raw_arg(format!("/select,\"{path}\"")).spawn()?;
+		Ok(())
+	}
+
+	#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+	{
+		let target = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(&path);
+		crate::open_path(target)
+	}
 }
 
 #[cfg(target_os = "macos")]
@@ -146,17 +180,21 @@ pub fn set_badge<R: Runtime>(_otel: OtelContext, window: WebviewWindow<R>, count
 	Ok(())
 }
 
-#[command]
-pub fn collect_logs<R: Runtime>(_otel: OtelContext, app: AppHandle<R>, scope: String) -> std::result::Result<(), String> {
+fn parse_log_scope(scope: &str) -> std::result::Result<crate::logging::LogScope, String> {
 	use crate::logging::LogScope;
 
-	let scope = match scope.as_str() {
-		"session" => LogScope::Session,
-		"today" => LogScope::Today,
-		"7d" => LogScope::Last7Days,
-		"all" => LogScope::All,
-		other => return Err(format!("unknown log scope: {other}")),
-	};
+	match scope {
+		"session" => Ok(LogScope::Session),
+		"today" => Ok(LogScope::Today),
+		"7d" => Ok(LogScope::Last7Days),
+		"all" => Ok(LogScope::All),
+		other => Err(format!("unknown log scope: {other}")),
+	}
+}
+
+#[command]
+pub fn collect_logs<R: Runtime>(_otel: OtelContext, app: AppHandle<R>, scope: String) -> std::result::Result<(), String> {
+	let scope = parse_log_scope(&scope)?;
 
 	// Archiving reads every scoped file and pops a blocking save dialog — keep it off the command thread.
 	std::thread::spawn(move || {
@@ -164,6 +202,12 @@ pub fn collect_logs<R: Runtime>(_otel: OtelContext, app: AppHandle<R>, scope: St
 	});
 
 	Ok(())
+}
+
+// Async: a long session reads hundreds of megabytes, which must not hold the main thread.
+#[command(async)]
+pub fn read_logs<R: Runtime>(_otel: OtelContext, app: AppHandle<R>, scope: String) -> std::result::Result<Vec<(String, String)>, String> {
+	crate::logging::read_logs(&app, parse_log_scope(&scope)?).map_err(|error| error.to_string())
 }
 
 #[cfg(target_os = "macos")]

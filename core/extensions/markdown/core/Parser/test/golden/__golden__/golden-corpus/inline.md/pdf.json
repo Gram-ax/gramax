@@ -1,0 +1,538 @@
+[
+	{
+		"text": "Inline components",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Inline_components"
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Variables: ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "Gramax",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": " version ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "2026.11",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": ".",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Term ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "interface",
+					"lineHeight": 1.35,
+					"link": null
+				},
+				{
+					"text": " and keyboard ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "Ctrl+Shift+P",
+					"lineHeight": 1.4,
+					"fontSize": 10,
+					"color": "#111111",
+					"background": "#ededed"
+				},
+				{
+					"text": " and ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "Save",
+					"lineHeight": 1,
+					"italics": true,
+					"bold": true,
+					"fontSize": 10,
+					"color": "#111111",
+					"background": "#ededed"
+				},
+				{
+					"text": " button.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Meta ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "/",
+					"lineHeight": 1.35,
+					"color": "#ededed",
+					"fontSize": 16
+				},
+				{
+					"text": "    Alice   ",
+					"lineHeight": 1.35,
+					"fontSize": 11.6
+				},
+				{
+					"text": " ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "/",
+					"lineHeight": 1.35,
+					"color": "#ededed",
+					"fontSize": 16
+				},
+				{
+					"text": "    Tomorrow   ",
+					"lineHeight": 1.35,
+					"fontSize": 11.6
+				},
+				{
+					"text": " ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "DR-1",
+					"lineHeight": 1.4,
+					"margin": [
+						0,
+						2,
+						2,
+						0
+					],
+					"fontSize": 10,
+					"color": "#126199",
+					"link": "https://tracker.example.com/issue/DR-1"
+				},
+				{
+					"text": " ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "core",
+					"lineHeight": 1,
+					"fontSize": 8,
+					"bold": true
+				},
+				{
+					"text": " ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "αlfa",
+					"lineHeight": 1.4,
+					"fontSize": 10,
+					"color": "#FF0000"
+				},
+				{
+					"text": " ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "βeta",
+					"lineHeight": 1.4,
+					"fontSize": 10,
+					"color": "#B8860B"
+				},
+				{
+					"text": ".",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Red text",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"color": "#E5484D"
+				},
+				{
+					"text": " and ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "highlighted",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": " words.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Icon ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": " inline, line",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "\n",
+					"lineHeight": 1.35
+				},
+				{
+					"text": "break, formula ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": " inline.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Inline properties: ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Link in a table:",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"dontBreakRows": true,
+			"body": [
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Key",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": true,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Shortcut",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": true,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				],
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Undo",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": "Ctrl+Z",
+									"fontSize": 10,
+									"color": "#111111",
+									"background": "#ededed",
+									"lineHeight": 1.4
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				],
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Term",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					},
+					{
+						"stack": [
+							[
+								{
+									"text": "API",
+									"link": null
+								}
+							]
+						],
+						"bold": false,
+						"margin": [
+							6,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				]
+			],
+			"widths": [
+				"auto",
+				"auto"
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Term with a markdown description: ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "nested term",
+					"lineHeight": 1.35,
+					"link": null
+				},
+				{
+					"text": ".",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	]
+]

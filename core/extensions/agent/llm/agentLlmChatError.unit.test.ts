@@ -50,6 +50,12 @@ describe("isOpenAiLikeBalanceExhausted", () => {
 		expect(isOpenAiLikeBalanceExhausted(OPENAI_INSUFFICIENT_QUOTA_BODY)).toBe(true);
 	});
 
+	test("matches an error with code insufficient_quota and no type", () => {
+		expect(isOpenAiLikeBalanceExhausted({ error: { code: "insufficient_quota", message: "Quota exceeded" } })).toBe(
+			true,
+		);
+	});
+
 	test("matches DeepSeek's Insufficient Balance response", () => {
 		expect(isOpenAiLikeBalanceExhausted(DEEPSEEK_INSUFFICIENT_BALANCE_BODY)).toBe(true);
 	});
@@ -216,17 +222,61 @@ describe("resolveLlmErrorType", () => {
 });
 
 describe("buildLlmStreamError", () => {
+	test("classifies a mid-stream OpenAI balance-exhausted error", () => {
+		const error = buildLlmStreamError(
+			OPENAI_INSUFFICIENT_QUOTA_BODY.error,
+			"fallback",
+			isOpenAiLikeBalanceExhausted,
+		);
+
+		expect(error.errorType).toBe(AgentErrorType.BalanceExhausted);
+		expect(error.message).toBe(OPENAI_INSUFFICIENT_QUOTA_BODY.error.message);
+	});
+
+	test("classifies a mid-stream Anthropic low credit balance error", () => {
+		const error = buildLlmStreamError(ANTHROPIC_LOW_BALANCE_BODY.error, "fallback", isAnthropicBalanceExhausted);
+
+		expect(error.errorType).toBe(AgentErrorType.BalanceExhausted);
+		expect(error.message).toBe(ANTHROPIC_LOW_BALANCE_BODY.error.message);
+	});
+
+	test("does not classify an OpenAI-shaped balance error as BalanceExhausted for Anthropic", () => {
+		const error = buildLlmStreamError(
+			OPENAI_INSUFFICIENT_QUOTA_BODY.error,
+			"fallback",
+			isAnthropicBalanceExhausted,
+		);
+
+		expect(error.errorType).toBe(AgentErrorType.Unexpected);
+		expect(error.message).toBe(OPENAI_INSUFFICIENT_QUOTA_BODY.error.message);
+	});
+
 	test("classifies a mid-stream Anthropic overloaded_error", () => {
-		const error = buildLlmStreamError({ type: "overloaded_error", message: "Overloaded" }, "fallback");
+		const error = buildLlmStreamError(
+			{ type: "overloaded_error", message: "Overloaded" },
+			"fallback",
+			isAnthropicBalanceExhausted,
+		);
 
 		expect(error.errorType).toBe(AgentErrorType.ModelOverloaded);
 		expect(error.message).toBe("Overloaded");
 	});
 
 	test("falls back to Unexpected for an unknown stream error", () => {
-		const error = buildLlmStreamError(undefined, "fallback");
+		const error = buildLlmStreamError(undefined, "fallback", isOpenAiLikeBalanceExhausted);
 
 		expect(error.errorType).toBe(AgentErrorType.Unexpected);
+		expect(error.message).toBe("fallback");
+	});
+
+	test("uses fallbackMessage when error.message is empty", () => {
+		const error = buildLlmStreamError(
+			{ code: "credit_balance_exhausted", message: "" },
+			"fallback",
+			isOpenAiLikeBalanceExhausted,
+		);
+
+		expect(error.errorType).toBe(AgentErrorType.BalanceExhausted);
 		expect(error.message).toBe("fallback");
 	});
 });

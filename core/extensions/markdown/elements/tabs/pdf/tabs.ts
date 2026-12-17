@@ -1,13 +1,13 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { parseNodeToPDFContent, type pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
 import type { JSONContent } from "@tiptap/core";
 import type { Content } from "pdfmake/interfaces";
 
-export const tabsHandler = async (node: Tag | JSONContent, context: pdfRenderContext): Promise<Content[]> => {
+export const tabsHandler = async (node: JSONContent, context: pdfRenderContext): Promise<Content[]> => {
 	const name = "name" in node ? node.name : node.type;
 	if (name === "tabs") {
 		const results: Content[] = [];
-		const children = "children" in node ? node.children : node.content;
+		const children = readChildren(node);
 
 		const tabNodes = Array.isArray(children) ? children : [];
 

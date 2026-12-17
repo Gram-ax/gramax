@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import type Query from "@core/Api/Query";
 import { parserQuery } from "@core/Api/Query";
 import createChildWindow from "@core-ui/ChildWindow/createChildWindow";
@@ -16,7 +15,8 @@ import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { Avatar, AvatarFallback, AvatarImage, getAvatarFallback } from "@ui-kit/Avatar";
 import { Button } from "@ui-kit/Button";
 import { Field } from "@ui-kit/Field";
-import { TextInput } from "@ui-kit/Input";
+import { Icon } from "@ui-kit/Icon";
+import { Input } from "@ui-kit/Input";
 import { useLayoutEffect, useState } from "react";
 
 const EditConfluenceCloudForm = ({ onSubmit }: { onSubmit: (data: ConfluenceCloudSourceData) => void }) => {
@@ -56,7 +56,7 @@ const EditConfluenceCloudForm = ({ onSubmit }: { onSubmit: (data: ConfluenceClou
 
 	const startAuth = async () => {
 		if (token) return;
-		createChildWindow(
+		void createChildWindow(
 			`${authServiceUrl}/confluence?redirect=${domain}${basePath ?? ""}`,
 			450,
 			500,
@@ -112,7 +112,7 @@ const EditConfluenceCloudForm = ({ onSubmit }: { onSubmit: (data: ConfluenceClou
 			<Field
 				control={() =>
 					user ? (
-						<TextInput
+						<Input
 							className="font-medium"
 							readOnly
 							startIcon={
@@ -127,7 +127,7 @@ const EditConfluenceCloudForm = ({ onSubmit }: { onSubmit: (data: ConfluenceClou
 						/>
 					) : (
 						<Button onClick={startAuth} type="button" variant="outline">
-							<Icon className="text-base" code="confluence cloud" />
+							<Icon icon="confluence cloud" />
 							{t("log-in")}
 							Confluence Cloud
 						</Button>

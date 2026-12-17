@@ -10,6 +10,8 @@ crate-type = ["staticlib", "rlib"]
 
 [features]
 default = []
+# Lets tests of other crates shorten the time a file must stay unchanged before it is signed.
+test-support = []
 
 [dependencies]
 thiserror = { workspace = true }
@@ -30,6 +32,11 @@ zune-core = "0.5.1"
 oxipng = "10.1.0"
 anyhow = { workspace = true }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59.0", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 rstest = { workspace = true }

@@ -4,9 +4,7 @@ import t from "@ext/localization/locale/translate";
 import type { CheckedState } from "@radix-ui/react-checkbox";
 import { Checkbox } from "@ui-kit/Checkbox";
 import { type ColumnDef, useTableSelection } from "@ui-kit/DataTable";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ui-kit/Tooltip";
-import { useEffect, useRef, useState } from "react";
-import { SortableHeader, TruncatedText } from "./TableHelpers";
+import { SortableHeader, TruncatedLink, TruncatedText } from "./TableHelpers";
 
 export interface MetricsTableRow {
 	id: number;
@@ -31,7 +29,7 @@ export const createMetricsTableColumns = (sortConfig: SortConfig): ColumnDef<Met
 	const allColumns: ColumnDef<MetricsTableRow>[] = [
 		{
 			id: TABLE_SELECT_COLUMN_CODE,
-			size: 30,
+			size: 40,
 			header: ({ table }) => {
 				const { allSelectableSelected, someSelectableSelected, handleSelectAll } = useTableSelection({
 					table,
@@ -64,7 +62,7 @@ export const createMetricsTableColumns = (sortConfig: SortConfig): ColumnDef<Met
 		},
 		{
 			accessorKey: "catalogName",
-			size: 150,
+			size: 120,
 			header: () => (
 				<SortableHeader
 					align="left"
@@ -79,7 +77,7 @@ export const createMetricsTableColumns = (sortConfig: SortConfig): ColumnDef<Met
 		},
 		{
 			accessorKey: "parentArticle",
-			size: 180,
+			size: 110,
 			header: () => (
 				<SortableHeader
 					align="left"
@@ -94,6 +92,7 @@ export const createMetricsTableColumns = (sortConfig: SortConfig): ColumnDef<Met
 		},
 		{
 			accessorKey: "articleName",
+			size: 155,
 			header: () => (
 				<SortableHeader
 					align="left"
@@ -104,58 +103,11 @@ export const createMetricsTableColumns = (sortConfig: SortConfig): ColumnDef<Met
 					sortOrder={sortOrder}
 				/>
 			),
-			cell: ({ row }) => {
-				const data = row.original;
-				const linkRef = useRef<HTMLAnchorElement>(null);
-				const [isTruncated, setIsTruncated] = useState(false);
-
-				useEffect(() => {
-					const element = linkRef.current;
-					if (element) {
-						setIsTruncated(element.scrollWidth > element.clientWidth);
-					}
-				}, []);
-
-				const linkElement = (
-					<a
-						className="text-link block truncate"
-						href={data.path}
-						onClick={(e) => e.stopPropagation()}
-						ref={linkRef}
-						rel="noopener noreferrer"
-						style={{
-							color: "var(--color-link)",
-							overflow: "hidden",
-							textOverflow: "ellipsis",
-							whiteSpace: "nowrap",
-						}}
-						target="_blank"
-					>
-						{data.articleName}
-					</a>
-				);
-
-				if (!isTruncated) {
-					return <span className="block text-left">{linkElement}</span>;
-				}
-
-				return (
-					<span className="block text-left">
-						<TooltipProvider>
-							<Tooltip>
-								<TooltipTrigger asChild>{linkElement}</TooltipTrigger>
-								<TooltipContent className="font-sans font-normal">
-									<p className="max-w-md break-words">{data.articleName}</p>
-								</TooltipContent>
-							</Tooltip>
-						</TooltipProvider>
-					</span>
-				);
-			},
+			cell: ({ row }) => <TruncatedLink href={row.original.path} text={row.original.articleName} />,
 		},
 		{
 			accessorKey: "visitors",
-			size: 90,
+			size: 107,
 			header: () => (
 				<SortableHeader
 					align="right"
@@ -170,7 +122,7 @@ export const createMetricsTableColumns = (sortConfig: SortConfig): ColumnDef<Met
 		},
 		{
 			accessorKey: "visits",
-			size: 90,
+			size: 82,
 			header: () => (
 				<SortableHeader
 					align="right"
@@ -185,7 +137,7 @@ export const createMetricsTableColumns = (sortConfig: SortConfig): ColumnDef<Met
 		},
 		{
 			accessorKey: "pageviews",
-			size: 100,
+			size: 106,
 			header: () => (
 				<SortableHeader
 					align="right"

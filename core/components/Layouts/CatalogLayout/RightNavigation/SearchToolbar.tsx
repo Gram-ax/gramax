@@ -1,26 +1,44 @@
 import { useItemLinks } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import t from "@ext/localization/locale/translate";
+import { useQuizAttemptState } from "@ext/quiz/attempts/QuizAttemptProvider";
+import { QuizNavigationTimerButton } from "@ext/quiz/components/QuizNavigationTimer";
+import { useIsQuizEnabled } from "@ext/quiz/hooks/useIsQuizEnabled";
 import { Search } from "@ext/serach/components/Search";
-import { GlassToolbar } from "@ui-kit/GlassToolbar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import type { ReactNode } from "react";
 import { useIsRightNavigationCollapsed } from "./catalogViewportWidthStore";
 import { SearchButton } from "./SearchButton";
+import { SearchToolbarGroup } from "./SearchToolbarGroup";
+
+const QuizSearchToolbar = ({ search, isCollapsed }: { search: ReactNode; isCollapsed: boolean }) => {
+	const hasAttempt = useQuizAttemptState((state) => !!state.attempt);
+	return (
+		<SearchToolbarGroup
+			search={search}
+			timer={isCollapsed && hasAttempt ? <QuizNavigationTimerButton /> : undefined}
+		/>
+	);
+};
 
 export const SearchToolbar = () => {
 	const itemLinks = useItemLinks();
 	const isCollapsed = useIsRightNavigationCollapsed();
-	const trigger = <SearchButton className="w-full justify-start" data-testid="catalog-search-trigger" />;
+	const isQuizEnabled = useIsQuizEnabled();
+	const trigger = <SearchButton aria-label={t("search.name")} data-testid="catalog-search-trigger" />;
 
-	return (
-		<GlassToolbar className="min-w-0 flex-1" variant="single">
-			<Tooltip>
-				<Search
-					isHomePage={false}
-					itemLinks={itemLinks}
-					trigger={isCollapsed ? <TooltipTrigger asChild>{trigger}</TooltipTrigger> : trigger}
-				/>
-				{isCollapsed && <TooltipContent focus="high">{t("search.name")}</TooltipContent>}
-			</Tooltip>
-		</GlassToolbar>
+	const search = (
+		<Tooltip>
+			<Search
+				isHomePage={false}
+				itemLinks={itemLinks}
+				trigger={<TooltipTrigger asChild>{trigger}</TooltipTrigger>}
+			/>
+			<TooltipContent>{t("search.name")}</TooltipContent>
+		</Tooltip>
+	);
+	return isQuizEnabled ? (
+		<QuizSearchToolbar isCollapsed={isCollapsed} search={search} />
+	) : (
+		<SearchToolbarGroup search={search} />
 	);
 };

@@ -1,9 +1,9 @@
 import type UiLanguage from "@ext/localization/core/model/Language";
 import { useSetting } from "@ext/settings/logic/hooks";
+import { enUS } from "date-fns/locale/en-US";
+import { ru } from "date-fns/locale/ru";
 import type { CalendarProps as UiKitCalendarProps } from "ics-ui-kit/components/calendar";
 import { Calendar as CalendarComponent } from "ics-ui-kit/components/calendar";
-import { enUS } from "ics-ui-kit/vendors/date-fns/locale/en-US";
-import { ru } from "ics-ui-kit/vendors/date-fns/locale/ru";
 
 export const locales: Record<UiLanguage, typeof enUS | typeof ru> = {
 	en: enUS,

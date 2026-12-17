@@ -1,7 +1,6 @@
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
-import type FileStructure from "@core/FileStructue/FileStructure";
 import CommentProvider from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
 
 const notFound = () => Object.assign(new Error("not found"), { code: "NotFound" });
@@ -12,7 +11,7 @@ const article = (path: string, gone = false) => ({
 		isNull: async () => false,
 		read: async (reader: (parsed: unknown) => Promise<void>) => {
 			if (gone) throw notFound();
-			return reader({ editTree: { content: [] } });
+			return reader({ tree: { content: [] } });
 		},
 		write: async () => undefined,
 	},
@@ -31,10 +30,10 @@ const provider = (articles: ReturnType<typeof article>[]) => {
 		getContentItems: () => articles,
 	} as unknown as Catalog;
 
-	return new CommentProvider({} as FileProvider, {} as FileStructure, catalog, false);
+	return new CommentProvider({} as FileProvider, catalog, false);
 };
 
-const parser = { parse: async () => ({ editTree: { content: [] } }) } as never;
+const parser = { parse: async () => ({ tree: { content: [] } }) } as never;
 const parserContextFactory = { fromArticle: async () => ({}) } as never;
 
 describe("comments of a catalog whose tree has moved on", () => {

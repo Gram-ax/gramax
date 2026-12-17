@@ -1,31 +1,26 @@
 import AiPromptItem from "@components/Actions/CatalogItems/AiPromptItem";
 import CatalogItem from "@components/Actions/CatalogItems/Base";
 import CatalogMoveItem, { CatalogMoveSelectItem } from "@components/Actions/CatalogItems/CatalogMoveItem";
-import ExportCatalogItem from "@components/Actions/CatalogItems/ExportCatalogItem";
-import ExportMenuItem from "@components/Actions/CatalogItems/ExportMenuItem";
 import FavoriteMenuItem from "@components/Actions/CatalogItems/FavoriteMenuItem";
-import GesCloudRepositoryPermissionItem from "@components/Actions/CatalogItems/GesCloudRepositoryPermissionItem";
 import HealthcheckItem from "@components/Actions/CatalogItems/HealthcheckItem";
 import NotesItem from "@components/Actions/CatalogItems/NotesItem";
 import ReportItem from "@components/Actions/CatalogItems/ReportItem";
-import RepositoryPermissionItem from "@components/Actions/CatalogItems/RepositoryPermissionItem";
-import ShareCatalogItem from "@components/Actions/CatalogItems/ShareCatalogItem";
 import { getCatalogDeleteOptions } from "@components/Actions/useCatalogDeleteOptions";
-import Icon from "@components/Atoms/Icon";
 import { PlatformServiceNew } from "@core-ui/PlatformService";
 import type { CatalogMoveActionRenderProps } from "@ext/catalog/actions/move/components/CatalogMoveAction";
 import CatalogPropsTrigger from "@ext/catalog/actions/propsEditor/components/CatalogPropsTrigger";
 import DeleteCatalog from "@ext/catalog/actions/propsEditor/components/DeleteCatalog";
 import DeleteCatalogFromSpace from "@ext/catalog/actions/propsEditor/components/DeleteCatalogFromSpace";
+import { canConfigureObjectNotifications } from "@ext/enterprise/notifications/subscriptions/objectNotificationsTab";
+import { SubscriptionMenuItem } from "@ext/enterprise/notifications/subscriptions/SubscriptionMenuItem";
 import t from "@ext/localization/locale/translate";
 import openCloudModal from "@ext/static/components/openCloudModal";
 import { feature } from "@ext/toggleFeatures/features";
-import { ExportFormat } from "@ext/wordExport/components/ItemExport";
 import { workspaceToolsCatalogMenu } from "@ext/workspaceTools/components"; // workspace-tools seam
 import type { CoreMenuItemId } from "@gramax/sdk/ui";
 import { DropdownMenuLabel, DropdownMenuSeparator } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import type { ReactNode } from "react";
-import DownloadZip from "../DownloadZip";
 import ShowInExplorer from "../ShowInExplorer";
 import type { CatalogActionsContextValue } from "./CatalogActionsContext";
 
@@ -33,6 +28,7 @@ type SeparatorId = `separator-${string}`;
 
 type CoreMenuItemIdNew =
 	| "navigation-title"
+	| "subscription-settings"
 	| SeparatorId
 	| "repository-permission"
 	| "ges-cloud-repository-permission"
@@ -48,13 +44,11 @@ export interface MenuItemPropMap {
 	[separatorId: SeparatorId]: ReactNode;
 	"navigation-title": ReactNode;
 	"catalog-settings": ReactNode;
+	"subscription-settings": ReactNode;
 	"share-ticket": ReactNode;
 	"share-catalog": ReactNode;
 	"show-in-explorer": ReactNode;
-	export: (() => ReactNode) | undefined;
-	"export-docx": ReactNode;
-	"export-pdf": ReactNode;
-	"export-zip": ReactNode;
+	export: ReactNode;
 	"publish-to-cloud": ReactNode;
 	"toggle-favorite": ReactNode;
 	notes: ReactNode;
@@ -94,7 +88,6 @@ export function buildCatalogMenu(ctx: CatalogActionsContextValue): MenuItemDescr
 		canConfigureCatalog,
 		hasWorkspaceGesUrl,
 		gesCloudEnabled,
-		isStorageConnected,
 		isLegacyAiAvailable,
 		renderDeleteCatalog,
 		isMac,
@@ -113,26 +106,20 @@ export function buildCatalogMenu(ctx: CatalogActionsContextValue): MenuItemDescr
 		canConfigureCatalog,
 	});
 
+	const canEditSettings = canConfigure && !isReadOnly;
+	const canEditSubscriptions =
+		ctx.canManagePersonalSubscription &&
+		canConfigureObjectNotifications(ctx.catalogName, hasWorkspaceGesUrl, hasSource);
 	const catalogActionsGroup: MenuItemDescriptorApp[] = [
+		{
+			id: "subscription-settings",
+			component: () => <SubscriptionMenuItem />,
+			visible: canEditSubscriptions,
+		},
 		{
 			id: "catalog-settings",
 			component: (children) => <CatalogPropsTrigger>{children}</CatalogPropsTrigger>,
-			visible: canConfigure && !isReadOnly,
-		},
-		{
-			id: "share-catalog",
-			component: (children) => <ShareCatalogItem copyOnly={isAnyGes}>{children}</ShareCatalogItem>,
-			visible: !platform.isDocPortal && hasSource,
-		},
-		{
-			id: "repository-permission",
-			component: (children) => <RepositoryPermissionItem>{children}</RepositoryPermissionItem>,
-			visible: hasWorkspaceGesUrl && canConfigure && isStorageConnected && (platform.isWeb || platform.isDesktop),
-		},
-		{
-			id: "ges-cloud-repository-permission",
-			component: (children) => <GesCloudRepositoryPermissionItem>{children}</GesCloudRepositoryPermissionItem>,
-			visible: gesCloudEnabled && canConfigure && isStorageConnected && (platform.isWeb || platform.isDesktop),
+			visible: canEditSettings || canEditSubscriptions,
 		},
 		{
 			id: "toggle-favorite",
@@ -180,34 +167,12 @@ export function buildCatalogMenu(ctx: CatalogActionsContextValue): MenuItemDescr
 			visible: platform.isDesktop,
 		},
 		{
-			id: "export",
-			component: (children) => <ExportCatalogItem>{children}</ExportCatalogItem>,
-			visible: true,
-			children: [
-				{
-					id: "export-docx",
-					component: () => <ExportMenuItem exportFormat={ExportFormat.docx} />,
-					visible: true,
-				},
-				{
-					id: "export-pdf",
-					component: () => <ExportMenuItem exportFormat={ExportFormat.pdf} />,
-					visible: true,
-				},
-				{
-					id: "export-zip",
-					component: () => <DownloadZip />,
-					visible: true,
-				},
-			],
-		},
-		{
 			id: "publish-to-cloud",
 			component: (children) => (
 				<CatalogItem
 					renderLabel={(Item) => (
 						<Item onSelect={openCloudModal}>
-							<Icon code="cloud-upload" />
+							<Icon icon="cloud-upload" />
 							{t("cloud.publish-to-cloud")}
 						</Item>
 					)}

@@ -1,11 +1,10 @@
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 import ArticleBreadcrumb from "./ArticleBreadcrumb";
 
 const mockPageData = { conf: { isReadOnly: false } };
-const mockDeleteOnly = { value: false };
-const mockDeleteItem = jest.fn();
+const mockLimitedActions = { value: false };
 
 jest.mock("@ext/localization/locale/translate", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -25,6 +24,10 @@ jest.mock("@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider", () => 
 	useArticlePropsStore: (select: (state: unknown) => unknown) =>
 		select({ data: { ref: { path: "tools/fragments/tool" }, errorCode: null } }),
 }));
+jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
+	useCatalogPropsStore: (select: (state: unknown) => unknown) =>
+		select({ data: { behavior: { limitedActions: mockLimitedActions.value } } }),
+}));
 jest.mock("@ext/git/core/Diff/components/store/DiffViewModeStore", () => ({ useIsDoublePanel: () => false }));
 jest.mock("@ext/git/core/Diff/logic/hooks/useIsDiffView", () => ({ useIsDiffView: () => false }));
 jest.mock("@ext/article/LinkCreator/logic/getArticleItemLink", () => ({
@@ -43,10 +46,6 @@ jest.mock("@ext/item/EditMenu", () => ({
 	__esModule: true,
 	default: () => null,
 	useHasItemActions: () => true,
-	useIsDeleteOnlyItem: () => mockDeleteOnly.value,
-}));
-jest.mock("@ext/item/actions/DeleteArticleTrigger", () => ({
-	useDeleteItem: () => ({ confirmation: () => null, remove: mockDeleteItem }),
 }));
 jest.mock("@ext/templates/components/TemplatePicker/ArticleTemplatesDropdown", () => ({
 	ArticleTemplatesDropdown: () => <div data-testid="article-templates" />,
@@ -71,21 +70,19 @@ const renderHeader = async (hasPreview = false) => {
 
 describe("the actions of the article in its header", () => {
 	afterEach(() => {
-		mockDeleteOnly.value = false;
-		mockDeleteItem.mockClear();
+		mockLimitedActions.value = false;
 	});
 
-	test("are a delete button when deleting is all the article allows", async () => {
-		mockDeleteOnly.value = true;
+	test("keep the actions menu and hide templates when the catalog has limited actions", async () => {
+		mockLimitedActions.value = true;
 		await renderHeader();
 
 		expect(screen.queryByTestId("article-templates")).toBeNull();
-		expect(screen.queryByRole("button", { name: "article.actions.title" })).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "delete" }));
-		expect(mockDeleteItem).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole("button", { name: "article.actions.title" })).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "delete" })).toBeNull();
 	});
 
-	test("stay a menu otherwise", async () => {
+	test("show the actions menu otherwise", async () => {
 		await renderHeader();
 
 		expect(screen.getByRole("button", { name: "article.actions.title" })).toBeTruthy();

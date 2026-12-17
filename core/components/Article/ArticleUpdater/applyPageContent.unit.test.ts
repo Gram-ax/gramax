@@ -1,3 +1,4 @@
+import Comment from "@ext/markdown/elements/comment/edit/model/comment";
 import Controllers from "@ext/markdown/elements/controllers/controllers";
 import CopyArticles from "@ext/markdown/elements/copyArticles/copyArticles";
 import Paragraph from "@ext/markdown/elements/paragraph/edit/model/paragraph";
@@ -49,6 +50,44 @@ describe("Content a page read puts into the open editor", () => {
 		applyPageContent(editor, article(paragraph("Instruction template text")));
 
 		expect(onUpdate).not.toHaveBeenCalled();
+		editor.destroy();
+	});
+});
+
+describe("Content a page read puts into an article with comments", () => {
+	const commented = (id: string, text: string): JSONContent => ({
+		content: [{ marks: [{ attrs: { id }, type: "comment" }], text, type: "text" }],
+		type: "paragraph",
+	});
+
+	const commentedArticleEditor = (content: JSONContent, onMarkDeleted: jest.Mock) =>
+		new Editor({
+			content,
+			extensions: [Document, Paragraph, Text, CopyArticles, Comment.configure({ onMarkDeleted })],
+		});
+
+	test("leaves the comments alone when the text that held them is gone from the read", () => {
+		const onMarkDeleted = jest.fn();
+		const editor = commentedArticleEditor(
+			{ content: [commented("c1", "First"), paragraph("Second")], type: "doc" },
+			onMarkDeleted,
+		);
+
+		applyPageContent(editor, { content: [paragraph("First"), paragraph("Second")], type: "doc" });
+
+		expect(editor.storage.comment.positions.has("c1")).toBe(false);
+		expect(onMarkDeleted).not.toHaveBeenCalled();
+		editor.destroy();
+	});
+
+	test("still deletes a comment whose text the user deletes afterwards", () => {
+		const onMarkDeleted = jest.fn();
+		const editor = commentedArticleEditor({ content: [paragraph("First")], type: "doc" }, onMarkDeleted);
+
+		applyPageContent(editor, { content: [commented("c1", "First"), paragraph("Second")], type: "doc" });
+		editor.commands.deleteRange({ from: 0, to: editor.state.doc.child(0).nodeSize });
+
+		expect(onMarkDeleted).toHaveBeenCalledWith("c1", []);
 		editor.destroy();
 	});
 });

@@ -6,6 +6,7 @@ import type CompressOptions from "@core/FileProvider/model/CompressOptions";
 import type FileInfo from "@core/FileProvider/model/FileInfo";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type { FileProviderEvents } from "@core/FileProvider/model/FileProvider";
+import type { FileReadOptions } from "@core/FileProvider/model/ReadOnlyFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import { Level, span, trace, traced } from "@ext/loggers/opentelemetry";
@@ -177,8 +178,8 @@ export default class DiskFileProvider implements FileProvider {
 		broadcastFsEvent(this.rootPath.value, { relPath: path.value, kind: { type: "created" } });
 	}
 
-	async read(path: Path): Promise<string> {
-		return utf8Decoder.decode(await this._backend().readFile(this._rel(path)));
+	async read(path: Path, options?: FileReadOptions): Promise<string> {
+		return utf8Decoder.decode(await this._backend().readFile(this._rel(path), options));
 	}
 
 	@trace({ level: Level.Full, omitResult: true })

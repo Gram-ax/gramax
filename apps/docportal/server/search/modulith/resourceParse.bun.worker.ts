@@ -22,8 +22,6 @@ const loadPdf = async () => {
 let pdfParser: ReturnType<typeof loadPdf> | undefined;
 
 const handlerContext: HandlerContext = {
-	isNode: true,
-	loadDocx: async () => (await import("mammoth")).default.convertToHtml,
 	loadPdf: () => (pdfParser ??= loadPdf()),
 	loadOffice: () => import("@ext/serach/modulith/resourceParse/worker/officeToArticleItems"),
 	postMessage: (message: ResourceParseWorkerOutMessage) => {

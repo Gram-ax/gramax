@@ -80,19 +80,15 @@ jest.mock("@ext/git/core/Diff/components/ArticleDiffModeView", () => {
 		__esModule: true,
 		default: ({
 			articlePath,
-			newEditTree,
+			newTree,
 			onMonacoUpdate,
 		}: {
 			articlePath: string;
-			newEditTree: { attrs?: { source?: string } };
+			newTree: { attrs?: { source?: string } };
 			onMonacoUpdate?: (content: string) => void;
 		}) => {
 			mockOnMonacoUpdate = onMonacoUpdate;
-			return createElement(
-				"div",
-				{ "data-testid": "diff-article" },
-				`${articlePath}:${newEditTree.attrs?.source}`,
-			);
+			return createElement("div", { "data-testid": "diff-article" }, `${articlePath}:${newTree.attrs?.source}`);
 		},
 	};
 });
@@ -115,8 +111,8 @@ const createDiffData = (articlePath: string): ArticleDiffData => {
 };
 
 const createFetchedData = (articlePath: string) => ({
-	newData: { content: `new:${articlePath}`, editTree: { type: "doc", attrs: { source: articlePath } } },
-	oldData: { content: `old:${articlePath}`, editTree: { type: "doc", attrs: { source: articlePath } } },
+	newData: { content: `new:${articlePath}`, tree: { type: "doc", attrs: { source: articlePath } } },
+	oldData: { content: `old:${articlePath}`, tree: { type: "doc", attrs: { source: articlePath } } },
 });
 
 describe("ArticleDiffViewWrapper", () => {

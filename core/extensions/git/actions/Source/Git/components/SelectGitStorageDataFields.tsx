@@ -4,7 +4,7 @@ import type GitStorageData from "@ext/git/core/model/GitStorageData";
 import t from "@ext/localization/locale/translate";
 import type { SelectFormSchemaType } from "@ext/storage/logic/SourceDataProvider/model/SelectSourceFormSchema";
 import { FormField } from "@ui-kit/Form";
-import { TextInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import type { UseFormReturn } from "react-hook-form";
 
 interface SelectGitStorageDataFieldsProps {
@@ -21,9 +21,9 @@ const SelectGitStorageDataFields = (props: SelectGitStorageDataFieldsProps) => {
 	return (
 		<FormField
 			control={({ field }) => (
-				<TextInput
+				<Input
 					{...field}
-					onChange={(value) => field.onChange({ path: value, lastActivity: undefined })}
+					onChange={(event) => field.onChange({ path: event.target.value, lastActivity: undefined })}
 					placeholder={exampleLink}
 					value={field.value?.path}
 				/>

@@ -3,7 +3,7 @@ import t from "@ext/localization/locale/translate";
 import { Placeholder } from "@ext/markdown/elements/placeholder/placeholder";
 import NavigationEvents from "@ext/navigation/NavigationEvents";
 import TemplateService from "@ext/templates/components/TemplateService";
-import type { TemplateItemProps } from "@ext/templates/components/TemplatesPanel/types/constants";
+import { TEMPLATES_PANEL_ID, type TemplateItemProps } from "@ext/templates/components/TemplatesPanel/types/constants";
 import { updateTemplateItem } from "@ext/templates/logic/updateTemplateItem";
 import type { JSONContent } from "@tiptap/core";
 import { useEffect } from "react";
@@ -47,6 +47,7 @@ const ArticleTemplate = ({ item }: ArticleTemplateProps) => {
 
 	return (
 		<BaseArticleView
+			breadcrumb={{ panelId: TEMPLATES_PANEL_ID, title: t("templates-panel-title") }}
 			extensions={[
 				Placeholder.configure({
 					placeholder: ({ editor, node }) => {

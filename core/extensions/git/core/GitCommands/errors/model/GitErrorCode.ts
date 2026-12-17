@@ -25,6 +25,7 @@ enum GitErrorCode {
 	NotEnoughDiskSpace = "NotEnoughDiskSpace",
 	BranchCheckedOutElsewhere = "BranchCheckedOutElsewhere",
 	InvalidPathError = "InvalidPathError",
+	NoMergeBaseError = "NoMergeBaseError",
 }
 
 export default GitErrorCode;

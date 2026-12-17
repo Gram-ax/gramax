@@ -87,7 +87,7 @@ export const GlassToolbarToggleButton = forwardRef<HTMLButtonElement, GlassToolb
 				reason={
 					<div className="flex flex-col gap-0.5 whitespace-pre-line">
 						{tooltipText}
-						{disabledReason && <span className="text-inverse-secondary-fg">{disabledReason}</span>}
+						{disabledReason && <span className="text-secondary-fg">{disabledReason}</span>}
 					</div>
 				}
 			>
@@ -100,10 +100,10 @@ export const GlassToolbarToggleButton = forwardRef<HTMLButtonElement, GlassToolb
 	return (
 		<Tooltip chained onOpenChange={setTooltipOpen} open={tooltipOpen && !tooltipHidden}>
 			{(hotKey || tooltipText) && (
-				<TooltipContent sideOffset={2}>
+				<TooltipContent>
 					<div className="flex items-center gap-2 whitespace-pre-line">
 						{tooltipText}
-						{hotKey && <TooltipShortcut className="p-0" inverse value={hotKey} />}
+						{hotKey && <TooltipShortcut className="p-0" value={hotKey} />}
 					</div>
 				</TooltipContent>
 			)}

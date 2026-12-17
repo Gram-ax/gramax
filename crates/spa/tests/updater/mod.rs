@@ -134,7 +134,16 @@ pub async fn create_minio() -> anyhow::Result<ContainerAsync<GenericImage>> {
 		.path()
 		.to_path_buf();
 
-	let container = GenericImage::new("gitlab.ics-it.ru:4567/devops/oci-images/minio", "RELEASE.2025-01-18T00-31-37Z")
+	let minio_image = std::env::var("MINIO_TEST_IMAGE")
+		.ok()
+		.filter(|v| !v.is_empty())
+		.unwrap_or_else(|| "minio/minio:RELEASE.2025-01-18T00-31-37Z".to_string());
+	let (image_name, image_tag) = match minio_image.rsplit_once(':') {
+		Some((name, tag)) if !tag.contains('/') => (name, tag),
+		_ => (minio_image.as_str(), "latest"),
+	};
+
+	let container = GenericImage::new(image_name, image_tag)
 		.with_wait_for(WaitFor::message_on_either_std("MinIO Object Storage Server"))
 		.with_exposed_port(ContainerPort::Tcp(9000))
 		.with_mount(Mount::bind_mount(data_dir.to_string_lossy().to_string(), "/data"))

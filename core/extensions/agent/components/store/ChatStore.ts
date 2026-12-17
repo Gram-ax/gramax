@@ -42,7 +42,9 @@ interface ChatStoreState {
 	onNewSession: () => void;
 	onDraftChange: (value: string) => void;
 	onAttachmentsChange: Dispatch<SetStateAction<StoredAttachment[]>>;
-	onSubmit: () => void;
+	onSubmit: (steer?: boolean) => void;
+	onEditQueued: (messageId: string) => Promise<boolean>;
+	onOpenQueuedInNewChat: (messageId: string) => void;
 	onCancel: (() => void) | null;
 	onRetry: (retryWith: AgentErrorRetryWith) => void;
 	onSkillChange: (skill: SelectedSkill | null) => void;
@@ -80,6 +82,8 @@ const useChatStore = create<ChatStoreState>()((set) => ({
 	onDraftChange: () => {},
 	onAttachmentsChange: () => {},
 	onSubmit: () => {},
+	onEditQueued: async () => false,
+	onOpenQueuedInNewChat: () => {},
 	onCancel: null,
 	onRetry: () => {},
 	onSkillChange: () => {},
@@ -132,7 +136,7 @@ export const useChatErrorRetry = (messageId: string, isGesCloud: boolean) => {
 	return agentNotReady ? undefined : onRetry;
 };
 
-export const useChatInputDisabled = () => useChatStore((s) => s.isSending || s.sessionLoading || !s.activeSessionId);
+export const useChatInputDisabled = () => useChatStore((s) => s.sessionLoading || !s.activeSessionId);
 
 export const useChatHeaderActions = () =>
 	useChatStore(
@@ -148,6 +152,7 @@ export const useChatHeaderActions = () =>
 
 export const setChatState = (patch: Partial<Omit<ChatStoreState, "set">>) => useChatStore.getState().set(patch);
 export const setQuote = (quote: AgentQuote | null) => setChatState({ quote });
+export const getChatQuote = () => useChatStore.getState().quote;
 
 export const useChatPendingJump = () => useChatStore((s) => s.pendingJump);
 export const getPendingJump = () => useChatStore.getState().pendingJump;

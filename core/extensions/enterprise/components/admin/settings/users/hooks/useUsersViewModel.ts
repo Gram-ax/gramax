@@ -1,7 +1,6 @@
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useAccessPage } from "@ext/enterprise/components/admin/hooks/useAccessPage";
 import { useSheetSlot } from "@ext/enterprise/components/admin/hooks/useSheetSlot";
-import { nameColumn } from "@ext/enterprise/components/admin/settings/members/config/nameColumn";
 import { userBadgesColumn } from "@ext/enterprise/components/admin/settings/members/config/userBadgesColumn";
 import { userColumn } from "@ext/enterprise/components/admin/settings/members/config/userColumn";
 import { useAccessSnapshot } from "@ext/enterprise/components/admin/settings/members/hooks/useAccessSnapshot";
@@ -13,12 +12,11 @@ import {
 } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import { useUserList } from "@ext/enterprise/components/admin/settings/users/hooks/useUserList";
 import { useRowSelection } from "@ext/enterprise/components/admin/ui-kit/table/useRowSelection";
-import t from "@ext/localization/locale/translate";
 import type { ColumnDef } from "@ui-kit/DataTable";
 import { useCallback, useMemo, useState } from "react";
 
 export const useUsersViewModel = () => {
-	const { ssoUsersEnabled, settings } = useSettings();
+	const { ssoUsersEnabled, ssoUsersRegistry, settings } = useSettings();
 	const guestsEnabled = settings?.workspace?.modules?.guests ?? false;
 	const { isLoading, retry, tabError } = useAccessPage();
 
@@ -50,25 +48,18 @@ export const useUsersViewModel = () => {
 	const userColumns = useMemo<ColumnDef<UserMember>[]>(
 		() => [
 			userColumn({
-				header: t("email"),
 				getName: (row) => row.value,
+				getFullName: (row) => row.name ?? "",
 				isEditor: (row) => row.isEditor,
 				isWorkspaceOwner: (row) => row.isWorkspaceOwner,
 			}),
-			...(ssoUsersEnabled
-				? [
-						nameColumn<UserMember>({
-							getName: (row) => row.name,
-						}),
-					]
-				: []),
 			userBadgesColumn({
 				isEditor: (row) => row.isEditor,
 				isGuest: (row) => row.isGuest,
 				isWorkspaceOwner: (row) => row.isWorkspaceOwner,
 			}),
 		],
-		[ssoUsersEnabled],
+		[],
 	);
 
 	const openBulkSelected = useCallback(() => {
@@ -114,6 +105,7 @@ export const useUsersViewModel = () => {
 				confirm: confirmDelete,
 			},
 			ssoEnabled: ssoUsersEnabled,
+			canAddUser: ssoUsersEnabled === false || ssoUsersRegistry,
 		},
 		card: {
 			bulk: {
@@ -130,6 +122,6 @@ export const useUsersViewModel = () => {
 		aggregate,
 		applyChanges: applyAndSave,
 		occupiedEditors: aggregate.editors.length,
-		totalEditors: aggregate.editorsCount,
+		editorLimit: aggregate.editorLimit,
 	};
 };

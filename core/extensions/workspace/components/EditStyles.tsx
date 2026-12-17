@@ -1,97 +1,87 @@
 import FileInput from "@components/Atoms/FileInput/FileInput";
-import PureLink, { LinkTheme } from "@components/Atoms/PureLink";
+import UnsavedChangesModal from "@components/UnsavedChangesModal";
 import { useUiLanguage } from "@core-ui/ContextServices/Language";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
-import { Dialog, DialogBody, DialogContent, DialogTrigger } from "@ui-kit/Dialog";
-import { FormFooter, FormHeader, FormStack } from "@ui-kit/Form";
-import { type ReactElement, useCallback, useState } from "react";
+import { GlassModal, GlassModalBody } from "@ui-kit/GlassModal";
+import { cloneElement, type MouseEvent, type ReactElement, useCallback, useState } from "react";
 
 interface EditStylesProps {
 	children: ReactElement;
 	customCss?: string;
 	setCustomCss?: (css: string) => void;
-	revertCustomCss?: () => void;
 	className?: string;
 }
 
-const useModalDescription = () => {
-	const mainText = t("workspace.css-configuration-instruction") || "";
-	const linkText = t("workspace.instruction");
-	const lang = useUiLanguage();
-	const isRuLang = lang === "ru";
+const useCssDocsUrl = () =>
+	useUiLanguage() === "ru"
+		? "https://gram.ax/resources/docs/space/css-styles"
+		: "https://gram.ax/resources/docs/en/space/css-styles";
 
-	const textOnTwoParts = mainText.split("{{instruction}}");
+const EditStyles = ({ children, customCss, setCustomCss }: EditStylesProps) => {
+	const [cssOnOpen, setCssOnOpen] = useState<string>(null);
+	const [showWarning, setShowWarning] = useState(false);
+	const docsUrl = useCssDocsUrl();
+	const isOpen = cssOnOpen !== null;
 
-	const description = (
-		<span>
-			{textOnTwoParts[0]}
-			<PureLink
-				href={
-					isRuLang
-						? "https://gram.ax/resources/docs/space/css-styles"
-						: "https://gram.ax/resources/docs/en/space/css-styles"
-				}
-				linkTheme={LinkTheme.DEFAULT}
-				target={"_blank"}
-			>
-				{linkText}
-			</PureLink>
-			{textOnTwoParts[1]}
-		</span>
-	);
-
-	return { description };
-};
-
-const EditStyles = ({ children, customCss, setCustomCss, revertCustomCss }: EditStylesProps) => {
-	const [isOpen, setIsOpen] = useState(false);
-	const { description } = useModalDescription();
-
-	const closeEditor = useCallback(() => {
-		setIsOpen(false);
-	}, []);
+	const open = () => setCssOnOpen(customCss ?? "");
+	const close = useCallback(() => setCssOnOpen(null), []);
 
 	const cancelEdit = useCallback(() => {
-		revertCustomCss();
-		setIsOpen(false);
-	}, [revertCustomCss]);
+		setCustomCss(cssOnOpen);
+		close();
+	}, [setCustomCss, cssOnOpen, close]);
 
-	const onOpenChange = useCallback((value) => {
-		setIsOpen(value);
-	}, []);
+	const requestClose = useCallback(() => {
+		if ((customCss ?? "") !== cssOnOpen) return setShowWarning(true);
+		close();
+	}, [customCss, cssOnOpen, close]);
+
+	const trigger = cloneElement(children, {
+		onClick: (event: MouseEvent) => {
+			children.props.onClick?.(event);
+			open();
+		},
+	});
 
 	return (
-		<Dialog onOpenChange={onOpenChange} open={isOpen}>
-			{children && <DialogTrigger asChild>{children}</DialogTrigger>}
-			<DialogContent className={"monaco-form-old-width"} data-modal-root size="L">
-				<FormHeader description={description} icon={"palette"} title={t("workspace.editing-css")} />
-				<DialogBody>
-					<FormStack className="h-full">
-						<FileInput
-							height={"100%"}
-							language={"css"}
-							onChange={setCustomCss}
-							style={{ padding: undefined }}
-							theme={{ dark: "new-vs-dark", light: "light" }}
-							value={customCss}
-						/>
-					</FormStack>
-				</DialogBody>
-				<FormFooter
-					primaryButton={
-						<Button onClick={closeEditor} variant="primary">
+		<>
+			{trigger}
+			{isOpen && (
+				<GlassModal
+					about={{ text: t("workspace.css-styles-description"), href: docsUrl }}
+					actions={
+						<Button className="mx-1" onClick={close} size="xs">
 							{t("continue")}
 						</Button>
 					}
-					secondaryButton={
-						<Button onClick={cancelEdit} variant="text">
-							{t("cancel")}
-						</Button>
-					}
+					dismissible={false}
+					icon="palette"
+					kind={t("workspace.css-style")}
+					onClose={requestClose}
+				>
+					<GlassModalBody>
+						<FileInput
+							height="100%"
+							language="css"
+							onChange={setCustomCss}
+							options={{ minimap: { enabled: false } }}
+							style={{ padding: undefined }}
+							theme={{ dark: "new-vs-dark", light: "new-vs-light" }}
+							value={customCss}
+						/>
+					</GlassModalBody>
+				</GlassModal>
+			)}
+			{showWarning && (
+				<UnsavedChangesModal
+					isOpen={showWarning}
+					onDontSave={cancelEdit}
+					onOpenChange={setShowWarning}
+					onSave={close}
 				/>
-			</DialogContent>
-		</Dialog>
+			)}
+		</>
 	);
 };
 

@@ -9,9 +9,9 @@ import t from "@ext/localization/locale/translate";
 const templateOf = (catalog: ReadonlyCatalog, id: string) => catalog.customProviders.templateProvider.getArticle(id);
 
 /** A template of the item's own catalog stays in that catalog, so the item cannot follow it elsewhere. */
-export const usesCatalogTemplate = (catalog: ReadonlyCatalog, item: Item): boolean => {
+export const usesCatalogTemplate = async (catalog: ReadonlyCatalog, item: Item): Promise<boolean> => {
 	const id = item.props.template;
-	return !!id && !!templateOf(catalog, id);
+	return !!id && !!(await templateOf(catalog, id));
 };
 
 const withDescendants = (item: Item): Item[] =>
@@ -36,9 +36,9 @@ export const assertTemplatesMovable = async (
 	for (const moved of withDescendants(item)) {
 		const id = moved.props.template;
 		if (!id) continue;
-		if (templateOf(source, id)) throw catalogTemplateError(moved, item);
+		if (await templateOf(source, id)) throw catalogTemplateError(moved, item);
 
-		const shadowing = target && templateOf(target, id);
+		const shadowing = target && (await templateOf(target, id));
 		if (!shadowing) continue;
 		// A missing template (a dangling id, or shared materials that did not load) has nothing to be replaced.
 		const shared = await ArticleProvider.resolve(source, "template", id);

@@ -644,3 +644,81 @@ fn an_article_both_sides_moved_keeps_every_side(sandbox: TempDir, #[with(&sandbo
 
 	Ok(())
 }
+
+#[rstest]
+fn stash_apply_with_incoming_rename_and_conflict(sandbox: TempDir, #[with(&sandbox)] mut repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+	fs::create_dir_all(path.join("dir"))?;
+	fs::write(path.join("dir/a.md"), "line1\nline2\nline3\nline4\n")?;
+	repo.add("dir/a.md")?;
+	repo.commit_debug()?;
+
+	fs::write(path.join("dir/a.md"), "mine\nline2\nline3\nline4\n")?;
+	repo.add("dir/a.md")?;
+	let oid = repo.stash(None)?.unwrap();
+
+	fs::remove_file(path.join("dir/a.md"))?;
+	fs::create_dir_all(path.join("sub/dir"))?;
+	fs::write(path.join("sub/dir/a.md"), "incoming\nline2\nline3\nline4\n")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	let MergeResult::Conflicts(conflicts) = repo.stash_apply(oid)? else {
+		panic!("conflict was expected")
+	};
+
+	assert_eq!(conflicts.len(), 1);
+	let conflict = &conflicts[0];
+	assert_eq!(conflict.base.as_ref().unwrap().path, PathBuf::from("dir/a.md"));
+	assert_eq!(conflict.mine.as_ref().unwrap().path, PathBuf::from("dir/a.md"));
+	assert_eq!(conflict.incoming.as_ref().unwrap().path, PathBuf::from("sub/dir/a.md"));
+	assert!(!path.join("dir/a.md").exists());
+	assert!(path.join("sub/dir/a.md").exists());
+
+	let index = repo.repo().index()?;
+	assert!(index.get_path(std::path::Path::new("dir/a.md"), 0).is_none());
+	assert!(index.get_path(std::path::Path::new("dir/a.md"), 1).is_none());
+	assert!(index.get_path(std::path::Path::new("dir/a.md"), 2).is_none());
+	assert!(index.get_path(std::path::Path::new("dir/a.md"), 3).is_none());
+
+	Ok(())
+}
+
+#[rstest]
+fn stash_apply_with_mine_rename_and_conflict(sandbox: TempDir, #[with(&sandbox)] mut repo: Repo<TestCreds>) -> Result {
+	let path = sandbox.path();
+	fs::create_dir_all(path.join("dir"))?;
+	fs::write(path.join("dir/a.md"), "line1\nline2\nline3\nline4\n")?;
+	repo.add("dir/a.md")?;
+	repo.commit_debug()?;
+
+	fs::remove_file(path.join("dir/a.md"))?;
+	fs::create_dir_all(path.join("sub/dir"))?;
+	fs::write(path.join("sub/dir/a.md"), "mine\nline2\nline3\nline4\n")?;
+	repo.add_all()?;
+	let oid = repo.stash(None)?.unwrap();
+
+	fs::write(path.join("dir/a.md"), "incoming\nline2\nline3\nline4\n")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+
+	let MergeResult::Conflicts(conflicts) = repo.stash_apply(oid)? else {
+		panic!("conflict was expected")
+	};
+
+	assert_eq!(conflicts.len(), 1);
+	let conflict = &conflicts[0];
+	assert_eq!(conflict.base.as_ref().unwrap().path, PathBuf::from("dir/a.md"));
+	assert_eq!(conflict.mine.as_ref().unwrap().path, PathBuf::from("sub/dir/a.md"));
+	assert_eq!(conflict.incoming.as_ref().unwrap().path, PathBuf::from("dir/a.md"));
+	assert!(!path.join("dir/a.md").exists());
+	assert!(path.join("sub/dir/a.md").exists());
+
+	let index = repo.repo().index()?;
+	assert!(index.get_path(std::path::Path::new("dir/a.md"), 0).is_none());
+	assert!(index.get_path(std::path::Path::new("dir/a.md"), 1).is_none());
+	assert!(index.get_path(std::path::Path::new("dir/a.md"), 2).is_none());
+	assert!(index.get_path(std::path::Path::new("dir/a.md"), 3).is_none());
+
+	Ok(())
+}

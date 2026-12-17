@@ -1,3 +1,4 @@
+jest.mock("../../core/agentMode", () => ({ getAgentMode: () => "full" }));
 jest.mock("../utils/attachmentResource", () => ({ saveAttachmentAsResource: jest.fn(async () => "docs/shot.png") }));
 
 import { LinkAdapter } from "../parser/adapters/linkAdapter";

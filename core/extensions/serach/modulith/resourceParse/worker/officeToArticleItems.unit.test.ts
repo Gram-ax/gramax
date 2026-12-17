@@ -2,6 +2,7 @@ import * as xlsx from "@e965/xlsx";
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import {
+	documentToArticleItems,
 	MAX_INDEXED_SPREADSHEET_ROWS,
 	presentationToArticleItems,
 	spreadsheetToArticleItems,
@@ -33,8 +34,46 @@ describe("spreadsheet text for search", () => {
 		expect(texts(items).join("\n")).not.toContain("hiddensheetmarker");
 	});
 
-	test("does not read a workbook whose XML unpacks above the limit, however small the file", async () => {
-		expect(await spreadsheetToArticleItems("a" as never, "huge.xlsx", sample("huge.xlsx"))).toBeUndefined();
+	test("reads only the parts the workbook refers to, not a 30 MB entry beside them", async () => {
+		const items = await spreadsheetToArticleItems("a" as never, "huge.xlsx", sample("huge.xlsx"), 1024 * 1024);
+
+		expect(texts(items)).toContain("Золотая | 99 ₽ | creditmarker");
+	});
+
+	test("reads a sheet row by row, however far above the memory limit it unpacks", async () => {
+		const book = xlsx.utils.book_new();
+		const rows = Array.from({ length: MAX_INDEXED_SPREADSHEET_ROWS }, (_, i) => [i, i * 2, i * 3, i * 4, i * 5]);
+		xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet(rows), "Числа");
+		const data = new Uint8Array(xlsx.write(book, { type: "array", bookType: "xlsx" }));
+
+		const items = texts(await spreadsheetToArticleItems("a" as never, "numbers.xlsx", data, 64 * 1024));
+
+		expect(items.at(-1)).toBe(
+			`${MAX_INDEXED_SPREADSHEET_ROWS - 1} | ${(MAX_INDEXED_SPREADSHEET_ROWS - 1) * 2} | ${(MAX_INDEXED_SPREADSHEET_ROWS - 1) * 3} | ${(MAX_INDEXED_SPREADSHEET_ROWS - 1) * 4} | ${(MAX_INDEXED_SPREADSHEET_ROWS - 1) * 5}`,
+		);
+	});
+
+	test("leaves a workbook whose shared strings take more memory than the limit to its name", async () => {
+		const book = xlsx.utils.book_new();
+		const rows = Array.from({ length: 1000 }, (_, i) => [`строка ${i}`]);
+		xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet(rows), "Текст");
+		const data = new Uint8Array(xlsx.write(book, { type: "array", bookType: "xlsx", bookSST: true }));
+
+		expect(await spreadsheetToArticleItems("a" as never, "strings.xlsx", data, 1024)).toBeUndefined();
+		expect(texts(await spreadsheetToArticleItems("a" as never, "strings.xlsx", data))).toContain("строка 999");
+	});
+
+	test("reads the same text where the webview cannot unpack a stream", async () => {
+		const streamed = texts(await spreadsheetToArticleItems("a" as never, "tarify.xlsx", sample("tarify.xlsx")));
+		const native = globalThis.DecompressionStream;
+		try {
+			Reflect.deleteProperty(globalThis, "DecompressionStream");
+			expect(texts(await spreadsheetToArticleItems("a" as never, "tarify.xlsx", sample("tarify.xlsx")))).toEqual(
+				streamed,
+			);
+		} finally {
+			globalThis.DecompressionStream = native;
+		}
 	});
 
 	test("indexes no more rows than the limit, across all sheets", async () => {
@@ -81,6 +120,28 @@ describe("spreadsheet text for search", () => {
 		const items = await spreadsheetToArticleItems("a" as never, name, sample(name));
 
 		expect(texts(items)).toEqual([name, sheet, marker]);
+	});
+});
+
+describe("document text for search", () => {
+	test("indexes paragraphs under their headings, table cells and runs split by a tab or a line break", async () => {
+		const items = await documentToArticleItems("a" as never, "otchet.docx", sample("otchet.docx"));
+
+		expect(items.entries.map(({ text, isTitle }) => [text, isTitle])).toEqual([
+			["otchet.docx", true],
+			["Раздел", true],
+			["Текст абзаца", false],
+			["Подраздел", true],
+			["ячейка1", false],
+			["ячейка2", false],
+			["до после строка", false],
+		]);
+	});
+
+	test("does not take a file that is not a zip archive for a document", async () => {
+		await expect(
+			documentToArticleItems("a" as never, "fake.docx", new TextEncoder().encode("not a document")),
+		).rejects.toThrow();
 	});
 });
 

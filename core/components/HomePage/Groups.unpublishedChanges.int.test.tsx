@@ -1,14 +1,18 @@
 import type { HomePageBreadcrumb, Section } from "@core/SitePresenter/SitePresenter";
+import FetchService from "@core-ui/ApiServices/FetchService";
+import FavoriteCatalogLinkService from "@ext/article/Favorite/components/FavoriteCatalogLinkService";
+import FavoriteService from "@ext/article/Favorite/components/FavoriteService";
+import FavoriteProvider from "@ext/article/Favorite/logic/FavoriteProvider";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { WorkspaceView } from "@ext/workspace/WorkspaceConfig";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@ui-kit/Tooltip";
-import { createElement } from "react";
 import Style from "./Cards/model/Style";
 import Groups from "./Groups";
+import { HomeLayoutEditBarSlotContext } from "./HomeLayoutEditBarSlot";
+import { preloadHomeEditors } from "./sections/lazyEditors";
 import { useHomepageLayoutStore } from "./store/homepageLayoutStore";
 
-let mockFavoriteCatalogLinks: CatalogLink[] = [];
 let mockSyncCounts: Record<
 	string,
 	{ changed: number; push: number; pull: number; hasChanges: boolean; unlisted?: boolean }
@@ -21,14 +25,9 @@ jest.mock("@components/HomePage/Card", () => ({
 		require("react").createElement("article", { "data-testid": "catalog-card" }, name),
 }));
 
-jest.mock("@ext/article/Favorite/components/FavoriteCatalogLinkService", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest's ESM interop flag has this fixed name.
-	__esModule: true,
-	default: {
-		get value() {
-			return mockFavoriteCatalogLinks;
-		},
-	},
+jest.mock("./dnd/sensors", () => ({
+	...jest.requireActual("./dnd/sensors"),
+	cardDropAnimation: null,
 }));
 
 jest.mock("@core-ui/ContextServices/SyncCount/useSyncCount", () => ({
@@ -134,6 +133,8 @@ const uncategorizedOnlyRootSection = (): Section => ({
 	catalogLinks: [catalogLink("changed"), catalogLink("remote-only"), catalogLink("uncategorized")],
 });
 
+const InitFavorites = FavoriteService.Init.bind(FavoriteService);
+
 const renderGroups = ({
 	editMode = false,
 	breadcrumb = [],
@@ -148,20 +149,27 @@ const renderGroups = ({
 		useHomepageLayoutStore.getState().beginEdit("global");
 	}
 
-	return render(
-		createElement(
-			TooltipProvider,
-			null,
-			createElement(Groups, {
-				hasPersonalOverride: false,
-				rootSections: { global: section, personal: section },
-				views: {
-					global: { section, breadcrumb, group: undefined },
-					personal: { section, breadcrumb, group: undefined },
-				},
-			}),
-		),
+	const slot = document.createElement("div");
+	const result = render(
+		<TooltipProvider>
+			<HomeLayoutEditBarSlotContext.Provider value={{ slot, setSlot: () => {} }}>
+				<InitFavorites>
+					<FavoriteCatalogLinkService.Init value={["changed", "favorite", "remote-only"].map(catalogLink)}>
+						<Groups
+							hasPersonalOverride={false}
+							rootSections={{ global: section, personal: section }}
+							views={{
+								global: { section, breadcrumb, group: undefined },
+								personal: { section, breadcrumb, group: undefined },
+							}}
+						/>
+					</FavoriteCatalogLinkService.Init>
+				</InitFavorites>
+			</HomeLayoutEditBarSlotContext.Provider>
+		</TooltipProvider>,
 	);
+	result.container.append(slot);
+	return result;
 };
 
 const groupWithTitle = (title: string) => screen.getByText(title).closest(".flex.flex-col.gap-6") as HTMLElement;
@@ -171,9 +179,11 @@ const cardNamesIn = (root: HTMLElement) =>
 		.map((node) => node.textContent);
 
 const initialState = useHomepageLayoutStore.getState();
+const favoriteProvider = new FavoriteProvider("/workspace");
 
 beforeEach(() => {
-	mockFavoriteCatalogLinks = [catalogLink("favorite")];
+	favoriteProvider.setFavoriteCatalogNames(["favorite"]);
+	jest.clearAllMocks();
 	mockSyncCounts = {
 		changed: syncCount({ changed: 1, hasChanges: true }),
 		favorite: syncCount({ push: 1, hasChanges: true }),
@@ -205,13 +215,133 @@ describe("home page generated groups integration", () => {
 		expect(cardNamesIn(groupWithTitle("Docs"))).toEqual(["changed", "favorite", "remote-only"]);
 	});
 
-	test("keeps favorites immutable in homepage edit mode", async () => {
+	test("omits section actions for favorites in homepage edit mode", async () => {
+		await preloadHomeEditors();
 		renderGroups({ editMode: true });
 
 		// edit actions arrive with the lazily loaded dnd layer
 		await waitFor(() => expect(within(groupWithTitle("Docs")).getByLabelText("More actions")).toBeTruthy());
 
 		expect(within(groupWithTitle("Favorites")).queryByLabelText("More actions")).toBeNull();
+	});
+
+	test("sorts favorites within their grid and saves the order locally", async () => {
+		favoriteProvider.setFavoriteCatalogNames(["favorite", "unavailable", "changed"]);
+		await preloadHomeEditors();
+		const { unmount } = renderGroups({ editMode: true });
+
+		const group = groupWithTitle("Favorites");
+		expect(cardNamesIn(group)).toEqual(["favorite", "changed"]);
+		const [first, second] = within(group).getAllByRole("button");
+		const grid = first.parentElement!;
+		const rect = (left: number, width: number, top = 0) =>
+			({ x: left, y: top, left, top, right: left + width, bottom: top + 100, width, height: 100 }) as DOMRect;
+		first.getBoundingClientRect = () => rect(0, 100);
+		second.getBoundingClientRect = () => rect(110, 100);
+		grid.getBoundingClientRect = () => rect(0, 220);
+		group.parentElement!.nextElementSibling!.getBoundingClientRect = () => rect(0, 220, 140);
+		const pointer = (node: HTMLElement | Document, type: string, x: number, y: number) => {
+			const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+			Object.defineProperty(event, "isPrimary", { value: true });
+			fireEvent(node, event);
+		};
+		const startDrag = () => {
+			pointer(first, "pointerdown", 50, 50);
+			pointer(document, "pointermove", 70, 50);
+			pointer(document, "pointermove", 160, 50);
+		};
+
+		startDrag();
+		expect(group.querySelector(".cursor-not-allowed")).toBeNull();
+		pointer(document, "pointermove", 160, 101);
+		expect(group.querySelector(".cursor-not-allowed")).toBeNull();
+		pointer(document, "pointermove", 160, 139);
+		expect(group.querySelector(".cursor-not-allowed")).toBeNull();
+		pointer(document, "pointerup", 160, 139);
+		expect(cardNamesIn(grid)).toEqual(["favorite", "changed"]);
+
+		startDrag();
+		pointer(document, "pointermove", 160, 140);
+		expect(group.querySelector(".cursor-not-allowed")).not.toBeNull();
+		pointer(document, "pointermove", 160, 139);
+		expect(group.querySelector(".cursor-not-allowed")).toBeNull();
+		pointer(document, "pointermove", 160, 140);
+		pointer(document, "pointerup", 160, 140);
+		expect(group.querySelector(".cursor-not-allowed")).toBeNull();
+		expect(cardNamesIn(grid)).toEqual(["favorite", "changed"]);
+		startDrag();
+		pointer(document, "pointermove", 160, 150);
+		pointer(document, "pointermove", 160, 50);
+		expect(group.querySelector(".cursor-not-allowed")).toBeNull();
+		pointer(document, "pointerup", 160, 50);
+		expect(cardNamesIn(grid)).toEqual(["changed", "favorite"]);
+		expect(favoriteProvider.getFavoriteCatalogNames()).toEqual(["favorite", "unavailable", "changed"]);
+
+		act(() => useHomepageLayoutStore.getState().undo());
+		expect(cardNamesIn(grid)).toEqual(["favorite", "changed"]);
+		act(() => useHomepageLayoutStore.getState().redo());
+		expect(cardNamesIn(grid)).toEqual(["changed", "favorite"]);
+
+		// The pointer sensor briefly suppresses clicks after releasing a dragged card.
+		await act(async () => {
+			await new Promise<void>((resolve) => setTimeout(resolve, 60));
+		});
+		fireEvent.click(screen.getByRole("button", { name: "save" }));
+		expect(favoriteProvider.getFavoriteCatalogNames()).toEqual(["changed", "unavailable", "favorite"]);
+		expect(FetchService.fetch).not.toHaveBeenCalled();
+		unmount();
+		renderGroups();
+		expect(cardNamesIn(groupWithTitle("Favorites"))).toEqual(["changed", "favorite"]);
+	});
+
+	test("blocks layout shortcuts and drag activation until a failed save finishes", async () => {
+		favoriteProvider.setFavoriteCatalogNames(["favorite", "changed"]);
+		let finishSave: () => void = () => {
+			throw new Error("Save did not start");
+		};
+		jest.mocked(FetchService.fetch).mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishSave = () => resolve({ ok: false } as never);
+				}),
+		);
+		await preloadHomeEditors();
+		renderGroups({ editMode: true });
+
+		const getState = useHomepageLayoutStore.getState;
+		act(() => {
+			getState().setGroupTitle("docs", "Updated Docs");
+			getState().setFavoriteOrder(["changed", "favorite"], ["favorite", "changed"]);
+			getState().setGroupTitle(getState().views.global.sections[0].id, "Another title");
+			getState().undo();
+		});
+		const draft = getState().views.global;
+		expect(getState().canUndo()).toBe(true);
+		expect(getState().canRedo()).toBe(true);
+		expect(cardNamesIn(groupWithTitle("Favorites"))).toEqual(["changed", "favorite"]);
+
+		const favorite = within(groupWithTitle("Favorites")).getAllByRole("button")[0];
+		const sectionHandle = await screen.findByRole("button", { name: "drag-to-reorder-section" });
+		const startKeyDrag = (card: HTMLElement) => fireEvent.keyDown(card, { key: " ", code: "Space" });
+
+		fireEvent.click(screen.getByRole("button", { name: "save" }));
+		expect(FetchService.fetch).toHaveBeenCalledTimes(1);
+		fireEvent.keyDown(document.body, { key: "z", code: "KeyZ", ctrlKey: true });
+		expect(getState().views.global).toBe(draft);
+		fireEvent.keyDown(document.body, { key: "y", code: "KeyY", ctrlKey: true });
+		expect(getState().views.global).toBe(draft);
+		expect(startKeyDrag(favorite)).toBe(true);
+		expect(startKeyDrag(sectionHandle)).toBe(true);
+
+		await act(async () => finishSave());
+		fireEvent.keyDown(document.body, { key: "z", code: "KeyZ", ctrlKey: true });
+		expect(cardNamesIn(groupWithTitle("Favorites"))).toEqual(["favorite", "changed"]);
+		fireEvent.keyDown(document.body, { key: "y", code: "KeyY", ctrlKey: true });
+		expect(getState().views.global).toBe(draft);
+		expect(startKeyDrag(favorite)).toBe(false);
+		expect(favorite.getAttribute("aria-pressed")).toBe("true");
+		await new Promise<void>((resolve) => setTimeout(resolve, 0));
+		fireEvent.keyDown(document, { key: "Escape", code: "Escape" });
 	});
 
 	test("separates uncategorized catalogs from favorites", async () => {
@@ -223,7 +353,7 @@ describe("home page generated groups integration", () => {
 	});
 
 	test("shows no uncategorized divider when the catalogs have nothing above them", async () => {
-		mockFavoriteCatalogLinks = [];
+		favoriteProvider.setFavoriteCatalogNames([]);
 		renderGroups({ section: uncategorizedOnlyRootSection() });
 
 		await waitFor(() => expect(screen.getAllByTestId("catalog-card")).toHaveLength(3));
@@ -232,6 +362,7 @@ describe("home page generated groups integration", () => {
 	});
 
 	test("hides the generated groups while a folder is previewed in place", async () => {
+		await preloadHomeEditors();
 		renderGroups({ editMode: true, section: rootSectionWithFolder() });
 
 		// in edit mode a folder opens in place, without a route change, once the dnd layer has loaded

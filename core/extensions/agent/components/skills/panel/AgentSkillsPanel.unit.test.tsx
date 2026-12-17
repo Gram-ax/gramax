@@ -29,9 +29,13 @@ const workspaceSkills: ToolsTreeNode[] = [
 
 const slots: HTMLElement[] = [];
 
-type Stand = { state?: WorkspaceToolsState; inWorkspace?: ToolsTreeNode[] };
+type Stand = { state?: WorkspaceToolsState; inWorkspace?: ToolsTreeNode[]; workspaceOnly?: boolean };
 
-const openSkillsPanel = async ({ state = enabledTools(), inWorkspace = workspaceSkills }: Stand = {}) => {
+const openSkillsPanel = async ({
+	state = enabledTools(),
+	inWorkspace = workspaceSkills,
+	workspaceOnly = false,
+}: Stand = {}) => {
 	const server = serve({
 		...toolsRoutes({
 			state,
@@ -56,11 +60,11 @@ const openSkillsPanel = async ({ state = enabledTools(), inWorkspace = workspace
 
 	render(
 		<AppStand>
-			<AgentSkillsPanel />
+			<AgentSkillsPanel workspaceOnly={workspaceOnly} />
 		</AppStand>,
 	);
 	await toolsStateLoaded(server);
-	await screen.findByText("Release note");
+	if (!workspaceOnly) await screen.findByText("Release note");
 
 	return server;
 };
@@ -172,6 +176,32 @@ describe("the skills panel in a workspace with shared materials", () => {
 		expect(empty.textContent).toContain(
 			"Add skills to the shared materials, and they appear in every catalog of the workspace",
 		);
+	});
+});
+
+describe("the skills panel on the home page (workspace-only)", () => {
+	test("shows only workspace skills without the scope switcher, create button, or catalog skill requests", async () => {
+		const server = await openSkillsPanel({ workspaceOnly: true });
+
+		expect(await screen.findByTestId("workspace-tools-tree")).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Company style" })).toBeTruthy();
+		expect(screen.getByText("Use it when you write documentation.")).toBeTruthy();
+		expect(screen.queryByTestId("panel-scope-catalog")).toBeNull();
+		expect(screen.queryByTestId("panel-scope-workspace")).toBeNull();
+		expect(screen.queryByTestId("create-agent-skill")).toBeNull();
+		expect(screen.queryByText("Release note")).toBeNull();
+		expect(server.to("/api/article/provider/getItemList")).toEqual([]);
+	});
+
+	test("opens a workspace skill in the shared materials catalog", async () => {
+		const server = await openSkillsPanel({ workspaceOnly: true });
+
+		fireEvent.click(await screen.findByTestId("workspace-tools-node-company-style"));
+
+		await waitFor(() => expect(mockPushPath).toHaveBeenCalledWith("/workspace-tools/skills/company-style"));
+		expect(server.to("/api/workspaceTools/getLink").map((request) => request.query)).toEqual([
+			{ type: "skill", id: "company-style" },
+		]);
 	});
 });
 

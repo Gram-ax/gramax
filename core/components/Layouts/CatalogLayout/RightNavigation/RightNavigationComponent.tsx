@@ -3,6 +3,7 @@ import RightNavigation from "@components/Layouts/CatalogLayout/RightNavigation/R
 import { RightNavigationBottom } from "@components/Layouts/CatalogLayout/RightNavigation/RightNavigationBottom";
 import RightNavigationLayout from "@components/Layouts/CatalogLayout/RightNavigation/RightNavigationLayout";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import { ReaderCommentsLinkProvider } from "@ext/enterprise/feedback/components/ReaderCommentsLinkProvider";
 import { EXPANDED_RIGHT_NAVIGATION_CONTENT_CLASS_NAME } from "./constants";
 
 const RightNavigationComponent = () => {
@@ -10,7 +11,7 @@ const RightNavigationComponent = () => {
 	if (catalogNotFound) return <RightNavigationTop />;
 
 	return (
-		<>
+		<ReaderCommentsLinkProvider>
 			<RightNavigationTop />
 			{/* The underlay turns pointer events on for its direct children: a box here would cover the article scrollbar. */}
 			<div className={EXPANDED_RIGHT_NAVIGATION_CONTENT_CLASS_NAME}>
@@ -21,7 +22,7 @@ const RightNavigationComponent = () => {
 				</RightNavigationLayout>
 			</div>
 			<RightNavigationBottom />
-		</>
+		</ReaderCommentsLinkProvider>
 	);
 };
 

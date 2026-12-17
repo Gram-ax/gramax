@@ -12,10 +12,14 @@ import { TextSelection } from "@tiptap/pm/state";
 import { EditorContent } from "@tiptap/react";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 
-jest.mock("@components/Atoms/Icon", () => ({
+jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: () => null,
+	default: { value: { conf: { isReadOnly: false } } },
+}));
+jest.mock("@ui-kit/Icon", () => ({
+	...jest.requireActual("@ui-kit/Icon"),
+	Icon: () => null,
 }));
 
 const Paragraph = Node.create({

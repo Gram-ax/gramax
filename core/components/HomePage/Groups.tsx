@@ -5,6 +5,8 @@ import FetchService from "@core-ui/ApiServices/FetchService";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { cn } from "@core-ui/utils/cn";
 import { refreshPage } from "@core-ui/utils/initGlobalFuncs";
+import FavoriteService from "@ext/article/Favorite/components/FavoriteService";
+import FavoriteProvider from "@ext/article/Favorite/logic/FavoriteProvider";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import {
 	type Dispatch,
@@ -26,10 +28,16 @@ import { useHomeLayoutBackend } from "./hooks/useHomeLayoutBackend";
 import { requestHomeReveal } from "./scroll/homeScrollMemory";
 import { requestWidgetReveal, scrollHomeToWidget } from "./scroll/scrollHomeToWidget";
 import { HomeScrollContext, useHomeScrollPosition } from "./scroll/useHomeScroll";
+import { applyFavoriteOrder } from "./sections/favoriteOrder";
 import { SectionsDnd, useHomeEditorsLoaded } from "./sections/lazyEditors";
 import SectionGroups from "./sections/SectionGroups";
 import { useGeneratedGroups } from "./sections/useGeneratedGroups";
-import { selectHomeSections, useHomepageLayoutStore } from "./store/homepageLayoutStore";
+import {
+	selectHomeFavoriteOrder,
+	selectHomeLayoutSaving,
+	selectHomeSections,
+	useHomepageLayoutStore,
+} from "./store/homepageLayoutStore";
 import { useHomepageLayoutShortcuts } from "./useHomepageLayoutShortcuts";
 import homeFolderBack from "./utils/homeFolderBack";
 import { buildLinkIndex, sectionToFolder } from "./utils/homeLayoutBuilders";
@@ -213,10 +221,12 @@ const FolderView = ({ section, setIsAnyCardLoading, editMode, breadcrumb }: View
 const Groups = (props: GroupsProps) => {
 	const { className, hasPersonalOverride, rootSections, views } = props;
 	const [isAnyCardLoading, setIsAnyCardLoading] = useState(false);
-	const [isSaving, setIsSaving] = useState(false);
+	const isSaving = useHomepageLayoutStore(selectHomeLayoutSaving);
 	const activeView = useHomepageLayoutStore((state) => state.activeView);
 	const init = useHomepageLayoutStore((state) => state.init);
 	const editScope = useHomepageLayoutStore((state) => state.editScope);
+	const beginSave = useHomepageLayoutStore((state) => state.beginSave);
+	const finishSave = useHomepageLayoutStore((state) => state.finishSave);
 	const commitEdit = useHomepageLayoutStore((state) => state.commitEdit);
 	const cancelEdit = useHomepageLayoutStore((state) => state.cancelEdit);
 	const deleteGroup = useHomepageLayoutStore((state) => state.deleteGroup);
@@ -224,6 +234,7 @@ const Groups = (props: GroupsProps) => {
 	const homeScroll = useContext(HomeScrollContext);
 	const addGroup = useHomepageLayoutStore((state) => state.addGroup);
 	const hasUnsavedChanges = useHomepageLayoutStore((state) => state.hasUnsavedChanges());
+	const hasUnsavedLayoutChanges = useHomepageLayoutStore((state) => state.hasUnsavedLayoutChanges());
 	const setHomeHref = useHomepageLayoutStore((state) => state.setHomeHref);
 	const sections = useHomepageLayoutStore(selectHomeSections);
 	const editMode = editScope !== null;
@@ -249,7 +260,7 @@ const Groups = (props: GroupsProps) => {
 		);
 	}, [hasPersonalOverride, init, rootSections, views, workspacePath]);
 
-	useHomepageLayoutShortcuts(editMode);
+	useHomepageLayoutShortcuts(editMode && !isSaving);
 
 	const emptySectionKeys = isMainPage
 		? sections
@@ -270,13 +281,19 @@ const Groups = (props: GroupsProps) => {
 	};
 
 	const handleSave = useCallback(async () => {
-		const session = useHomepageLayoutStore.getState().editSession;
-		if (!session || isSaving) return;
-		setIsSaving(true);
+		const session = beginSave();
+		if (!session) return;
 		try {
 			const state = useHomepageLayoutStore.getState();
 			if (state.editSession !== session || !state.editScope) return;
-			if (!state.hasUnsavedChanges()) {
+			const saveFavorites = () => {
+				const favoriteOrder = selectHomeFavoriteOrder(state);
+				if (!workspacePath || !favoriteOrder) return;
+				const savedOrder = new FavoriteProvider(workspacePath).getFavoriteCatalogNames();
+				FavoriteService.setCatalogs(applyFavoriteOrder(savedOrder, favoriteOrder));
+			};
+			if (!state.hasUnsavedLayoutChanges()) {
+				saveFavorites();
 				commitEdit();
 				return;
 			}
@@ -301,19 +318,31 @@ const Groups = (props: GroupsProps) => {
 			);
 			if (!response.ok) return;
 			if (useHomepageLayoutStore.getState().editSession !== session) return;
+			saveFavorites();
 			for (const key of emptySectionKeys) deleteGroup(key);
 			commitEdit();
 			// GES Cloud gives saved widgets new content versions; the editor must not keep the old ones.
 			if (state.editScope === "global" || isCloudWorkspace) await refreshPage();
 		} finally {
-			setIsSaving(false);
+			finishSave(session);
 		}
-	}, [isSaving, commitEdit, homeScroll, selectWidget, isMainPage, saveUrl, deleteGroup, isCloudWorkspace]);
+	}, [
+		beginSave,
+		finishSave,
+		commitEdit,
+		homeScroll,
+		selectWidget,
+		isMainPage,
+		saveUrl,
+		deleteGroup,
+		isCloudWorkspace,
+		workspacePath,
+	]);
 
 	const handleSaveOnExit = useCallback(async () => {
-		if (emptySectionKeys.length && !(await confirmSaveEmptySections())) return;
+		if (hasUnsavedLayoutChanges && emptySectionKeys.length && !(await confirmSaveEmptySections())) return;
 		await handleSave();
-	}, [emptySectionKeys.length, handleSave]);
+	}, [emptySectionKeys.length, handleSave, hasUnsavedLayoutChanges]);
 
 	return (
 		<div className={cn("flex-1", className)} style={isAnyCardLoading || isSaving ? { pointerEvents: "none" } : {}}>
@@ -336,7 +365,7 @@ const Groups = (props: GroupsProps) => {
 				onSave={handleSave}
 				onSaveOnExit={handleSaveOnExit}
 				saveConfirmation={
-					hasUnsavedChanges && emptySectionKeys.length ? emptySectionsConfirmation() : undefined
+					hasUnsavedLayoutChanges && emptySectionKeys.length ? emptySectionsConfirmation() : undefined
 				}
 			/>
 		</div>

@@ -37,10 +37,12 @@ catalogTest.afterEach(async ({ sharedPage }) => {
 catalogTest("a Gantt view taller than the page is scaled into the page", async ({ sharedPage }) => {
 	await expect(sharedPage.getByTestId("article-editor").getByText("10/5 – 10/9", { exact: true })).toBeVisible();
 
-	await sharedPage.getByTestId("catalog-actions").click();
-	await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
-	await sharedPage.getByRole("menuitem", { name: /Catalog to PDF/i }).click();
-	await sharedPage.getByRole("button", { name: /Open print dialog/i }).click();
+	await sharedPage.getByRole("button", { name: "Share", exact: true }).click();
+	const exportPopover = sharedPage.getByRole("dialog");
+	await exportPopover.getByRole("radio", { name: "Export", exact: true }).click();
+	await exportPopover.getByRole("tab", { name: "Catalog", exact: true }).click();
+	await exportPopover.getByRole("radio", { name: "PDF", exact: true }).click();
+	await sharedPage.getByRole("button", { name: /^Download PDF$/ }).click();
 	await expect(printPreview(sharedPage)).toBeVisible({ timeout: PRINT_PREVIEW });
 
 	const bar = printPreview(sharedPage).getByText("10/5 – 10/9", { exact: true });

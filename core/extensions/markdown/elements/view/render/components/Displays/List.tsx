@@ -1,5 +1,6 @@
 import useWatch from "@core-ui/hooks/useWatch";
 import { cn } from "@core-ui/utils/cn";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import renderGroup from "@ext/markdown/elements/view/render/components/Displays/Helpers/List/Group";
 import updateListData from "@ext/markdown/elements/view/render/logic/updateListData";
@@ -46,15 +47,17 @@ const List = ({ content, groupby, className, disabled, updateArticle, commentId,
 
 	return (
 		<BlockCommentView commentId={commentId}>
-			<div className="flex w-full h-full" data-focusable="true">
-				<ul className={cn("rounded-md", className)}>
-					{data.map((group: ViewRenderGroup) => (
-						<Fragment key={`${group.group?.[0]}-list-item`}>
-							{renderGroup({ group, catalogProperties, disabled, onSubmit, isPrint })}
-						</Fragment>
-					))}
-				</ul>
-			</div>
+			<BlockFrame asChild>
+				<div className="flex w-full h-full">
+					<ul className={cn("rounded-md", className)}>
+						{data.map((group: ViewRenderGroup) => (
+							<Fragment key={`${group.group?.[0]}-list-item`}>
+								{renderGroup({ group, catalogProperties, disabled, onSubmit, isPrint })}
+							</Fragment>
+						))}
+					</ul>
+				</div>
+			</BlockFrame>
 		</BlockCommentView>
 	);
 };

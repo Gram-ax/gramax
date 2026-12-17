@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import parseStorageUrl from "@core/utils/parseStorageUrl";
 import PageDataContext from "@core-ui/ContextServices/PageDataContext";
 import { useBusyCheck } from "@core-ui/hooks/useBusyCheck";
@@ -13,7 +12,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@ui-kit/Button";
 import { Retry } from "@ui-kit/ErrorState";
 import { Form, FormField, FormFieldSet, FormSectionHeaderButton, FormSectionTitle, FormStack } from "@ui-kit/Form";
-import { SecretInput, TextInput } from "@ui-kit/Input";
+import { Icon } from "@ui-kit/Icon";
+import { Input } from "@ui-kit/Input";
 import { Skeleton } from "@ui-kit/Skeleton";
 import { Tooltip, TooltipContent, TooltipLinkButton, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -153,9 +153,11 @@ const EditGitVerse = ({ onSubmit, data }: EditGitVerseProps) => {
 							<a href={GITVERSE_SETTINGS_TOKENS_URL} rel="noreferrer" target="_blank">
 								{`${t("create")} ${t("token")}`}
 							</a>
-							<Tooltip>
+							<Tooltip interactive>
 								<TooltipTrigger asChild>
-									<Icon code="info" />
+									<span className="inline-flex">
+										<Icon icon="info" size="em" />
+									</span>
 								</TooltipTrigger>
 								<TooltipContent>
 									<span
@@ -180,7 +182,8 @@ const EditGitVerse = ({ onSubmit, data }: EditGitVerseProps) => {
 					<FormFieldSet style={{ marginTop: 0 }}>
 						<FormField
 							control={({ field }) => (
-								<SecretInput
+								<Input
+									secret
 									{...field}
 									data-qa="qa-gitverse-token"
 									onChange={(value) => {
@@ -218,7 +221,7 @@ const EditGitVerse = ({ onSubmit, data }: EditGitVerseProps) => {
 								isLoading ? (
 									<Skeleton className="w-full" style={{ height: "36px" }} />
 								) : (
-									<TextInput
+									<Input
 										{...field}
 										placeholder={
 											isLoading
@@ -239,7 +242,7 @@ const EditGitVerse = ({ onSubmit, data }: EditGitVerseProps) => {
 								isLoading ? (
 									<Skeleton className="w-full" style={{ height: "36px" }} />
 								) : (
-									<TextInput
+									<Input
 										{...field}
 										placeholder={
 											isLoading

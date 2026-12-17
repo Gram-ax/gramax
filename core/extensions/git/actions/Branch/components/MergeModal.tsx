@@ -1,6 +1,4 @@
-import Icon from "@components/Atoms/Icon";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
-import styled from "@emotion/styled";
 import FormattedBranch from "@ext/git/actions/Branch/components/FormattedBranch";
 import type { MergeRequestOptions } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import t from "@ext/localization/locale/translate";
@@ -9,15 +7,10 @@ import { Button } from "@ui-kit/Button";
 import { CheckboxField } from "@ui-kit/Checkbox";
 import { Dialog, DialogBody, DialogContent } from "@ui-kit/Dialog";
 import { Form, FormFooter, FormHeader, FormStack } from "@ui-kit/Form";
+import { Icon } from "@ui-kit/Icon";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-
-const OptionsContainer = styled.div`
-	display: flex;
-	flex-direction: column;
-	gap: 0.5em;
-`;
 
 interface MergeModalProps {
 	sourceBranchRef: string;
@@ -53,7 +46,7 @@ const MergeModal = ({ sourceBranchRef, targetBranchRef, onSubmit, onClose, isLoa
 	});
 
 	const formSubmit = (e) => {
-		form.handleSubmit((data) => {
+		void form.handleSubmit((data) => {
 			onSubmit({
 				deleteAfterMerge: data.options.deleteAfterMerge,
 				squash: data.options.squash,
@@ -77,7 +70,7 @@ const MergeModal = ({ sourceBranchRef, targetBranchRef, onSubmit, onClose, isLoa
 									<span>{t("git.merge.branches")}</span>
 									<FormattedBranch name={sourceBranchRef} />
 									<span>
-										<Icon code="arrow-right" />
+										<Icon icon="arrow-right" size="em" />
 									</span>
 									<FormattedBranch name={targetBranchRef} />
 								</div>
@@ -87,7 +80,7 @@ const MergeModal = ({ sourceBranchRef, targetBranchRef, onSubmit, onClose, isLoa
 						/>
 						<DialogBody>
 							<FormStack>
-								<OptionsContainer>
+								<div className="flex flex-col gap-[0.5em]">
 									<CheckboxField
 										checked={form.watch("options.deleteAfterMerge")}
 										label={t("git.merge.delete-branch-after-merge")}
@@ -105,7 +98,7 @@ const MergeModal = ({ sourceBranchRef, targetBranchRef, onSubmit, onClose, isLoa
 											}
 										/>
 									</span>
-								</OptionsContainer>
+								</div>
 							</FormStack>
 						</DialogBody>
 						<FormFooter

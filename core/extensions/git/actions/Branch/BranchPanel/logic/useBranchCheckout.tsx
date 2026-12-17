@@ -36,13 +36,19 @@ export const useBranchCheckout = () => {
 	};
 
 	const checkoutBranch = useCallback(
-		async (branch: string, choiceOverride?: BranchCheckoutChoice) => {
+		async (
+			branch: string,
+			choiceOverride?: BranchCheckoutChoice,
+			target?: { catalogName: string; articlePath: string; currentBranch: string },
+		) => {
 			if (busy.current) return null;
 			busy.current = true;
 			try {
-				const response = await FetchService.fetch<ClientGitStatus[]>(
-					apiUrlCreator.getVersionControlStatuses(false),
-				);
+				const api = target
+					? apiUrlCreator.fromNewArticlePath(target.articlePath, target.catalogName)
+					: apiUrlCreator;
+				const fromBranch = target ? target.currentBranch : (BranchUpdaterService.branch?.name ?? "");
+				const response = await FetchService.fetch<ClientGitStatus[]>(api.getVersionControlStatuses(false));
 				if (!response.ok || !mounted.current) return null;
 				const localChanges = await response.json();
 				if (!mounted.current) return null;
@@ -57,7 +63,7 @@ export const useBranchCheckout = () => {
 				} else if (decision.needsConfirmation) {
 					const choice = await new Promise<BranchCheckoutChoice | null>((resolve) => {
 						resolveChoice.current = resolve;
-						setPending({ fromBranch: BranchUpdaterService.branch?.name ?? "", toBranch: branch });
+						setPending({ fromBranch, toBranch: branch });
 					});
 					if (!choice) return null;
 					decision = getBranchCheckoutDecision(localChanges, {
@@ -67,12 +73,12 @@ export const useBranchCheckout = () => {
 				}
 
 				if (decision.blocked) {
-					setBlockedBranch(BranchUpdaterService.branch?.name ?? "");
+					setBlockedBranch(fromBranch);
 					return null;
 				}
 				if (!mounted.current) return null;
 				return await FetchService.fetch<string>(
-					apiUrlCreator.getVersionControlCheckoutBranchUrl(branch, decision.mode === "transfer"),
+					api.getVersionControlCheckoutBranchUrl(branch, decision.mode === "transfer"),
 				);
 			} finally {
 				busy.current = false;

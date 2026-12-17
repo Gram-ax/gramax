@@ -17,8 +17,12 @@ import type OperationMirror from "@core/Operations/OperationMirror";
 import type OperationRegistry from "@core/Operations/OperationRegistry";
 import ConfluenceStorage from "@ext/confluence/core/logic/ConfluenceStorage";
 import type ConfluenceStorageData from "@ext/confluence/core/model/ConfluenceStorageData";
+import { copyStaticSite } from "@ext/enterprise-cloud/logic/StaticSiteCopy/copyStaticSite";
+import type { StaticSiteCopyStorageData } from "@ext/enterprise-cloud/types/StaticSiteCopy";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import { getGitErrorCode } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
 import isCancelledOperation from "@ext/git/core/GitCommands/errors/logic/isCancelledOperation";
+import isNetworkFailure from "@ext/git/core/GitCommands/errors/logic/isNetworkFailure";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { RemoteProgress } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import GitStorage, { type RunningClone } from "@ext/git/core/GitStorage/GitStorage";
@@ -26,7 +30,7 @@ import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
 import type BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import t from "@ext/localization/locale/translate";
-import { Level, traced } from "@ext/loggers/opentelemetry";
+import { Level, span, traced } from "@ext/loggers/opentelemetry";
 import NotionStorage from "@ext/notion/logic/NotionStorage";
 import type NotionStorageData from "@ext/notion/model/NotionStorageData";
 import cloneSubject from "@ext/storage/logic/cloneSubject";
@@ -70,9 +74,15 @@ type CloneOperation = OperationHandle<RemoteProgress>;
 
 export const CLONE_KINDS: CloneKind[] = ["clone", "recover"];
 
+/** How a clone the network dropped is retried: `retries` times after the first attempt, `delayMs` before each. */
+export type CloneRetry = { retries: number; delayMs: number };
+
+const CLONE_RETRY: CloneRetry = { retries: 3, delayMs: 3000 };
+
 const REMOTE_SILENCE_CHECK_MS = 3000;
 const REMOTE_SILENCE_LIMIT_MS = 6000;
 const NO_PROGRESS: RemoteProgress = { type: "download-no-progress", data: {} };
+const WAITING_SERVER: RemoteProgress = { type: "waiting-server", data: {} };
 
 const remoteSilence = {
 	ms: REMOTE_SILENCE_CHECK_MS,
@@ -82,14 +92,34 @@ const remoteSilence = {
 		}),
 };
 
-/** From here the operation can be cancelled: `cancel` stops the git call that works for it. */
-const cancelThrough = (operation: CloneOperation, cancel: () => Promise<unknown>): void => {
+/**
+ * From here the operation can be cancelled: `cancel` stops the git call that works for it. The returned function
+ * detaches `cancel` once that call has ended, so a cancel later on does not reach a call that is gone.
+ */
+const cancelThrough = (operation: CloneOperation, cancel: () => Promise<unknown>): (() => void) => {
 	operation.setCancellable(true);
-	operation.signal.addEventListener("abort", () => {
+	const onAbort = () => {
 		// `traced` records a failed cancel; the request that asked for it has been answered already.
 		void traced("clone-cancel", { level: Level.Internal }, cancel).catch(() => undefined);
-	});
+	};
+	operation.signal.addEventListener("abort", onAbort);
+	return () => operation.signal.removeEventListener("abort", onAbort);
 };
+
+/** `true` once `ms` have passed, `false` as soon as the signal aborts. */
+const waitUnlessAborted = (ms: number, signal: AbortSignal): Promise<boolean> =>
+	new Promise((resolve) => {
+		if (signal.aborted) return resolve(false);
+		const onAbort = () => {
+			clearTimeout(timer);
+			resolve(false);
+		};
+		const timer = setTimeout(() => {
+			signal.removeEventListener("abort", onAbort);
+			resolve(true);
+		}, ms);
+		signal.addEventListener("abort", onAbort, { once: true });
+	});
 
 /** Once the user cancelled, whatever the git call then fails with is that cancel, and ends the way a cancel does. */
 const cancelledIfAborted =
@@ -114,6 +144,7 @@ export default class StorageProvider {
 	constructor(
 		private readonly _operations: OperationRegistry,
 		private readonly _mirror: OperationMirror | null,
+		private readonly _retry: CloneRetry = CLONE_RETRY,
 	) {}
 
 	async getStorageByPath(path: Path, fp: FileProvider, config: AppConfig): Promise<Storage> {
@@ -144,7 +175,7 @@ export default class StorageProvider {
 				if (!(await hasContent(fs.fp, opts.out))) removableOut = opts.out;
 				const result = await this._takeSlot(() => {
 					operation.setStatus("running");
-					return this._cloneStorageBasedOnType(fs, operation, opts);
+					return this._cloneRetryingNetwork(fs, operation, opts, removableOut);
 				});
 				const isCancelled = result?.isCancelledByUser ?? false;
 				const isCancelledByCallback = await opts.onFinish?.(opts.out, isCancelled);
@@ -328,6 +359,44 @@ export default class StorageProvider {
 		});
 	}
 
+	/** The slot stays taken through the pause: the clones queued behind it would reach for the same network. */
+	private _cloneRetryingNetwork(
+		fs: FileStructure,
+		operation: CloneOperation,
+		opts: CloneOptions,
+		removableOut: Path | null,
+	): Promise<StorageCloneResult> {
+		const { retries, delayMs } = this._retry;
+		return traced(
+			"clone",
+			{ level: Level.Important, args: [{ out: opts.out.value, retries, delayMs }] },
+			async () => {
+				// Taken before the first await: the browser's context manager does not follow native async/await.
+				const cloneSpan = span();
+				for (let retriesLeft = retries; ; retriesLeft--) {
+					const retry = retries - retriesLeft + 1;
+					try {
+						return await this._cloneStorageBasedOnType(fs, operation, opts);
+					} catch (e) {
+						if (!isNetworkFailure(e)) throw e;
+						const errorCode = getGitErrorCode(e);
+						if (!retriesLeft) {
+							cloneSpan?.addEvent("retries-ran-out", { retries, errorCode });
+							throw e;
+						}
+						cloneSpan?.addEvent("retry", { retry, retries, delayMs, errorCode });
+						operation.report(WAITING_SERVER);
+						await this._removeLeftover(fs, removableOut);
+						if (!(await waitUnlessAborted(delayMs, operation.signal))) {
+							cloneSpan?.addEvent("retry-cancelled", { retry });
+							return { isCancelledByUser: true };
+						}
+					}
+				}
+			},
+		);
+	}
+
 	private async _cloneStorageBasedOnType(
 		fs: FileStructure,
 		operation: CloneOperation,
@@ -344,6 +413,7 @@ export default class StorageProvider {
 		if (sourceType === SourceType.confluenceCloud || sourceType === SourceType.confluenceServer)
 			return await this._cloneConfluenceStorage(fs, opts);
 		if (sourceType === SourceType.notion) return await this._cloneNotionStorage(fs, opts);
+		if (sourceType === SourceType.gesCloudSite) return await this._copyStaticSite(fs, operation, opts);
 	}
 
 	private async _cloneGitStorage(
@@ -355,7 +425,7 @@ export default class StorageProvider {
 
 		const absoluteOut = fs.fp.default().rootPath.join(out);
 		const cancelToken = XxHash.hasher().hash(absoluteOut).finalize();
-		cancelThrough(operation, () => GitStorage.cancel(cancelToken, fs, out));
+		const detachCancel = cancelThrough(operation, () => GitStorage.cancel(cancelToken, fs, out));
 
 		try {
 			await GitStorage.clone({
@@ -371,8 +441,11 @@ export default class StorageProvider {
 				onProgress: operation.report,
 			});
 		} catch (e) {
-			if (isCancelledOperation(e)) return { isCancelledByUser: true };
+			// `CancelledOperation` is guessed from the libgit2 message, and a clone that loses the network dies with the
+			// same words: only a cancel asked for through the operation makes the failure a cancel.
 			return cancelledIfAborted(operation)(e);
+		} finally {
+			detachCancel();
 		}
 
 		return { isCancelledByUser: false };
@@ -403,19 +476,42 @@ export default class StorageProvider {
 		return null;
 	}
 
+	private async _copyStaticSite(
+		fs: FileStructure,
+		operation: CloneOperation,
+		opts: CloneOptions,
+	): Promise<StorageCloneResult> {
+		try {
+			await copyStaticSite({
+				fs,
+				data: opts.data as StaticSiteCopyStorageData,
+				catalogPath: opts.out,
+				signal: operation.signal,
+			});
+		} catch (e) {
+			return cancelledIfAborted(operation)(e);
+		}
+		return { isCancelledByUser: false };
+	}
+
 	/** What the clone fails with. `removablePath` is `null` when the folder had files before: they are not the clone's. */
 	private async _cleanupOnError(fs: FileStructure, removablePath: Path | null, e: Error): Promise<DefaultError> {
-		// A folder left behind is recorded by this span and must not keep the clone from ending: everyone
-		// waiting on it (the card, re-read workspaces) would wait for the life of the process.
-		if (removablePath)
-			await traced("clone-remove-failed", { level: Level.Internal }, async () => {
-				if (await fs.fp.exists(removablePath)) await fs.fp.delete(removablePath);
-			}).catch(() => null);
+		await this._removeLeftover(fs, removablePath);
 		if (e instanceof DefaultError) return e;
 
 		const message = t("git.clone.error.generic");
 		const title = t("git.clone.error.cannot-clone");
 		return new DefaultError(message, e, { showCause: true }, null, title);
+	}
+
+	/** What a failed attempt made. `removablePath` is `null` when the folder had files before: they are not the clone's. */
+	private async _removeLeftover(fs: FileStructure, removablePath: Path | null): Promise<void> {
+		if (!removablePath) return;
+		// A folder left behind is recorded by this span and must not keep the clone from ending: everyone
+		// waiting on it (the card, re-read workspaces) would wait for the life of the process.
+		await traced("clone-remove-failed", { level: Level.Internal }, async () => {
+			if (await fs.fp.exists(removablePath)) await fs.fp.delete(removablePath);
+		}).catch(() => null);
 	}
 
 	// Waiting and taking the slot have to happen in one method: with a separate wait step every caller

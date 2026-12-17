@@ -54,7 +54,7 @@ const PromptList = ({ onClick }: PromptListProps) => {
 
 	const onOpenChange = (open: boolean) => {
 		setOpen(open);
-		if (open && status === RequestStatus.Init) getPrompts();
+		if (open && status === RequestStatus.Init) void getPrompts();
 	};
 
 	const { search, setSearch, contentRef, inputRef, handleContentKeyDown, handleInputKeyDown, filterItems } =
@@ -167,16 +167,18 @@ export const AiWritingPanel = memo(({ closeHandler, onSubmit, placeholder }: AiW
 			<div className="flex items-end gap-1 w-full">
 				<AutogrowTextarea
 					autoFocus
-					className="!shadow-none !bg-transparent !border-none !p-0 flex-1 self-center !px-2"
+					className="!p-0 flex-1 self-center !px-2"
 					minRows={1}
 					onInput={onInput}
 					onKeyDown={onEnter}
 					placeholder={placeholder}
+					variant="plain"
 				/>
 				<PromptList onClick={onClick} />
 				<AiToolbarButton
 					className="flex-shrink-0"
 					disabled={disabled}
+					hotKey="Mod-Enter"
 					icon="arrow-up"
 					onClick={onClickSend}
 					tooltipText={t("send")}

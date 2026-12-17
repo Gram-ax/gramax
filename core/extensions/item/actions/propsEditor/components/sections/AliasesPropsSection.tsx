@@ -1,12 +1,11 @@
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
-import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import AliasesInput from "@ext/item/actions/propsEditor/components/AliasesInput";
+import { ArticleSettingField } from "@ext/item/actions/propsEditor/components/ArticleSettingRow";
 import type { PropsEditorFormValues } from "@ext/item/actions/propsEditor/logic/propsEditorFormSchema";
 import t from "@ext/localization/locale/translate";
-import SectionHeader from "@ext/settings/components/SectionHeader";
 import { IconButton } from "@ui-kit/Button";
-import { FormField } from "@ui-kit/Form";
 import { Icon } from "@ui-kit/Icon";
+import { SettingsSection } from "@ui-kit/SettingsWindow";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useCallback, useMemo } from "react";
 import type { UseFormReturn } from "react-hook-form";
@@ -71,9 +70,14 @@ export const AliasesPropsSection = ({ form, item }: AliasesPropsSectionProps) =>
 	const { autoAliasPaths, hasAutoAliases, clearAutoAliases } = useAutoAliases(form, item);
 
 	return (
-		<SectionContainer header={<SectionHeader title={t("forms.article-edit-props.tabs.aliases")} />}>
-			<FormField
-				control={({ field }) => (
+		<SettingsSection
+			description={t("forms.article-edit-props.tab-descriptions.aliases")}
+			title={t("forms.article-edit-props.tabs.aliases")}
+		>
+			<ArticleSettingField
+				id="aliases"
+				labelSuffix={hasAutoAliases ? <ClearAutoAliasesButton onClick={clearAutoAliases} /> : null}
+				render={(field) => (
 					<AliasesInput
 						itemSuffix={(alias) => (autoAliasPaths.has(alias) ? <AutoAliasMark /> : null)}
 						onChange={field.onChange}
@@ -81,13 +85,7 @@ export const AliasesPropsSection = ({ form, item }: AliasesPropsSectionProps) =>
 						value={field.value || []}
 					/>
 				)}
-				description={t("forms.article-edit-props.props.aliases.description")}
-				labelClassName="w-max"
-				labelSuffix={hasAutoAliases ? <ClearAutoAliasesButton onClick={clearAutoAliases} /> : null}
-				layout="vertical"
-				name="aliases"
-				title={t("forms.article-edit-props.props.aliases.name")}
 			/>
-		</SectionContainer>
+		</SettingsSection>
 	);
 };

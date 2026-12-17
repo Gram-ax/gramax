@@ -1,4 +1,5 @@
 import type { Article } from "@core/FileStructue/Article/Article";
+import { awaitPendingArticleWrite } from "@core/FileStructue/Article/pendingArticleWrite";
 import type { Category } from "@core/FileStructue/Category/Category";
 import { agentConfig } from "../../core/agentConfig";
 import { getAgentMode } from "../../core/agentMode";
@@ -8,8 +9,10 @@ import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
 import { AgentArticleParser } from "../parser";
 import { MarkdownDocumentParser, type MarkdownHeading } from "../parser/markdownParser";
 import { fail, ok, type ToolExecutionContext, type ToolExecutionResult } from "../tool";
+import { CatalogFragments, type FragmentUsage } from "../utils/catalogFragments";
 import { CatalogItemLookup } from "../utils/catalogPaths";
 import { CatalogPropertiesDocument } from "../utils/catalogProperties";
+import { DocumentRevisionStore, documentRevision, firstBodyLine } from "../utils/documentRevision";
 import { LineRange, type LineRangeInput } from "../utils/lines";
 
 type ReadCatalogItemInput = LineRangeInput & {
@@ -28,6 +31,7 @@ export async function runReadCatalogItem({
 	const { catalogName, itemPath, headingId, fromLine, toLine } = input as ReadCatalogItemInput;
 	const range: LineRangeInput = { fromLine, toLine };
 	const fileHandles = app.agentManager.sessions.fileHandles(sessionId);
+	const revisions = app.agentManager.sessions.documentRevisions?.(sessionId);
 	try {
 		LineRange.assertValid(range, headingId);
 
@@ -35,6 +39,8 @@ export async function runReadCatalogItem({
 		let fullMarkdown: string;
 		let readHeadings: () => Promise<MarkdownHeading[]> | MarkdownHeading[];
 		let readSection: (id: string) => Promise<string> | string;
+		let usage: { usage?: FragmentUsage } = {};
+		let revisionKey: string | undefined;
 
 		const skill = await getSkill(app, ctx, commands, catalogName, itemPath, sessionId);
 		if (skill) {
@@ -59,7 +65,9 @@ export async function runReadCatalogItem({
 			if (!resolved) return fail(AgentResourcesProvider.notFoundMessage(catalogName, itemPath));
 			const { item } = resolved;
 			lookup = resolved.lookup;
+			revisionKey = DocumentRevisionStore.catalogItemKey(catalog.name, item.ref.path.value);
 
+			await awaitPendingArticleWrite(catalog.name, item.ref.path.value);
 			const parser = await AgentArticleParser.open(
 				app,
 				ctx,
@@ -71,6 +79,14 @@ export async function runReadCatalogItem({
 			fullMarkdown = await parser.getMarkdownForAgent();
 			readHeadings = () => parser.getHeadingHierarchy();
 			readSection = (id) => parser.getMarkdownForHeading(id);
+			if (getAgentMode() !== "readOnly") {
+				const fragment = await CatalogFragments.identify(
+					catalog,
+					item,
+					await CatalogFragments.workspaceTools(app, ctx),
+				);
+				if (fragment) usage = { usage: await CatalogFragments.usage(app, ctx, fragment) };
+			}
 		}
 
 		if (LineRange.has(range)) {
@@ -78,7 +94,16 @@ export async function runReadCatalogItem({
 			if (slice.content.length > agentConfig.readMaxChars) {
 				return ok({ message: MCP_PROMPT_MAP.readCatalogItem.rangeTooLarge, totalLines: slice.totalLines });
 			}
-			return ok({ ...lookup.asAgentJSON(), ...slice, ...fileHandles?.filesIn(slice.content) });
+			if (revisions && revisionKey) {
+				revisions.recordRead(revisionKey, await documentRevision(fullMarkdown, fileHandles));
+			}
+			return ok({
+				...lookup.asAgentJSON(),
+				...usage,
+				...slice,
+				firstBodyLine: firstBodyLine(fullMarkdown),
+				...fileHandles?.filesIn(slice.content),
+			});
 		}
 
 		const content = headingId ? await readSection(headingId) : fullMarkdown;
@@ -89,7 +114,17 @@ export async function runReadCatalogItem({
 				headings: await readHeadings(),
 			});
 		}
-		return ok({ ...lookup.asAgentJSON(), content, ...fileHandles?.filesIn(content) });
+		if (revisions && revisionKey) {
+			revisions.recordRead(revisionKey, await documentRevision(fullMarkdown, fileHandles));
+		}
+		return ok({
+			...lookup.asAgentJSON(),
+			...usage,
+			content,
+			totalLines: fullMarkdown.split("\n").length,
+			firstBodyLine: firstBodyLine(fullMarkdown),
+			...fileHandles?.filesIn(content),
+		});
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
 		return fail(`Failed to read item: ${msg}`);

@@ -1,6 +1,7 @@
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
+import { Counter } from "@ui-kit/Counter";
 import { Icon, type IconCode } from "@ui-kit/Icon";
 import { PopoverContent } from "@ui-kit/Popover";
 import { type ComponentProps, forwardRef, type ReactNode, useId, useRef } from "react";
@@ -13,6 +14,8 @@ export type ConfirmOptions = {
 	icon?: IconCode;
 	status?: ConfirmStatus;
 	confirmText?: string;
+	/** How many items the confirmed action acts on, shown after `confirmText` as a counter. */
+	confirmCount?: number;
 	cancelText?: string;
 };
 
@@ -35,6 +38,7 @@ export const ConfirmPopoverContent = forwardRef<HTMLDivElement, ConfirmPopoverCo
 		icon,
 		status = "error",
 		confirmText = t("continue"),
+		confirmCount,
 		cancelText = t("cancel"),
 		isPending,
 		onConfirm,
@@ -94,6 +98,11 @@ export const ConfirmPopoverContent = forwardRef<HTMLDivElement, ConfirmPopoverCo
 					variant="primary"
 				>
 					{confirmText}
+					{confirmCount !== undefined && (
+						<Counter className="tabular-nums p-0 min-w-0" variant="text">
+							{confirmCount}
+						</Counter>
+					)}
 				</Button>
 			</div>
 		</PopoverContent>

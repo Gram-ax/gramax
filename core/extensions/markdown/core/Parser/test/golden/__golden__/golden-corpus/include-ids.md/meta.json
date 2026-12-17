@@ -1,0 +1,37 @@
+{
+	"toc": [
+		{
+			"level": 2,
+			"title": "Setup",
+			"url": "#setup",
+			"items": []
+		},
+		{
+			"level": 2,
+			"title": "Same heading",
+			"url": "#same-heading",
+			"items": []
+		},
+		{
+			"level": 2,
+			"title": "Setup",
+			"url": "#setup-1",
+			"items": []
+		}
+	],
+	"questions": {},
+	"links": [
+		"./included/setup.md"
+	],
+	"resources": [],
+	"dependencies": {
+		"list": [
+			{
+				"kind": "article",
+				"key": "golden-corpus/included/setup.md",
+				"fingerprint": "2ee8b1c64b90c700"
+			}
+		],
+		"complete": true
+	}
+}

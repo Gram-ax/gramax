@@ -18,7 +18,7 @@ export interface RoleAccessRow {
 }
 
 export interface UseAccessDraftArgs<T extends RoleAccessRow> {
-	repoId?: string;
+	getRepoId?: (row: T) => string | undefined;
 	rowsMap: Map<string, T>;
 	setRowsMap: Dispatch<SetStateAction<Map<string, T>>>;
 	roleRules: RoleRules;
@@ -29,7 +29,7 @@ export interface UseAccessDraftArgs<T extends RoleAccessRow> {
 }
 
 export const useAccessDraft = <T extends RoleAccessRow>(args: UseAccessDraftArgs<T>) => {
-	const { repoId, roleRules, getRoleRules, rowsMap, setRowsMap, getId, isDisabled } = args;
+	const { getRepoId, roleRules, getRoleRules, rowsMap, setRowsMap, getId, isDisabled } = args;
 	const { searchBranches } = useSettings();
 	const [branchErrors, setBranchErrors] = useState<Map<string, string>>(new Map());
 
@@ -122,24 +122,31 @@ export const useAccessDraft = <T extends RoleAccessRow>(args: UseAccessDraftArgs
 		[getId, setRowsMap],
 	);
 
-	const columns = useMemo(
-		() => [
+	const accessRoleColumn = useMemo(
+		() =>
 			roleColumn<T>({
 				getRules: (row) => getRoleRules?.(row) ?? roleRules,
 				getValue: (row) => row.role,
 				onChange: (row, role) => setRole([getId(row)], role),
 				isDisabled,
 			}),
+		[roleRules, getRoleRules, setRole, getId, isDisabled],
+	);
+	const accessBranchesColumn = useMemo(
+		() =>
 			branchesColumn<T>({
 				getValue: (row) => row.branches,
 				showPicker: (row) => row.role === "reviewer",
 				onChange: (row, branches) => setBranches(getId(row), branches, row.role),
-				loadBranches: async (_row, params) => (repoId ? await searchBranches(repoId, params) : []),
+				loadBranches: async (row, params) => {
+					const repoId = getRepoId?.(row);
+					return repoId ? searchBranches(repoId, params) : [];
+				},
 				getError: (row) => branchErrors?.get(getId(row)),
 			}),
-		],
-		[roleRules, getRoleRules, setRole, setBranches, searchBranches, branchErrors, getId, repoId, isDisabled],
+		[setBranches, searchBranches, branchErrors, getId, getRepoId],
 	);
+	const columns = useMemo(() => [accessRoleColumn, accessBranchesColumn], [accessRoleColumn, accessBranchesColumn]);
 
 	const validate = useCallback(() => {
 		const errors = new Map<string, string>();

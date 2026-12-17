@@ -6,11 +6,19 @@ import type { AgentFileStore } from "./agentFileStore";
 
 const ATTACHMENT_DIR_ID_LENGTH = 12;
 
+export type VoiceMessageInfo = {
+	transcript: string | null;
+	transcriptInMessage: boolean;
+	peaks: number[];
+	duration: number;
+};
+
 export type StoredAttachment = {
 	originalFilename: string;
 	storagePath: string;
 	size: number;
 	mime: string;
+	voice?: VoiceMessageInfo;
 };
 
 export type AgentAttachment = StoredAttachment & { handle: string };
@@ -94,6 +102,37 @@ export class AgentAttachmentStore {
 		const path = new Path(storagePath);
 		assert(this._isUnder(this._dir(sessionId), path), "Attachment not found");
 		await this._fileStore.deletePath(path.parentDirectoryPath.value);
+	}
+
+	async transfer(
+		fromSessionId: string,
+		toSessionId: string,
+		attachment: StoredAttachment,
+		keepSource = false,
+	): Promise<StoredAttachment | null> {
+		const sourcePath = new Path(attachment.storagePath);
+		const sourceDir = this._dir(fromSessionId);
+		if (!this._isUnder(sourceDir, sourcePath)) return null;
+		if (!keepSource && !this._isUnder(sourceDir, sourcePath.parentDirectoryPath)) return null;
+		if (!(await this._fileStore.exists(sourcePath.value))) return null;
+
+		const filename = AgentAttachmentStore._toFilename(sourcePath.nameWithExtension);
+		AgentAttachmentStore.assertAttachmentExtension(filename);
+
+		const idDir = `${this._dir(toSessionId)}/${generateUniqueID(ATTACHMENT_DIR_ID_LENGTH)}`;
+		const targetPath = `${idDir}/${filename}`;
+
+		if (keepSource) {
+			await this._fileStore.copyPath(sourcePath.value, targetPath);
+		} else {
+			await this._fileStore.movePath(sourcePath.parentDirectoryPath.value, idDir);
+		}
+
+		return {
+			...attachment,
+			originalFilename: filename,
+			storagePath: targetPath,
+		};
 	}
 
 	static assertAttachmentExtension(filename: string): void {

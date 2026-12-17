@@ -2,11 +2,11 @@ import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
+import { Input } from "@ui-kit/Input";
 import { MenuItemIconButton } from "@ui-kit/MenuItem";
 import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { SessionTabItem } from "../types/chat";
 import { ChatSessionLabel } from "./ChatSessionLabel";
-import { PlainTextInput } from "./PlainTextInput";
 
 type ChatDropdownItemProps = {
 	session: SessionTabItem;
@@ -86,13 +86,14 @@ export const ChatDropdownItem = ({
 			onSelect={editing ? (e) => e.preventDefault() : () => onSelect(id)}
 		>
 			{editing ? (
-				<PlainTextInput
-					className="min-w-0 flex-1"
+				<Input
+					className="flex-1"
 					onBlur={handleBlur}
 					onChange={(e) => setDraftTitle(e.target.value)}
 					onKeyDown={handleKeyDown}
 					ref={inputRef}
 					value={draftTitle}
+					variant="plain"
 				/>
 			) : (
 				<>

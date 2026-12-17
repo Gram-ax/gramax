@@ -13,8 +13,6 @@ jest.mock("@ext/markdown/elements/question/render/logic/QuestionsStore", () => (
 }));
 jest.mock("@ui-kit/Toast", () => ({ toast: jest.fn() }));
 
-const storage = { getQuestion: jest.fn(() => ({})), saveQuestion: jest.fn(), clearQuestions: jest.fn() };
-
 const question = (over: Partial<StoredQuestion>): StoredQuestion => ({
 	id: "q",
 	order: 1,
@@ -36,7 +34,7 @@ const city = question({
 const boss = question({ id: "boss", type: "user", answers: { u: { id: "u", title: "", value: [] } } });
 
 const renderButton = (list: StoredQuestion[], isGuest = false) => {
-	const store = createQuestionsStore(Object.fromEntries(list.map((q) => [q.id, q])), storage);
+	const store = createQuestionsStore(Object.fromEntries(list.map((q) => [q.id, q])));
 	store.getState().setState({ type: "answering" });
 	const pageData = { user: { info: null, isGuest } } as PageDataContext;
 	render(

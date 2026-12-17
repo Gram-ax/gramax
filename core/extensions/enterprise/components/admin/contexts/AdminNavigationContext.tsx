@@ -11,9 +11,13 @@ export interface QuizPageParams {
 }
 
 export type PageParams = {
+	[Page.ABOUT]: { tab?: "status" | "license" };
 	[Page.PLUGIN_DETAIL]: PluginDetailParams;
 	[Page.STYLEGUIDE]: undefined;
 	[Page.QUIZ]: QuizPageParams | undefined;
+	[Page.FEEDBACK]: undefined;
+	[Page.FEEDBACK_RATINGS]: undefined;
+	[Page.FEEDBACK_COMMENTS]: undefined;
 	[Page.USERS]: undefined;
 	[Page.GROUPS]: undefined;
 	[Page.WORKSPACE]: undefined;
@@ -27,7 +31,6 @@ export type PageParams = {
 	[Page.VIEW_METRICS]: undefined;
 	[Page.SEARCH_METRICS]: undefined;
 	[Page.ACCESS_TOKENS]: undefined;
-	[Page.LICENSE]: undefined;
 };
 
 const getDefaultPageParams = (): Partial<PageParams> => ({

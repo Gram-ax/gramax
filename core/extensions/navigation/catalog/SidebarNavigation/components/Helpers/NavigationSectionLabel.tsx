@@ -6,7 +6,7 @@ import { Icon } from "@ui-kit/Icon";
 import { SidebarGroupLabel } from "@ui-kit/Sidebar";
 import { useCallback } from "react";
 import { NavigationItemCommentCounter } from "./NavigationItemCommentCounter";
-import { NavigationRowTitle } from "./NavigationRowTitle";
+import { NavigationTitleTooltip } from "./NavigationTitleTooltip";
 import { NavigationTreeItemActions } from "./NavigationTreeItemActions";
 
 interface NavigationSectionLabelProps {
@@ -28,7 +28,7 @@ export const NavigationSectionLabel = ({ data, icon = "layers-3" }: NavigationSe
 			onClick={handleClick}
 		>
 			<Icon icon={icon} />
-			<NavigationRowTitle className="text-xs font-medium">{data.title}</NavigationRowTitle>
+			<NavigationTitleTooltip className="text-xs font-medium">{data.title}</NavigationTitleTooltip>
 			<NavigationItemCommentCounter pathname={data.pathname} />
 			<NavigationTreeItemActions itemLink={data} />
 		</SidebarGroupLabel>

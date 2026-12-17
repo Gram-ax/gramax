@@ -1,10 +1,10 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: it's ok */
 import { TextSize } from "@components/Atoms/Button/Button";
 import Checkbox from "@components/Atoms/Checkbox";
-import Input from "@components/Atoms/Input";
 import Tooltip from "@components/Atoms/Tooltip";
 import ButtonLink from "@components/Molecules/ButtonLink";
 import { useDebounce } from "@core-ui/hooks/useDebounce";
+// biome-ignore lint/style/noRestrictedImports: existing styled component
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import type { CustomDecorations } from "@ext/markdown/elements/find/edit/components/ArticleSearchHotkeyView";
@@ -15,6 +15,7 @@ import {
 } from "@ext/markdown/elements/find/edit/logic/replaceText";
 import { searchPlugin } from "@ext/markdown/elements/find/edit/models/ArticleSearch";
 import type { Editor } from "@tiptap/core";
+import { Input } from "@ui-kit/Input";
 import type { EditorView } from "prosemirror-view";
 import { type ChangeEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -296,6 +297,7 @@ const FindReplaceModal = (props: FindReplaceModalProps) => {
 						style={{ width: inputWidth }}
 						type={"text"}
 						value={findText}
+						variant="plain"
 					/>
 					<div className={"counter to-middle"} ref={counterRef} style={{ width: counterWidth }}>
 						{findText && <span>{counterText}</span>}
@@ -367,6 +369,7 @@ const FindReplaceModal = (props: FindReplaceModalProps) => {
 							placeholder={t("replace")}
 							type={"text"}
 							value={replaceText}
+							variant="plain"
 						/>
 						<div className="divider" />
 						<Tooltip content={t("replace")}>

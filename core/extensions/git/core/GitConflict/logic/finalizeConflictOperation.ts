@@ -35,10 +35,21 @@ const settleRecords = async (repo: Repository, records: ArticleConflictRecord[])
 
 	const settled = records.filter((file) => !file.deleteOnFinish);
 	for (const file of settled) {
-		if (file.placement) staged.push(...(await settlePlacement(repo, file)));
-		else {
-			await repo.gvc.add([new Path(file.path)], true);
-			staged.push(new Path(file.path));
+		const materialized = (file.materializedResources ?? []).map((path) => new Path(path));
+		if (file.placement) {
+			staged.push(...(await settlePlacement(repo, file)));
+			if (materialized.length) {
+				await repo.gvc.add(materialized, true);
+				staged.push(...materialized);
+			}
+		} else {
+			const paths = [
+				new Path(file.path),
+				...(file.relocatedResources ?? []).flatMap(({ from, to }) => [new Path(from), new Path(to)]),
+				...materialized,
+			];
+			await repo.gvc.add(paths, true);
+			staged.push(...paths);
 		}
 	}
 	if (settled.length) await manifest.apply({ remove: settled.map((file) => file.path) });

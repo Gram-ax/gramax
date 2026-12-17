@@ -513,39 +513,31 @@ describe("RemoteSearchArticleContentParser", () => {
 		});
 	});
 
-	describe("blockMd", () => {
+	describe("db-table", () => {
 		it("indexes Db-table as text items and a field table", async () => {
 			const content: JSONContent[] = [
 				{
-					type: "blockMd",
+					type: "db-table",
 					attrs: {
-						text: "[db-table:Orders:./tables.yaml]",
-						tag: [
-							{
-								name: "Db-table",
-								attributes: {
-									object: {
-										code: "Orders",
-										title: { default: "Orders Table" },
-										description: { default: null },
-										fields: [
-											{
-												code: "id",
-												title: { default: "Order ID" },
-												description: { default: "Primary key" },
-												sqlType: "int",
-											},
-											{
-												code: "amount",
-												title: { default: "Amount" },
-												description: { default: null },
-												sqlType: "decimal",
-											},
-										],
-									},
+						object: {
+							code: "Orders",
+							title: { default: "Orders Table" },
+							description: { default: null },
+							fields: [
+								{
+									code: "id",
+									title: { default: "Order ID" },
+									description: { default: "Primary key" },
+									sqlType: "int",
 								},
-							},
-						],
+								{
+									code: "amount",
+									title: { default: "Amount" },
+									description: { default: null },
+									sqlType: "decimal",
+								},
+							],
+						},
 					},
 				},
 			];
@@ -579,19 +571,6 @@ describe("RemoteSearchArticleContentParser", () => {
 					],
 				},
 			]);
-		});
-
-		it("ignores unknown blockMd tag names", async () => {
-			const content: JSONContent[] = [
-				{
-					type: "blockMd",
-					attrs: {
-						text: "[custom-tag:foo]",
-						tag: [{ name: "Custom-tag", attributes: {} }],
-					},
-				},
-			];
-			expect(await parse(content)).toEqual([]);
 		});
 	});
 });

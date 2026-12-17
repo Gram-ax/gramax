@@ -133,7 +133,7 @@ const useSemiBlocksMenu = ({
 					section: Sections.Tools,
 					type: "action",
 					label: t("fragments"),
-					node: <FragmentsButton editor={editor} />,
+					node: <FragmentsButton editor={editor} onUsageSelect={onSave} />,
 				});
 			if (!isSmallEditor && !isEmbedded) {
 				items.push({

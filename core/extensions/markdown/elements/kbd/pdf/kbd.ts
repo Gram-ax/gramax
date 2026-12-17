@@ -1,9 +1,9 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { BASE_CONFIG, COLOR_CONFIG, FONT_SIZE_COEFFICIENT } from "@ext/pdfExport/config";
+import type { JSONContent } from "@tiptap/core";
 import type { ContentText } from "pdfmake/interfaces";
 
-export const kbdHandler = (node: Tag): ContentText[] => {
-	const kbdText = node.attributes.text;
+export const kbdHandler = (node: JSONContent): ContentText[] => {
+	const kbdText = node.attrs.text;
 
 	return [
 		{

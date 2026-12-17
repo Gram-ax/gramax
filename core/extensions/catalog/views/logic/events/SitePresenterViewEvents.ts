@@ -1,7 +1,7 @@
 import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
 import type SitePresenter from "@core/SitePresenter/SitePresenter";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 import filterTabsByView from "@ext/markdown/elements/tabs/render/logic/filterTabsByView";
+import type { JSONContent } from "@tiptap/core";
 
 export default class SitePresenterViewEvents implements EventHandlerCollection {
 	private _refs = [];
@@ -15,7 +15,7 @@ export default class SitePresenterViewEvents implements EventHandlerCollection {
 				if (mode !== "read") return;
 				const resolvedView = context?.getCatalog?.()?.props?.resolvedView;
 				if (!resolvedView) return;
-				mutable.content = filterTabsByView(mutable.content as RenderableTreeNodes, resolvedView);
+				mutable.content = filterTabsByView(mutable.content as JSONContent, resolvedView);
 			}),
 		);
 	}

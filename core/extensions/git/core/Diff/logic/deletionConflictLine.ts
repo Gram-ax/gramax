@@ -15,6 +15,7 @@ const deletionConflictLine = (
 	deletion: ArticleDeletionKind,
 	incomingCommit: IncomingCommit | null,
 	resolution: GitConflictResolution | null = null,
+	incomingSource: { commitOid: string; path: string } | null = null,
 ): ConflictDiffLine | null => {
 	if (!deletion) return null;
 
@@ -25,7 +26,7 @@ const deletionConflictLine = (
 		conflict: {
 			base: null,
 			incoming: {
-				...incomingCommitSide(incomingCommit),
+				...incomingCommitSide(incomingCommit, incomingDeleted ? null : incomingSource),
 				absent: incomingDeleted,
 				content: incomingDeleted ? paragraph(t("diff.conflict.article-deleted")) : article,
 				kind: "incoming",

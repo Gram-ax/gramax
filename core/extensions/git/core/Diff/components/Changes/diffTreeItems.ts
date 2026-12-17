@@ -19,6 +19,8 @@ export interface DiffTreeItem extends TreeItem {
 	entry: DiffFlattenTreeAnyItem;
 	icon?: IconCode;
 	accentColor?: string;
+	/** A row of service files (catalog settings, merge request): shown dimmer than articles. */
+	isService?: boolean;
 	children?: DiffTreeItem[];
 }
 
@@ -66,7 +68,14 @@ const toTreeItem = (entry: DiffFlattenTreeAnyItem, id: string): DiffTreeItem => 
 		entry,
 		icon: entry.type === "resource" ? (entry.icon as IconCode) : undefined,
 		accentColor: STATUS_COLORS[entry.overview.status],
+		isService: entry.type === "resource" && entry.isService,
 	};
+};
+
+/** The row the service rows start with when content rows stand above it: the list puts a gap before it. */
+export const serviceRowsStartId = (items: DiffTreeItem[]): string | undefined => {
+	const index = items.findIndex((item) => item.isService);
+	return index > 0 ? items[index].id : undefined;
 };
 
 /** Turns flat diff entries carrying their own `indent` into nested tree items. */

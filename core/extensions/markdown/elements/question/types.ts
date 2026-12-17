@@ -1,5 +1,4 @@
 import type { Answer, TypedAnswer } from "@ext/markdown/elements/answer/types";
-import type { SelectedAnswer } from "./render/logic/QuestionsStore";
 
 export type QuestionType =
 	| "many"
@@ -67,8 +66,6 @@ export type SavedQuestion = {
 };
 
 export type QuizCorrect = boolean | null;
-
-export type QuestionLocalStorageData = Record<string, Record<string, SelectedAnswer>>;
 
 export type QuestionResult = {
 	questionId: string;

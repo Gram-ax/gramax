@@ -9,7 +9,7 @@ import t from "@ext/localization/locale/translate";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@ui-kit/Button";
 import { Form, FormField, FormStack } from "@ui-kit/Form";
-import { Input, SecretInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { type BaseSyntheticEvent, useCallback, useLayoutEffect } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -97,7 +97,8 @@ const EditConfluenceServer = ({ onSubmit, data }: EditConfluenceServerProps) => 
 					/>
 					<FormField
 						control={({ field }) => (
-							<SecretInput
+							<Input
+								secret
 								{...field}
 								placeholder={t("forms.confluence-server-source-data.props.token.placeholder")}
 								showClearIcon

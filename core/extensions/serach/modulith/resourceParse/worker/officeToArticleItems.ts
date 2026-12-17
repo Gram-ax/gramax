@@ -1,6 +1,16 @@
 // Not a dynamic import: WebKit evaluates a module worker's entry again when a chunk imports it, and the xlsx chunk
 // did, so every later message was handled twice and a PDF found its buffer already given to pdf.js.
 import * as xlsx from "@e965/xlsx";
+import { DEFAULT_PARSE_MEMORY_BYTES } from "@ext/serach/modulith/resourceParse/resourceParseMemory";
+import { readDocumentParagraphs } from "@ext/serach/modulith/resourceParse/worker/documentParagraphs";
+import { OoxmlPackage } from "@ext/serach/modulith/resourceParse/worker/ooxmlPackage";
+import {
+	dateText,
+	openWorkbook,
+	type RowVisitor,
+	readWorkbookRows,
+	workbookMemoryBytes,
+} from "@ext/serach/modulith/resourceParse/worker/workbookRows";
 import {
 	type InflateRaw,
 	listZipEntries,
@@ -19,8 +29,6 @@ const MARKUP_COMPATIBILITY_NS = "http://schemas.openxmlformats.org/markup-compat
 
 const CELL_SEPARATOR = " | ";
 
-export const MAX_OFFICE_MEMORY_BYTES = 500 * 1024 * 1024;
-
 // Memory taken per byte of sheet data, measured on numeric sheets: 64 MB of XML took 1.2 GB,
 // 9.3 MB of xlsb records took 290 MB, a 10.4 MB xls took 1 GB.
 const MEMORY_PER_XML_BYTE = 18;
@@ -38,10 +46,34 @@ export async function spreadsheetToArticleItems(
 	articleId: ArticleId,
 	title: string,
 	data: Uint8Array,
+	maxMemoryBytes = DEFAULT_PARSE_MEMORY_BYTES,
 ): Promise<ArticleItems<never> | undefined> {
-	if (estimateSpreadsheetMemory(data) > MAX_OFFICE_MEMORY_BYTES) return undefined;
+	const collector = new ArticleItemCollector<never>(articleId, title);
+	let rowsLeft = MAX_INDEXED_SPREADSHEET_ROWS;
+	const visit: RowVisitor = {
+		sheet: (name) => {
+			if (rowsLeft > 0) collector.enterHeading(name, 1);
+		},
+		row: (cells) => {
+			if (rowsLeft <= 0) return false;
+			if (!cells.length) return true;
+			collector.addText(cells.join(CELL_SEPARATOR));
+			return --rowsLeft > 0;
+		},
+	};
 
-	const workbook = xlsx.read(data, {
+	const entries = listZipEntries(data);
+	const pkg = entries && new OoxmlPackage(data, entries, inflateRaw);
+	const workbook = pkg && (await openWorkbook(pkg));
+	if (workbook) {
+		if (workbookMemoryBytes(workbook) > maxMemoryBytes) return undefined;
+		await readWorkbookRows(pkg, workbook, visit);
+		return collector.finish();
+	}
+
+	// An xls, xlsb or ods: the library builds the whole book, so its size decides whether it is read.
+	if (estimateSpreadsheetMemory(data, entries) > maxMemoryBytes) return undefined;
+	const book = xlsx.read(data, {
 		type: "array",
 		dense: true,
 		cellDates: true,
@@ -49,32 +81,21 @@ export async function spreadsheetToArticleItems(
 		cellHTML: false,
 		cellFormula: false,
 	});
-	const collector = new ArticleItemCollector<never>(articleId, title);
-	let rowsLeft = MAX_INDEXED_SPREADSHEET_ROWS;
-
-	workbook.SheetNames.forEach((name, i) => {
-		if (workbook.Workbook?.Sheets?.[i]?.Hidden || rowsLeft <= 0) return;
-		collector.enterHeading(name, 1);
-		for (const row of workbook.Sheets[name]["!data"] ?? []) {
-			if (rowsLeft <= 0) break;
-			const text = (row ?? [])
-				.map((cell) => cellText(cell))
-				.filter(Boolean)
-				.join(CELL_SEPARATOR);
-			if (!text) continue;
-			collector.addText(text);
-			rowsLeft--;
+	for (const [i, name] of book.SheetNames.entries()) {
+		if (book.Workbook?.Sheets?.[i]?.Hidden) continue;
+		visit.sheet(name);
+		for (const row of book.Sheets[name]["!data"] ?? []) {
+			if (!visit.row((row ?? []).map((cell) => cellText(cell)).filter(Boolean))) break;
 		}
-	});
-
+		if (rowsLeft <= 0) break;
+	}
 	return collector.finish();
 }
 
-// A zipped workbook (xlsx, ods, xlsb) is measured by the unpacked size of what the reader parses into cells, the
+// A zipped workbook (xlsb, ods) is measured by the unpacked size of what the reader parses into cells, the
 // sheets and shared strings, and by the plain size of every other entry it unpacks; an xls by its own size.
 // A zip that cannot be listed is taken as too large.
-function estimateSpreadsheetMemory(data: Uint8Array): number {
-	const entries = listZipEntries(data);
+function estimateSpreadsheetMemory(data: Uint8Array, entries: ZipEntry[] | undefined): number {
 	if (!entries) return isZip(data) ? Number.POSITIVE_INFINITY : data.byteLength * MEMORY_PER_XLS_BYTE;
 	return entries.reduce((sum, entry) => {
 		if (!/(^|\/)(worksheets\/|sharedStrings\.|content\.xml$)/i.test(entry.name)) return sum + entry.size;
@@ -85,34 +106,43 @@ function estimateSpreadsheetMemory(data: Uint8Array): number {
 
 const isZip = (data: Uint8Array) => data[0] === 0x50 && data[1] === 0x4b;
 
+const inflateRaw: InflateRaw = (data, size) =>
+	// biome-ignore lint/style/useNamingConvention: the xlsx library exposes its raw inflate under this name
+	(xlsx.CFB.utils as unknown as { _inflateRaw: InflateRaw })._inflateRaw(data, size);
+
 function cellText(cell: { t?: string; v?: unknown; w?: string } | undefined): string {
 	if (!cell) return "";
 	if (cell.t === "d" && cell.v instanceof Date) return dateText(new Date(Math.round(cell.v.getTime() / 1000) * 1000));
 	return (cell.w ?? (cell.v == null ? "" : String(cell.v))).trim();
 }
 
-// The xlsx formatter shows dates as m/d/yy and fails on dd.mm.yyyy, so dates are written the way Russian Excel shows them.
-// A time without a date comes as a day of 1899. Excel stores time as a fraction of a day, so it is rounded to the second.
-function dateText(value: Date): string {
-	const pad = (n: number) => String(n).padStart(2, "0");
-	const seconds = value.getUTCSeconds() ? `:${pad(value.getUTCSeconds())}` : "";
-	const time = `${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}${seconds}`;
-	if (value.getUTCFullYear() < 1900) return time;
-	const date = `${pad(value.getUTCDate())}.${pad(value.getUTCMonth() + 1)}.${value.getUTCFullYear()}`;
-	return value.getUTCHours() || value.getUTCMinutes() || value.getUTCSeconds() ? `${date} ${time}` : date;
+/** A docx read a paragraph at a time: memory stays the same whatever the size of the document. */
+export async function documentToArticleItems(
+	articleId: ArticleId,
+	title: string,
+	data: Uint8Array,
+): Promise<ArticleItems<never>> {
+	const entries = listZipEntries(data);
+	if (!entries) throw new Error(`${title} is not a zip archive`);
+	const collector = new ArticleItemCollector<never>(articleId, title);
+	const read = await readDocumentParagraphs(new OoxmlPackage(data, entries, inflateRaw), {
+		heading: (text, level) => collector.enterHeading(text, level),
+		paragraph: (text) => collector.addText(text),
+	});
+	if (!read) throw new Error(`${title} is not a Word document`);
+	return collector.finish();
 }
 
 export async function presentationToArticleItems(
 	articleId: ArticleId,
 	title: string,
 	data: Uint8Array,
+	maxMemoryBytes = DEFAULT_PARSE_MEMORY_BYTES,
 ): Promise<ArticleItems<never> | undefined> {
 	const entries = listZipEntries(data);
 	if (!entries) throw new Error(`${title} is not a zip archive`);
-	if (estimatePresentationMemory(entries) > MAX_OFFICE_MEMORY_BYTES) return undefined;
+	if (estimatePresentationMemory(entries) > maxMemoryBytes) return undefined;
 
-	// biome-ignore lint/style/useNamingConvention: the xlsx library exposes its raw inflate under this name
-	const inflateRaw = (xlsx.CFB.utils as unknown as { _inflateRaw: InflateRaw })._inflateRaw;
 	// Part names in an Office package are case-insensitive.
 	const entryByPath = new Map(entries.map((entry) => [`/${entry.name.replace(/^\/+/, "")}`.toLowerCase(), entry]));
 	const read = (path: string) => {

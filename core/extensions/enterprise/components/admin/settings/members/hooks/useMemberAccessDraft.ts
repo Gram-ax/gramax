@@ -17,16 +17,15 @@ export const useMemberAccessDraft = (args: UseMemberAccessDraftArgs) => {
 		[result.add],
 	);
 
-	const columns = useMemo(
-		() => [
+	const catalogColumn = useMemo(
+		() =>
 			repoColumn<MemberAccess>({
 				catalogs,
 				getValue: (row) => row.resourceId,
 			}),
-			...result.columns,
-		],
-		[catalogs, result.columns],
+		[catalogs],
 	);
+	const columns = useMemo(() => [catalogColumn, ...result.columns], [catalogColumn, result.columns]);
 
 	return { ...result, add, columns };
 };

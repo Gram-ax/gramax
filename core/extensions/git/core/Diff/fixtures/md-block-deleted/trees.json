@@ -6,7 +6,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "статья",
 					"isCustomId": false
 				},
 				"content": [
@@ -26,22 +26,17 @@
 				]
 			},
 			{
-				"type": "blockMd",
+				"type": "db-table",
 				"attrs": {
-					"text": "[db-table:users:./db.yaml]",
-					"tag": [
-						{
-							"$$mdtype": "Tag",
-							"name": "Db-table",
-							"attributes": {
-								"error": {
-									"message": "fixtures have no tables",
-									"stack": "fixtures"
-								}
-							},
-							"children": []
-						}
-					]
+					"markupAttrs": {
+						"name": "users",
+						"path": "./db.yaml"
+					},
+					"object": null,
+					"error": {
+						"message": "fixtures have no tables",
+						"stack": "fixtures"
+					}
 				}
 			},
 			{
@@ -62,7 +57,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "статья",
 					"isCustomId": false
 				},
 				"content": [

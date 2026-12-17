@@ -1,4 +1,4 @@
-import { type Schema, SchemaType, Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { type Schema, SchemaType } from "@ext/markdown/core/render/logic/Markdoc";
 
 /**
  * The tag MdParser leaves in place of a comment. It is inline so that the tag transformer keeps it a
@@ -11,5 +11,4 @@ export const sourceComment: Schema = {
 	},
 	selfClosing: true,
 	type: SchemaType.inline,
-	transform: () => new Tag("Source-comment", {}),
 };

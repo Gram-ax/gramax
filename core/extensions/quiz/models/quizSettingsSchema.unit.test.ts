@@ -43,6 +43,39 @@ describe("quiz settings in frontmatter", () => {
 });
 
 describe("quizSettingsSchema", () => {
+	test("round-trips configured time and attempt limits through frontmatter", () => {
+		const quiz = { canRetake: true, maxAttempts: 3, timeLimit: 20 };
+		expect(quizSettingsSchema.parse(quiz)).toEqual(quiz);
+		const raw = fs.serialize({ props: { title: "Quiz", quiz: quizSettingsSchema.parse(quiz) }, content: "body" });
+		expect(fs.parseMarkdown(save(raw)).props.quiz).toEqual(quiz);
+	});
+
+	test("omits empty limits and removes limits that do not apply", () => {
+		expect(quizSettingsSchema.parse({ timeLimit: undefined, maxAttempts: undefined })).toBeUndefined();
+		expect(quizSettingsSchema.parse({ timeLimit: null, maxAttempts: null })).toBeUndefined();
+		expect(quizSettingsSchema.parse({ timeLimit: "", maxAttempts: "" })).toBeUndefined();
+		expect(quizSettingsSchema.parse({ mode: "survey", timeLimit: 20 })).toEqual({ mode: "survey" });
+		expect(quizSettingsSchema.parse({ maxAttempts: 3 })).toBeUndefined();
+		expect(quizSettingsSchema.parse({ canRetake: false, maxAttempts: 3 })).toBeUndefined();
+		expect(quizSettingsSchema.parse({ mode: "survey", canRetake: true, maxAttempts: 2, timeLimit: 20 })).toEqual({
+			mode: "survey",
+			canRetake: true,
+			maxAttempts: 2,
+		});
+	});
+
+	test.each([0, -1, 1.5])("rejects invalid time limit %p on its own field", (timeLimit) => {
+		const result = quizSettingsSchema.safeParse({ timeLimit });
+		expect(result.success).toBe(false);
+		expect(result.error?.issues[0].path).toEqual(["timeLimit"]);
+	});
+
+	test.each([0, -1, 1, 2.5])("rejects invalid attempt limit %p on its own field", (maxAttempts) => {
+		const result = quizSettingsSchema.safeParse({ canRetake: true, maxAttempts });
+		expect(result.success).toBe(false);
+		expect(result.error?.issues[0].path).toEqual(["maxAttempts"]);
+	});
+
 	test("drops the default test mode", () => {
 		expect(quizSettingsSchema.parse({ mode: "test", canRetake: true })).toEqual({ canRetake: true });
 		expect(quizSettingsSchema.parse({ mode: "test" })).toBeUndefined();

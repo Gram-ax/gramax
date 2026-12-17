@@ -125,7 +125,8 @@ DiagramEditor.prototype.libraries = true;
 /**
  * CSS style for the iframe.
  */
-DiagramEditor.prototype.frameStyle = "position:absolute;border:0;width:100%;height:100%;";
+DiagramEditor.prototype.frameStyle =
+	"position:fixed;border:0;width:100%;height:calc(100% - var(--catalog-titlebar-offset, 0px));";
 
 /**
  * Adds the iframe and starts editing.
@@ -221,8 +222,10 @@ DiagramEditor.prototype.setActive = function (active) {
 	if (active) {
 		this.previousOverflow = document.body.style.overflow;
 		document.body.style.overflow = "hidden";
+		document.documentElement.dataset.drawioEditorActive = "true";
 	} else {
 		document.body.style.overflow = this.previousOverflow;
+		delete document.documentElement.dataset.drawioEditorActive;
 	}
 };
 
@@ -253,15 +256,7 @@ DiagramEditor.prototype.getTitle = function () {
  * Returns the CSS style for the iframe.
  */
 DiagramEditor.prototype.getFrameStyle = function () {
-	return (
-		this.frameStyle +
-		";left:" +
-		document.body.scrollLeft +
-		"px;top:" +
-		document.body.scrollTop +
-		"px;" +
-		"z-index: 999; visibility:hidden;"
-	);
+	return this.frameStyle + "left:0;top:var(--catalog-titlebar-offset, 0px);z-index: 999; visibility:hidden;";
 };
 
 /**

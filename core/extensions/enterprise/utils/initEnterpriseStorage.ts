@@ -35,6 +35,6 @@ export const initEnterpriseStorage = async (
 	if (ctx.user.type === "enterprise") {
 		const enterpriseUser = ctx.user as EnterpriseUser;
 		if (!(am instanceof EnterpriseClientAuthManager)) return;
-		await am.forceUpdateEnterpriseUser(ctx.cookie, enterpriseUser);
+		return () => am.forceUpdateEnterpriseUser(ctx.cookie, enterpriseUser);
 	}
 };

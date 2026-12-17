@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import t from "@ext/localization/locale/translate";
 import PropertyButtons from "@ext/properties/components/Helpers/PropertyButtons";
 import { getPropertyValueLabel } from "@ext/properties/logic/utils/getPropertyValueLabel";
@@ -12,6 +11,7 @@ import {
 	DropdownMenuTrigger,
 	useSearchableMenu,
 } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { MenuItem } from "@ui-kit/MenuItem";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { useMemo } from "react";
@@ -107,7 +107,7 @@ export const ChoicePropertyValue = ({
 					<>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem onSelect={() => onDelete(property.id)}>
-							<Icon code="eraser" />
+							<Icon icon="eraser" />
 							{t("clear")}
 						</DropdownMenuItem>
 					</>

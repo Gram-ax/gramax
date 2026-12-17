@@ -96,6 +96,11 @@
 	vertical-align: top;
 }
 
+.admonition-icon svg.em-icon {
+	margin: 4px 0;
+	vertical-align: top;
+}
+
 .admonition-content {
 	width: 100%;
 	overflow: visible;
@@ -199,7 +204,8 @@
 /* .admonition-cut > .admonition-heading:hover {
 	color: var(--color-primary);
 } */
-.admonition-cut > .admonition-heading i {
+.admonition-cut > .admonition-heading i,
+.admonition-cut > .admonition-heading svg.em-icon {
 	font-size: 1rem;
 	line-height: 100%;
 }
@@ -212,9 +218,11 @@
    tiptap wraps the body in a node-view div, and every node view inside it in one more
    pair (`.react-renderer > [data-node-view-wrapper]`), so a direct-child selector lands
    on a wrapper and the block keeps its outer margin — the note then grows at that edge
-   by that margin. Each step is a child combinator on purpose: a descendant one would
-   also strip the margins of blocks in the middle of the note. */
+   by that margin. A reader's note (the render component) wraps the body in
+   `.paragraph` instead, one level deeper. Each step is a child combinator on purpose:
+   a descendant one would also strip the margins of blocks in the middle of the note. */
 .admonition-content > *:last-child,
+.admonition-content > .paragraph > *:last-child,
 .admonition-content > [data-node-view-content-react] > *:last-child,
 .admonition-content > [data-node-view-content-react] > *:last-child > [data-node-view-wrapper] > *:last-child,
 .admonition-content ul:last-child li:last-child:not(li:not(:last-child) *),
@@ -226,6 +234,7 @@
 
 /* Same for the top edge. */
 .admonition-content > *:first-child,
+.admonition-content > .paragraph > *:first-child,
 .admonition-content > [data-node-view-content-react] > *:first-child,
 .admonition-content > [data-node-view-content-react] > *:first-child > [data-node-view-wrapper] > *:first-child {
 	margin-top: 0 !important;

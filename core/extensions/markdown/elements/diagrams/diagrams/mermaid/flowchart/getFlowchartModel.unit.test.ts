@@ -287,7 +287,6 @@ describe("Flowchart model from mermaid", () => {
 	});
 
 	test.each([
-		["a line into a whole subgraph", chart("subgraph S [Группа]\n    A\nend\nB --> S")],
 		["an empty subgraph", chart("subgraph S [Пустой]\nend\nA --> B")],
 		["a subgraph titled in markdown", chart('subgraph S ["`**Группа**`"]\n    A\nend\nA --> B')],
 		["a line curve", chart("A --> B\nlinkStyle 0 interpolate basis")],
@@ -312,6 +311,30 @@ describe("Flowchart model from mermaid", () => {
 		["a gantt chart", LAUNCH_PLAN],
 	])("leaves %s to mermaid", async (_, text) => {
 		expect(await modelOf(text)).toBeNull();
+	});
+
+	test("keeps a line to a whole subgraph as the author wrote it", async () => {
+		const model = await modelOf(chart("subgraph S [Группа]\n    A\nend\nB --> S\nS -- далее --> C"));
+
+		expect(model.edges.map(({ from, to }) => [from, to])).toEqual([
+			["B", "S"],
+			["S", "C"],
+		]);
+	});
+
+	test.each([
+		["from a subgraph to what it holds", chart("subgraph S [Группа]\n    A\nend\nS --> A"), ["S", "A"]],
+		["from what a subgraph holds to it", chart("subgraph S [Группа]\n    A\nend\nA --> S"), ["A", "S"]],
+		[
+			"from a subgraph to one inside it",
+			chart("subgraph O [Снаружи]\n    subgraph I [Внутри]\n        A\n    end\nend\nO --> I"),
+			["O", "I"],
+		],
+		["from a subgraph to itself", chart("subgraph S [Группа]\n    A\nend\nS --> S"), ["S", "S"]],
+	])("keeps a line %s as the author wrote it", async (_, text, ends) => {
+		const model = await modelOf(text);
+
+		expect(model.edges.map(({ from, to }) => [from, to])).toEqual([ends]);
 	});
 
 	test("draws a plain quoted label next to a markdown-looking one in the code", async () => {

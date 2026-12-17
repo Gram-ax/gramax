@@ -1,0 +1,39 @@
+[
+	{
+		"text": "Video",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Video"
+	},
+	{
+		"stack": [
+			{
+				"fontSize": 12,
+				"margin": [
+					0,
+					0,
+					0,
+					8
+				],
+				"text": "Видео: sample-mp4-file.mp4"
+			},
+			{
+				"text": "Очень интересное видео",
+				"margin": [
+					0,
+					-4,
+					0,
+					8
+				],
+				"fontSize": 10,
+				"italics": true
+			}
+		],
+		"alignment": "center"
+	}
+]

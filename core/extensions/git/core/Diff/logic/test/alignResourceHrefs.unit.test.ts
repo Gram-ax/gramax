@@ -20,12 +20,12 @@ const hrefs = (json: JSONContent) => JSON.stringify(json).match(/"href":"[^"]*"/
 describe("alignResourceHrefs", () => {
 	it("takes the current address of a link to the same article", () => {
 		const current = editorOn(
-			doc(link("Решение", "./reshenie.md", "gitlab.ics-it.ru/dr/board/master/-/prd/reshenie")),
+			doc(link("Решение", "./reshenie.md", "gitlab.example.com/dr/board/master/-/prd/reshenie")),
 		);
-		const baseline = doc(link("Решение", "./reshenie.md", "gitlab.ics-it.ru/dr/board:commit-55d3/prd/reshenie"));
+		const baseline = doc(link("Решение", "./reshenie.md", "gitlab.example.com/dr/board:commit-55d3/prd/reshenie"));
 
 		expect(hrefs(alignResourceHrefs(baseline, current))).toEqual([
-			'"href":"gitlab.ics-it.ru/dr/board/master/-/prd/reshenie"',
+			'"href":"gitlab.example.com/dr/board/master/-/prd/reshenie"',
 		]);
 	});
 

@@ -4,6 +4,7 @@ import { useApiUrlCreator, useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCre
 import BaseArticleView from "@ext/articleProvider/components/BaseArticleView";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import t from "@ext/localization/locale/translate";
+import { FRAGMENTS_PANEL_ID } from "@ext/markdown/elements/fragment/edit/components/FragmentsPanel/types/constants";
 import FragmentUpdateService from "@ext/markdown/elements/fragment/edit/components/FragmentUpdateService";
 import FragmentService from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentService";
 import { updateFragmentItem } from "@ext/markdown/elements/fragment/edit/logic/updateFragmentItem";
@@ -60,6 +61,7 @@ const ArticleFragment = ({ item }: { item: ProviderItemProps }) => {
 	return (
 		<ResourceService.Provider id={item.id} provider="fragment">
 			<BaseArticleView
+				breadcrumb={{ panelId: FRAGMENTS_PANEL_ID, title: t("fragments-panel-title") }}
 				extensions={[
 					Placeholder.configure({
 						placeholder: ({ editor, node }) => {

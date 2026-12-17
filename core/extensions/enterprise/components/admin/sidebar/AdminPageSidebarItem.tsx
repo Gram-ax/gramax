@@ -47,7 +47,7 @@ export const AdminPageGroupSidebarItemTrigger = (props: AdminPageGroupSidebarIte
 	return (
 		<SidebarMenuItem>
 			<SidebarMenuButton
-				className="[&>svg]:hover:text-primary-fg"
+				className="hover:[&>svg]:text-primary-fg"
 				isActive={isActive}
 				onClick={() => {
 					onItemClick();
@@ -130,7 +130,7 @@ const AdminPageSidebarItemInternal = (props: AdminPageSidebarItemInternalProps) 
 	return (
 		<ItemComponent>
 			<ButtonComponent
-				className="[&>svg]:hover:text-primary-fg"
+				className="hover:[&>svg]:text-primary-fg"
 				isActive={isActive}
 				onClick={() => void tryNavigate(targetPage)}
 			>

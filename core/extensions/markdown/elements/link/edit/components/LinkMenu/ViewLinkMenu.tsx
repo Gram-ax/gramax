@@ -3,6 +3,7 @@ import { useCtrlKey } from "@core-ui/hooks/useCtrlKey";
 import { useEditorUrl } from "@core-ui/hooks/useEditorUrl";
 import useMediaQuery from "@core-ui/hooks/useMediaQuery";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
+import { buildShareUrl } from "@core-ui/hooks/useShareUrl";
 import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 import { cssMedia } from "@core-ui/utils/cssUtils";
 // biome-ignore lint/style/noRestrictedImports: idc
@@ -10,6 +11,7 @@ import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import type { LinkMenuMode } from "@ext/markdown/elements/link/edit/components/LinkMenu/LinkMenu";
 import { getLinkToHeading } from "@ext/markdown/elements/link/edit/logic/getLinkToHeading";
+import { CopiedCheckIcon } from "@ui-kit/AnimatedIcon";
 import { GlassToolbar, GlassToolbarIcon, GlassToolbarText, GlassToolbarToggleButton } from "@ui-kit/GlassToolbar";
 import type { IconCode } from "@ui-kit/Icon";
 import { type ComponentProps, type HTMLAttributes, memo, useState } from "react";
@@ -48,7 +50,9 @@ const CopyButton = (props: HTMLAttributes<HTMLButtonElement> & { href: string })
 		let linkToCopy: string;
 
 		if (URL.canParse(href)) linkToCopy = new URL(href).href;
-		else linkToCopy = editorUrl + href;
+		else if (href.startsWith("#"))
+			linkToCopy = buildShareUrl(editorUrl, window.location.pathname + window.location.search + href);
+		else linkToCopy = buildShareUrl(editorUrl, href);
 
 		void tryCopyToClipboard(linkToCopy, { showPopover: false }).then((copied) => copied && setIsCopied(true));
 	};
@@ -59,7 +63,7 @@ const CopyButton = (props: HTMLAttributes<HTMLButtonElement> & { href: string })
 			onMouseLeave={() => setIsCopied(false)}
 			tooltipText={isCopied ? `${t("copied")}!` : t("copy")}
 		>
-			<GlassToolbarIcon icon={isCopied ? "check" : "copy"} />
+			<GlassToolbarIcon icon={isCopied ? CopiedCheckIcon : "copy"} />
 		</TooltipToolbarButton>
 	);
 };

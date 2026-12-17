@@ -3,14 +3,14 @@ import { MainWordExport, plainWordExport, type WordExportOptions } from "@ext/wo
 import { Packer } from "docx";
 import JSZip from "jszip";
 
-const p = (value: string) => ({ type: "p", attrs: {}, content: [value] });
+const p = (value: string) => ({ type: "p", attrs: {}, content: [{ type: "text", text: value }] });
 
 const node = (name: string, number: string, level: number, text: string, children: DocumentTree[] = []) =>
 	({
 		name,
 		number,
 		level,
-		content: { type: "doc", children: text ? [p(text)] : [] },
+		content: { type: "doc", content: text ? [p(text)] : [] },
 		children,
 		parserContext: undefined,
 		resourceManager: undefined,

@@ -62,7 +62,7 @@ export const Memory = story({
 	},
 });
 
-/** OPFS refused: a private window, or site data blocked. */
+/** The app could not access browser storage. */
 export const Storage = story({
 	reason: "storage",
 	stage: "preflight",

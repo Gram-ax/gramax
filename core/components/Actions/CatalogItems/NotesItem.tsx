@@ -1,9 +1,9 @@
 import CatalogItem from "@components/Actions/CatalogItems/Base";
-import Icon from "@components/Atoms/Icon";
 import IsReadOnlyHOC from "@core-ui/HigherOrderComponent/IsReadOnlyHOC";
 import { INBOX_PANEL_ID } from "@ext/inbox/models/consts";
 import t from "@ext/localization/locale/translate";
 import { usePanelToggle } from "@ui-kit/FloatingPanel";
+import { Icon } from "@ui-kit/Icon";
 import type { ReactNode } from "react";
 
 interface NotesItemProps {
@@ -18,7 +18,7 @@ const NotesItem = ({ children }: NotesItemProps) => {
 			<CatalogItem
 				renderLabel={(Item) => (
 					<Item onSelect={toggle}>
-						<Icon code="inbox" />
+						<Icon icon="inbox" />
 						{t("inbox.name")}
 					</Item>
 				)}

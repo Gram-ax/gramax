@@ -6,7 +6,7 @@ describe("Inline markdown", () => {
 	test("hydrates the paragraph the server sends", () => {
 		const paragraph = (
 			<p>
-				Collected by <RenderInline tag="Scrum master" />
+				Collected by <RenderInline node={{ type: "variable", attrs: { value: "Scrum master" } }} />
 			</p>
 		);
 		const container = document.body.appendChild(document.createElement("div"));

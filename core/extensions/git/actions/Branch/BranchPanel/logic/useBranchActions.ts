@@ -12,18 +12,19 @@ import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeDat
 import t from "@ext/localization/locale/translate";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import { toast } from "@ui-kit/Toast";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useBranchCheckout } from "./useBranchCheckout";
 
 type BranchActionsCallbacks = {
-	onSwitched: () => Promise<void> | void;
 	onCreated: () => Promise<void> | void;
 };
 
-export const useBranchActions = ({ onSwitched, onCreated }: BranchActionsCallbacks) => {
+export const useBranchActions = ({ onCreated }: BranchActionsCallbacks) => {
 	const apiUrlCreator = useApiUrlCreator();
 	const router = useRouter();
-	const [isProcessing, setIsProcessing] = useState(false);
+	const [switchingBranch, setSwitchingBranch] = useState<string | null>(null);
+	const [isCreating, setIsCreating] = useState(false);
+	const busyRef = useRef(false);
 	const index = GitIndexService.getStatus();
 	const hasConflict = Array.from(index.values()).some((status) => status === FileStatus.conflict);
 	const { checkoutBranch, checkoutDialog } = useBranchCheckout();
@@ -40,44 +41,61 @@ export const useBranchActions = ({ onSwitched, onCreated }: BranchActionsCallbac
 
 	const switchBranch = useCallback(
 		async (branchName: string) => {
-			if (await refuseMidConflict()) return;
-
-			setIsProcessing(true);
+			if (busyRef.current) return;
+			busyRef.current = true;
 			try {
-				const response = await checkoutBranch(branchName);
-				if (!response?.ok) return;
+				if (await refuseMidConflict()) return;
 
-				await router.pushPath(await response.text());
-				await BranchUpdaterService.updateBranch(apiUrlCreator);
-				await ArticleUpdaterService.update(apiUrlCreator);
-				await onSwitched();
+				setSwitchingBranch(branchName);
+				try {
+					const response = await checkoutBranch(branchName);
+					if (!response?.ok) return;
 
-				tryOpenMergeConflict({ mergeData: await getMergeData() });
+					await router.pushPath(await response.text());
+					await BranchUpdaterService.updateBranch(apiUrlCreator);
+					await ArticleUpdaterService.update(apiUrlCreator);
+
+					tryOpenMergeConflict({ mergeData: await getMergeData() });
+				} finally {
+					setSwitchingBranch(null);
+				}
 			} finally {
-				setIsProcessing(false);
+				busyRef.current = false;
 			}
 		},
-		[apiUrlCreator, checkoutBranch, getMergeData, refuseMidConflict, onSwitched, router],
+		[apiUrlCreator, checkoutBranch, getMergeData, refuseMidConflict, router],
 	);
 
 	const createBranch = useCallback(
 		async (branchName: string) => {
-			if (await refuseMidConflict()) return;
-			setIsProcessing(true);
+			if (busyRef.current) return;
+			busyRef.current = true;
 			try {
-				const response = await FetchService.fetch(
-					apiUrlCreator.getVersionControlCreateNewBranchUrl(branchName),
-				);
-				if (!response.ok) return;
+				if (await refuseMidConflict()) return;
 
-				await BranchUpdaterService.updateBranch(apiUrlCreator, OnBranchUpdateCaller.CheckoutToNewCreatedBranch);
-				await onCreated();
+				setIsCreating(true);
+				try {
+					const response = await FetchService.fetch(
+						apiUrlCreator.getVersionControlCreateNewBranchUrl(branchName),
+					);
+					if (!response.ok) return;
+
+					await BranchUpdaterService.updateBranch(
+						apiUrlCreator,
+						OnBranchUpdateCaller.CheckoutToNewCreatedBranch,
+					);
+					await onCreated();
+				} finally {
+					setIsCreating(false);
+				}
 			} finally {
-				setIsProcessing(false);
+				busyRef.current = false;
 			}
 		},
 		[apiUrlCreator, onCreated, refuseMidConflict],
 	);
 
-	return { switchBranch, createBranch, isProcessing, checkoutDialog };
+	const isProcessing = isCreating || switchingBranch !== null;
+
+	return { switchBranch, createBranch, isProcessing, isCreating, switchingBranch, checkoutDialog };
 };

@@ -1,4 +1,5 @@
 import { getEditorStore } from "@core-ui/stores/EditorStore";
+import { renderDirectoryUserOption } from "@ext/enterprise/notifications/directoryUserOption";
 import { toRecipientIds, toUserOptions, useRecipientOptions } from "@ext/enterprise/notifications/useRecipientOptions";
 import t from "@ext/localization/locale/translate";
 import { conditionParentTitle } from "@ext/markdown/elements/question/edit/components/conditionParentTitle";
@@ -52,6 +53,7 @@ export const QuizRecipientsFields = () => {
 						onChange={(options) => field.onChange(toRecipientIds(options))}
 						onClear={() => field.onChange([])}
 						placeholder={t("quiz.settings.recipients.users.placeholder")}
+						renderOption={renderDirectoryUserOption}
 						searchPlaceholder={t("find2")}
 						value={toUserOptions(field.value ?? [])}
 					/>

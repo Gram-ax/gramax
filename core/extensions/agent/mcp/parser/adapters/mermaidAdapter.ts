@@ -1,10 +1,15 @@
 import Path from "@core/FileProvider/Path/Path";
 import freeResourcePath from "@core/Resource/freeResourcePath";
-import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import assert from "assert";
 import { CatalogItemLookup } from "../../utils/catalogPaths";
 import { MarkdownDocumentParser } from "../markdownParser";
-import { type ArticleAdapter, type ArticleAdapterContext, replaceIndentedTags } from "./adapter";
+import {
+	type ArticleAdapter,
+	type ArticleAdapterContext,
+	formatTagAttrs,
+	readLinkedText,
+	replaceIndentedTags,
+} from "./adapter";
 
 const MERMAID_STORAGE_TAG_RE = /<mermaid\s+([^>]+)\s*\/>/gi;
 const MERMAID_AGENT_BLOCK_RE = /<mermaid(\s[^>]*)?>([\s\S]*?)<\/mermaid>/gi;
@@ -23,7 +28,9 @@ export class MermaidAdapter implements ArticleAdapter {
 			const relPath = attrs.path?.trim() ?? "";
 			assert(relPath, "Empty path to mermaid diagram");
 			CatalogItemLookup.assertResolvedUnderPath(articleDir, articleDir.join(new Path(relPath)));
-			const body = MermaidAdapter.normalizeBody(await this._readLinkedFile(context, articlePath, relPath));
+			const script = await readLinkedText(context, articlePath, relPath);
+			assert(script !== null, "Resource not found");
+			const body = MermaidAdapter.normalizeBody(script);
 			return MermaidAdapter._formatAgentBlock(attrs, body);
 		});
 	}
@@ -33,14 +40,37 @@ export class MermaidAdapter implements ArticleAdapter {
 		const articleDir = articleRef.parentDirectoryPath;
 		const articleBaseName = articleRef.nameWithExtension;
 		const articlePath = articleRef.value;
+		const postSave = context.copyWrite?.postSave;
+		const reservedNames: string[] = [];
+		if (postSave) {
+			for (const match of agentMarkdown.matchAll(MERMAID_AGENT_BLOCK_RE)) {
+				const path = MarkdownDocumentParser.parseXmlAttrs(match[1] ?? "").path?.trim();
+				if (!path) continue;
+				const relative = new Path(path);
+				if (relative.parentDirectoryPath.value === ".") reservedNames.push(relative.nameWithExtension);
+			}
+		}
 
 		return replaceIndentedTags(agentMarkdown, MERMAID_AGENT_BLOCK_RE, async (match) => {
 			const attrs = MarkdownDocumentParser.parseXmlAttrs(match[1] ?? "");
 			const rawCaptured = match[2] ?? "";
 			const body = MermaidAdapter.normalizeBody(rawCaptured);
-			const path = await this._resolveDiagramPath(context, articleDir, articleBaseName, attrs, body);
+			const path = await this._resolveDiagramPath(
+				context,
+				articleDir,
+				articleBaseName,
+				attrs,
+				body,
+				reservedNames,
+			);
 
-			await this._writeLinkedFile(context, articlePath, path, body);
+			const write = async () => {
+				await this._writeLinkedFile(context, articlePath, path, body);
+			};
+			if (postSave) {
+				reservedNames.push(new Path(path).nameWithExtension);
+				postSave.push(write);
+			} else await write();
 			return MermaidAdapter._formatStorageTag({ ...attrs, path });
 		});
 	}
@@ -55,40 +85,13 @@ export class MermaidAdapter implements ArticleAdapter {
 		return lines.join("\n").trimEnd();
 	}
 
-	private static _formatTagAttrs(attrs: Record<string, string>): string {
-		return Object.entries(attrs)
-			.map(([key, value]) => ` ${key}="${value}"`)
-			.join("");
-	}
-
 	private static _formatStorageTag(attrs: Record<string, string>): string {
 		assert(attrs.path, "Mermaid diagram requires path attribute");
-		return `<mermaid${MermaidAdapter._formatTagAttrs(attrs)} />`;
+		return `<mermaid${formatTagAttrs(attrs)} />`;
 	}
 
 	private static _formatAgentBlock(attrs: Record<string, string>, body: string): string {
-		return `<mermaid${MermaidAdapter._formatTagAttrs(attrs)}>\n${body}\n</mermaid>`;
-	}
-
-	private async _readLinkedFile(
-		context: ArticleAdapterContext,
-		articlePath: string,
-		pathFromTag: string,
-	): Promise<string> {
-		const getCmd = context.commands.article.resource.get;
-		const args = getCmd.params(
-			context.ctx,
-			{
-				src: pathFromTag,
-				articlePath,
-				catalogName: context.catalog.name,
-				mimeType: MimeTypes.text,
-			},
-			undefined,
-		);
-		const res = (await getCmd.do(args)) as { hashItem?: { getContent: () => Promise<string> } } | undefined;
-		assert(res?.hashItem, "Resource not found");
-		return (await res.hashItem.getContent()) ?? "";
+		return `<mermaid${formatTagAttrs(attrs)}>\n${body}\n</mermaid>`;
 	}
 
 	private async _writeLinkedFile(
@@ -111,10 +114,12 @@ export class MermaidAdapter implements ArticleAdapter {
 		context: ArticleAdapterContext,
 		articleDir: Path,
 		articleBaseName: string,
+		reservedNames: string[],
 	): Promise<string> {
 		const base = articleBaseName.replace(/\.md$/i, "") || "diagram";
 		const fp = context.app.wm.current().getFileProvider();
-		return (await freeResourcePath(fp, articleDir, new Path(`./${base}${MERMAID_EXTENSION}`), base)).value;
+		return (await freeResourcePath(fp, articleDir, new Path(`./${base}${MERMAID_EXTENSION}`), base, reservedNames))
+			.value;
 	}
 
 	private async _resolveDiagramPath(
@@ -123,6 +128,7 @@ export class MermaidAdapter implements ArticleAdapter {
 		articleBaseName: string,
 		attrs: Record<string, string>,
 		body: string,
+		reservedNames: string[],
 	): Promise<string> {
 		const relPath = attrs.path?.trim();
 		if (relPath) {
@@ -131,7 +137,7 @@ export class MermaidAdapter implements ArticleAdapter {
 			return relPath;
 		}
 		assert(body.trim(), "Diagram block is empty and has no path");
-		const newPath = await this._allocateDiagramPath(context, articleDir, articleBaseName);
+		const newPath = await this._allocateDiagramPath(context, articleDir, articleBaseName, reservedNames);
 		CatalogItemLookup.assertResolvedUnderPath(articleDir, articleDir.join(new Path(newPath)));
 		return newPath;
 	}

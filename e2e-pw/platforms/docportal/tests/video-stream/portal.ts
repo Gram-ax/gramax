@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -73,29 +74,35 @@ export const openArticle = async (page: Page, url: string, title: string) => {
 
 /** A Bun portal of its own, started from the build with `env` on top of what `docportal:start` sets. */
 export const startDocportal = async (port: number, env: Record<string, string>) => {
-	const rootPath = mkdtempSync(join(tmpdir(), "gx-e2e-docportal-"));
 	const { login, password } = createDefaultCredentials();
 	const baseURL = `http://127.0.0.1:${port}`;
+	const cwd = isolatedPortalDir();
+	const rootPath = mkdtempSync(join(tmpdir(), "gx-e2e-docportal-"));
+	const removeData = () => rmSync(rootPath, { recursive: true, force: true });
 	const server = await startServer({
 		name: "the second docportal",
 		command: ["bun", "run", "dist/index.js", `--port=${port}`],
-		cwd: isolatedPortalDir(),
+		cwd,
 		env: {
 			...process.env,
 			PORT: String(port),
+			COOKIE_SECRET: randomBytes(32).toString("hex"),
 			ROOT_PATH: rootPath,
 			ADMIN_LOGIN: login,
 			ADMIN_PASSWORD: password,
 			...env,
 		},
 		ready: { url: baseURL, status: 200 },
+	}).catch((error) => {
+		removeData();
+		throw error;
 	});
 
 	return {
 		baseURL,
-		stop: async () => {
-			await server.stop();
-			rmSync(rootPath, { recursive: true, force: true });
-		},
+		pid: server.pid,
+		log: server.log,
+		exitStatus: server.exitStatus,
+		stop: () => server.stop().finally(removeData),
 	};
 };

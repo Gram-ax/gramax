@@ -3,10 +3,12 @@ import safeDecode from "@core/utils/safeDecode";
 import downloadResource from "@core-ui/downloadResource";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import { cn } from "@core-ui/utils/cn";
 import { formatBytes } from "@core-ui/utils/formatBytes";
 import t from "@ext/localization/locale/translate";
 import { useFilePreviewModalContext } from "@ext/markdown/elements/file/edit/components/Preview/FilePreviewModalContext";
 import { IconButton } from "@ui-kit/Button";
+import { previewModalStyles } from "@ui-kit/Dialog/previewModalStyles";
 import { Icon } from "@ui-kit/Icon";
 import type { ReactElement } from "react";
 
@@ -29,13 +31,13 @@ export const FilePreviewModalHeader = (): ReactElement => {
 	const fileSize = file.size ? formatBytes(file.size, 1) : null;
 
 	return (
-		<header className="flex min-h-[72px] items-center justify-between gap-4 border-b border-primary-border bg-secondary-bg px-5 py-3.5 max-[860px]:items-start max-[860px]:p-3">
+		<header className={previewModalStyles.header}>
 			<div className="flex min-w-0 items-center gap-3">
-				<div className="flex size-[34px] shrink-0 items-center justify-center rounded-lg border border-primary-border bg-primary-bg text-muted">
+				<div className={previewModalStyles.icon}>
 					<Icon icon={getFileIcon(path)} />
 				</div>
 				<div className="min-w-0">
-					<h2 className="m-0 overflow-hidden text-ellipsis whitespace-nowrap text-lg font-semibold leading-tight tracking-normal">
+					<h2 className={cn("overflow-hidden text-ellipsis whitespace-nowrap", previewModalStyles.title)}>
 						{safeDecode(path.name)}
 					</h2>
 					<div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] leading-[1.3] text-muted">

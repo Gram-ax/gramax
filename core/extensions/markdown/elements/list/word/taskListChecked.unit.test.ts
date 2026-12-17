@@ -22,9 +22,9 @@ const numberingReference = (paragraph: unknown): string | null => {
 const renderTaskItem = async (checked: boolean) => {
 	const state = { renderInline: async () => [new TextRun("Task")] };
 	const tag = {
-		name: "listItem",
-		attributes: { isTaskItem: true, checked },
-		children: [{ name: "p", children: [] }],
+		type: "listItem",
+		attrs: { isTaskItem: true, checked },
+		content: [{ type: "p", content: [] }],
 	};
 	const result = await listItemWordLayout({
 		state,

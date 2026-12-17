@@ -27,6 +27,9 @@ const getAssetPath = (): string => {
 
 export default defineConfig(async ({ isSsrBuild }) => {
 	process.env.VITE_ENVIRONMENT = isSsrBuild ? "cli" : "static";
+	// The whole build, not only React's choice: JSX compiled in another mode (`NODE_ENV=test` of the tests) calls
+	// `jsxDEV`, which the production React does not have.
+	if (isSsrBuild) process.env.NODE_ENV = "production";
 
 	// eslint-disable-next-line @typescript-eslint/no-floating-promises
 	browserConfig.plugins = browserConfig.plugins.filter((plugin) => (plugin as Plugin)?.name !== "create-zip-assets");
@@ -45,7 +48,10 @@ export default defineConfig(async ({ isSsrBuild }) => {
 	return mergeConfig(browserConfig, {
 		cacheDir: appCacheDir("cli"),
 		resolve: {
-			alias: dynamicModules(),
+			alias: {
+				...dynamicModules(),
+				"lucide-animated-icons/dynamic": resolve(__dirname, "./staticAnimatedIconLoaders.ts"),
+			},
 		},
 		base: "",
 		ssr: {
@@ -54,7 +60,8 @@ export default defineConfig(async ({ isSsrBuild }) => {
 		...(isSsrBuild ? { publicDir: "./public" } : { publicDir: false }),
 		build: {
 			// the Node CLI is not bound to the desktop WebKit level, and below esnext esbuild drops `with: { type: "json" }`
-			...(isSsrBuild ? { target: "esnext" } : {}),
+			// the browser bundle is shipped inside static sites on every branch (including static-builder images built without PRODUCTION=true), so always minify it
+			...(isSsrBuild ? { target: "esnext" } : { target: "es2023", minify: true }),
 			emptyOutDir: !isSsrBuild,
 			rollupOptions: {
 				external: ["./package.json", "sharp", "canvas"],
@@ -64,6 +71,7 @@ export default defineConfig(async ({ isSsrBuild }) => {
 				},
 			},
 			sourcemap: false,
+			reportCompressedSize: false,
 			assetsDir,
 		},
 		plugins: [
@@ -118,6 +126,8 @@ export default defineConfig(async ({ isSsrBuild }) => {
 		define: {
 			"process.builtIn": { READ_ONLY: "true", SERVER_APP: "true" },
 			"process.env.VITE_ENVIRONMENT": JSON.stringify(process.env.VITE_ENVIRONMENT),
+			// Vite leaves it alone in a server build, and the development React would be picked on the user's machine.
+			...(isSsrBuild ? { "process.env.NODE_ENV": JSON.stringify("production") } : {}),
 		},
 	} as UserConfig);
 });

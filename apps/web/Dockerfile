@@ -1,6 +1,9 @@
+ARG CI_REGISTRY_IMAGE
 ARG USE_IMAGE_TAG="latest-dev"
 
-FROM --platform=$BUILDPLATFORM gitlab.ics-it.ru:4567/ics/doc-reader/base-image:${USE_IMAGE_TAG:-latest-dev} AS deps
+FROM --platform=$BUILDPLATFORM ${CI_REGISTRY_IMAGE}/base-image:${USE_IMAGE_TAG:-latest-dev} AS deps
+
+ARG NEXUS_REPOSITORY
 
 WORKDIR /src
 
@@ -14,16 +17,18 @@ ARG BUGSNAG_API_KEY
 ARG PRODUCTION
 ARG BRANCH
 ARG CI_COMMIT_BRANCH
+ARG ISSUE_TRACKER_URL
 
 ENV NODE_OPTIONS=--max_old_space_size=8192 \
     BUGSNAG_API_KEY=${BUGSNAG_API_KEY} \
     BRANCH=${BRANCH} \
     PRODUCTION=${PRODUCTION} \
+    ISSUE_TRACKER_URL=${ISSUE_TRACKER_URL} \
     PRECOMPRESS_QUALITY=11
 
 RUN [ "npm", "--prefix", "apps/web", "run", "build" ]
 
-FROM gitlab.ics-it.ru:4567/ics/doc-reader/spa:${USE_IMAGE_TAG:-latest-dev} AS run
+FROM ${CI_REGISTRY_IMAGE}/spa:${USE_IMAGE_TAG:-latest-dev} AS run
 
 WORKDIR /app
 

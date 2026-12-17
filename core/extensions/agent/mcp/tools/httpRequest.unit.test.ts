@@ -85,4 +85,26 @@ describe("http_request failure", () => {
 		expect(put).toHaveBeenCalled();
 		expect(result.error).toBe("Failed to store binary HTTP response: Cannot read properties of undefined");
 	});
+
+	test("does not save an unsuccessful binary response as an attachment", async () => {
+		jest.spyOn(global, "fetch").mockResolvedValue(
+			new Response("missing", {
+				status: 404,
+				statusText: "Not Found",
+				headers: { "content-type": "application/pdf" },
+			}),
+		);
+		const put = jest.fn();
+		const result = await runHttpRequest({
+			app: { agentManager: { attachments: { put } } },
+			ctx: {},
+			sessionId: "session",
+			input: { url: "https://example.com/missing.pdf" },
+		} as unknown as ToolExecutionContext);
+
+		expect(result.ok).toBe(false);
+		expect(result.error).toContain("404 Not Found");
+		expect(result.error).toContain("https://example.com/missing.pdf");
+		expect(put).not.toHaveBeenCalled();
+	});
 });

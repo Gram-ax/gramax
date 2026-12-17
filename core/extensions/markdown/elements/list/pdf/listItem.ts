@@ -1,13 +1,12 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { BASE_CONFIG } from "@ext/pdfExport/config";
 import { type NodeOptions, parseNodeToPDFContent, type pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
 import { extractContent } from "@ext/pdfExport/utils/extractTextForCases";
-import { isTag } from "@ext/pdfExport/utils/isTag";
 import type { JSONContent } from "@tiptap/core";
 import type { Content, ContentStack } from "pdfmake/interfaces";
 
 export const listItemHandler = async (
-	node: Tag | JSONContent,
+	node: JSONContent,
 	context: pdfRenderContext,
 	options: NodeOptions,
 	isFirstItem: boolean,
@@ -15,17 +14,12 @@ export const listItemHandler = async (
 	const marginTop = isFirstItem ? 0 : BASE_CONFIG.FONT_SIZE * 0.375;
 	const stackContent: Content[] = [];
 	const level = options?.level || 0;
-	const parentChildren = "children" in node ? node.children || [] : node.content || [];
+	const parentChildren = readChildren(node);
 
 	if (Array.isArray(parentChildren) && parentChildren.length > 0) {
 		const firstItem = parentChildren[0];
 
-		if (
-			firstItem === null ||
-			typeof firstItem === "string" ||
-			(isTag(firstItem) && firstItem.name !== "p") ||
-			(typeof firstItem === "object" && "type" in firstItem && firstItem.type !== "tag")
-		) {
+		if (firstItem?.type !== "p" && firstItem?.type !== "paragraph") {
 			const textContent = await extractContent(node, context);
 
 			const cleanedTextContent = textContent.map((item) => {
@@ -37,10 +31,7 @@ export const listItemHandler = async (
 				text: [{ text: cleanedTextContent }],
 				lineHeight: BASE_CONFIG.LINE_HEIGHT,
 			});
-		} else if (
-			isTag(firstItem) ||
-			(typeof firstItem === "object" && "type" in firstItem && firstItem.type === "tag")
-		) {
+		} else {
 			const nestedLists = await parseNodeToPDFContent(node, context, options);
 			stackContent.push(...nestedLists);
 		}

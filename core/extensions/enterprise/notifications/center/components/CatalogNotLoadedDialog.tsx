@@ -1,44 +1,36 @@
-import useAvailableCatalogClone from "@components/HomePage/CardParts/useAvailableCatalogClone";
-import type { CatalogNotLoaded } from "@ext/enterprise/notifications/center/NotificationCenterStore";
-import { savePendingOpen } from "@ext/enterprise/notifications/center/pendingOpen";
+import useCatalogNotificationLoad from "@ext/enterprise/notifications/center/hooks/useCatalogNotificationLoad";
+import type { CatalogNotLoaded } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
 import t from "@ext/localization/locale/translate";
-import { Dialog, DialogContent, DialogFooterTemplate } from "@ui-kit/Dialog";
-import { FormHeader } from "@ui-kit/Form";
-import { useState } from "react";
+import { AlertProgressConfirm } from "@ui-kit/AlertDialog";
 
 const CatalogNotLoadedDialog = ({ value, onClose }: { value: CatalogNotLoaded; onClose: () => void }) => {
 	const { item, catalogName } = value;
-	const { start, fallback } = useAvailableCatalogClone({ name: catalogName, repo: item.resourceId });
-	const [open, setOpen] = useState(true);
-
-	const load = () => {
-		savePendingOpen({ catalogName, item });
-		// The fallback form, when the source is missing, lives in this component: hide the dialog, keep it mounted.
-		setOpen(false);
-		start();
-	};
+	const { loading, load, fallback, stop } = useCatalogNotificationLoad(value, onClose);
+	const articleTitle = item.objectsCount === 1 && item.type !== "broadcast" ? item.title : undefined;
 
 	return (
-		<>
-			<Dialog onOpenChange={(next) => !next && onClose()} open={open}>
-				<DialogContent data-testid="notification-catalog-not-loaded">
-					<FormHeader
-						description={t("notifications.center.catalog-not-loaded.description")}
-						icon="cloud-download"
-						title={t("notifications.center.catalog-not-loaded.title", {
-							catalog: item.catalogTitle ?? catalogName,
-						})}
-					/>
-					<DialogFooterTemplate
-						primaryButton={t("notifications.center.catalog-not-loaded.load")}
-						primaryButtonProps={{ onClick: load, variant: "primary" }}
-						secondaryButton={t("cancel")}
-						secondaryButtonProps={{ onClick: onClose }}
-					/>
-				</DialogContent>
-			</Dialog>
-			{fallback}
-		</>
+		fallback ?? (
+			<AlertProgressConfirm
+				cancelText={t("cancel")}
+				confirmText={t(`notifications.center.catalog-not-loaded.${loading ? "loading" : "load"}`)}
+				description={t(
+					loading
+						? "notifications.center.catalog-not-loaded.loading-description"
+						: articleTitle
+							? "notifications.center.catalog-not-loaded.article-description"
+							: "notifications.center.catalog-not-loaded.description",
+					{ catalog: item.catalogTitle ?? catalogName, article: articleTitle },
+				)}
+				icon="cloud-download"
+				onCancel={onClose}
+				onConfirm={load}
+				onStop={stop}
+				open
+				running={loading}
+				stopText={t("cancel")}
+				title={t(`notifications.center.catalog-not-loaded.${loading ? "loading" : "title"}`)}
+			/>
+		)
 	);
 };
 

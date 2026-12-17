@@ -12,7 +12,7 @@ import {
 } from "@ext/markdown/elements/question/render/logic/useRestoreConditionFocus";
 import type { QuizCorrect } from "@ext/markdown/elements/question/types";
 import { Skeleton } from "@ui-kit/Skeleton";
-import { type ComponentType, type HTMLAttributes, memo, type ReactNode, useCallback, useMemo } from "react";
+import { type ComponentType, type HTMLAttributes, memo, type ReactNode, useCallback, useId, useMemo } from "react";
 import { DateAnswerInput } from "./DateAnswerInput";
 import { NumberAnswerInput } from "./NumberAnswerInput";
 import { RatingAnswerInput } from "./RatingAnswerInput";
@@ -39,7 +39,7 @@ const baseClassName =
 const correctClassName =
 	"border-status-success-secondary-border bg-status-success-bg hover:bg-status-success-bg-hover hover:border-status-success-secondary-border";
 const incorrectClassName =
-	"border-status-error-border bg-status-error-bg hover:bg-status-error-bg-hover hover:border-status-error-border";
+	"border-status-error-secondary-border bg-status-error-bg hover:bg-status-error-bg-hover hover:border-status-error-secondary-border";
 const selectedClassName = "hover:bg-secondary-bg-hover bg-primary-bg hover:border-primary-border";
 const infoClassName = "bg-primary-bg";
 const disabledClassName = "pointer-events-none";
@@ -87,8 +87,12 @@ const ChoiceAnswer = memo(({ type, questionId, answerId, children }: AnswerProps
 	const restoreFocus = useRestoreConditionFocus();
 	const animate = useAnimateConditions();
 	const isSelected = !!value;
+	const labelId = useId();
 
-	const LeftComponent = useMemo(() => getLeftComponentByType({ type, value: isSelected }), [type, isSelected]);
+	const LeftComponent = useMemo(
+		() => getLeftComponentByType({ type, value: isSelected, labelledBy: labelId, disabled: state !== "answering" }),
+		[type, isSelected, labelId, state],
+	);
 
 	const onClick = useCallback(
 		() => setAnswer(questionId, answerId, !isSelected),
@@ -112,7 +116,7 @@ const ChoiceAnswer = memo(({ type, questionId, answerId, children }: AnswerProps
 				{state === "loading" && <Skeleton className="absolute top-0 left-0 w-full h-full" />}
 				<AnswerContent className={cn(state === "loading" && "invisible")}>
 					{LeftComponent}
-					<div>{children}</div>
+					<div id={labelId}>{children}</div>
 				</AnswerContent>
 			</BaseAnswerContainer>
 		</ConditionalReveal>

@@ -1,8 +1,8 @@
-import type { DragEndEvent, DragMoveEvent, DragOverEvent, DragStartEvent } from "@dnd-kit/core";
+import type { CollisionDetection, DragEndEvent, DragMoveEvent, DragOverEvent, DragStartEvent } from "@dnd-kit/core";
 import { arrayMove } from "@dnd-kit/sortable";
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { selectHomeSections, useHomepageLayoutStore } from "../store/homepageLayoutStore";
 import {
 	type HomeFolder,
@@ -15,7 +15,8 @@ import {
 import { mergeItems } from "../utils/mergeItems";
 import { homepageCollisionDetection } from "./homepageCollisionDetection";
 import { GROUP_ID_PREFIX, itemKind, rawIdOf, toHomeItemKind } from "./ids";
-import { useHomeDndSensors } from "./sensors";
+import { isOverElement } from "./isOverElement";
+import { useHomeDndOptions } from "./sensors";
 import type { ActiveDrag, DropIndicator } from "./types";
 import { useDropPlacement } from "./useDropPlacement";
 import { useHomepageMerge } from "./useHomepageMerge";
@@ -23,13 +24,26 @@ import { useHomepageMerge } from "./useHomepageMerge";
 const widgetNodeRect = (id: string) =>
 	document.querySelector(`[data-widget-id="${window.CSS.escape(id)}"]`)?.getBoundingClientRect() ?? null;
 
-export const useHomepageDnd = (sourceSections: HomeSections, linkByName: Record<string, CatalogLink>) => {
+export const useHomepageDnd = (
+	sourceSections: HomeSections,
+	linkByName: Record<string, CatalogLink>,
+	favoritesRef?: RefObject<HTMLElement | null>,
+) => {
 	const setSections = useHomepageLayoutStore((state) => state.setSections);
 	const [activeDrag, setActiveDrag] = useState<ActiveDrag>(null);
 	const [dndSections, setDndSections] = useState(sourceSections);
 
 	const dndSectionsRef = useRef(dndSections);
 	const hasReorderedRef = useRef(false);
+	const overFavorites = useRef(false);
+	const collisionDetection = useCallback<CollisionDetection>(
+		(args) => {
+			overFavorites.current =
+				itemKind(String(args.active.id)) !== null && isOverElement(args, favoritesRef?.current);
+			return overFavorites.current ? [] : homepageCollisionDetection(args);
+		},
+		[favoritesRef],
+	);
 
 	/**
 	 * The only writer of `dndSectionsRef` — keeps the ref and the render state in sync. The write MUST stay
@@ -55,7 +69,7 @@ export const useHomepageDnd = (sourceSections: HomeSections, linkByName: Record<
 	const isDrawn = useCallback((item: HomeItem) => isDrawnItem(item, linkByName), [linkByName]);
 	const placement = useDropPlacement(getDndSections, isDrawn, reorder);
 	const { dropIndicator, track: trackMerge, reset: resetMerge } = useHomepageMerge();
-	const sensors = useHomeDndSensors();
+	const dndOptions = useHomeDndOptions();
 
 	useLayoutEffect(() => {
 		if (!activeDrag) applyDnd(sourceSections);
@@ -78,6 +92,7 @@ export const useHomepageDnd = (sourceSections: HomeSections, linkByName: Record<
 	const onDragStart = useCallback(
 		(event: DragStartEvent) => {
 			resetMerge();
+			overFavorites.current = false;
 			hasReorderedRef.current = false;
 			const id = String(event.active.id);
 			if (id.startsWith(GROUP_ID_PREFIX)) {
@@ -115,13 +130,18 @@ export const useHomepageDnd = (sourceSections: HomeSections, linkByName: Record<
 	const onDragMove = useCallback(
 		(event: DragMoveEvent) => {
 			if (!itemKind(String(event.active.id))) return;
+			if (overFavorites.current) {
+				resetMerge();
+				placement.hold();
+				return;
+			}
 			if (trackMerge(event)) {
 				placement.hold();
 				return;
 			}
 			placement.move(event.active.rect.current.translated);
 		},
-		[trackMerge, placement],
+		[trackMerge, placement, resetMerge],
 	);
 
 	const onDragOver = useCallback(
@@ -134,6 +154,7 @@ export const useHomepageDnd = (sourceSections: HomeSections, linkByName: Record<
 	const onDragCancel = useCallback(() => {
 		placement.cancel();
 		resetMerge();
+		overFavorites.current = false;
 		hasReorderedRef.current = false;
 		setActiveDrag(null);
 		applyDnd(selectHomeSections(useHomepageLayoutStore.getState()));
@@ -141,6 +162,10 @@ export const useHomepageDnd = (sourceSections: HomeSections, linkByName: Record<
 
 	const onDragEnd = useCallback(
 		(event: DragEndEvent) => {
+			if (overFavorites.current) {
+				onDragCancel();
+				return;
+			}
 			const activeId = String(event.active.id);
 			if (dropIndicator) placement.cancel();
 			else placement.finish();
@@ -167,12 +192,12 @@ export const useHomepageDnd = (sourceSections: HomeSections, linkByName: Record<
 				setSections(merged);
 			} else if (hasReordered) setSections(items);
 		},
-		[dropIndicator, placement, resetMerge, applyDnd, setSections, linkByName],
+		[dropIndicator, placement, resetMerge, applyDnd, setSections, linkByName, onDragCancel],
 	);
 
 	return {
-		sensors,
-		collisionDetection: homepageCollisionDetection,
+		dndOptions,
+		collisionDetection,
 		// the copy catches up a render late: a widget field drawn from it would get its old text back and lose the caret
 		dndSections: activeDrag ? dndSections : sourceSections,
 		activeDrag,

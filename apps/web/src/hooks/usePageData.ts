@@ -9,12 +9,21 @@ import AppBusy, { type BusyHold } from "@core-ui/AppBusy";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import getPageTitle from "@core-ui/getPageTitle";
 import { emitApiEvent } from "@core-ui/hooks/useApi";
+import { extractCatalogName } from "@core-ui/utils/extractCatalogName";
 import isSameItemRef from "@core-ui/utils/isSameItemRef";
+import { catalogOfPath } from "@core-ui/utils/stickyQueryParams";
+import { takeGesCloneReturn } from "@ext/enterprise/utils/gesCloneReturn";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import getCommitOidFromPathname from "@ext/git/actions/Revisions/logic/utils/getCommitOidFromPathname";
 import { getQueryForDiffFromCatalogName } from "@ext/git/actions/Revisions/logic/utils/getQueryForDiffFromCatalogName";
+import {
+	getLiveDiffState,
+	getStoredMarkdownMode,
+	setLiveDiffState,
+} from "@ext/git/core/Diff/components/store/DiffPreferenceStore";
 import Localizer from "@ext/localization/core/Localizer";
 import t from "@ext/localization/locale/translate";
-import { span } from "@ext/loggers/opentelemetry";
+import { logError, span } from "@ext/loggers/opentelemetry";
 import NavigationEvents from "@ext/navigation/NavigationEvents";
 import { isCloningStatus } from "@ext/navigation/NavigationLinks";
 import { showPluginCompatibilityToast } from "@plugins/components/showPluginCompatibilityToast";
@@ -42,13 +51,24 @@ const getData = async (route: string, query: Query) => {
 		query,
 	});
 
-	const optionsForDiff = getQueryForDiffFromCatalogName(route, query);
-	const mode = query.mode as ArticlePageData["mode"];
+	const commitScoped = Boolean(getCommitOidFromPathname(query?.scope) || getCommitOidFromPathname(route));
+	const { liveDiffEnabled, liveOldScope, liveCatalogName } = getLiveDiffState();
+	const routeCatalog = extractCatalogName(catalogOfPath(route));
+	const sameCatalogDiff = !commitScoped && liveDiffEnabled && (!liveCatalogName || liveCatalogName === routeCatalog);
+	if (!commitScoped && liveDiffEnabled && liveCatalogName && liveCatalogName !== routeCatalog) {
+		setLiveDiffState(false, undefined);
+	}
+	const optionsForDiff = sameCatalogDiff
+		? { diff: true as const, scope: null, oldScope: liveOldScope ?? "HEAD" }
+		: getQueryForDiffFromCatalogName(route, query);
+	const mode =
+		(query.mode as ArticlePageData["mode"]) ?? (!commitScoped && getStoredMarkdownMode() ? "markdown" : undefined);
 
 	const data = await commands.page.getPageData.do({
 		ctx,
 		path: route,
 		linkHost: query.linkHost,
+		exactArticle: query.exactArticle === "true",
 		options: {
 			mode,
 			...(optionsForDiff ? optionsForDiff : {}),
@@ -183,6 +203,8 @@ const usePageData = () => {
 	const refresh = useCallback(async () => {
 		const path = pathRef.current;
 		const query = queryRef.current;
+		const parsedQuery = parserQuery(query);
+		const isGesCallback = Boolean(parsedQuery.oneTimeCode);
 		const requestId = ++refreshCounterRef.current;
 		navigationHoldRef.current ??= AppBusy.hold("navigation");
 		const navigationHold = navigationHoldRef.current;
@@ -191,9 +213,21 @@ const usePageData = () => {
 			// Must not fetch at all: live compare relies on this navigation making no request.
 			if (getIsPreventNextPushRefresh()) return;
 			try {
-				const data = await getData(path, parserQuery(query));
+				const data = await getData(path, parsedQuery);
 
 				if (requestId !== refreshCounterRef.current) return;
+
+				if (!isGesCallback) {
+					if (data?.page === "home") {
+						const gesReturn = takeGesCloneReturn(data.data.catalogsLinks);
+						if (gesReturn) {
+							setLocation(gesReturn, { replace: true });
+							return;
+						}
+					} else {
+						takeGesCloneReturn();
+					}
+				}
 
 				if (filterOutPageData(data?.data as ArticlePageData, setLocation)) return;
 
@@ -205,7 +239,7 @@ const usePageData = () => {
 				setData({ path, ...data });
 			} catch (err) {
 				if (requestId !== refreshCounterRef.current) return;
-				console.error("failed to get page data", err);
+				logError("page-data-failed", err);
 				setError(err);
 			}
 		} finally {
@@ -228,12 +262,11 @@ const usePageData = () => {
 				refreshCounterRef.current++;
 				try {
 					ModalToOpenService.resetValue();
-					window.resetIsFirstLoad();
+					window.resetIsFirstLoad?.();
 					if (isSameRoute(url, path, query)) {
 						void refresh();
 					} else {
 						setData(undefined);
-						window.resetIsFirstLoad();
 						setLocation(url);
 					}
 				} catch (error) {

@@ -4,6 +4,7 @@ import { agentConfig } from "@ext/agent/core/agentConfig";
 import { getAgentMode } from "@ext/agent/core/agentMode";
 import type { StoredAttachment } from "@ext/agent/core/attachmentStore";
 import type { AgentQuote } from "@ext/agent/core/events";
+import type { AgentSession } from "@ext/agent/core/session";
 import { type ClientSessionSnapshot, parseClientSessionSnapshot } from "@ext/agent/core/sessionStore";
 import { type AgentLlmEndpoint, parseAgentLlmEndpoint } from "@ext/agent/llm";
 import assert from "assert";
@@ -14,6 +15,7 @@ const messageSend: Command<
 		ctx: Context;
 		sessionId: string;
 		text: string;
+		steer?: boolean;
 		endpoint: AgentLlmEndpoint;
 		attachments: StoredAttachment[];
 		quote?: AgentQuote;
@@ -22,8 +24,14 @@ const messageSend: Command<
 		useSkill?: string;
 		useSkillWorkspaceId?: string;
 		clientSession?: ClientSessionSnapshot;
+		queuedMessageId?: string;
 	},
-	{ sessionId: string; error?: "session_not_found" }
+	{
+		sessionId: string;
+		queued?: true;
+		error?: "session_not_found";
+		movedSession?: ReturnType<AgentSession["toSnapshot"]>;
+	}
 > = Command.create({
 	path: "agent/message/send",
 
@@ -33,6 +41,7 @@ const messageSend: Command<
 		ctx,
 		sessionId,
 		text,
+		steer,
 		endpoint,
 		attachments,
 		quote,
@@ -41,12 +50,64 @@ const messageSend: Command<
 		useSkill,
 		useSkillWorkspaceId,
 		clientSession,
+		queuedMessageId,
 	}) {
-		const session = await this._app.agentManager.sessions.getOrRestore(sessionId, clientSession);
+		const { sessions, attachments: attachmentStore } = this._app.agentManager;
+		if (queuedMessageId) {
+			const source = sessions.get(sessionId);
+			const target = await source?.moveQueued(queuedMessageId, this._app, async (message) => {
+				assert(getAgentMode() === "full" || message.attachments.length === 0, "attachments_not_allowed");
+				const session = await sessions.create();
+				let sent = false;
+				try {
+					const uploaded = await Promise.all(
+						message.attachments.map(async (attachment) => {
+							const file = await attachmentStore.read(sessionId, attachment.storagePath);
+							assert(file, `Attachment not found: ${attachment.originalFilename}`);
+							return { attachment, bytes: file.bytes };
+						}),
+					);
+					const copied = await attachmentStore.put(
+						session.id,
+						uploaded.map(({ attachment, bytes }) => ({
+							name: attachment.originalFilename,
+							mime: attachment.mime,
+							size: attachment.size,
+							content: bytes,
+						})),
+					);
+					const llmClient = await this._app.agentManager.prepareSessionLlmClient(session, endpoint);
+					await session.submitUserMessage(
+						{
+							text: message.text,
+							attachments: copied.map((file, index) =>
+								session.fileHandles.attach({ ...file, voice: message.attachments[index].voice }),
+							),
+							quote: message.quote,
+							useSkill: message.useSkill,
+							useSkillWorkspaceId: message.useSkillWorkspaceId,
+							openCatalogName: message.openCatalogName,
+							openItemPath: message.openItemPath,
+							llmClient,
+							ctx,
+							commands: this._commands,
+						},
+						this._app,
+					);
+					sent = true;
+					return session;
+				} finally {
+					if (!sent) await sessions.delete(session.id);
+				}
+			});
+			return target ? { sessionId: target.id, movedSession: target.toSnapshot() } : { sessionId };
+		}
+
+		const session = await sessions.getOrRestore(sessionId, clientSession);
 		if (!session) return { sessionId, error: "session_not_found" };
 
 		const trimmed = text.trim();
-		assert(trimmed, "agent/message/send: empty_message");
+		assert(trimmed || attachments.length > 0, "agent/message/send: empty_message");
 		assert(getAgentMode() === "full" || attachments.length === 0, "agent/message/send: attachments_not_allowed");
 		const uploadedAttachments = await attachments.mapAsync((attachment) =>
 			this._app.agentManager.attachments.resolveUploaded(sessionId, attachment),
@@ -56,23 +117,26 @@ const messageSend: Command<
 
 		const persistedAttachments = uploadedAttachments.map((stored) => session.fileHandles.attach(stored));
 
-		await session.enqueueUserMessage(
-			trimmed,
-			persistedAttachments,
-			llmClient,
+		const { queued } = await session.submitUserMessage(
+			{
+				text: trimmed,
+				attachments: persistedAttachments,
+				quote,
+				useSkill,
+				useSkillWorkspaceId,
+				openCatalogName,
+				openItemPath,
+				llmClient,
+				ctx,
+				commands: this._commands,
+			},
 			this._app,
-			ctx,
-			this._commands,
-			openCatalogName,
-			openItemPath,
-			useSkill,
-			quote,
-			useSkillWorkspaceId,
+			steer,
 		);
 
 		await this._app.agentManager.sessions.clearDraft(sessionId).catch(() => {});
 
-		return { sessionId };
+		return queued ? { sessionId, queued: true as const } : { sessionId };
 	},
 
 	params(ctx, _q, body) {
@@ -90,7 +154,9 @@ const messageSend: Command<
 			ctx,
 			sessionId,
 			clientSession: parseClientSessionSnapshot(sessionId, b.clientSession),
+			queuedMessageId: typeof b.queuedMessageId === "string" ? b.queuedMessageId : undefined,
 			text: String(b.text ?? ""),
+			steer: b.steer === true,
 			endpoint: parseAgentLlmEndpoint(b.endpoint),
 			attachments: Array.isArray(b.attachments) ? (b.attachments as StoredAttachment[]) : [],
 			quote,

@@ -7,14 +7,14 @@ import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
 const view: CatalogView = { id: "v", name: "v", filters: [{ id: "os", value: ["linux"] }], properties: [] };
 
 const tabsTree = () => ({
-	name: "tabs",
-	attributes: {},
-	children: [
-		{ name: "tab", attributes: { name: "Windows", idx: 0, property: [] }, children: [] },
+	type: "tabs",
+	attrs: {},
+	content: [
+		{ type: "tab", attrs: { name: "Windows", idx: 0, property: [] }, content: [] },
 		{
-			name: "tab",
-			attributes: { name: "Linux", idx: 1, property: [{ id: "os", value: ["linux"] }] },
-			children: [],
+			type: "tab",
+			attrs: { name: "Linux", idx: 1, property: [{ id: "os", value: ["linux"] }] },
+			content: [],
 		},
 	],
 });
@@ -37,7 +37,7 @@ describe("SitePresenterViewEvents", () => {
 		expect(mutable.content).not.toEqual(tabsTree());
 	});
 
-	it("leaves the edit tree alone, so saving cannot drop a hidden tab", async () => {
+	it("leaves the article tree alone, so saving cannot drop a hidden tab", async () => {
 		const events = mount();
 		const original = tabsTree();
 		const mutable = { content: original as unknown };

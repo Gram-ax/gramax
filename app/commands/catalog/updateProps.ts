@@ -1,4 +1,5 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { syncRenamedCatalogLayout } from "@app/utils/syncRenamedCatalogLayout";
 import { AuthorizeMiddleware } from "@core/Api/middleware/AuthorizeMiddleware";
 import { DesktopModeMiddleware } from "@core/Api/middleware/DesktopModeMiddleware";
 import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddleware";
@@ -22,9 +23,12 @@ const updateProps: Command<{ ctx: Context; catalogName: string; props: CatalogEd
 
 			const catalog = await workspace.getCatalog(catalogName, ctx);
 			if (!catalog) return;
+			const prevName = catalog.name;
 			const isSyntaxChanged = props.syntax && !compareSyntax(catalog.props.syntax, props.syntax);
 			const newCatalog = await catalog.updateProps(props, resourceUpdaterFactory);
-			if (isSyntaxChanged) await this._commands.catalog.setSyntax.do({ ctx, catalogName });
+			if (prevName !== newCatalog.name)
+				await syncRenamedCatalogLayout(this._app, workspace, ctx, prevName, newCatalog.name);
+			if (isSyntaxChanged) await this._commands.catalog.setSyntax.do({ ctx, catalogName: newCatalog.name });
 
 			return sitePresenterFactory.fromContext(ctx).serializeCatalogProps(newCatalog);
 		},

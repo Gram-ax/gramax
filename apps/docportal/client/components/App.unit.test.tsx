@@ -1,12 +1,15 @@
 /** biome-ignore-all lint/style/useNamingConvention: Jest ESM mock markers */
 import type { ReactNode } from "react";
 
-jest.mock("@components/ContextProviders", () => ({
+jest.mock("@components/ContextProviderServices", () => ({
 	__esModule: true,
 	default: ({ children }: { children: ReactNode }) => <div data-providers>{children}</div>,
 }));
-jest.mock("@ext/enterprise/notifications/NotificationsInit", () => ({
-	NotificationsInit: () => <div>NotificationsInit</div>,
+jest.mock("@ext/enterprise/notifications/center/components/NotificationCenter", () => ({
+	NotificationCenter: () => <div>NotificationCenter</div>,
+}));
+jest.mock("@ext/enterprise/events/GesEvents", () => ({
+	GesEvents: () => <div>GesEvents</div>,
 }));
 jest.mock("@ext/enterprise/components/SingInOut/hooks/useSessionExpirationToast", () => ({
 	__esModule: true,
@@ -37,11 +40,14 @@ import { render, screen } from "@testing-library/react";
 import { App } from "./App";
 
 describe("DocPortal App", () => {
-	// Without the GES notification socket the feed shows a new notification only after a reload.
-	it("connects to the GES notifications inside the context providers", () => {
+	// Without the GES notification socket the center shows a new notification only after a reload.
+	it("mounts the GES event components inside the context providers", () => {
 		render(<App initialData={{ context: {}, data: {} } as unknown as PageProps} />);
 
-		expect(screen.getByText("NotificationsInit").closest("[data-providers]")).not.toBeNull();
+		for (const label of ["NotificationCenter", "GesEvents"]) {
+			expect(screen.getAllByText(label)).toHaveLength(1);
+			expect(screen.getByText(label).closest("[data-providers]")).not.toBeNull();
+		}
 	});
 
 	// The router base strips the base path from the location it reads, so the hook has to hand it the whole address.

@@ -23,6 +23,12 @@ describe("AliasIndex", () => {
 			expect(index.resolve("docs/rest")).toBe("docs/api");
 		});
 
+		test("a root category alias resolves the root and its descendants", () => {
+			const index = AliasIndex.build([category("", ["start"]), article("intro")]);
+			expect(index.resolve("start")).toBe("");
+			expect(index.resolve("start/intro")).toBe("intro");
+		});
+
 		test("category alias: prefix rewrite keeps the tail", () => {
 			const index = AliasIndex.build([
 				category("docs/api/legacy", ["docs/api/v1"]),

@@ -11,7 +11,6 @@ import HiddenRules from "@core/FileStructue/Rules/HiddenRules/HiddenRule";
 import type ResourceManager from "@core/Resource/ResourceManager";
 import ArticleProvider, { type ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import { loadItemAtItemPath } from "@ext/articleProvider/logic/itemAtItemPath";
-import type { RenderableTreeNode } from "@ext/markdown/core/render/logic/Markdoc";
 import SecurityRules from "@ext/security/logic/SecurityRules";
 import { hasScopeSeparator } from "@ext/versioning/addScopeToPath";
 import type { JSONContent } from "@tiptap/core";
@@ -56,7 +55,7 @@ const findArticle = async (
 		return (await ArticleProvider.resolve(catalog, providerType, articlePath.value, scope)) ?? { owner: catalog };
 
 	const article = providerType
-		? ArticleProvider.getProvider(catalog, providerType).getArticle(articlePath.value)
+		? await ArticleProvider.getProvider(catalog, providerType).getArticle(articlePath.value)
 		: catalog.findItemByItemPath<Article>(articlePath);
 	if (!article && !providerType && hasScopeSeparator(catalog.basePath.nameWithExtension)) {
 		if (catalog.basePath.subDirectory(articlePath) === null) return { owner: catalog };
@@ -75,15 +74,13 @@ export const resolvesInside = (owner: ReadonlyCatalog, resourceManager: Resource
 	liesInside(owner, resourceManager.getAbsolutePath(src));
 
 // Markdoc tags, and in a catalog of XML syntax the editor's nodes as well, read the way the table of contents reads them.
-export const holdsFragment = (node: RenderableTreeNode | JSONContent, id: string, owner: string): boolean => {
+export const holdsFragment = (node: JSONContent, id: string, owner: string): boolean => {
 	if (!node || typeof node !== "object") return false;
-	const name = "name" in node ? node.name : node.type;
-	const attrs = "attributes" in node ? node.attributes : node.attrs;
-	const isFragment = name === "Fragment" || name === "fragment";
+	const attrs = node.attrs;
+	const isFragment = node.type === "Fragment" || node.type === "fragment";
 	if (isFragment && attrs?.id === id && attrs?.owner === owner) return true;
 
-	const children =
-		isFragment && Array.isArray(attrs?.content) ? attrs.content : "children" in node ? node.children : node.content;
+	const children = isFragment && Array.isArray(attrs?.content) ? attrs.content : node.content;
 	return Array.isArray(children) && children.some((child) => holdsFragment(child, id, owner));
 };
 
@@ -103,7 +100,7 @@ const hostShowsFragment = async (
 	if (!readable.every((filter) => filter(article, catalog))) return false;
 
 	const content = await parseContent(article, catalog, ctx, parser, parserContextFactory);
-	return !!content && holdsFragment(content.renderTree, id, owner.name);
+	return !!content && holdsFragment(content.tree, id, owner.name);
 };
 
 export const isShownBy = (resourceManager: ResourceManager, src: Path) => {

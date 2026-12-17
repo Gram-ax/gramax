@@ -11,7 +11,6 @@ import type { FileChild } from "@ext/wordExport/types";
 import type { JSONContent } from "@tiptap/core";
 import type { IParagraphOptions, IRunPropertiesOptions, ParagraphChild } from "docx";
 import type ParserContext from "../../markdown/core/Parser/ParserContext/ParserContext";
-import type { RenderableTreeNode, Tag } from "../../markdown/core/render/logic/Markdoc";
 import type { WordSerializerState } from "../WordExportState";
 
 export type WordBlockChildren = Record<string, WordBlockChild>;
@@ -31,7 +30,7 @@ export type WordRenderContext = {
 	ctx: Context;
 };
 
-export type WordBlockChild<T = Tag | JSONContent> = (params: {
+export type WordBlockChild<T = JSONContent> = (params: {
 	state: WordSerializerState;
 	tag: T;
 	addOptions: AddOptionsWord;
@@ -42,7 +41,7 @@ export type WordInlineChildren = Record<string, WordInlineChild>;
 
 export type WordInlineChild = (params: {
 	state: WordSerializerState;
-	tag: Tag | JSONContent;
+	tag: JSONContent;
 	addOptions: AddOptionsWord;
 	wordRenderContext: WordRenderContext;
 }) => Promise<ParagraphChild[]>;
@@ -61,7 +60,7 @@ export type TextRunOptions = { readonly break?: number; removeWhiteSpace?: boole
 
 export interface Article {
 	title: string;
-	content: RenderableTreeNode;
+	content: JSONContent;
 }
 
 export interface CodeOptions {

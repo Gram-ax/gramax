@@ -121,6 +121,35 @@ impl<'a> CancelToken<'a> {
 		}
 	}
 
+	/// Registers `id` only when no operation holds it yet: the check and the insert share one lock, so two
+	/// callers racing for the same id never both get a token. A taken id hands the cleanup back.
+	pub fn try_new_with_cleanup(id: usize, on_cleanup: Box<dyn Fn() + 'a>) -> Result<Self, Box<dyn Fn() + 'a>> {
+		match NonZeroUsize::new(id) {
+			Some(nz) => {
+				let mut tokens = ACTIVE_CANCEL_TOKENS.write().unwrap();
+				if tokens.contains_key(&nz) {
+					return Err(on_cleanup);
+				}
+				tokens.insert(nz, false);
+				Ok(Self::CancelWithCleanup(nz, on_cleanup))
+			}
+			None => Ok(Self::NeverCancel),
+		}
+	}
+
+	/// Marks the operation holding `id` as cancelled and leaves its entry in place: the entry goes away
+	/// only when the operation itself drops its token, so a waiter can tell when it has actually stopped.
+	pub fn cancel_active(id: usize) -> bool {
+		let Some(id) = NonZeroUsize::new(id) else { return false };
+		match ACTIVE_CANCEL_TOKENS.write().unwrap().get_mut(&id) {
+			Some(cancelled) => {
+				*cancelled = true;
+				true
+			}
+			None => false,
+		}
+	}
+
 	pub fn id(&self) -> usize {
 		match self {
 			Self::Cancel(id) | Self::CancelWithCleanup(id, _) | Self::Cloned(id) => id.get(),

@@ -21,6 +21,8 @@ export class GitDataParser {
 			"Confluence self-hosted server": "",
 
 			Notion: "",
+
+			"GES Cloud site": "",
 		};
 		return links[sourceType];
 	}

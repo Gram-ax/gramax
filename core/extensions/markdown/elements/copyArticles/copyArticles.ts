@@ -3,6 +3,7 @@ import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
 import { getClipboardOrigin } from "@ext/markdown/elements/copyArticles/handlers/clipboardOrigin";
 import type { ClipboardSource } from "@ext/markdown/elements/copyArticles/handlers/copy";
+import { collectCopyFragmentHandlers } from "@ext/markdown/elements/copyArticles/handlers/copyFragmentHandler";
 import { cancelPendingPaste, mapPendingPaste } from "@ext/markdown/elements/copyArticles/handlers/paste/pendingPaste";
 import { handleCopy, handleCut } from "@ext/markdown/elements/copyArticles/plugins/copyCutHandlers";
 import { headingPaste } from "@ext/markdown/elements/copyArticles/plugins/headingPaste";
@@ -123,6 +124,7 @@ const CopyArticles = Extension.create<CopyArticlesOptions>({
 								this.editor.storage.comment?.comments,
 								getClipboardSource(context, resourceService),
 								context.apiUrlCreator ?? this.options.apiUrlCreator,
+								collectCopyFragmentHandlers(this.editor),
 							);
 							return true;
 						},
@@ -140,6 +142,7 @@ const CopyArticles = Extension.create<CopyArticlesOptions>({
 								this.editor.storage.comment?.comments,
 								getClipboardSource(context, resourceService),
 								context.apiUrlCreator ?? this.options.apiUrlCreator,
+								collectCopyFragmentHandlers(this.editor),
 							);
 							return true;
 						},

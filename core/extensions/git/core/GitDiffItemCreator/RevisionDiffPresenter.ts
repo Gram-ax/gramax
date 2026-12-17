@@ -1,10 +1,15 @@
-import { CATEGORY_ROOT_FILENAME } from "@app/config/const";
+import { CATEGORY_ROOT_FILENAME, MERGE_REQUEST_DIRECTORY_PATH } from "@app/config/const";
 import Path from "@core/FileProvider/Path/Path";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import type { ProviderItemRef } from "@ext/articleProvider/models/types";
 import type { CategoryLink, ItemLink } from "@ext/navigation/NavigationLinks";
-import type { DiffItemOrResource, DiffItemResourceCollection, DiffResource } from "@ext/VersionControl/model/Diff";
+import type {
+	DiffItemOrResource,
+	DiffItemResourceCollection,
+	DiffResource,
+	ServiceFileGroupKind,
+} from "@ext/VersionControl/model/Diff";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import assert from "assert";
 
@@ -108,9 +113,19 @@ type DiffTreeResourceType = Omit<DiffTreeItemBase, "pathname"> &
 		pathname?: undefined;
 		type: "resource";
 		parentPath?: DiffResource["parentPath"];
+		resources?: DiffResource[];
+		/** The row stands for a group of service files. */
+		isService?: boolean;
+		/** The service file row this file is published with, as `parentPath` names an article for its images. */
+		ownerPath?: string;
 	};
 
 export type DiffTreeItem = DiffTreeItemType | DiffTreeResourceType;
+
+const SERVICE_GROUP_ICONS: Record<ServiceFileGroupKind, string> = {
+	"catalog-settings": "folder-cog",
+	"merge-request": "git-pull-request-arrow",
+};
 
 const DIFF_ITEM_ICONS = {
 	json: "settings",
@@ -175,7 +190,11 @@ export default class RevisionDiffPresenter {
 		const oldFlat = this._collectItemsFlat(true);
 
 		this._mergeFlatInto(newFlat, oldFlat);
-		resources.forEach((r) => newFlat.push(this._toFlatItem(this._transformIntoResource(r), 0)));
+		resources.forEach((r) => {
+			const row = this._transformIntoResource(r);
+			const owned = row.childs.filter((file) => file.type !== "node").map((file) => this._toFlatItem(file, 1));
+			newFlat.push(this._toFlatItem(row, 0), ...owned);
+		});
 		return { data: newFlat, overview };
 	}
 
@@ -436,12 +455,17 @@ export default class RevisionDiffPresenter {
 		};
 	}
 
-	private _transformIntoResource(resource: DiffResource): DiffTreeItem {
+	private _transformIntoResource(resource: DiffResource, ownerPath?: string): DiffTreeItem {
 		const name = this._resolveTitle(resource.title, resource.filePath.path);
 
 		return {
 			name,
-			icon: this._resolveFileIconByExt(resource.filePath.path),
+			icon: resource.serviceGroup
+				? SERVICE_GROUP_ICONS[resource.serviceGroup]
+				: this._resolveFileIcon(resource.filePath.path),
+			isService: resource.serviceGroup !== undefined,
+			resources: resource.resources,
+			ownerPath,
 			filepath: {
 				new: resource.filePath.path,
 				old: resource.filePath.oldPath || resource.filePath.path,
@@ -456,7 +480,8 @@ export default class RevisionDiffPresenter {
 				size: resource.size,
 				status: resource.status,
 			},
-			childs: [],
+			childs:
+				resource.resources?.map((owned) => this._transformIntoResource(owned, resource.filePath.path)) ?? [],
 		};
 	}
 
@@ -469,7 +494,7 @@ export default class RevisionDiffPresenter {
 			if (curr.status === FileStatus.delete) prev.deleted++;
 			if (curr.status === FileStatus.modified || curr.status === FileStatus.rename) prev.modified++;
 			if (curr.status === FileStatus.new) prev.added++;
-			if (curr.type === "item") curr.resources?.reduce(callback, prev);
+			curr.resources?.reduce(callback, prev);
 
 			return prev;
 		};
@@ -489,7 +514,8 @@ export default class RevisionDiffPresenter {
 		return title || path?.split("/").pop() || oldPath?.split("/").pop();
 	}
 
-	private _resolveFileIconByExt(path: string): string | null {
+	private _resolveFileIcon(path: string): string | null {
+		if (path.startsWith(`${MERGE_REQUEST_DIRECTORY_PATH.value}/`)) return "git-pull-request-arrow";
 		const ext = new Path(path).extension;
 		return DIFF_ITEM_ICONS[ext] || "binary";
 	}

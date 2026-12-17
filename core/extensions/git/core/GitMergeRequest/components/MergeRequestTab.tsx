@@ -19,7 +19,11 @@ const MergeRequestTab = ({ mergeRequest, isDraft }: MergeRequestProps) => {
 		<div className="flex min-h-0 flex-1 flex-col space-y-3 pb-2 text-primary-fg">
 			<MergeRequestSummary mergeRequest={mergeRequest} status={status} />
 
-			<MergeRequestChanges onPathnamesChange={setDiffPathnames} targetRef={mergeRequest.targetBranchRef} />
+			<MergeRequestChanges
+				onPathnamesChange={setDiffPathnames}
+				sourceBranch={mergeRequest.sourceBranchRef}
+				targetRef={mergeRequest.targetBranchRef}
+			/>
 
 			<Divider className="border-secondary-border shrink-0" />
 

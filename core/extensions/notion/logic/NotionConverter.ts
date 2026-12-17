@@ -4,6 +4,7 @@ import fileNameUtils from "@core-ui/fileNameUtils";
 import { transliterate } from "@core-ui/languageConverter/transliterate";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import NotionAPI from "@ext/notion/api/NotionAPI";
 import convertNotionUnsupportedNode from "@ext/notion/logic/convertNotionUnsupportedNode";
 import getNotionConvertors from "@ext/notion/logic/getNotionConverters";
@@ -83,7 +84,7 @@ export default class NotionConverter {
 			await this._fp.write(filePath, Buffer.from(await blob.arrayBuffer()));
 			return { newName, title: decodeURIComponent(new URL(fileLink).pathname.split("/").pop() || title) };
 		} catch (error) {
-			console.error(error);
+			logError("notion-file-download-failed", error);
 		}
 	}
 }

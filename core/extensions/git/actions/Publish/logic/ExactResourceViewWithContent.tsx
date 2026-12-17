@@ -178,6 +178,8 @@ const ExactResourceViewWithContent = (props: UseResourceArticleViewType) => {
 		parentPath,
 		filePath,
 		isDeleteOrAdded,
+		// The external opener uses the working-tree path, which cannot open a historical version.
+		canOpenWorkingTree: !newScope && status !== FileStatus.delete,
 	});
 
 	return (

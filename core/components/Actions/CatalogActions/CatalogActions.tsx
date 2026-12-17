@@ -57,7 +57,13 @@ const CatalogActionsMenu: FC = () => {
 			setMenuItems(modifiedItems);
 		};
 		void applyModifiers();
-	}, [ctx.pluginContext, ctx.isLegacyAiAvailable, ctx.renderDeleteCatalog]);
+	}, [
+		ctx.pluginContext,
+		ctx.isLegacyAiAvailable,
+		ctx.renderDeleteCatalog,
+		ctx.canManagePersonalSubscription,
+		ctx.hasWorkspaceGesUrl,
+	]);
 
 	return renderMenuItems(menuItems);
 };

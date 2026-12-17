@@ -1,4 +1,4 @@
-import { buildLlmStreamError } from "../agentLlmChatError";
+import { buildLlmStreamError, isOpenAiLikeBalanceExhausted } from "../agentLlmChatError";
 import type { ChatCompletionUsage, ChatIterationResult } from "../agentLlmContracts";
 import type { AgentStreamHandler } from "../streamHandler/agentLlmStreamHandler";
 import { type ToolCallAccumulator, toolCallAccsToCalls } from "../streamHandler/agentLlmToolCallAccumulator";
@@ -24,8 +24,8 @@ export class OpenAiAgentStreamHandler implements AgentStreamHandler {
 
 		for await (const raw of parseChatCompletionSseJsonLines(body, { signal })) {
 			const json = raw as AgentLlmStreamChunk;
-			if (json.error?.message) {
-				throw buildLlmStreamError(json.error, json.error.message);
+			if (json.error?.message || json.error?.code || json.error?.type) {
+				throw buildLlmStreamError(json.error, "OpenAI stream error", isOpenAiLikeBalanceExhausted);
 			}
 			if (json.usage) {
 				onUsage?.(json.usage);

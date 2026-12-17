@@ -1,4 +1,3 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { BASE_CONFIG } from "@ext/pdfExport/config";
 import { type NodeOptions, parseNodeToPDFContent, type pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
 import type { JSONContent } from "@tiptap/core";
@@ -42,7 +41,7 @@ export const parseCell = async (
 	return { cellObject, colWidth, colIndex };
 };
 
-export const calculateColWidth = (cell: Tag | JSONContent): number | string => {
-	const attrs = "attributes" in cell ? cell.attributes : cell.attrs;
+export const calculateColWidth = (cell: JSONContent): number | string => {
+	const attrs = cell.attrs;
 	return attrs?.colwidth ? (attrs.colwidth[0] / 100) * 67 : "auto";
 };

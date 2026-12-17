@@ -1,5 +1,7 @@
 import { cn } from "@core-ui/utils/cn";
+import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import {
 	chooseAnswer,
 	goBack,
@@ -16,6 +18,7 @@ import type { ScenarioError } from "@ext/markdown/elements/scenario/logic/scenar
 import { getPrintOrder } from "@ext/markdown/elements/scenario/logic/scenarioGraph";
 import normalizeStepAttrs, { normalizeDisplay } from "@ext/markdown/elements/scenario/model/normalizeStepAttrs";
 import type { StepAttrs } from "@ext/markdown/elements/scenario/model/types";
+import ScenarioColumns from "@ext/markdown/elements/scenario/render/component/ScenarioColumns";
 import {
 	ScenarioContext,
 	type ScenarioContextValue,
@@ -57,6 +60,11 @@ export interface ScenarioProps {
 	onRunnerChange?: (state: RunnerState) => void;
 	errors?: ScenarioError[];
 	className?: string;
+	/** The width of the block, set with the handle on its edge, as an image's. */
+	scale?: string;
+	/** The editor saves the width; without it the handle is not shown. */
+	onScaleChange?: (scale: string | null) => void;
+	selected?: boolean;
 }
 
 const stepElements = (children: ReactNode): ReactElement[] =>
@@ -157,53 +165,51 @@ const Scenario = (props: ScenarioProps): ReactElement => {
 	);
 
 	return (
-		<div
-			className={cn(
-				// Without a frame of its own the block is outlined outside its edge when selected, as its steps are
-				"scenario my-4 rounded-lg [.ProseMirror-selectednode_&]:!outline-offset-4",
-				className,
-			)}
-			data-component="scenario"
-			// Selected in the editor, the block is outlined as any other block with a toolbar
-			data-focusable={isEdit || undefined}
-			ref={rootRef}
-		>
-			<ScenarioContext.Provider value={context}>
-				<ScenarioHeader onPress={props.onHeaderPress} title={title} titleSlot={titleSlot} />
-				<div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_22rem]">
-					<div className="min-w-0">
-						<ScenarioHistory history={runner.history} onReturn={onReturn} steps={steps} />
-						<div className="scenario-steps">{children}</div>
-					</div>
-					<div
-						className={cn("min-w-0", !mapOpen && "hidden md:block")}
-						contentEditable={false}
-						suppressContentEditableWarning
-						{...scenarioChrome}
-					>
-						<ScenarioMap
-							current={runner.current}
-							errorSteps={isEdit ? errorSteps : undefined}
-							followed={getFollowed(runner.history, runner.current)}
-							onOpen={onJump}
-							passed={passed}
-							showMissing={isEdit}
-							steps={steps}
-							title={title}
+		<div className={cn("scenario my-4", className)} data-component="scenario" ref={rootRef}>
+			<ArticleComponentResizer
+				defaultScale="100%"
+				disabled={!props.onScaleChange}
+				onChange={props.onScaleChange}
+				scale={props.scale}
+				selected={props.selected}
+			>
+				<BlockFrame inset="md">
+					<ScenarioContext.Provider value={context}>
+						<ScenarioHeader onPress={props.onHeaderPress} title={title} titleSlot={titleSlot} />
+						<ScenarioColumns
+							map={
+								<ScenarioMap
+									current={runner.current}
+									errorSteps={isEdit ? errorSteps : undefined}
+									followed={getFollowed(runner.history, runner.current)}
+									onOpen={onJump}
+									passed={passed}
+									showMissing={isEdit}
+									steps={steps}
+									title={title}
+								/>
+							}
+							mapOpen={mapOpen}
+							steps={
+								<>
+									<ScenarioHistory history={runner.history} onReturn={onReturn} steps={steps} />
+									<div className="scenario-steps">{children}</div>
+								</>
+							}
 						/>
-					</div>
-				</div>
-				<Button
-					className="mt-2 md:hidden"
-					contentEditable={false}
-					onClick={() => setMapOpen((open) => !open)}
-					{...scenarioChrome}
-					size="sm"
-					variant="ghost"
-				>
-					{t("editor.scenario.map")}
-				</Button>
-			</ScenarioContext.Provider>
+						<Button
+							className="mt-2 md:hidden"
+							contentEditable={false}
+							onClick={() => setMapOpen((open) => !open)}
+							{...scenarioChrome}
+							size="sm"
+							variant="ghost"
+						>
+							{t("editor.scenario.map")}
+						</Button>
+					</ScenarioContext.Provider>
+				</BlockFrame>
+			</ArticleComponentResizer>
 		</div>
 	);
 };

@@ -1,3 +1,4 @@
+import type { ErrorDescription } from "@ext/errorHandlers/model/ErrorDescription";
 import type { MessageTemplate } from "@ext/errorHandlers/model/MessageTemplate";
 import type { Caller } from "@ext/git/core/GitCommands/errors/model/Caller";
 import type GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
@@ -18,5 +19,10 @@ export type GitErrorLocalization = {
 		title?: string;
 		/** Unrendered message, so the dialog can style substituted parts (branch as code, repository as link). */
 		template?: MessageTemplate;
+		/**
+		 * Overrides the code's kind for this sentence: a `failure` arm that names what to do is a
+		 * `user-action`, a `user-action` arm that names nothing is a `failure` (details are its only clue).
+		 */
+		kind?: ErrorDescription["kind"];
 	};
 };

@@ -1,6 +1,6 @@
 window.print = () => window.__TAURI__.core.invoke("show_print");
 
-// https://support.ics-it.ru/issue/GXS-1595
+// Prevent Backspace from navigating back outside editable inputs.
 const rx = /INPUT|SELECT|TEXTAREA/i;
 
 const captureBackspace = (e) => {

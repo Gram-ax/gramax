@@ -1,4 +1,4 @@
-import { IGNORED_ATTRS, IGNORED_MARKS } from "@ext/git/core/Diff/logic/canonicalChanges";
+import { IGNORED_ATTRS, IGNORED_MARKS, PAIR_BY_NODE } from "@ext/git/core/Diff/logic/canonicalChanges";
 import type { CompareOptions } from "@ext/git/core/Diff/logic/compareDocuments";
 import normalizeForDiff from "@ext/git/core/Diff/logic/normalizeForDiff";
 import type { JSONContent } from "@tiptap/core";
@@ -22,6 +22,7 @@ export const CONFLICT_COMPARE_OPTIONS: CompareOptions = Object.freeze({
 	minMatchLength: 3,
 	minSimilarity: 0.3,
 	normalize: normalizeForDiff,
+	pairBy: PAIR_BY_NODE,
 	sensitivity: "word",
 });
 

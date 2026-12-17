@@ -76,7 +76,7 @@ export const MatrixRowEditor = ({ node, editor, getPos, updateAttributes, delete
 	return (
 		<div className="group flex flex-col border-t border-secondary-border py-1">
 			<div className="flex items-center gap-2">
-				<NodeViewContent className="min-w-0 flex-1 [&>div>:last-of-type]:mb-0" />
+				<NodeViewContent className="min-w-32 flex-1 [&_p]:break-words [&_p.is-empty::before]:whitespace-nowrap [&>div>:last-of-type]:mb-0" />
 				<CorrectCells
 					columns={columns}
 					correct={correct}

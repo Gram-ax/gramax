@@ -32,8 +32,8 @@ const CloneHandler = ({ shareData }: { shareData: ShareData }) => {
 
 	useEffect(() => {
 		if (!isOpen) return;
-		setClonePath(window.location.pathname);
-		router.pushPath("/");
+		setClonePath(window.location.pathname + window.location.search + window.location.hash);
+		void router.pushPath("/");
 	}, [isOpen, router.pushPath]);
 
 	return (

@@ -3,6 +3,7 @@ import { STORAGE_DIR_NAME } from "@app/config/const";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
+import { isEditorInstance } from "@core-ui/utils/isEditorInstance";
 import type { AgentBrowserHost } from "../browser/browserHost";
 import { createAgentBrowserHost } from "../browser/createAgentBrowserHost";
 import { AgentLlmClient, type AgentLlmEndpoint } from "../llm";
@@ -11,7 +12,7 @@ import { AgentToolRegistry } from "../mcp/registry";
 import { AgentFileStore } from "./agentFileStore";
 import { getPortalAgentConfig } from "./agentPortal";
 import { AgentAttachmentStore } from "./attachmentStore";
-import { getPortalAgentModel, toPortalEndpoint } from "./portalEndpoint";
+import { getPortalAgentState, toPortalEndpoint } from "./portalEndpoint";
 import type { AgentSession } from "./session";
 import { AgentSessionStore } from "./sessionStore";
 
@@ -44,9 +45,11 @@ export default class AgentManager {
 
 	static async create(config: AppConfig): Promise<AgentManager> {
 		const rootPath = config.paths.data;
-		const oldAgentDataPath = new Path(`agent`);
 		const newAgentDataPath = new Path(`${STORAGE_DIR_NAME}/.agent`);
-		const agentDataPath = await migration(rootPath, oldAgentDataPath, newAgentDataPath);
+		// Only editors used the legacy agent directory.
+		const agentDataPath = isEditorInstance()
+			? await migration(rootPath, new Path("agent"), newAgentDataPath)
+			: rootPath.join(newAgentDataPath);
 
 		return new AgentManager(config, agentDataPath);
 	}
@@ -57,10 +60,11 @@ export default class AgentManager {
 
 	async prepareSessionLlmClient(session: AgentSession, endpoint: AgentLlmEndpoint): Promise<AgentLlmClient> {
 		const portalConfig = getPortalAgentConfig();
-		const llmEndpoint =
-			getExecutingEnvironment() === "docportal"
-				? toPortalEndpoint(portalConfig, await getPortalAgentModel(portalConfig))
-				: endpoint;
+		let llmEndpoint = endpoint;
+		if (getExecutingEnvironment() === "docportal") {
+			const state = await getPortalAgentState(portalConfig);
+			llmEndpoint = toPortalEndpoint(portalConfig, state.model, state.imageRecognitionModel);
+		}
 		session.lastUsedModel =
 			llmEndpoint.kind === "direct"
 				? null

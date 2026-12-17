@@ -3,7 +3,7 @@ import { SaveButton } from "@ext/enterprise/components/admin/ui-kit/SaveButton";
 import { SheetComponent } from "@ext/enterprise/components/admin/ui-kit/SheetComponent";
 import t from "@ext/localization/locale/translate";
 import { Field } from "@ui-kit/Field";
-import { TextInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { useAddGroupSheet } from "../hooks/useAddGroupSheet";
 
 interface AddGroupSheetProps {
@@ -39,9 +39,9 @@ export const AddGroupSheet = (props: AddGroupSheetProps) => {
 				>
 					<Field
 						control={(props) => (
-							<TextInput
+							<Input
 								onBlur={handleBlur}
-								onChange={handleChange}
+								onChange={(event) => handleChange(event.target.value)}
 								placeholder={t("enterprise.admin.groups.name-placeholder")}
 								value={value}
 								{...props}

@@ -3,7 +3,7 @@ import { BulkRepoCard } from "@ext/enterprise/components/admin/settings/resource
 import { useReposViewModel } from "@ext/enterprise/components/admin/settings/resources/hooks/useReposViewModel";
 import { RepoCard } from "@ext/enterprise/components/admin/settings/resources/RepoCard";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
-import { BigCounter } from "@ext/enterprise/components/admin/ui-kit/Counter";
+import { SectionCounter } from "@ext/enterprise/components/admin/ui-kit/Counter";
 import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
@@ -13,10 +13,10 @@ import {
 	SelectionDropdown,
 } from "@ext/enterprise/components/admin/ui-kit/table/SelectionDropdown";
 import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip";
-import { OrganizationSettingsEmptyState } from "@ext/enterprise-cloud/components/organizationSettings/components/OrganizationSettingsEmptyState";
 import { StickyHeader } from "@ext/enterprise-cloud/components/organizationSettings/components/StickyHeader";
 import { GesCloudWsSettingsProvider } from "@ext/enterprise-cloud/components/organizationSettings/contexts/GesCloudWsSettingsProvider";
 import t from "@ext/localization/locale/translate";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 import { useEffect, useState } from "react";
 
 const GesCloudReposContent = () => {
@@ -37,7 +37,7 @@ const GesCloudReposContent = () => {
 			{isInitialLoading ? (
 				<Spinner className="self-center" size="small" />
 			) : (
-				!form.tabError && !isEmpty && <BigCounter>{data.rows.length}</BigCounter>
+				!form.tabError && !isEmpty && <SectionCounter>{data.rows.length}</SectionCounter>
 			)}
 		</>
 	);
@@ -55,7 +55,7 @@ const GesCloudReposContent = () => {
 			<StickyHeader title={title} />
 			<div className="flex flex-1 flex-col">
 				{isInitialLoading ? null : isEmpty ? (
-					<OrganizationSettingsEmptyState
+					<SettingsEmptyState
 						action={{
 							label: t("enterprise-cloud.org-settings.repos.add"),
 							onClick: createCatalog,
@@ -74,7 +74,7 @@ const GesCloudReposContent = () => {
 						onRowClick={card.single.openWith}
 						onRowSelectionChange={data.setRowSelection}
 						renderEmptyState={(searchQuery) => (
-							<OrganizationSettingsEmptyState
+							<SettingsEmptyState
 								description={t("enterprise-cloud.org-settings.repos.empty-search.description", {
 									query: searchQuery,
 								})}

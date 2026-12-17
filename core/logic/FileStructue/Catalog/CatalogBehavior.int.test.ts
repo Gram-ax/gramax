@@ -17,6 +17,7 @@ import type Context from "@core/Context/Context";
 import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
+import { ArticleSaveMode } from "@core/FileStructue/Article/ArticleSaveMode";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import {
 	assertCanAddTo,
@@ -261,7 +262,7 @@ describe("A catalog registered with behavior flags", () => {
 					ctx,
 					catalogName: NAME,
 					articlePath: inKit("fragments/_index.md"),
-					editTree: { type: "doc", content: [] },
+					tree: { type: "doc", content: [] },
 				}),
 			).rejects.toThrow(readOnlyError());
 			expect(item("fragments/_index.md").props.title).toBe("Fragments");
@@ -287,7 +288,7 @@ describe("A catalog registered with behavior flags", () => {
 					catalogName: NAME,
 					articlePath: inKit("fragments/_index.md"),
 					content: "changed",
-					rawMarkdown: true,
+					mode: ArticleSaveMode.File,
 				}),
 			).rejects.toThrow(readOnlyError());
 			await expect(

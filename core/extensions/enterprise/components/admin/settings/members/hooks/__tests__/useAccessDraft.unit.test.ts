@@ -4,8 +4,10 @@ import { act, renderHook } from "@testing-library/react";
 import { useState } from "react";
 import { type RoleAccessRow, useAccessDraft } from "../useAccessDraft";
 
+const mockSearchBranches = async () => [];
+
 jest.mock("@ext/enterprise/components/admin/contexts/SettingsContext", () => ({
-	useSettings: () => ({ searchBranches: async () => [] }),
+	useSettings: () => ({ searchBranches: mockSearchBranches }),
 }));
 
 interface Row extends RoleAccessRow {
@@ -13,12 +15,13 @@ interface Row extends RoleAccessRow {
 }
 
 const getId = (row: Row) => row.id;
+const roleRules = getUserRules();
 const branchesRequired = () => t("enterprise.admin.resources.branches.required");
 
 const render = (rows: Row[]) =>
 	renderHook(() => {
 		const [rowsMap, setRowsMap] = useState(() => new Map(rows.map((x) => [x.id, x])));
-		const draft = useAccessDraft<Row>({ rowsMap, setRowsMap, roleRules: getUserRules(), getId });
+		const draft = useAccessDraft<Row>({ rowsMap, setRowsMap, roleRules, getId });
 		return { rowsMap, ...draft };
 	});
 
@@ -155,6 +158,21 @@ describe("useAccessDraft", () => {
 	});
 
 	describe("validate", () => {
+		it("keeps the role cell renderer stable when branch validation reports an error", () => {
+			const { result } = render([{ id: "a", role: "reviewer" }]);
+			const roleCell = result.current.columns.find(({ id }) => id === "role")?.cell;
+
+			expect(roleCell).toBeDefined();
+			expect(result.current.branchErrors.size).toBe(0);
+
+			act(() => {
+				result.current.validate();
+			});
+
+			expect(result.current.branchErrors.get("a")).toBe(branchesRequired());
+			expect(result.current.columns.find(({ id }) => id === "role")?.cell).toBe(roleCell);
+		});
+
 		it("fails and marks every reviewer without branches", () => {
 			const { result } = render([
 				{ id: "a", role: "reviewer" },

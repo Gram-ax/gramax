@@ -26,6 +26,10 @@ export const repoColumn = <T,>({ header, catalogs, getValue }: RepoColumnOptions
 		accessorFn: (item) => getRow(item).title,
 		filterFn: (row, _columnId, query: string) => matchesCatalogSearch(getRow(row.original), query),
 		header: header ?? t("name"),
-		cell: ({ row }) => <TextOverflowTooltip className="text-sm">{getRow(row.original).title}</TextOverflowTooltip>,
+		meta: { cellClassName: "w-full" },
+		// A zero width plus a full minimum width lets the title fill the cell without widening the table.
+		cell: ({ row }) => (
+			<TextOverflowTooltip className="w-0 min-w-full text-sm">{getRow(row.original).title}</TextOverflowTooltip>
+		),
 	};
 };

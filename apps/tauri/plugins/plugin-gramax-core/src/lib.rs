@@ -14,8 +14,8 @@ mod fs;
 mod git;
 mod media;
 mod progress;
-mod watch_registry;
 pub mod utils;
+mod watch_registry;
 
 trait IntoResponse {
 	fn into_response(self) -> Response<Vec<u8>>;
@@ -122,7 +122,12 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 			Ok(())
 		})
 		.on_event(|app, event| {
-			if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = event {
+			if let tauri::RunEvent::WindowEvent {
+				label,
+				event: tauri::WindowEvent::Destroyed,
+				..
+			} = event
+			{
 				fs::stop_window_watchers(label);
 				app.state::<MediaBridge>().forget(label);
 			}

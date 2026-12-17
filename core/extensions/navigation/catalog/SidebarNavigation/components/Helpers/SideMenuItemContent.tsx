@@ -17,7 +17,7 @@ import { NavigationConflictIndicator } from "./NavigationConflictIndicator";
 import { NavigationIndicator } from "./NavigationIndicator";
 import { NavigationItemCommentCounter } from "./NavigationItemCommentCounter";
 import { NavigationItemLink } from "./NavigationItemLink";
-import { NavigationRowTitle } from "./NavigationRowTitle";
+import { NavigationTitleTooltip } from "./NavigationTitleTooltip";
 import { NavigationTreeItemActions } from "./NavigationTreeItemActions";
 import { SidebarMenuButton } from "./SidebarMenuButton";
 
@@ -51,11 +51,16 @@ const SideMenuItemBody = ({ data, trigger, onAddChild }: SideMenuItemBodyProps) 
 	<>
 		<span className={cn("flex min-w-0 items-center", trigger ? "gap-1.5" : "gap-2")}>
 			{data.ref.path && <NavigationConflictIndicator path={data.ref.path} />}
-			<NavigationRowTitle>{data.title || data.external || <>&nbsp;</>}</NavigationRowTitle>
+			<NavigationTitleTooltip>{data.title || data.external || <>&nbsp;</>}</NavigationTitleTooltip>
 			<NavigationItemCommentCounter pathname={data.pathname} />
 		</span>
-		{trigger && <span className="order-2 -ml-0.5 flex shrink-0">{trigger}</span>}
-		<NavigationTreeItemActions itemLink={data} keepChevronInPlace={Boolean(trigger)} onAddChild={onAddChild} />
+		{trigger && <span className="text-fade-none order-2 -ml-0.5 flex shrink-0">{trigger}</span>}
+		<NavigationTreeItemActions
+			actsOnSelection
+			itemLink={data}
+			keepChevronInPlace={Boolean(trigger)}
+			onAddChild={onAddChild}
+		/>
 	</>
 );
 

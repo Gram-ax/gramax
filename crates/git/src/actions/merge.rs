@@ -7,9 +7,12 @@ use serde::Serialize;
 
 use crate::prelude::Branch;
 
-use super::conflict_snapshots::ConflictSideMapping;
 use super::conflict_snapshots::attach_incoming_changes;
+use super::conflict_snapshots::attach_moved_bases;
+use super::conflict_snapshots::coalesce_one_sided_renames;
 use super::conflict_snapshots::freeze_conflict;
+use super::conflict_snapshots::retire_old_rename_paths;
+use super::conflict_snapshots::ConflictSideMapping;
 use super::diff::changed_paths;
 use crate::creds::ActualCreds;
 use crate::error::OrUtf8Err;
@@ -69,7 +72,7 @@ impl MergeOptions {
 	}
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ConflictSideInfo {
 	pub path: PathBuf,
@@ -306,19 +309,24 @@ impl<C: ActualCreds> Repo<'_, C> {
 		opts.find_renames(true);
 
 		let (ancestor, ancestor_oid) = ancestor;
-		let mut index = self.0.merge_trees(&ancestor, &commit.tree()?, &remote_commit.tree()?, Some(&opts))?;
+		let commit_tree = commit.tree()?;
+		let remote_tree = remote_commit.tree()?;
+		let mut index = self.0.merge_trees(&ancestor, &commit_tree, &remote_tree, Some(&opts))?;
 
 		if index.has_conflicts() {
 			let mut conflicts = vec![];
 			for conflict in index.conflicts()? {
 				conflicts.push(freeze_conflict(&self.0, conflict?, &remote_commit, ConflictSideMapping::Merge)?)
 			}
+			let retired = coalesce_one_sided_renames(&self.0, &ancestor, &commit_tree, &remote_tree, &mut conflicts)?;
+			attach_moved_bases(&self.0, &ancestor, &[&commit_tree, &remote_tree], &mut conflicts)?;
 			attach_incoming_changes(&self.0, &remote_commit, ancestor_oid, &mut conflicts)?;
 
 			warn!(target: TAG, "found {} conflicts", conflicts.len());
 			let mut opts = CheckoutBuilder::new();
 			opts.conflict_style_merge(true).allow_conflicts(true);
 			self.0.checkout_index(Some(&mut index), Some(&mut opts))?;
+			retire_old_rename_paths(&self.0, &retired)?;
 			return Ok(MergeResult::Conflicts(conflicts));
 		}
 

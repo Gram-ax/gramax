@@ -12,9 +12,7 @@ const getPlugins: Command<{ workspacePath?: WorkspacePath }, GetPluginsResponse>
 
 	async do({ workspacePath }) {
 		const assets = this._app.wm.getWorkspaceAssets(workspacePath);
-		if (!assets) return { plugins: [], errors: [] };
-
-		return assets.plugins.getAll();
+		return assets ? assets.getPlugins() : { plugins: [], errors: [] };
 	},
 
 	params(_ctx, q) {

@@ -2,7 +2,7 @@ import t from "@ext/localization/locale/translate";
 import type { VirtualItem, Virtualizer } from "@tanstack/react-virtual";
 import { IconButton } from "@ui-kit/Button";
 import { ConfirmPopover } from "@ui-kit/ConfirmPopover";
-import { Input, SecretInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { Loader } from "@ui-kit/Loader";
 import { OffsetScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
@@ -183,14 +183,14 @@ const AgentSecretsTableRow = ({
 					control={form.control}
 					name={`rows.${index}.value`}
 					render={({ field }) => (
-						<SecretInput
+						<Input
 							autoComplete="new-password"
-							className="[&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
 							name={field.name}
 							onBlur={field.onBlur}
 							onChange={field.onChange}
 							placeholder={t("app-settings.keys-passwords.value-placeholder")}
 							ref={field.ref}
+							secret
 							value={field.value}
 						/>
 					)}

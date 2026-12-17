@@ -54,9 +54,14 @@ pub(crate) fn read_dir(_otel: OtelContext, scope: FsScope, path: &Path) -> Resul
 }
 
 /// Raw bytes, not a JSON array: a video is read a megabyte at a time.
+/// Omitting the length reads through EOF, including for optional whole-file reads.
 #[command(async)]
-pub(crate) fn read_file_range(_otel: OtelContext, scope: FsScope, path: &Path, offset: u64, length: usize) -> Result<tauri::ipc::Response> {
-	fs::read_range(scope, path, offset, length).map(tauri::ipc::Response::new)
+pub(crate) fn read_file_range(_otel: OtelContext, scope: FsScope, path: &Path, offset: u64, length: Option<usize>) -> Result<tauri::ipc::Response> {
+	let bytes = match length {
+		None if offset == 0 => fs::read(scope, path),
+		length => fs::read_range(scope, path, offset, length.unwrap_or(usize::MAX)),
+	};
+	bytes.map(tauri::ipc::Response::new)
 }
 
 #[command]

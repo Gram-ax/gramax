@@ -1,9 +1,13 @@
+use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 use gramaxfs::backend::close_delimiter;
 use gramaxfs::backend::open_delimiter_len;
 use gramaxfs::backend::Fs;
+use gramaxfs::error::IoError;
 use gramaxfs::DirStat;
 use serde::Serialize;
 
@@ -20,19 +24,53 @@ pub enum NodeDto {
 	#[serde(rename_all = "camelCase")]
 	Article {
 		rel_path: PathBuf,
+		#[serde(skip_serializing_if = "serde_json::Value::is_null")]
 		front_matter: serde_json::Value,
 		parse_error: Option<String>,
+		/// The file's signature at the scan, taken before anything reads it: see `FileInfo::signature`.
+		#[serde(skip_serializing_if = "Option::is_none")]
+		signature: Option<String>,
+		/// The file still has the signature it was read at in `ScanOpts::known_signatures`: it was not read.
+		#[serde(skip_serializing_if = "std::ops::Not::not")]
+		unchanged: bool,
+		comments_file: Option<FileMarkDto>,
 	},
 	#[serde(rename_all = "camelCase")]
 	Category {
 		rel_path: PathBuf,
 		directory: PathBuf,
 		has_index: bool,
+		#[serde(skip_serializing_if = "serde_json::Value::is_null")]
 		front_matter: serde_json::Value,
 		/// Why the index's frontmatter could not be read; `front_matter` is then empty.
 		parse_error: Option<String>,
+		/// The index's signature at the scan.
+		#[serde(skip_serializing_if = "Option::is_none")]
+		signature: Option<String>,
+		#[serde(skip_serializing_if = "std::ops::Not::not")]
+		unchanged: bool,
+		comments_file: Option<FileMarkDto>,
 		children: Vec<NodeDto>,
 	},
+}
+
+/// A file the listing of a folder found beside an article, `null` when there is none: its comments, as
+/// `<name>.comments.yaml`. Told from the listing the scan makes anyway, so knowing it reads nothing.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileMarkDto {
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub signature: Option<String>,
+}
+
+const COMMENTS_SUFFIX: &str = ".comments.yaml";
+
+/// Comments files of one folder, by the stem of the article they belong to.
+type CommentsFiles = HashMap<String, FileMarkDto>;
+
+fn comments_file_of(comments: &CommentsFiles, article_name: &str) -> Option<FileMarkDto> {
+	let stem = Path::new(article_name).file_stem()?.to_str()?;
+	comments.get(stem).cloned()
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -41,6 +79,7 @@ pub struct CatalogTreeDto {
 	pub docroot_rel: Option<PathBuf>,
 	pub catalog_props: serde_json::Value,
 	pub children: Vec<NodeDto>,
+	pub complete: bool,
 }
 
 pub struct CatalogScanner<'p> {
@@ -48,21 +87,40 @@ pub struct CatalogScanner<'p> {
 	path: &'p Path,
 	docroot_rel: Option<PathBuf>,
 	opts: &'p ScanOpts,
+	had_read_error: AtomicBool,
 }
 
 impl<'p> CatalogScanner<'p> {
 	pub fn new(fp: &'p dyn Fs, path: &'p Path, docroot_rel: Option<&'p Path>, opts: &'p ScanOpts) -> Self {
-		let docroot_rel = match docroot_rel {
-			Some(p) => Some(p.to_path_buf()),
-			None => find_docroot(fp, path, opts).and_then(|p| p.strip_prefix(path).ok().map(|p| p.to_path_buf())),
+		// The hint comes from the workspace's last scan: another branch may have moved or removed the doc root since.
+		let hint_holds = |rel: &Path| !matches!(fp.exists(&path.join(rel)), Ok(false));
+		let (docroot_rel, complete) = match docroot_rel {
+			Some(p) if hint_holds(p) => (Some(p.to_path_buf()), true),
+			_ => {
+				let (docroot, complete) = find_docroot(fp, path, opts);
+				let relative = docroot.and_then(|p| p.strip_prefix(path).ok().map(Path::to_path_buf));
+				(relative, complete)
+			}
 		};
-		Self { fp, path, docroot_rel, opts }
+		Self {
+			fp,
+			path,
+			docroot_rel,
+			opts,
+			had_read_error: AtomicBool::new(!complete),
+		}
 	}
 
 	pub fn scan(&self) -> Result<CatalogTreeDto> {
 		let _otel = gramaxfs::suppress_orphan_telemetry();
 		let catalog_props = match self.docroot_rel.as_ref() {
-			Some(rel) => read_docroot_props(self.fp, Some(&self.path.join(rel))),
+			Some(rel) => {
+				let (props, complete) = read_docroot_props(self.fp, Some(&self.path.join(rel)));
+				if !complete {
+					self.had_read_error.store(true, Ordering::Relaxed);
+				}
+				props
+			}
 			None => empty_object(),
 		};
 		let children = self.walk_root();
@@ -71,13 +129,14 @@ impl<'p> CatalogScanner<'p> {
 			docroot_rel: self.docroot_rel.clone(),
 			catalog_props,
 			children,
+			complete: !self.had_read_error.load(Ordering::Relaxed),
 		})
 	}
 
 	fn walk_root(&self) -> Vec<NodeDto> {
 		let root_dir = self.root_dir();
-		let (_index_entry, articles, subdirs) = self.split_dir_entries(&root_dir);
-		self.collect_children(&root_dir, &articles, &subdirs)
+		let (_index_entry, articles, subdirs, comments) = self.split_dir_entries(&root_dir);
+		self.collect_children(&root_dir, &articles, &subdirs, &comments)
 	}
 
 	fn root_dir(&self) -> PathBuf {
@@ -93,23 +152,26 @@ impl<'p> CatalogScanner<'p> {
 	}
 
 	fn walk_dir(&self, dir: &Path) -> Option<NodeDto> {
-		let (index_entry, articles, subdirs) = self.split_dir_entries(dir);
-		let children = self.collect_children(dir, &articles, &subdirs);
+		let (index_entry, articles, subdirs, comments) = self.split_dir_entries(dir);
+		let children = self.collect_children(dir, &articles, &subdirs, &comments);
 
 		let has_index = index_entry.is_some();
 		if !has_index && children.is_empty() {
 			return None;
 		}
 
-		let (front_matter, parse_error) = match index_entry.as_ref() {
-			Some(e) => self.read_index_frontmatter(&dir.join(&e.name)),
-			None => (empty_object(), None),
-		};
-
 		let directory = rel(self.path, dir);
 		let rel_path = match index_entry.as_ref() {
 			Some(e) => rel(self.path, &dir.join(&e.name)),
 			None => directory.clone(),
+		};
+		let signature = index_entry.as_ref().and_then(|e| e.stat.signature());
+		let unchanged = self.is_unchanged(&rel_path, signature);
+
+		let (front_matter, parse_error) = match index_entry.as_ref() {
+			_ if unchanged => (serde_json::Value::Null, None),
+			Some(e) => self.read_index_frontmatter(&dir.join(&e.name)),
+			None => (empty_object(), None),
 		};
 
 		Some(NodeDto::Category {
@@ -118,17 +180,32 @@ impl<'p> CatalogScanner<'p> {
 			has_index,
 			front_matter,
 			parse_error,
+			signature: signature.map(str::to_owned),
+			unchanged,
+			comments_file: index_entry.as_ref().and_then(|e| comments_file_of(&comments, &e.name)),
 			children,
 		})
 	}
 
-	fn split_dir_entries(&self, dir: &Path) -> (Option<DirStat>, Vec<DirStat>, Vec<DirStat>) {
-		let entries = self.fp.read_dir_stats(dir).unwrap_or_default();
+	/// A file the scan may not read stays so on the next scan: a retry only doubles the work, and the tree without the
+	/// file is as complete as a scan can make it. A failure that may pass leaves the scan incomplete.
+	fn note_read_error(&self, error: &IoError) {
+		if !matches!(error, IoError::PermissionDenied { .. }) {
+			self.had_read_error.store(true, Ordering::Relaxed);
+		}
+	}
+
+	fn split_dir_entries(&self, dir: &Path) -> (Option<DirStat>, Vec<DirStat>, Vec<DirStat>, CommentsFiles) {
+		let entries = self.fp.read_dir_stats(dir).unwrap_or_else(|error| {
+			self.note_read_error(&error);
+			Vec::new()
+		});
 
 		let mut articles: Vec<DirStat> = Vec::new();
 		let mut subdirs: Vec<DirStat> = Vec::new();
 		let mut index_entry: Option<DirStat> = None;
 		let mut index_priority: usize = usize::MAX;
+		let mut comments = CommentsFiles::new();
 
 		for entry in entries {
 			if self.opts.is_excluded(&entry.name) {
@@ -147,6 +224,8 @@ impl<'p> CatalogScanner<'p> {
 				}
 				if is_markdown(&entry.name) {
 					articles.push(entry);
+				} else if let Some(stem) = entry.name.strip_suffix(COMMENTS_SUFFIX) {
+					comments.insert(stem.to_owned(), FileMarkDto { signature: entry.stat.signature().map(str::to_owned) });
 				}
 				continue;
 			}
@@ -158,11 +237,17 @@ impl<'p> CatalogScanner<'p> {
 		articles.sort_by(|a, b| a.name.cmp(&b.name));
 		subdirs.sort_by(|a, b| a.name.cmp(&b.name));
 
-		(index_entry, articles, subdirs)
+		(index_entry, articles, subdirs, comments)
 	}
 
 	#[cfg(not(target_family = "wasm"))]
-	fn collect_children(&self, dir: &Path, articles: &[DirStat], subdirs: &[DirStat]) -> Vec<NodeDto> {
+	fn collect_children(
+		&self,
+		dir: &Path,
+		articles: &[DirStat],
+		subdirs: &[DirStat],
+		comments: &CommentsFiles,
+	) -> Vec<NodeDto> {
 		use rayon::prelude::*;
 
 		let articles_task = || -> Vec<NodeDto> {
@@ -170,7 +255,7 @@ impl<'p> CatalogScanner<'p> {
 				.par_iter()
 				.filter_map(|e| {
 					let _otel = gramaxfs::suppress_orphan_telemetry();
-					self.read_article(&dir.join(&e.name))
+					self.read_article(&dir.join(&e.name), e.stat.signature(), comments_file_of(comments, &e.name))
 				})
 				.collect()
 		};
@@ -194,9 +279,19 @@ impl<'p> CatalogScanner<'p> {
 	}
 
 	#[cfg(target_family = "wasm")]
-	fn collect_children(&self, dir: &Path, articles: &[DirStat], subdirs: &[DirStat]) -> Vec<NodeDto> {
+	fn collect_children(
+		&self,
+		dir: &Path,
+		articles: &[DirStat],
+		subdirs: &[DirStat],
+		comments: &CommentsFiles,
+	) -> Vec<NodeDto> {
 		let mut children: Vec<NodeDto> = Vec::with_capacity(articles.len() + subdirs.len());
-		children.extend(articles.iter().filter_map(|e| self.read_article(&dir.join(&e.name))));
+		children.extend(
+			articles
+				.iter()
+				.filter_map(|e| self.read_article(&dir.join(&e.name), e.stat.signature(), comments_file_of(comments, &e.name))),
+		);
 		children.extend(subdirs.iter().filter_map(|e| self.walk_dir(&dir.join(&e.name))));
 		children
 	}
@@ -206,19 +301,44 @@ impl<'p> CatalogScanner<'p> {
 	fn read_index_frontmatter(&self, path: &Path) -> (serde_json::Value, Option<String>) {
 		let bytes = match self.fp.read_frontmatter(path) {
 			Ok(b) => b,
-			Err(_) => return (empty_object(), None),
+			Err(error) => {
+				self.note_read_error(&error);
+				return (empty_object(), None);
+			}
 		};
 		parse_frontmatter(&bytes)
 	}
 
-	fn read_article(&self, path: &Path) -> Option<NodeDto> {
-		let bytes = self.fp.read_frontmatter(path).ok()?;
+	fn is_unchanged(&self, rel_path: &Path, signature: Option<&str>) -> bool {
+		signature.is_some_and(|signature| self.opts.known_signatures.get(rel_path).is_some_and(|known| known == signature))
+	}
+
+	fn read_article(&self, path: &Path, signature: Option<&str>, comments_file: Option<FileMarkDto>) -> Option<NodeDto> {
+		let rel_path = rel(self.path, path);
+		if self.is_unchanged(&rel_path, signature) {
+			return Some(NodeDto::Article {
+				rel_path,
+				front_matter: serde_json::Value::Null,
+				parse_error: None,
+				signature: signature.map(str::to_owned),
+				unchanged: true,
+				comments_file,
+			});
+		}
+		let bytes = self
+			.fp
+			.read_frontmatter(path)
+			.map_err(|error| self.note_read_error(&error))
+			.ok()?;
 		let (front_matter, parse_error) = parse_frontmatter(&bytes);
 
 		Some(NodeDto::Article {
-			rel_path: rel(self.path, path),
+			rel_path,
 			front_matter,
 			parse_error,
+			signature: signature.map(str::to_owned),
+			unchanged: false,
+			comments_file,
 		})
 	}
 }

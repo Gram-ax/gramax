@@ -5,6 +5,8 @@ import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { useApiEvent } from "@core-ui/hooks/useApi";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
+import { configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { WorkspaceToolsState } from "../../model/types";
 import { useWorkspaceToolsActions } from "../store/useWorkspaceToolsActions";
@@ -53,38 +55,42 @@ const useShowWhenReady = () => {
 };
 
 export const useWorkspaceToolsSync = () => {
-	const { isWeb, isTauri, isStatic, isStaticCli } = usePlatform();
+	const { isWeb, isTauri, isDocportal, isStatic, isStaticCli } = usePlatform();
 	const workspace = WorkspaceService.current();
 	const isLogged = PageDataContextService.value.isLogged;
 	const { refresh, ensure } = useWorkspaceToolsActions();
 	const showWhenReady = useShowWhenReady();
-	const hasCommands = !isStatic && !isStaticCli;
+	const toolsRepository = workspace?.toolsRepository;
+	const canConfigureWorkspace = PermissionService.useCheckPermission(configureWorkspacePermission, workspace?.path);
+	const canSync =
+		!isStatic &&
+		!isStaticCli &&
+		(!isDocportal || (isLogged && !!workspace?.path && !!canConfigureWorkspace && !!toolsRepository));
 	const clonesOnClient = isWeb || isTauri;
+	const refreshTimer = useRef<ReturnType<typeof setTimeout>>(null);
 
-	const workspacePath = workspace?.path ?? null;
+	const workspacePath = canSync ? (workspace?.path ?? null) : null;
 	useLayoutEffect(() => useWorkspaceToolsStore.getState().switchWorkspace(workspacePath), [workspacePath]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: synced again only when the workspace, its tools path or the login change
 	useEffect(() => {
-		if (!hasCommands) return;
+		if (!canSync) return;
 		void (async () => {
 			const state = await showWhenReady(refresh);
 			if (clonesOnClient && state?.enabled && !state.onDisk) await showWhenReady(() => ensure(true, !isLogged));
 		})();
-	}, [workspacePath, workspace?.toolsRepository, isLogged, hasCommands]);
+		return () => clearTimeout(refreshTimer.current);
+	}, [workspacePath, toolsRepository, isLogged, canSync]);
 
 	useDropErrorsWhileLoggedOut(isLogged);
 
-	const refreshTimer = useRef<ReturnType<typeof setTimeout>>(null);
-	useEffect(() => () => clearTimeout(refreshTimer.current), []);
-
 	const onDidCommand = useCallback(
 		({ command }: OnDidCommandEv) => {
-			if (!stateChanging().has(command) || !useWorkspaceToolsStore.getState().state.enabled) return;
+			if (!canSync || !stateChanging().has(command) || !useWorkspaceToolsStore.getState().state.enabled) return;
 			clearTimeout(refreshTimer.current);
 			refreshTimer.current = setTimeout(() => void showWhenReady(refresh), REFRESH_DEBOUNCE_MS);
 		},
-		[refresh, showWhenReady],
+		[canSync, refresh, showWhenReady],
 	);
 	useApiEvent("on-did-command", onDidCommand);
 };

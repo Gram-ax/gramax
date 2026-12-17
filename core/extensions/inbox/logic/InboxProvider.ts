@@ -32,8 +32,8 @@ export default class InboxProvider extends ArticleProvider {
 		parserContextFactory: ParserContextFactory,
 		ctx: Context,
 	): Promise<Article<ArticleProps>> {
-		const draggedArticle = this.getArticle(draggedId);
-		const droppedArticle = this.getArticle(droppedId);
+		const draggedArticle = await this.getArticle(draggedId);
+		const droppedArticle = await this.getArticle(droppedId);
 
 		assert(draggedArticle, "Dragged article not found");
 		assert(droppedArticle, "Dropped article not found");
@@ -71,8 +71,8 @@ export default class InboxProvider extends ArticleProvider {
 			const hasConflict = conflicted.has(this._catalog.getRepositoryRelativePath(item.ref).value);
 			if (filterUserMail && !hasConflict && !isSameEmail(author?.email, filterUserMail)) continue;
 
-			const editTree = await this.getEditTree(item.ref.path.name, parser, parserContextFactory, ctx);
-			notes.push({ ...this._createItem<InboxArticle>(item), editTree, hasConflict });
+			const tree = await this.getTree(item.ref.path.name, parser, parserContextFactory, ctx);
+			notes.push({ ...this._createItem<InboxArticle>(item), tree, hasConflict });
 		}
 
 		return notes;
@@ -93,7 +93,7 @@ export default class InboxProvider extends ArticleProvider {
 		return {
 			id: item.ref.path.name,
 			title: item.props.title ?? "",
-			editTree: { type: "doc", content: [{ type: "paragraph" }] },
+			tree: { type: "doc", content: [{ type: "paragraph" }] },
 			props: {
 				date: item.props.date,
 				author: item.props.author,

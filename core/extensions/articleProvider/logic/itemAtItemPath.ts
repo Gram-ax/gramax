@@ -10,12 +10,12 @@ import readProviderArticles from "@ext/articleProvider/logic/readProviderArticle
  * and says nothing about which of the two it is -- nor whether it is an article at all, which is
  * why the answer keeps the type it has.
  */
-const itemAtItemPath = <T extends Item = Item>(catalog: ReadonlyCatalog, itemPath: Path): T => {
+const itemAtItemPath = async <T extends Item = Item>(catalog: ReadonlyCatalog, itemPath: Path): Promise<T> => {
 	const item = catalog.findItemByItemPath<T>(itemPath);
 	if (item) return item;
 
 	for (const provider of articleProviders(catalog)) {
-		const article = provider.findArticleByPath(itemPath);
+		const article = await provider.findArticleByPath(itemPath);
 		if (article) return article as unknown as T;
 	}
 
@@ -29,9 +29,9 @@ export const loadItemAtItemPath = async <T extends Item = Item>(
 	itemPath: Path,
 ): Promise<T> => {
 	if (!itemPath) return null;
-	const item = itemAtItemPath<T>(catalog, itemPath);
+	const item = await itemAtItemPath<T>(catalog, itemPath);
 	if (item) return item;
 
 	await readProviderArticles(catalog);
-	return itemAtItemPath<T>(catalog, itemPath);
+	return await itemAtItemPath<T>(catalog, itemPath);
 };

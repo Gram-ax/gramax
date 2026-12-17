@@ -24,7 +24,7 @@ const text = ({ size, weight }: DiagramFont, lineHeight: number) => ({
 const SHARED_WITH_HTML = {
 	font: { family: DIAGRAM_FONT_FAMILY },
 	node: { fill: NODE.fill, border: NODE.border, text: NODE.text, radius: NODE.radius, padding: NODE.padding },
-	question: QUESTION,
+	question: { padding: QUESTION.padding },
 	note: NOTE,
 	edge: { line: EDGE.line, width: EDGE.width, arc: EDGE.arc },
 	head: HEAD_SIZE,

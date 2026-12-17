@@ -28,6 +28,6 @@ export const initEnterpriseCloudStorage = async (
 
 	if (!res) throw notRegistered();
 
-	if (am instanceof ClientGesCloudAuthManager) await am.updateUserPermissions();
-	else throw notRegistered();
+	if (am instanceof ClientGesCloudAuthManager) return () => am.updateUserPermissions();
+	throw notRegistered();
 };

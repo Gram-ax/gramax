@@ -30,6 +30,7 @@ interface ArticleComponentResizerProps extends Omit<HTMLAttributes<HTMLDivElemen
 	onChange?: (resize: string | null) => void;
 	isPrint?: boolean;
 	aspectRatio?: number;
+	float?: string;
 }
 
 const MAX_HEIGHT = "75vh";
@@ -56,8 +57,8 @@ const styles = tv({
 			"pointer-events-none cursor-col-resize",
 		],
 		container: [
-			"mx-auto relative [&>.resizer]:pointer-events-none [&>.resizer]:hover:pointer-events-auto [&>.resizer][data-selected=true]:pointer-events-auto",
-			"[&>.resizer]:opacity-0 [&>.resizer]:hover:opacity-100 [&>[aria-hidden=false]]:opacity-100",
+			"mx-auto relative [&>.resizer]:pointer-events-none hover:[&>.resizer]:pointer-events-auto [&>.resizer[data-selected=true]]:pointer-events-auto",
+			"[&>.resizer]:opacity-0 hover:[&>.resizer]:opacity-100 [&>[aria-hidden=false]]:opacity-100",
 		],
 	},
 });
@@ -73,6 +74,7 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 		defaultScale,
 		isPrint,
 		aspectRatio,
+		float,
 		...rest
 	} = props;
 	const [isFullArticle, setIsFullArticle] = useState(false);
@@ -130,7 +132,7 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 			const aspectRatio = startWidthRef.current / currentHeight;
 			const newHeight = newWidth / aspectRatio;
 
-			const inColumn = hasFloat() || isNested();
+			const inColumn = Boolean(float) || hasFloat() || isNested();
 
 			const articleMaxWidth = containerWidth;
 			const minWidth = 2.5 * parseFloat(getComputedStyle(object).fontSize);
@@ -152,7 +154,7 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 
 			setIsFullArticle(!inColumn && effectiveWidth > articleMaxWidth);
 		},
-		[getContainer, articleWidth, containerWidth, hasFloat, isNested],
+		[getContainer, articleWidth, containerWidth, float, hasFloat, isNested],
 	);
 
 	const handleResizeEnd = useCallback(() => {
@@ -195,7 +197,7 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 			const articleMaxWidth = containerWidth;
 			if (!articleMaxWidth) return false;
 
-			const inColumn = hasFloat() || isNested();
+			const inColumn = Boolean(float) || hasFloat() || isNested();
 			const fullArticleWidth = inColumn ? articleMaxWidth : articleWidth || articleMaxWidth;
 
 			let width: number;
@@ -218,7 +220,7 @@ export const ArticleComponentResizer = (props: ArticleComponentResizerProps): Re
 		};
 
 		applyScale(currentScale);
-	}, [scale, defaultScale, articleWidth, containerWidth, hasFloat, isNested]);
+	}, [scale, defaultScale, articleWidth, containerWidth, float, hasFloat, isNested]);
 
 	const { resizer, container } = styles();
 	return (

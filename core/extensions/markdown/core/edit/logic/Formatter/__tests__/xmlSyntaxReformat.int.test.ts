@@ -27,8 +27,8 @@ const getXmlSyntaxTestData = async () => {
 /** Parse markdown, then write it back out the way a catalog on XML syntax stores it. */
 const reformatAsXml = async (markdown: string) => {
 	const { parser, context } = await getXmlSyntaxTestData();
-	const { editTree } = await parser.parse(markdown, context);
-	return new MarkdownFormatter().render(editTree, context);
+	const { tree } = await parser.parse(markdown, context);
+	return new MarkdownFormatter().render(tree, context);
 };
 
 describe("Legacy note re-written on XML syntax", () => {

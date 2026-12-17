@@ -34,10 +34,10 @@ class SyntaxContext extends TestContext {
 	}
 }
 
-const save = (editTree: JSONContent, syntax: Syntax) => formatter.render(editTree, new SyntaxContext(syntax));
+const save = (tree: JSONContent, syntax: Syntax) => formatter.render(tree, new SyntaxContext(syntax));
 const openAndSave = async (markdown: string, syntax: Syntax) => {
-	const { editTree } = await parser.parse(markdown, new SyntaxContext(syntax));
-	return save(editTree, syntax);
+	const { tree } = await parser.parse(markdown, new SyntaxContext(syntax));
+	return save(tree, syntax);
 };
 
 const scopeFragment: JSONContent = {

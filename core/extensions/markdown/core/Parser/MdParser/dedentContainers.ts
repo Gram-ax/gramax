@@ -8,6 +8,8 @@ const OPEN_TAG = /^<([a-zA-Z][\w-]*)(\s[^>]*?)?(\/?)>$/;
 // The properties of a block are written on the line of its closing tag: `</tab> <property id="x" />`.
 const CLOSE_TAG = /^<\/([a-zA-Z][\w-]*)>(?:[ \t]+<property\s[^>]*\/>)*[ \t]*$/;
 const FENCE = /^(```+|~~~+)/;
+const LIST_MARKER = /^([-+*]|\d{1,9}[.)]) {1,4}(?=\S)/;
+const THEMATIC_BREAK = /^(?:-(?:[ \t]*-){2,}|\*(?:[ \t]*\*){2,})[ \t]*$/;
 
 /** Tags whose body is not Markdown: it is copied through untouched. */
 const OPAQUE_TAGS = new Set(["html", "pre"]);
@@ -32,8 +34,6 @@ const openTagName = (line: Line) => {
 
 const closeTagName = (line: Line) => CLOSE_TAG.exec(line.trimmed)?.[1] ?? null;
 
-const fenceMarker = (line: Line) => FENCE.exec(line.trimmed)?.[1] ?? null;
-
 type Structure = {
 	closedBy: Map<number, number>;
 	/** Lines whose indentation is content: code, of one kind or another. */
@@ -45,11 +45,13 @@ const readStructure = (lines: Line[]): Structure => {
 	const closedBy = new Map<number, number>();
 	const verbatim = new Set<number>();
 	const open: { tag: string; line: number; body: number }[] = [];
-	let fence: string = null;
+	const listItems: { marker: string; indent: number; contentIndent: number }[] = [];
+	let fence: { marker: string; listIndent: number } = null;
 	let indentedCode = false;
 	let afterBlank = true;
 
-	const base = () => open.at(-1)?.body ?? 0;
+	const listIndent = () => listItems.at(-1)?.contentIndent ?? 0;
+	const base = () => Math.max(open.at(-1)?.body ?? 0, listIndent());
 
 	lines.forEach((line, index) => {
 		if (!line.trimmed) {
@@ -61,10 +63,12 @@ const readStructure = (lines: Line[]): Structure => {
 
 		const innermost = open.at(-1);
 
+		// An unclosed fence in a list item ends with that item.
+		if (fence && line.indent < fence.listIndent) fence = null;
 		if (fence) {
 			afterBlank = false;
-			const marker = fenceMarker(line);
-			if (marker?.[0] !== fence[0] || marker.length < fence.length) {
+			const marker = FENCE.exec(line.trimmed)?.[1];
+			if (marker?.[0] !== fence.marker[0] || marker.length < fence.marker.length) {
 				verbatim.add(index);
 				return;
 			}
@@ -73,6 +77,9 @@ const readStructure = (lines: Line[]): Structure => {
 			if (innermost) innermost.body = Math.min(innermost.body, line.indent);
 			return;
 		}
+
+		let previousItem: (typeof listItems)[number];
+		while (listItems.length && line.indent < listIndent()) previousItem = listItems.pop();
 
 		if (indentedCode) {
 			if (line.indent - base() >= CODE_INDENT) {
@@ -90,12 +97,27 @@ const readStructure = (lines: Line[]): Structure => {
 			return;
 		}
 
+		// Markdown measures indentation relative to the list item's content, past its marker.
+		const item = line.indent - base() < CODE_INDENT ? LIST_MARKER.exec(line.trimmed) : null;
+		const listMarker = item?.[1].at(-1);
+		const continuesList = previousItem?.indent === line.indent && previousItem.marker === listMarker;
+		const canInterruptParagraph =
+			item && (listItems.length > 0 || item[1].length === 1 || Number.parseInt(item[1], 10) === 1);
+		const opensItem =
+			item && (afterBlank || continuesList || canInterruptParagraph) && !THEMATIC_BREAK.test(line.trimmed);
 		afterBlank = false;
 		if (innermost) innermost.body = Math.min(innermost.body, line.indent);
+		if (opensItem) {
+			listItems.push({
+				marker: listMarker,
+				indent: line.indent,
+				contentIndent: line.indent + item[0].length,
+			});
+		}
 
-		const marker = fenceMarker(line);
+		const marker = FENCE.exec(opensItem ? line.trimmed.slice(item[0].length) : line.trimmed)?.[1];
 		if (marker) {
-			fence = marker;
+			fence = { marker, listIndent: listIndent() };
 			return;
 		}
 
@@ -126,6 +148,9 @@ const dedent = (line: Line, indent: number) => (line.trimmed ? unindent(line, in
 // preParse runs on every article, most without a container: one scan for a tag line
 // is cheaper than reading the structure.
 const TAG_LINE = /^[ \t]*<\/?[a-zA-Z][\w-]*(\s[^>]*?)?\/?>[ \t]*\r?$/m;
+
+export const getContainerLineRanges = (content: string): Map<number, number> =>
+	TAG_LINE.test(content) ? readStructure(readLines(content)).closedBy : new Map();
 
 const dedentContainers = (content: string): string => {
 	if (!TAG_LINE.test(content)) return content;

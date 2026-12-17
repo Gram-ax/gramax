@@ -7,6 +7,16 @@ import { RightNavigationTopContent } from "./RightNavigaitonTop";
 jest.mock("./SearchToolbar", () => ({
 	SearchToolbar: () => jest.requireActual<typeof import("react")>("react").createElement("div", null, "search"),
 }));
+let mockShareMounts = 0;
+jest.mock("./SharePopover/ShareComponent", () => ({
+	ShareComponent: () => {
+		const react = jest.requireActual<typeof import("react")>("react");
+		react.useEffect(() => {
+			mockShareMounts++;
+		}, []);
+		return react.createElement("div", null, "share");
+	},
+}));
 jest.mock("./ThemeButton", () => ({
 	ThemeButton: () => jest.requireActual<typeof import("react")>("react").createElement("div", null, "theme"),
 }));
@@ -34,6 +44,10 @@ describe("RightNavigationTopContent", () => {
 		expect(controls.style.width).toBe("");
 		expect(controls.style.getPropertyValue("--right-navigation-width")).toBe(`${RIGHT_NAVIGATION_WIDTH}px`);
 		expect(screen.getByText("search")).toBeTruthy();
+		expect(
+			screen.getByText("share").compareDocumentPosition(screen.getByText("search")) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
 		expect(screen.getByText("theme")).toBeTruthy();
 		expect(screen.queryByText("user")).toBeNull();
 		expect(screen.getByText("mobile-actions")).toBeTruthy();
@@ -61,6 +75,17 @@ describe("RightNavigationTopContent", () => {
 		expect(screen.getByText("theme")).toBeTruthy();
 		expect(screen.queryByText("search")).toBeNull();
 		expect(screen.queryByText("mobile-actions")).toBeNull();
+	});
+
+	it("starts sharing afresh in another catalog, leaving no drafts of the previous one", () => {
+		mockShareMounts = 0;
+		const content = (catalogName: string) =>
+			createElement(RightNavigationTopContent, { catalogName, isEnterprise: true, isGesCloudMode: false });
+		const { rerender } = render(content("a"));
+		rerender(content("a"));
+		expect(mockShareMounts).toBe(1);
+		rerender(content("b"));
+		expect(mockShareMounts).toBe(2);
 	});
 
 	it("replaces theme with the GES Cloud user menu in GES Cloud mode", () => {

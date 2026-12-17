@@ -1,10 +1,9 @@
 import { useIsWindowsDesktop } from "@core-ui/hooks/useIsWindowsDesktop";
-import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import t from "@ext/localization/locale/translate";
-import SectionHeader from "@ext/settings/components/SectionHeader";
+import SendLogsButton from "@ext/loggers/diagnostics/components/SendLogsButton";
 import SwitchSettingField from "@ext/settings/components/SwitchSettingField";
-import { Divider } from "@ui-kit/Divider";
-import { Field } from "@ui-kit/Field";
+import { SettingsRow, settingsLabelClassName } from "@ext/settings/components/shared";
+import { SettingsSection } from "@ui-kit/SettingsWindow";
 import ExportLogsButton from "./ExportLogsButton";
 import LogLevelSelect from "./LogLevelSelect";
 import ShowLogsButton from "./ShowLogsButton";
@@ -13,20 +12,17 @@ const DiagnosticsSection = () => {
 	const isWindowsDesktop = useIsWindowsDesktop();
 
 	return (
-		<SectionContainer
-			header={
-				<SectionHeader
-					description={t("app-settings.sections.diagnostics.description")}
-					title={t("app-settings.sections.diagnostics.title")}
-				/>
-			}
+		<SettingsSection
+			description={t("app-settings.sections.diagnostics.description")}
+			title={t("app-settings.sections.diagnostics.title")}
 		>
-			<Field
-				control={() => <LogLevelSelect className="w-full shrink-0" />}
+			<SettingsRow
+				control={<LogLevelSelect className="w-full shrink-0" />}
+				controlWidth="field"
 				description={t("log-level.description")}
-				labelClassName="w-[30%] shrink-0"
-				layout="horizontal"
-				title={t("log-level.title")}
+				label={<span className={settingsLabelClassName}>{t("log-level.title")}</span>}
+				layout="inline"
+				settingId="log-level"
 			/>
 			<SwitchSettingField
 				description={t("app-settings.diagnostics.logging.console-description")}
@@ -34,20 +30,24 @@ const DiagnosticsSection = () => {
 				name="logging.console"
 				title={t("app-settings.diagnostics.logging.console")}
 			/>
-			<Divider />
-			<Field
-				control={() => (
+			<SettingsRow
+				control={
 					<div className="flex flex-wrap gap-2">
+						<SendLogsButton />
 						<ExportLogsButton className="w-fit" endIcon="chevron-down" iconClassName="text-muted" />
 						{isWindowsDesktop && <ShowLogsButton />}
 					</div>
-				)}
+				}
 				description={t("app-settings.diagnostics.troubleshooting.description")}
-				labelClassName="w-[30%] shrink-0"
-				layout="horizontal"
-				title={t("app-settings.diagnostics.troubleshooting.title")}
+				label={
+					<span className={settingsLabelClassName}>
+						{t("app-settings.diagnostics.troubleshooting.title")}
+					</span>
+				}
+				layout="inline"
+				settingId="troubleshooting"
 			/>
-		</SectionContainer>
+		</SettingsSection>
 	);
 };
 

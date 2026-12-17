@@ -15,6 +15,7 @@ export type EnvironmentVariable = {
 	// Services
 	AUTH_SERVICE_URL: string;
 	CLOUD_SERVICE_URL: string;
+	TELEMETRY_SERVICE_URL: string;
 	DIAGRAM_RENDERER_SERVICE_URL: string;
 	REVIEW_SERVICE_URL: string;
 	GIT_PROXY_SERVICE_URL: string;
@@ -46,6 +47,7 @@ export type EnvironmentVariable = {
 	DOCPORTAL_FEATURES: string;
 	FEATURES: string;
 	GRAMAX_LOG_LEVEL: string;
+	ISSUE_TRACKER_URL: string;
 
 	// Algolia
 	NEXT_PUBLIC_ALGOLIA_APP_ID: string;
@@ -104,6 +106,7 @@ export type EnvironmentVariable = {
 	AGENT_MODEL: string;
 	AGENT_REASONING_EFFORT: string;
 	AGENT_PORTAL_SECRET: string;
+	AGENT_ALLOW_ANONYMOUS: Bool;
 	TRUSTED_PROXY_HOPS: string;
 
 	// DESKTOP ONLY

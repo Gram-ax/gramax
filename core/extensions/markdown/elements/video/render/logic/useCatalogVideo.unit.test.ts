@@ -1,4 +1,7 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
+import { WidgetResourceUnavailableError } from "@core-ui/ContextServices/ResourceService/errors";
+import { createResourceStore } from "@core-ui/ContextServices/ResourceService/store/ResourceStore";
+import { ExistingResourceStoreProvider } from "@core-ui/ContextServices/ResourceService/store/ResourceStore.provider";
 import useCatalogVideo from "@ext/markdown/elements/video/render/logic/useCatalogVideo";
 import useCatalogVideoRequests, {
 	type CatalogVideoRequests,
@@ -7,7 +10,7 @@ import videoLinkAnswers from "@ext/markdown/elements/video/render/logic/videoLin
 import waitForVideoStream from "@ext/markdown/elements/video/render/logic/waitForVideoStream";
 import { ticketSource, type VideoSource } from "@ext/media/model/VideoSource";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { SyntheticEvent } from "react";
+import { createElement, type ReactNode, type SyntheticEvent } from "react";
 
 jest.mock("@app/resolveModule/env", () => ({
 	...jest.requireActual("@app/resolveModule/env"),
@@ -63,6 +66,63 @@ beforeAll(() => {
 });
 
 afterEach(() => jest.clearAllMocks());
+
+test("resumes a widget video when the home status retry delivers its bytes", async () => {
+	const path = "./clip.mp4";
+	const store = createResourceStore({});
+	const requests = mockRequests({ kind: "download" });
+	jest.mocked(requests.download).mockRejectedValueOnce(new WidgetResourceUnavailableError(path));
+	const { result } = renderHook(() => useCatalogVideo(path, false), {
+		wrapper: ({ children }: { children: ReactNode }) =>
+			createElement(ExistingResourceStoreProvider, { store, children }),
+	});
+
+	await waitFor(() => expect(result.current.state.status).toBe("idle"));
+	act(() => result.current.play());
+	await waitFor(() => expect(result.current.state).toEqual({ status: "unavailable", retryInHomeStatus: true }));
+
+	act(() => store.getState().update(path, Buffer.from("video")));
+	await waitFor(() => expect(result.current.state).toEqual({ status: "ready", src: "blob:video", autoPlay: true }));
+});
+
+test("plays GES widget video directly and retries its stream without downloading the file", async () => {
+	const url = "https://ges.example/widget-video";
+	const stream = {
+		url,
+		check: jest.fn().mockResolvedValueOnce("unavailable").mockResolvedValueOnce("available"),
+		setRetry: jest.fn<void, [retry?: () => Promise<void>]>(),
+	};
+	const requests = mockRequests({ kind: "file", url });
+	jest.mocked(requests.getUrl).mockResolvedValue({ source: { kind: "file", url }, fromCache: false, stream });
+	const { result } = renderHook(() => useCatalogVideo("./clip.mp4", false));
+	await waitFor(() => expect(result.current.state.status).toBe("idle"));
+	expect(stream.check).not.toHaveBeenCalled();
+
+	act(() => result.current.play());
+	await waitFor(() => expect(result.current.state).toMatchObject({ status: "ready", src: url, stream }));
+	act(() => result.current.onError(failure({ code: 2, currentSrc: url, paused: false })));
+	await waitFor(() => expect(result.current.state).toMatchObject({ status: "unavailable", retryInHomeStatus: true }));
+	const retry = stream.setRetry.mock.calls.at(-1)?.[0];
+	expect(retry).toEqual(expect.any(Function));
+	await act(async () => retry());
+	expect(result.current.state).toMatchObject({ status: "ready", src: url, autoPlay: true, stream });
+	expect(stream.setRetry).toHaveBeenLastCalledWith();
+	expect(requests.download).not.toHaveBeenCalled();
+	expect(videoLinkAnswers).not.toHaveBeenCalled();
+});
+
+test("plays a staged widget video replacement when the shared clip has not started yet", async () => {
+	const url = "https://ges.example/widget-video";
+	const stream = { url, check: jest.fn(), setRetry: jest.fn() };
+	const requests = mockRequests({ kind: "download" });
+	jest.mocked(requests.getUrl).mockResolvedValueOnce({ source: { kind: "file", url }, fromCache: false, stream });
+	const { result } = renderHook(() => useCatalogVideo("./clip.mp4", false));
+	await waitFor(() => expect(result.current.state.status).toBe("idle"));
+
+	act(() => result.current.play());
+	await waitFor(() => expect(result.current.state).toEqual({ status: "ready", src: "blob:video", autoPlay: true }));
+	expect(requests.download).toHaveBeenCalledTimes(1);
+});
 
 describe("a catalog video before it is played", () => {
 	test("a streamed video asks for its first frame by a media fragment, not the whole file", async () => {

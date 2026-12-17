@@ -7,7 +7,7 @@ import TestContext from "@app/test/TestContext";
 import type Application from "@app/types/Application";
 import Permission from "@ext/security/logic/Permission/Permission";
 import User from "@ext/security/logic/User/User";
-import { ExportFormat } from "@ext/wordExport/components/ItemExport";
+import { ExportFormat } from "@ext/wordExport/ExportFormat";
 
 const md = (title: string, body = "", extra = "") => `---\ntitle: ${title}\n${extra}---\n\n${body}\n`;
 

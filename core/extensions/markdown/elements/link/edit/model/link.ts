@@ -68,7 +68,7 @@ export const Link = Mark.create<LinkOptions>({
 
 	renderHTML({ HTMLAttributes }) {
 		const href = HTMLAttributes.href;
-		HTMLAttributes.href = href.startsWith("http") ? href : `/${HTMLAttributes.href}`;
+		HTMLAttributes.href = href.startsWith("http") || href.startsWith("#") ? href : `/${HTMLAttributes.href}`;
 		return ["a", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0];
 	},
 

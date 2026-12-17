@@ -1,19 +1,13 @@
-import Icon from "@components/Atoms/Icon";
-import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { RequestStatus, useApi } from "@core-ui/hooks/useApi";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import t from "@ext/localization/locale/translate";
 import type { CatalogSummary } from "@ext/workspace/UnintializedWorkspace";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
-import {
-	DropdownMenuItem,
-	DropdownMenuSeparator,
-	DropdownMenuSub,
-	DropdownMenuSubContent,
-	DropdownMenuSubTrigger,
-} from "@ui-kit/Dropdown";
-import { useCallback, useEffect } from "react";
+import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@ui-kit/Dropdown";
+import { Icon, type IconCode } from "@ui-kit/Icon";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import CatalogPickerSubContent, { type CatalogPickerItem, type CatalogPickerStatus } from "./CatalogPickerSubContent";
 
 export type OnSelect = (result: SelectCatalogResult) => void;
 
@@ -29,114 +23,106 @@ interface SelectCreateNewCatalogResult {
 
 export type SelectCatalogResult = SelectExistingCatalogResult | SelectCreateNewCatalogResult;
 
-interface SelectTargetWorkspaceAndCatalog {
+interface SelectTargetWorkspaceAndCatalogProps {
 	onSelect: OnSelect;
 	excludeCurrent?: boolean;
 	onlyCurrent?: boolean;
+	open?: boolean;
 }
 
 interface SelectCatalogProps {
-	icon: string;
+	icon: IconCode;
 	workspaceName: string;
 	workspacePath: WorkspacePath;
 	onSelect: OnSelect;
 	asSingle?: boolean;
+	open?: boolean;
 }
 
-const SelectCatalog = ({ icon, workspaceName, workspacePath, onSelect, asSingle }: SelectCatalogProps) => {
-	const catalogName = useCatalogPropsStore((s) => s.data?.name);
+const mapRequestStatus = (status: RequestStatus): CatalogPickerStatus => {
+	if (status === RequestStatus.Ready) return "ready";
+	if (status === RequestStatus.Error) return "error";
+	return "loading";
+};
 
-	// todo: add zustand state to store the catalog list
+const SelectCatalog = ({ icon, workspaceName, workspacePath, onSelect, asSingle, open }: SelectCatalogProps) => {
+	const catalogName = useCatalogPropsStore((s) => s.data?.name);
+	const [isNestedOpen, setIsNestedOpen] = useState(false);
+	const prevOpenRef = useRef(false);
+
 	const {
 		call: fetchCatalogList,
 		data,
 		status,
 		reset,
-	} = useApi<{ catalogSummary: CatalogSummary[] }, CatalogSummary[]>({
+	} = useApi<{ catalogSummary: CatalogSummary[] }, CatalogPickerItem[]>({
 		url: (api) => api.getWorkspaceCatalogList(workspacePath, true),
 		onError: () => {
 			reset();
 		},
-		map: (res) => res.catalogSummary?.filter((c) => c.name !== catalogName) ?? [],
+		map: (res) =>
+			res.catalogSummary
+				?.filter((c) => c.name !== catalogName)
+				.map((c) => ({ name: c.name, title: c.title || c.name })) ?? [],
 		opts: {
 			consumeError: false,
 		},
 	});
 
-	const onOpenChange = async (open: boolean) => {
-		if (open && status !== RequestStatus.Ready) await fetchCatalogList();
-	};
+	const isOpen = asSingle ? open : isNestedOpen;
 
-	const subContent = useCallback(() => {
-		switch (status) {
-			case RequestStatus.Init:
-			case RequestStatus.Loading:
-				return (
-					<DropdownMenuItem disabled onClick={(ev) => ev.stopPropagation()}>
-						<SpinnerLoader height={14} width={14} />
-						{t("loading")}
-					</DropdownMenuItem>
-				);
-			case RequestStatus.Error:
-				return (
-					<DropdownMenuItem disabled onClick={(ev) => ev.stopPropagation()}>
-						{t("error")}
-					</DropdownMenuItem>
-				);
-			case RequestStatus.Ready:
-				return (
-					<>
-						<DropdownMenuItem
-							onClick={(ev) => {
-								ev.stopPropagation();
-								onSelect({ type: "createNew", workspacePath });
-							}}
-						>
-							<Icon code="plus" />
-							{t("article.move.create-new-catalog")}
-						</DropdownMenuItem>
-
-						<DropdownMenuSeparator />
-
-						{data?.length > 0 ? (
-							data.map((catalog) => (
-								<DropdownMenuItem
-									key={catalog.name}
-									onClick={(ev) => {
-										ev.stopPropagation();
-										onSelect({ type: "existing", ...catalog, workspacePath });
-									}}
-								>
-									{catalog.title}
-								</DropdownMenuItem>
-							))
-						) : (
-							<DropdownMenuItem disabled>{t("article.move.no-catalogs")}</DropdownMenuItem>
-						)}
-					</>
-				);
-
-			default:
-				return null;
-		}
-	}, [status, data, onSelect, workspacePath]);
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the single-workspace submenu loads once per mount
 	useEffect(() => {
-		if (asSingle) void onOpenChange(true);
-	}, []);
+		if (isOpen && !prevOpenRef.current && status !== RequestStatus.Ready && status !== RequestStatus.Loading) {
+			void fetchCatalogList();
+		}
+		prevOpenRef.current = !!isOpen;
+	}, [isOpen, status, fetchCatalogList]);
+
+	const handleSelectCatalog = useCallback(
+		(catalog: CatalogPickerItem) => {
+			onSelect({ type: "existing", ...catalog, workspacePath });
+		},
+		[onSelect, workspacePath],
+	);
+
+	const handleCreateNew = useCallback(() => {
+		onSelect({ type: "createNew", workspacePath });
+	}, [onSelect, workspacePath]);
+
+	const labels = useMemo(
+		() => ({
+			searchPlaceholder: t("search.placeholder"),
+			createNew: t("article.move.create-new-catalog"),
+			empty: t("article.move.no-catalogs"),
+			noResults: t("list.no-results-found"),
+			loading: t("loading"),
+			error: t("error"),
+		}),
+		[],
+	);
+
+	const pickerContent = (
+		<CatalogPickerSubContent
+			catalogs={data ?? []}
+			labels={labels}
+			onCreateNew={handleCreateNew}
+			onSelectCatalog={handleSelectCatalog}
+			open={isOpen}
+			status={mapRequestStatus(status)}
+		/>
+	);
 
 	if (asSingle) {
-		return subContent();
+		return pickerContent;
 	}
 
 	return (
-		<DropdownMenuSub onOpenChange={onOpenChange}>
+		<DropdownMenuSub onOpenChange={setIsNestedOpen}>
 			<DropdownMenuSubTrigger>
-				<Icon code={icon || "layers"} />
+				<Icon icon={icon} />
 				{workspaceName}
 			</DropdownMenuSubTrigger>
-			<DropdownMenuSubContent>{subContent()}</DropdownMenuSubContent>
+			{pickerContent}
 		</DropdownMenuSub>
 	);
 };
@@ -145,7 +131,8 @@ const SelectTargetWorkspaceAndCatalog = ({
 	excludeCurrent = true,
 	onlyCurrent = false,
 	onSelect,
-}: SelectTargetWorkspaceAndCatalog) => {
+	open,
+}: SelectTargetWorkspaceAndCatalogProps) => {
 	const currentWorkspace = WorkspaceService.current();
 	const allWorkspaces = WorkspaceService.workspaces();
 
@@ -155,26 +142,43 @@ const SelectTargetWorkspaceAndCatalog = ({
 			: allWorkspaces;
 
 	if (onlyCurrent) {
-		workspaces = [currentWorkspace];
+		workspaces = currentWorkspace ? [currentWorkspace] : [];
 	}
 
 	if (workspaces.length === 0) {
-		return <DropdownMenuItem disabled>{t("catalog.move.no-workspaces")}</DropdownMenuItem>;
+		return (
+			<DropdownMenuSubContent>
+				<DropdownMenuItem disabled>{t("catalog.move.no-workspaces")}</DropdownMenuItem>
+			</DropdownMenuSubContent>
+		);
+	}
+
+	if (workspaces.length === 1) {
+		const workspace = workspaces[0];
+		return (
+			<SelectCatalog
+				asSingle
+				icon={(workspace.icon || "layers") as IconCode}
+				onSelect={onSelect}
+				open={open}
+				workspaceName={workspace.name}
+				workspacePath={workspace.path}
+			/>
+		);
 	}
 
 	return (
-		<>
+		<DropdownMenuSubContent>
 			{workspaces.map((workspace) => (
 				<SelectCatalog
-					asSingle={workspaces.length <= 1}
-					icon={workspace.icon || "layers"}
+					icon={(workspace.icon || "layers") as IconCode}
 					key={workspace.path}
 					onSelect={onSelect}
 					workspaceName={workspace.name}
 					workspacePath={workspace.path}
 				/>
 			))}
-		</>
+		</DropdownMenuSubContent>
 	);
 };
 

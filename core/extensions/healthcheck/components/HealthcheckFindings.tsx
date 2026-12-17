@@ -1,4 +1,3 @@
-import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
 import { findArticleBreadcrumb } from "@ext/healthcheck/logic/findArticleBreadcrumb";
 import { groupFindingsByArticle } from "@ext/healthcheck/logic/groupFindingsByArticle";
 import { getGroupName, getGroupRule } from "@ext/healthcheck/logic/groupLabels";
@@ -6,7 +5,7 @@ import type { CatalogError } from "@ext/healthcheck/logic/Healthcheck";
 import type { RuleEntry } from "@ext/healthcheck/logic/ruleList";
 import t from "@ext/localization/locale/translate";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
-import SectionHeader from "@ext/settings/components/SectionHeader";
+import { SettingsSection } from "@ui-kit/SettingsWindow";
 import type { ReactNode } from "react";
 import HealthcheckFinding from "./HealthcheckFinding";
 import { RuleStateIcon } from "./HealthcheckRuleList";
@@ -27,16 +26,14 @@ interface HealthcheckFindingsProps {
 const HealthcheckFindings = ({ rule, findings, failed, itemLinks, onGoToArticle }: HealthcheckFindingsProps) => {
 	if (failed)
 		return (
-			<SectionContainer header={<SectionHeader title={t("healthcheck")} />}>
+			<SettingsSection title={t("healthcheck")}>
 				<Notice>{t("check-catalog-failed")}</Notice>
-			</SectionContainer>
+			</SettingsSection>
 		);
 	if (!rule) return null;
 
 	return (
-		<SectionContainer
-			header={<SectionHeader description={getGroupRule(rule.group)} title={getGroupName(rule.group)} />}
-		>
+		<SettingsSection description={getGroupRule(rule.group)} title={getGroupName(rule.group)}>
 			{rule.state === "running" && (
 				<Notice>
 					<RuleStateIcon state="running" />
@@ -61,7 +58,7 @@ const HealthcheckFindings = ({ rule, findings, failed, itemLinks, onGoToArticle 
 					))}
 				</ul>
 			)}
-		</SectionContainer>
+		</SettingsSection>
 	);
 };
 

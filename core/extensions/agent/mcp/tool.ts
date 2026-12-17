@@ -41,6 +41,7 @@ export type ToolExecutionContext = {
 	tools: ToolDefinition[];
 	onUsage?: (usage: ChatCompletionUsage) => void;
 	signal?: AbortSignal;
+	containsResolvedSecrets?: boolean;
 };
 
 export type ToolAvailability = {

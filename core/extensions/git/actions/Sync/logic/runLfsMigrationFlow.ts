@@ -6,34 +6,34 @@ import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
+import { extractCatalogName } from "@core-ui/utils/extractCatalogName";
 import type { WorkspaceLfsDivergence } from "@ext/enterprise/lfs/workspaceLfsMigration";
 import tryOpenMergeConflict from "@ext/git/actions/MergeConflictHandler/logic/tryOpenMergeConflict";
-import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
+import { PublishEmitter } from "@ext/git/actions/Publish/logic/PublishEmitter";
 import type { LfsMigrationDialogProps } from "@ext/git/actions/Sync/components/LfsMigrationDialog";
 
-const openLfsMigrationDialog = (
-	apiUrlCreator: ApiUrlCreator,
-	divergence: WorkspaceLfsDivergence,
-): Promise<MergeData | undefined> =>
-	new Promise<MergeData | undefined>((resolve) => {
-		if (ModalToOpenService.hasValue()) {
-			resolve(undefined);
-			return;
-		}
+// Not awaited by the sync: the dialog publishes through the ordinary publish, which starts with a sync
+// of its own, and conflicts of that sync open the regular resolver there.
+const openLfsMigrationDialog = (apiUrlCreator: ApiUrlCreator, divergence: WorkspaceLfsDivergence) => {
+	if (ModalToOpenService.hasValue()) return;
 
-		ModalToOpenService.setValue<LfsMigrationDialogProps>(ModalToOpen.LfsMigration, {
-			apiUrlCreator,
-			fileDiff: divergence.fileDiff,
-			added: divergence.added,
-			removed: divergence.removed,
-			onSettled: (_migrated, mergeData) => {
-				resolve(mergeData);
-				ModalToOpenService.resetValue();
-			},
-		});
+	ModalToOpenService.setValue<LfsMigrationDialogProps>(ModalToOpen.LfsMigration, {
+		apiUrlCreator,
+		fileDiff: divergence.fileDiff,
+		added: divergence.added,
+		removed: divergence.removed,
+		onSettled: (mergeData) => {
+			ModalToOpenService.resetValue();
+			tryOpenMergeConflict({ mergeData });
+		},
 	});
+};
 
 const runLfsMigrationFlow = async (apiUrlCreator: ApiUrlCreator): Promise<void> => {
+	// A publish going for the catalog carries the files a migration staged for it; checked now, they
+	// would read as a legacy staged `.gitattributes` and be pushed on their own.
+	if (PublishEmitter.isPublishing(extractCatalogName(apiUrlCreator.catalogName))) return;
+
 	const res = await FetchService.fetch<CheckWorkspaceLfsDivergenceResult>(
 		apiUrlCreator.checkWorkspaceLfsDivergence(),
 		undefined,
@@ -50,10 +50,7 @@ const runLfsMigrationFlow = async (apiUrlCreator: ApiUrlCreator): Promise<void> 
 	if (!diverged && !divergence.legacyStaged) return;
 
 	if (diverged && !divergence.autoMigrate) {
-		// The dialog owns the apply fetch itself — it resolves only after the migration has been
-		// applied (or the user dismissed it). Apply pulls first, so it can come back with conflicts
-		// instead of a migration; those go to the regular resolver, the modal slot is already free.
-		tryOpenMergeConflict({ mergeData: await openLfsMigrationDialog(apiUrlCreator, divergence) });
+		openLfsMigrationDialog(apiUrlCreator, divergence);
 		return;
 	}
 

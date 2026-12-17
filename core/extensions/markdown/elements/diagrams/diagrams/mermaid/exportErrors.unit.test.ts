@@ -15,7 +15,7 @@ jest.mock("@ext/wordExport/error", () => ({ errorWordLayout: async () => ["unava
 const node = { type: "Mermaid", attrs: { diagramName: "Mermaid", src: "./diagram.mermaid" } };
 const wordProps = (getContent: () => Promise<Buffer>) =>
 	({
-		tag: { attributes: node.attrs },
+		tag: node,
 		addOptions: {},
 		wordRenderContext: { parserContext: { getLanguage: () => "ru" }, resourceManager: { getContent } },
 	}) as never;

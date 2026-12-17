@@ -28,10 +28,12 @@ export interface ModuleOptions {
 	quiz?: boolean;
 	styleGuide?: boolean;
 	guests?: boolean;
+	feedback?: boolean;
 }
 
 export interface EnterpriseWorkspaceConfig extends WorkspaceConfig {
 	widgetStorageConfigured?: boolean;
+	widgetResourcesEnabled?: boolean;
 	widgets?: import("@ext/workspace/layout/widgetDocuments").WidgetDocument[];
 	git: WorkspaceGit;
 	style: WorkspaceStyle;

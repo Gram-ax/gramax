@@ -1,4 +1,5 @@
-import LucideIcon from "@components/Atoms/Icon/LucideIcon";
+import type { LucideIconType } from "@components/Atoms/Icon/LucideIcon";
+import { useResolvedButtonIcon } from "@ui-kit/AnimatedIcon";
 import { MenuItemRichTemplate as UiKitMenuItemRichTemplate } from "ics-ui-kit/components/menu-item";
 import type { ExtractComponentGeneric } from "../../lib/extractComponentGeneric";
 
@@ -9,7 +10,7 @@ export interface MenuItemRichTemplateProps extends Omit<UiKitMenuItemRichTemplat
 }
 
 export const MenuItemRichTemplate = ({ icon, ...otherProps }: MenuItemRichTemplateProps) => {
-	const Icon = icon && LucideIcon(icon);
+	const Icon = useResolvedButtonIcon(icon) ?? undefined;
 
-	return <UiKitMenuItemRichTemplate icon={Icon as any} {...otherProps} />;
+	return <UiKitMenuItemRichTemplate icon={Icon as LucideIconType | undefined} {...otherProps} />;
 };

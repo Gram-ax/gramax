@@ -113,6 +113,50 @@ describe("AgentToolRegistry.executeTool", () => {
 
 		expect(execute).toHaveBeenCalledWith(expect.objectContaining({ signal }));
 	});
+
+	it("skips secret resolution inside mail_request.attachment", async () => {
+		const execute = jest.fn(async () => ok({ saved: true }));
+		const mailTool = {
+			name: "mail_request",
+			description: "",
+			inputSchema: { type: "object" as const },
+			execute,
+		};
+		const resolve = jest.fn((text: string) => ({
+			text: text.replace("{{MAIL_PASS}}", "secret-value"),
+			missing: [],
+		}));
+		const unresolve = jest.fn((text: string) => text);
+		const appWithSecrets = { agentManager: { secrets: { resolve, unresolve } } } as unknown as Application;
+		const attachment = {
+			uid: 42,
+			section: "1.2",
+			encoding: "base64",
+			filename: "report-{{MAIL_PASS}}.pdf",
+		};
+
+		await new AgentToolRegistry().executeTool(
+			[mailTool],
+			"mail_request",
+			{ url: "imaps://mail.example.com", auth: { password: "{{MAIL_PASS}}" }, attachment },
+			appWithSecrets,
+			undefined as never,
+			undefined as never,
+		);
+
+		expect(resolve).toHaveBeenCalledWith(
+			JSON.stringify({ url: "imaps://mail.example.com", auth: { password: "{{MAIL_PASS}}" } }),
+		);
+		expect(execute).toHaveBeenCalledWith(
+			expect.objectContaining({
+				input: {
+					url: "imaps://mail.example.com",
+					auth: { password: "secret-value" },
+					attachment,
+				},
+			}),
+		);
+	});
 });
 
 const ctx = {} as never;
@@ -133,9 +177,31 @@ describe("AgentToolRegistry modes", () => {
 				"get_navigation",
 				"list_catalogs",
 				"read_catalog_item",
+				"read_document",
 				"search_catalogs",
 			].sort(),
 		);
+	});
+
+	it("offers recognize_image with read-only schema when image recognition model is configured", () => {
+		mockMode = "readOnly";
+		const tools = new AgentToolRegistry().getTools(
+			availability({
+				...ENTERPRISE_ENDPOINT,
+				imageRecognitionModel: {
+					model: "3",
+					modelType: "anthropic",
+					modelName: "vision",
+					protocol: "anthropic-messages",
+				},
+			}),
+		);
+		const readDocument = tools.find((tool) => tool.name === "read_document");
+		const recognizeImage = tools.find((tool) => tool.name === "recognize_image");
+
+		expect(readDocument?.description).toBe(MCP_PROMPT_MAP.readDocument.readOnlyDescription);
+		expect(recognizeImage?.description).toBe(MCP_PROMPT_MAP.recognizeImage.readOnlyDescription);
+		expect(recognizeImage?.inputSchema.properties).not.toHaveProperty("pages");
 	});
 
 	it("refuses to execute a writing tool in read-only mode", async () => {

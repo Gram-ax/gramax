@@ -5,7 +5,6 @@ import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceSe
 import type { ImageObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
 import {
 	type ComponentProps,
-	type CSSProperties,
 	type DetailedHTMLProps,
 	forwardRef,
 	type ImgHTMLAttributes,
@@ -23,11 +22,11 @@ interface ImageProps extends DetailedHTMLProps<ImgHTMLAttributes<HTMLImageElemen
 	onError?: ReactEventHandler<HTMLImageElement>;
 	modalEdit?: () => void;
 	modalTitle?: string;
-	modalStyle?: CSSProperties;
+	modalClassName?: string;
 }
 
 const Image = forwardRef((props: ImageProps, ref?: MutableRefObject<HTMLImageElement>) => {
-	const { id, src, alt, title, className, realSrc, objects, modalStyle, modalTitle, modalEdit, onLoad, onError } =
+	const { id, src, alt, title, className, realSrc, objects, modalClassName, modalTitle, modalEdit, onLoad, onError } =
 		props;
 	const { id: resourceId, provider: resourceProvider } = ResourceService.value;
 
@@ -42,12 +41,12 @@ const Image = forwardRef((props: ImageProps, ref?: MutableRefObject<HTMLImageEle
 			openedElement: ref,
 			objects: objects ?? [],
 			modalEdit: modalEdit,
-			modalStyle: modalStyle,
+			modalClassName: modalClassName,
 			onClose: () => {
 				ModalToOpenService.resetValue();
 			},
 		});
-	}, [src, modalTitle, realSrc, resourceId, resourceProvider, ref, objects, modalEdit, modalStyle]);
+	}, [src, modalTitle, realSrc, resourceId, resourceProvider, ref, objects, modalEdit, modalClassName]);
 
 	const { onDoubleClick } = useDoubleTap({
 		onDoubleTap: onClick,

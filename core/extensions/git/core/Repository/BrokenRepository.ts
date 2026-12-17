@@ -23,6 +23,9 @@ export default class BrokenRepository extends BareRepository {
 	}
 
 	withError(error: Error) {
+		// V8 keeps an unread stack as frames with the closures that were running, for as long as the error lives.
+		let cause: unknown = error;
+		for (let depth = 0; cause instanceof Error && depth < 8; depth++, cause = cause.cause) void cause.stack;
 		this._error = error;
 		return this;
 	}

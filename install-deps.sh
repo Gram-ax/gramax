@@ -57,26 +57,46 @@ fetch_gh_ratelimit() {
 	| awk -F'[:,]' '/"core":/{c=1} c && /"remaining"/ {gsub(/ /,"",$2); print $2; exit}'
 }
 
-if [ "$CI_MODE" = true ] && [ -n "${NPM_AUTH:-}" ]; then
+if [ "$CI_MODE" = true ] && [ -n "${NPM_AUTH:-}" ] && [ -n "${NEXUS_REPOSITORY:-}" ]; then
+    nexus_base="${NEXUS_REPOSITORY%/}"
+    nexus_no_scheme="${nexus_base#*://}"
+    nexus_host="${nexus_no_scheme%%/*}"
     npmrc_files=".npmrc"
     [ -d services ] && npmrc_files="$npmrc_files services/.npmrc"
 
     for npmrc in $npmrc_files; do
-        printf 'registry=https://nexus.ics-it.ru/repository/npm-proxy/\n//nexus.ics-it.ru/repository/npm-proxy/:_auth=%s\n' "$NPM_AUTH" >> "$npmrc"
+        printf 'registry=%s/npm-proxy/\n//%s/npm-proxy/:_auth=%s\n' "$nexus_base" "$nexus_no_scheme" "$NPM_AUTH" >> "$npmrc"
     done
-    export NO_PROXY="nexus.ics-it.ru${NO_PROXY:+,${NO_PROXY}}"
-    export no_proxy="nexus.ics-it.ru${no_proxy:+,${no_proxy}}"
+    export NO_PROXY="${nexus_host}${NO_PROXY:+,${NO_PROXY}}"
+    export no_proxy="${nexus_host}${no_proxy:+,${no_proxy}}"
 fi
 
 if [ "$CI_MODE" = true ] && command -v node &> /dev/null; then
     node_prefix="$(dirname "$(dirname "$(command -v node)")")"
     node_version="$(node -p 'process.version')"
+    if [ "$HAS_BUN" = true ] && [ "$SKIP_NPM" = false ] && [ -z "${npm_config_node_gyp:-}" ] &&
+        command -v npm &> /dev/null && npm_global_root="$(npm root --global)"; then
+        bundled_node_gyp="$npm_global_root/npm/node_modules/node-gyp/bin/node-gyp.js"
+        if [ -x "$bundled_node_gyp" ]; then
+            export npm_config_node_gyp="$bundled_node_gyp"
+            echo "node-gyp executable: $npm_config_node_gyp"
+        fi
+    fi
+
+    # Bun's lifecycle scripts invoke node-gyp directly. npm rebuild still reads the .npmrc below.
     gyp_line=""
     if [ -f "$node_prefix/include/node/common.gypi" ]; then
         gyp_line="nodedir=$node_prefix"
-    elif curl -q -fs --noproxy nexus.ics-it.ru -o /dev/null -I --max-time 5 \
-        "https://nexus.ics-it.ru/repository/raw-nodejs/$node_version/node-$node_version-headers.tar.gz"; then
-        gyp_line="dist-url=https://nexus.ics-it.ru/repository/raw-nodejs"
+        export npm_package_config_node_gyp_nodedir="$node_prefix"
+    elif [ -n "${NEXUS_REPOSITORY:-}" ]; then
+        nexus_base="${NEXUS_REPOSITORY%/}"
+        nexus_no_scheme="${nexus_base#*://}"
+        nexus_host="${nexus_no_scheme%%/*}"
+        if curl -q -fs --noproxy "$nexus_host" -o /dev/null -I --max-time 5 \
+            "${nexus_base}/raw-nodejs/$node_version/node-$node_version-headers.tar.gz"; then
+            gyp_line="dist-url=${nexus_base}/raw-nodejs"
+            export npm_package_config_node_gyp_dist_url="${gyp_line#dist-url=}"
+        fi
     fi
     if [ -n "$gyp_line" ]; then
         echo "node-gyp headers: $gyp_line"

@@ -50,11 +50,10 @@ catalogTest(
 		await details.click();
 
 		// The file around the failure, numbered as the file numbers it, with the offending line in it.
-		// biome-ignore lint/plugin: the source listing is a bare pre with no role to select by
-		const source = sharedPage.locator("pre");
-		await expect(source).toBeVisible();
-		await expect(source).toContainText("title: Расширение комментариев");
-		await expect(source).toContainText("order: 2");
+		await expect(
+			sharedPage.getByText("title: Расширение комментариев: области и формат", { exact: true }),
+		).toBeVisible();
+		await expect(sharedPage.getByText("order: 2", { exact: true })).toBeVisible();
 
 		// The sentence only: the parser's ASCII listing would repeat the block above.
 		const reason = sharedPage.getByText("bad indentation of a mapping entry");
@@ -109,7 +108,16 @@ catalogTest("the file can be repaired from the source text", async ({ catalogPag
 	await expect(editor).toBeVisible();
 	// The properties are on screen — normally this view holds the body alone, so the page says why.
 	await expect(editor.getByText("Расширение комментариев")).toBeVisible();
-	await expect(sharedPage.getByText("The whole file is shown")).toBeVisible();
+	await expect(sharedPage.getByText("This article's properties could not be read")).toBeVisible();
+
+	// The caret is already in the source editor. The first keystroke must not replace the error line.
+	await sharedPage.keyboard.press("Space");
+	await sharedPage.getByRole("button", { name: "What to fix" }).click();
+	await expect(sharedPage.getByText(/bad indentation of a mapping entry/)).toBeVisible();
+	await expect(editor.getByText("Расширение комментариев")).toBeVisible();
+	expect(new URL(sharedPage.url()).searchParams.get("mode")).toBe("markdown");
+	expect(await readBrokenFile(sharedPage)).toBe(BROKEN);
+	await sharedPage.keyboard.press("Escape");
 
 	// Monaco keeps its input in a hidden textarea under the visible lines: `ControlOrMeta+A` never
 	// reaches it, End/Shift+Home does.
@@ -118,39 +126,40 @@ catalogTest("the file can be repaired from the source text", async ({ catalogPag
 	await sharedPage.keyboard.press("Shift+Home");
 	await sharedPage.keyboard.type(FIXED_TITLE);
 
-	// A raw edit is written on demand: half-typed properties must never reach the file.
-	expect(await readBrokenFile(sharedPage)).toBe(BROKEN);
-	await sharedPage.getByRole("button", { name: "Save the file" }).click();
-
-	await expect(sharedPage.getByText("The properties are readable")).toBeVisible();
+	await expect(
+		sharedPage.getByRole("textbox", { name: "Main content area, start typing to enter text." }),
+	).toBeVisible();
+	await expect(sharedPage.getByText("Article restored", { exact: true })).toBeVisible();
 
 	// `order` included: the props form knows only some of these keys.
 	expect(await readBrokenFile(sharedPage)).toBe(REPAIRED);
 
-	await sharedPage.getByRole("button", { name: "Open the article" }).click();
-	await catalogPage.waitForLoad();
 	await expect(catalogPage.navItem("Расширение комментариев: области и формат")).toBeVisible();
 	expect((await catalogPage.currentArticleContent()).md).toContain("broken body");
 });
 
 // A repair that repairs nothing must say so, or the reader guesses which attempt landed.
-catalogTest("a save that leaves the properties unreadable says so", async ({ catalogPage, sharedPage }) => {
-	await catalogPage.goto("/broken-catalog/broken?mode=markdown");
-	await catalogPage.waitForLoad();
+catalogTest(
+	"autosave reports unreadable properties and leaves the file unchanged",
+	async ({ catalogPage, sharedPage }) => {
+		await catalogPage.goto("/broken-catalog/broken?mode=markdown");
+		await catalogPage.waitForLoad();
 
-	const editor = sharedPage.getByRole("code");
-	await expect(editor).toBeVisible();
+		const editor = sharedPage.getByRole("code");
+		await expect(editor).toBeVisible();
+		const initialEditorY = (await editor.boundingBox()).y;
 
-	// Still an unquoted value with a colon in it — a different one.
-	await editor.getByText("Расширение", { exact: false }).click();
-	await sharedPage.keyboard.press("End");
-	await sharedPage.keyboard.press("Shift+Home");
-	await sharedPage.keyboard.type("title: still: broken");
-	await sharedPage.getByRole("button", { name: "Save the file" }).click();
+		// Still an unquoted value with a colon in it — a different one.
+		await editor.getByText("Расширение", { exact: false }).click();
+		await sharedPage.keyboard.press("End");
+		await sharedPage.keyboard.press("Shift+Home");
+		await sharedPage.keyboard.type("title: still: broken");
 
-	await expect(sharedPage.getByText("The file was not saved")).toBeVisible();
-	// The parser's own words, the only thing on screen that says where.
-	// biome-ignore lint/plugin: the parser's listing is a bare pre with no role to select by
-	await expect(sharedPage.locator("pre")).toContainText("title: still: broken");
-	expect(await readBrokenFile(sharedPage)).toBe(BROKEN);
-});
+		await expect(sharedPage.getByText("This article's properties could not be read")).toBeVisible();
+		await expect(sharedPage.getByText(/bad indentation of a mapping entry/)).toBeHidden();
+		await sharedPage.getByRole("button", { name: "What to fix" }).click();
+		await expect(sharedPage.getByText(/bad indentation of a mapping entry/)).toContainText("title: still: broken");
+		expect((await editor.boundingBox()).y).toBe(initialEditorY);
+		expect(await readBrokenFile(sharedPage)).toBe(BROKEN);
+	},
+);

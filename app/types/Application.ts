@@ -4,6 +4,7 @@ import type Path from "@core/FileProvider/Path/Path";
 import type Hash from "@core/Hash/HashItemProvider";
 import type OperationRegistry from "@core/Operations/OperationRegistry";
 import type AppTrash from "@core/Resource/AppTrash";
+import type ArticleRelations from "@core/Resource/ArticleRelations";
 import type ResourceUpdaterFactory from "@core/Resource/ResourceUpdaterFactory";
 import type CustomArticlePresenter from "@core/SitePresenter/CustomArticlePresenter";
 import type SitePresenterFactory from "@core/SitePresenter/SitePresenterFactory";
@@ -51,6 +52,7 @@ interface Application {
 	parserContextFactory: ParserContextFactory;
 	sitePresenterFactory: SitePresenterFactory;
 	resourceUpdaterFactory: ResourceUpdaterFactory;
+	relations: ArticleRelations;
 	appTrash: AppTrash;
 	customArticlePresenter: CustomArticlePresenter;
 	settings: SettingsResolver;
@@ -60,7 +62,7 @@ interface Application {
 	healthcheckRegistry?: HealthcheckRegistry;
 	portalMedia?: MediaStream;
 	portalVideoFiles?: PortalVideoFiles;
-	inAppMedia?: InAppMedia;
+	getInAppMedia?: () => Promise<InAppMedia | undefined>;
 	readContentHealthState?: Pick<ReadContentHealthState, "observe" | "recordFailure">;
 	conf: {
 		basePath: Path;
@@ -93,6 +95,7 @@ interface Application {
 		};
 
 		forceUiLangSync: boolean;
+		staticSiteCopyUrl: string | null;
 	};
 }
 

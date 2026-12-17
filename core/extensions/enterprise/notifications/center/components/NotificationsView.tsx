@@ -1,5 +1,5 @@
-import { useNotificationsViewStore } from "@ext/enterprise/notifications/center/NotificationsViewStore";
-import type { NotificationsGrouping } from "@ext/enterprise/notifications/center/notificationCenterLogic";
+import type { NotificationsGrouping } from "@ext/enterprise/notifications/center/logic/notificationCenterLogic";
+import { useNotificationsViewStore } from "@ext/enterprise/notifications/center/stores/NotificationsViewStore";
 import t, { type TranslationKey } from "@ext/localization/locale/translate";
 import { ReviewMenu, ReviewMenuRadioOption, ReviewMenuSection } from "@ext/review/components/Menu/ReviewMenu";
 import { RadioGroup } from "@ui-kit/RadioGroup";
@@ -14,7 +14,7 @@ const NotificationsView = () => {
 	const { grouping, setGrouping } = useNotificationsViewStore();
 
 	return (
-		<ReviewMenu className="w-48" icon="settings-2" title={t("notifications.center.view")}>
+		<ReviewMenu align="end" className="w-48" icon="settings-2" title={t("notifications.center.view")}>
 			<ReviewMenuSection title={t("notifications.center.grouping.title")}>
 				<RadioGroup
 					className="gap-0"

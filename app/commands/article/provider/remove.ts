@@ -18,16 +18,14 @@ const remove: Command<{ ctx: Context; catalogName: string; id: string; type: Art
 		kind: ResponseKind.none,
 
 		async do({ ctx, catalogName, id, type }) {
-			const { wm, sitePresenterFactory, parser, parserContextFactory, appTrash } = this._app;
+			const { wm, parser, parserContextFactory, appTrash } = this._app;
 			const workspace = wm.current();
 			const catalog = await workspace.getCatalog(catalogName, ctx);
 			if (!catalog) return;
 
 			const provider = ArticleProvider.getProvider(catalog, type);
-			const sp = sitePresenterFactory.fromContext(ctx);
-			await sp.parseAllItems(catalog);
 
-			const article = provider.getArticle(id);
+			const article = await provider.getArticle(id);
 			if (!article) return provider.remove(id, parser, parserContextFactory, ctx);
 
 			const parse = parseWith(this._app, ctx, catalog);

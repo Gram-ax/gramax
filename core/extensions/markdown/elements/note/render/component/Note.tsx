@@ -1,8 +1,8 @@
-import Icon from "@components/Atoms/Icon";
 import { classNames } from "@components/libs/classNames";
 import useWatch from "@core-ui/hooks/useWatch";
 import { useIsPrint } from "@ext/print/PrintContext";
 import type { IconCode } from "@ui-kit/Icon";
+import { Icon } from "@ui-kit/Icon";
 import { type MouseEvent, type ReactElement, useState } from "react";
 
 export enum NoteType {
@@ -71,11 +71,12 @@ const Note = (props: NoteProps): ReactElement => {
 				<div className="admonition-icon">
 					{clickable ? (
 						<Icon
-							code={expanded ? "chevron-down" : "chevron-right"}
-							style={{ cursor: "pointer", userSelect: "none" }}
+							className="cursor-pointer select-none"
+							icon={expanded ? "chevron-down" : "chevron-right"}
+							size="em"
 						/>
 					) : (
-						<Icon code={noteIcons[type]} strokeWidth="2" />
+						<Icon icon={noteIcons[type]} size="em" />
 					)}
 				</div>
 				<div className="titleWrapper" contentEditable={false} suppressContentEditableWarning={true}>

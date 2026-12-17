@@ -51,8 +51,7 @@ export const returnDefaultWorkspaceCatalogs = (
 			span()?.addEvent("move", { from: dirName, to: targetName });
 
 			const current = wm.maybeCurrent();
-			if (current?.path() === cloud.path)
-				await current.addCatalog(await current.getFileStructure().getCatalogByPath(new Path(targetName)));
+			if (current?.path() === cloud.path) await current.loadCatalogByPath(new Path(targetName));
 		}
 
 		return true;

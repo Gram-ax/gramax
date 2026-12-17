@@ -50,7 +50,9 @@ describe("useAttachFiles", () => {
 		const onAttachmentsChange = jest.fn();
 		const { result } = renderHook(() => useAttachFiles([], onAttachmentsChange));
 
-		act(() => result.current.attachFiles([file("broken.png"), file("ok.png")]));
+		act(() => {
+			void result.current.attachFiles([file("broken.png"), file("ok.png")]);
+		});
 
 		await waitFor(() => expect(result.current.isAttaching()).toBe(false));
 		expect(onAttachmentsChange).toHaveBeenCalledTimes(1);
@@ -66,10 +68,46 @@ describe("useAttachFiles", () => {
 		const onAttachmentsChange = jest.fn();
 		const { result } = renderHook(() => useAttachFiles([], onAttachmentsChange));
 
-		act(() => result.current.attachFiles([file("ok.png")]));
+		act(() => {
+			void result.current.attachFiles([file("ok.png")]);
+		});
 
 		await waitFor(() => expect(result.current.isAttaching()).toBe(false));
 		expect(onAttachmentsChange).not.toHaveBeenCalled();
 		expect(mockFetch).toHaveBeenCalledWith("delete:s1/sessions/s1/files/ok.png");
+	});
+
+	it("marks a recorded voice message on upload", async () => {
+		mockFetch.mockResolvedValue({ ok: true, json: async () => saved });
+		const onAttachmentsChange = jest.fn();
+		const { result } = renderHook(() => useAttachFiles([], onAttachmentsChange));
+		const voice = { transcript: null, transcriptInMessage: false, peaks: [1], duration: 3 };
+
+		await act(async () => {
+			await result.current.attachFiles([file("ok.png")], voice);
+		});
+
+		expect(onAttachmentsChange.mock.calls[0][0]([])).toEqual([{ ...saved, voice }]);
+	});
+
+	it("puts a removed attachment back at its place", () => {
+		const onAttachmentsChange = jest.fn();
+		const { result } = renderHook(() => useAttachFiles([], onAttachmentsChange));
+		const first = { ...saved, storagePath: "sessions/s1/files/first.png" };
+		const last = { ...saved, storagePath: "sessions/s1/files/last.png" };
+
+		act(() => result.current.restoreAttachment(saved, 1));
+
+		expect(onAttachmentsChange.mock.calls[0][0]([first, last])).toEqual([first, saved, last]);
+	});
+
+	it("drops an attachment from the draft without deleting its file", () => {
+		const onAttachmentsChange = jest.fn();
+		const { result } = renderHook(() => useAttachFiles([], onAttachmentsChange));
+
+		act(() => result.current.dropAttachment(saved));
+
+		expect(onAttachmentsChange.mock.calls[0][0]([saved])).toEqual([]);
+		expect(mockFetch).not.toHaveBeenCalled();
 	});
 });

@@ -1,6 +1,6 @@
-import Icon from "@components/Atoms/Icon";
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
+import { Icon } from "@ui-kit/Icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 
 interface VersionControlCommentCountProps {
@@ -15,10 +15,9 @@ const VersionControlCommentCount = ({ count, className, tooltip = true }: Versio
 	const baseItem = (
 		<div className={cn("relative inline-flex !w-auto justify-center ml-[var(--distance-i-span)]", className)}>
 			<Icon
-				code="message-square"
-				style={{ color: "var(--color-text-accent)", fontSize: "1.2em" }}
-				svgStyle={{ fill: "var(--color-text-accent)" }}
-				viewBox="2 2 20 20"
+				className="text-[1.2em] text-[var(--color-text-accent)] fill-[var(--color-text-accent)]"
+				icon="message-square"
+				size="em"
 			/>
 			<div className="absolute text-[8px] font-bold leading-[13.5px] text-[var(--color-text-count)]">{count}</div>
 		</div>

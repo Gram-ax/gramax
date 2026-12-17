@@ -14,8 +14,7 @@ const prop = (reader: string, name: string, fingerprint: string): Dependency => 
 /** The workspace as a map of what each dependency reads now; a dependency missing from it can't be told. */
 const workspace = (now: Dependency[]) => {
 	const taken = jest.fn(async (dependency: Dependency) => {
-		const found = now.find(({ kind, key }) => kind === dependency.kind && key === dependency.key);
-		return found ? found.fingerprint : undefined;
+		return now.find(({ kind, key }) => kind === dependency.kind && key === dependency.key);
 	});
 	return { check: () => new DependencyCheck(taken), taken };
 };
@@ -138,7 +137,7 @@ describe("ContentCache", () => {
 		const fingerprints = new Promise<string>((resolve) => {
 			answer = resolve;
 		});
-		const slow = new DependencyCheck(() => fingerprints);
+		const slow = new DependencyCheck(async (dependency) => ({ ...dependency, fingerprint: await fingerprints }));
 
 		const taking = cache.take("main", slow);
 		cache.put("main", "parsed main again", complete(main));

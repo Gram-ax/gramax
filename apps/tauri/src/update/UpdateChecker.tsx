@@ -136,7 +136,7 @@ const UpdateChecker = () => {
 							</span>
 						}
 						focus="low"
-						icon={<ErrorIcon code="alert-circle" fw />}
+						icon={<ErrorIcon className="w-[1.25em]" icon="alert-circle" size="em" />}
 						onClose={resetUpdate}
 						primaryAction={
 							<ToastAction onClick={retry}>

@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import Skeleton from "@components/Atoms/ImageSkeleton";
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
@@ -14,6 +13,7 @@ import Html from "@ext/markdown/elements/html/render/components/HTML";
 import InlineIcon from "@ext/markdown/elements/icon/render/components/Icon";
 import ImageRenderer from "@ext/markdown/elements/image/render/components/ImageRenderer";
 import InlineImage from "@ext/markdown/elements/inlineImage/render/components/InlineImage";
+import { MARKDOC_BLOCK_NODE_TYPES } from "@ext/markdown/elements/md/model/markdocNodes";
 import RenderBlock from "@ext/markdown/elements/md/render/RenderBlock";
 import { NoteType, noteIcons } from "@ext/markdown/elements/note/render/component/Note";
 import OpenApi from "@ext/markdown/elements/openApi/render/OpenApi";
@@ -22,6 +22,7 @@ import Tabs from "@ext/markdown/elements/tabs/render/component/Tabs";
 import Video from "@ext/markdown/elements/video/render/components/Video";
 import View from "@ext/markdown/elements/view/render/components/View";
 import type { ReactNodeRenderers } from "@gaurussel/tiptap-diff-utility";
+import { Icon } from "@ui-kit/Icon";
 import type { Attrs } from "prosemirror-model";
 import type { ReactElement, ReactNode } from "react";
 
@@ -153,7 +154,7 @@ export const getReactNodeRenderers = ({
 				<div className={`admonition admonition-row admonition-${type}`} data-component="note">
 					<div className="admonition-heading">
 						<div className="admonition-icon">
-							<Icon code={noteIcons[type] ?? noteIcons.note} strokeWidth="2" />
+							<Icon icon={noteIcons[type] ?? noteIcons.note} size="em" />
 						</div>
 					</div>
 					<div className="admonition-content">{content}</div>
@@ -187,10 +188,15 @@ export const getReactNodeRenderers = ({
 				/>
 			</DeletedNode>
 		),
-		blockMd: (attrs: Attrs) => (
-			<DeletedNode attrs={attrs} isLoading={isLoading} oldContext={oldContext}>
-				<RenderBlock tag={attrs.tag} />
-			</DeletedNode>
+		...Object.fromEntries(
+			MARKDOC_BLOCK_NODE_TYPES.map((type) => [
+				type,
+				(attrs: Attrs) => (
+					<DeletedNode attrs={attrs} isLoading={isLoading} oldContext={oldContext}>
+						<RenderBlock node={{ type, attrs }} />
+					</DeletedNode>
+				),
+			]),
 		),
 		fragment: (attrs: Attrs) => (
 			<DeletedNode attrs={attrs} isLoading={isLoading} oldContext={oldContext}>

@@ -53,6 +53,8 @@ interface TraceOptions {
 	 * hands the encoder a positional array, so property-name masking has no key to match on.
 	 */
 	omitArgs?: boolean;
+	/** Capture only these of the method's arguments, for a call that takes user text as a bare parameter. */
+	selectArgs?: (args: unknown[]) => unknown[];
 	/** Do not capture the return value. Required when it is, or embeds, a credential — a share URL, a token. */
 	omitResult?: boolean;
 	/** Verbosity of this span. Default `Level.Commands`. More verbose than the active min level → span not created. */
@@ -60,7 +62,7 @@ interface TraceOptions {
 }
 
 export const getRecentSpans = () => {
-	return globalThis?.otel?.bufferedSpanProcessor?.getRecent() ?? [];
+	return globalThis?.otel?.bufferedSpanProcessor?.getRecent().map((s) => otelSpanEncoder.fromReadableSpan(s)) ?? [];
 };
 
 /**
@@ -95,12 +97,21 @@ const materializeFrame = (tracer: api.Tracer, frame: SuppressedFrame): api.Span 
 	return frame.span;
 };
 
-const recordFrameError = (tracer: api.Tracer, frame: SuppressedFrame, error: Error): void => {
-	const materialized = materializeFrame(tracer, frame);
-	if (error.cause) materialized.recordException(error.cause as Error);
-	materialized.recordException(error);
-	materialized.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+const recordedErrors = new WeakSet<object>();
+
+/** A failure rising through ten spans carries its stack once, on the span it started in; the rest keep the message. */
+const recordError = (target: api.Span, error: Error): void => {
+	const isObject = typeof error === "object" && error !== null;
+	if (!isObject || !recordedErrors.has(error)) {
+		if (error?.cause) target.recordException(error.cause as Error);
+		target.recordException(error);
+		if (isObject) recordedErrors.add(error);
+	}
+	target.setStatus({ code: SpanStatusCode.ERROR, message: error?.message });
 };
+
+const recordFrameError = (tracer: api.Tracer, frame: SuppressedFrame, error: Error): void =>
+	recordError(materializeFrame(tracer, frame), error);
 
 const runSuppressed = <T>(
 	tracer: api.Tracer,
@@ -189,9 +200,7 @@ export function traced<T>(
 							return value;
 						},
 						(error) => {
-							if (error.cause) span.recordException(error.cause);
-							span.recordException(error);
-							span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+							recordError(span, error);
 							span.end();
 							throw error;
 						},
@@ -206,9 +215,7 @@ export function traced<T>(
 				span.end();
 				return result;
 			} catch (error) {
-				if (error.cause) span.recordException(error.cause);
-				span.recordException(error);
-				span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+				recordError(span, error);
 				span.end();
 				throw error;
 			}
@@ -223,7 +230,8 @@ export const trace = (options?: TraceOptions) => {
 		const traceName = options?.name || `${target.constructor.name}.${name}`;
 
 		descriptor.value = function (...args: unknown[]) {
-			return traced(traceName, { ...options, args }, () => originalMethod.apply(this, args));
+			const captured = options?.selectArgs ? options.selectArgs(args) : args;
+			return traced(traceName, { ...options, args: captured }, () => originalMethod.apply(this, args));
 		};
 	};
 };
@@ -251,6 +259,33 @@ export const addEvent = (name: string, level: Level = Level.Commands, attributes
 
 	span()?.addEvent(name, attrs);
 };
+
+const logFailure = (severity: "error" | "warn", name: string, error?: unknown, attributes?: api.Attributes): void => {
+	const tracer = getTracer();
+	if (!isOtelEnabled() || !tracer) {
+		console[severity](name, ...(error === undefined ? [] : [error]), ...(attributes ? [attributes] : []));
+		return;
+	}
+	// A failure is a signal of the quietest level: only logging turned off drops it.
+	if (!isLevelEnabled(Level.Commands, getLogLevel())) return;
+
+	const failure = tracer.startSpan(name, {
+		attributes: { ...attributes, [SpanAttribute.Level]: Level.Commands, [SpanAttribute.Severity]: severity },
+	});
+	if (error instanceof Error) {
+		if (error.cause) failure.recordException(error.cause as Error);
+		failure.recordException(error);
+	} else if (error !== undefined) failure.setAttribute("detail", String(error));
+	if (severity === "error") failure.setStatus({ code: SpanStatusCode.ERROR, message: name });
+	failure.end();
+};
+
+/** A failure handled on the spot, so nothing rises to `traced` to record it. */
+export const logError = (name: string, error?: unknown, attributes?: api.Attributes): void =>
+	logFailure("error", name, error, attributes);
+
+export const logWarn = (name: string, error?: unknown, attributes?: api.Attributes): void =>
+	logFailure("warn", name, error, attributes);
 
 export const handleWasmSpans = async (spans: Span[]): Promise<void> => {
 	if (isConsoleLoggingEnabled()) for (const s of spans) console.debug(s);

@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's ok */
+
 import resolveModule from "@app/resolveModule/frontend";
 import buildCqlQuery from "@ext/confluence/core/api/buildCqlQuery";
 import type ConfluenceAPI from "@ext/confluence/core/api/model/ConfluenceAPI";

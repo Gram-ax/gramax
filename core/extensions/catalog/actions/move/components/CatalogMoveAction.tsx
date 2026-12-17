@@ -1,5 +1,4 @@
 import CatalogItem from "@components/Actions/CatalogItems/Base";
-import Icon from "@components/Atoms/Icon";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import { setCardLoading } from "@components/HomePage/CardParts/CardStore";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
@@ -11,6 +10,7 @@ import { usePlatform } from "@core-ui/hooks/usePlatform";
 import t from "@ext/localization/locale/translate";
 import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { DisabledReason } from "@ui-kit/Tooltip";
 import { type ComponentProps, type MutableRefObject, type ReactNode, useRef } from "react";
 import type DuplicateCatalogDialog from "./DuplicateCatalogDialog";
@@ -104,7 +104,7 @@ const CatalogMoveAction = ({ children, catalogName, onSuccess }: CatalogWorkspac
 		return (
 			<DisabledReason reason={t("catalog.move.no-workspaces")}>
 				<DropdownMenuItem>
-					<Icon code="arrow-right" />
+					<Icon icon="arrow-right" />
 					{t("catalog.move.to-workspace")}
 				</DropdownMenuItem>
 			</DisabledReason>
@@ -115,7 +115,7 @@ const CatalogMoveAction = ({ children, catalogName, onSuccess }: CatalogWorkspac
 		<CatalogItem
 			renderLabel={(Component) => (
 				<Component disabled={isLoading} onClick={(ev) => ev.stopPropagation()}>
-					{isLoading ? <SpinnerLoader height={16} width={16} /> : <Icon code="arrow-right" />}
+					{isLoading ? <SpinnerLoader height={16} width={16} /> : <Icon icon="arrow-right" />}
 					{t("catalog.move.to-workspace")}
 				</Component>
 			)}

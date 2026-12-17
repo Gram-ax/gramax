@@ -7,7 +7,7 @@ import sendBug from "@ext/bugsnag/logic/sendBug";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
-import { getRecentSpans } from "@ext/loggers/opentelemetry";
+import { logError } from "@ext/loggers/opentelemetry";
 import type { JSONContent } from "@tiptap/core";
 import { useCallback } from "react";
 
@@ -31,11 +31,11 @@ export const useBugsnag = (itemLogicPath: string) => {
 		return JSON.parse(pageData.data.articleContentEdit);
 	}, [itemLogicPath, apiUrlCreator]);
 
-	const getDetails = useCallback((props: { editTree: JSONContent; context?: PageDataContext }) => {
-		const { editTree, context } = props;
+	const getDetails = useCallback((props: { tree: JSONContent; context?: PageDataContext }) => {
+		const { tree, context } = props;
 		const result: BugsnagDetails = {};
 
-		if (editTree) result.replacedArticle = parseContent(editTree);
+		if (tree) result.replacedArticle = parseContent(tree);
 
 		if (context?.conf) {
 			const conf = { branch: context.conf.isRelease, version: context.conf.version };
@@ -47,26 +47,25 @@ export const useBugsnag = (itemLogicPath: string) => {
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: context service values can change between renders
 	const getTechDetails = useCallback(async () => {
-		const editTree = await getPageData();
-		return getDetails({ editTree, context: pageDataContext });
+		const tree = await getPageData();
+		return getDetails({ tree, context: pageDataContext });
 	}, [getPageData, getDetails, pageDataContext]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: context service values can change between renders
 	const sendLogsHandler = useCallback(
-		async (comment: string, editTree: JSONContent) => {
-			const details = getDetails({ editTree, context: pageDataContext });
+		async (comment: string, tree: JSONContent) => {
+			const details = getDetails({ tree, context: pageDataContext });
 			const logs = { comment, ...details };
 			try {
 				await sendBug(
 					new Error("Пользовательская ошибка"),
 					(e) => {
 						e.addMetadata("props", logs);
-						e.addMetadata("logs", getRecentSpans());
 					},
 					false,
 				);
 			} catch (e) {
-				console.error(e);
+				logError("bug-report-failed", e);
 				ErrorConfirmService.notify(
 					new DefaultError(
 						t("bug-report.error.cannot-send-feedback.message"),
@@ -83,8 +82,8 @@ export const useBugsnag = (itemLogicPath: string) => {
 
 	const onSubmit = useCallback(
 		async (data: { description?: string; bAttach?: boolean }) => {
-			const editTree = data.bAttach ? await getPageData() : null;
-			await sendLogsHandler(data.description || "", editTree);
+			const tree = data.bAttach ? await getPageData() : null;
+			await sendLogsHandler(data.description || "", tree);
 		},
 		[getPageData, sendLogsHandler],
 	);

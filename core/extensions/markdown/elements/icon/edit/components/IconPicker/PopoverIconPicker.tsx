@@ -1,10 +1,10 @@
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
-import {
-	IconPicker,
-	type IconPickerOptions,
-	type IconPickerValue,
+import type {
+	IconPickerOptions,
+	IconPickerValue,
 } from "@ext/markdown/elements/icon/edit/components/IconPicker/IconPicker";
+import { LazyIconPicker } from "@ext/markdown/elements/icon/edit/components/IconPicker/LazyIconPicker";
 import { useRandomIconPickerValue } from "@ext/markdown/elements/icon/edit/logic/hooks/useRandomIconPickerValue";
 import { InlineTriggerButton } from "@ui-kit/Button";
 import { Icon } from "@ui-kit/Icon";
@@ -47,13 +47,13 @@ export const PopoverIconPicker = (props: PopoverIconPickerProps) => {
 							</span>
 						</TooltipTrigger>
 					</Tooltip>
-					<span className="text-muted pl-2 shrink-0 aspect-square inline-flex items-center justify-center">
+					<span className="text-muted pl-[5px] shrink-0 inline-flex items-center justify-center">
 						<Icon icon="chevron-down" />
 					</span>
 				</div>
 			</PopoverTriggerButton>
 			<PopoverContent className="p-0 w-auto rounded-xl">
-				<IconPicker
+				<LazyIconPicker
 					className="max-h-96"
 					color={color}
 					disable={disable}

@@ -1,0 +1,566 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" xmlns:cx2="http://schemas.microsoft.com/office/drawing/2015/10/21/chartex" xmlns:cx3="http://schemas.microsoft.com/office/drawing/2016/5/9/chartex" xmlns:cx4="http://schemas.microsoft.com/office/drawing/2016/5/10/chartex" xmlns:cx5="http://schemas.microsoft.com/office/drawing/2016/5/11/chartex" xmlns:cx6="http://schemas.microsoft.com/office/drawing/2016/5/12/chartex" xmlns:cx7="http://schemas.microsoft.com/office/drawing/2016/5/13/chartex" xmlns:cx8="http://schemas.microsoft.com/office/drawing/2016/5/14/chartex" xmlns:aink="http://schemas.microsoft.com/office/drawing/2016/ink" xmlns:am3d="http://schemas.microsoft.com/office/drawing/2017/model3d" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml" xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" mc:Ignorable="w14 w15 wp14">
+<w:body>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="Title"/>
+</w:pPr>
+<w:bookmarkStart w:name="Structure" w:id="0"/>
+<w:r>
+<w:t xml:space="preserve">Structure</w:t>
+</w:r>
+<w:bookmarkEnd w:id="0"/>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Lead paragraph with a soft break in the middle and a hard</w:t>
+</w:r>
+<w:r>
+<w:br/>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">break after it.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="H2"/>
+</w:pPr>
+<w:bookmarkStart w:name="Structure_setup" w:id="0"/>
+<w:r>
+<w:t xml:space="preserve">Setup</w:t>
+</w:r>
+<w:bookmarkEnd w:id="0"/>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">First setup section.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="H2"/>
+</w:pPr>
+<w:bookmarkStart w:name="Structure_setup1" w:id="0"/>
+<w:r>
+<w:t xml:space="preserve">Setup</w:t>
+</w:r>
+<w:bookmarkEnd w:id="0"/>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Second heading with the same text must get its own id.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="H3"/>
+</w:pPr>
+<w:bookmarkStart w:name="Structure_setup2" w:id="0"/>
+<w:r>
+<w:t xml:space="preserve">Setup</w:t>
+</w:r>
+<w:bookmarkEnd w:id="0"/>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Third one, one level deeper.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="H2"/>
+</w:pPr>
+<w:bookmarkStart w:name="Structure_customid" w:id="0"/>
+<w:r>
+<w:t xml:space="preserve">Heading with </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Strong"/>
+</w:rPr>
+<w:t xml:space="preserve">bold</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve"> and </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Code"/>
+</w:rPr>
+<w:t xml:space="preserve"> code </w:t>
+</w:r>
+<w:bookmarkEnd w:id="0"/>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="0"/>
+<w:numId w:val="2"/>
+</w:numPr>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Level one</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="1"/>
+<w:numId w:val="2"/>
+</w:numPr>
+<w:ind/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Level two</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="2"/>
+<w:numId w:val="2"/>
+</w:numPr>
+<w:ind/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Level three</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="3"/>
+<w:numId w:val="2"/>
+</w:numPr>
+<w:ind/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Level four</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="0"/>
+<w:numId w:val="2"/>
+</w:numPr>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Back to one with </w:t>
+</w:r>
+<w:hyperlink w:history="1" r:id="0">
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Hyperlink"/>
+</w:rPr>
+<w:t xml:space="preserve">a link</w:t>
+</w:r>
+</w:hyperlink>
+<w:r>
+<w:t xml:space="preserve"> and </w:t>
+</w:r>
+<w:hyperlink w:history="1" r:id="0">
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Hyperlink"/>
+</w:rPr>
+<w:t xml:space="preserve">the same</w:t>
+</w:r>
+</w:hyperlink>
+<w:r>
+<w:t xml:space="preserve"> link</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="0"/>
+<w:numId w:val="3"/>
+</w:numPr>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">First</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="0"/>
+<w:numId w:val="3"/>
+</w:numPr>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Second</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="1"/>
+<w:numId w:val="4"/>
+</w:numPr>
+<w:ind/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Nested ordered</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="1"/>
+<w:numId w:val="4"/>
+</w:numPr>
+<w:ind/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Another</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="2"/>
+<w:numId w:val="2"/>
+</w:numPr>
+<w:ind/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Mixed bullet inside ordered</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="0"/>
+<w:numId w:val="5"/>
+</w:numPr>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Task open</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="ListParagraph"/>
+<w:numPr>
+<w:ilvl w:val="0"/>
+<w:numId w:val="6"/>
+</w:numPr>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Task done</w:t>
+</w:r>
+</w:p>
+<w:tbl>
+<w:tblPr>
+<w:tblStyle w:val="QuoteTable"/>
+<w:tblW w:type="auto" w:w="100"/>
+<w:tblBorders>
+<w:top w:val="single" w:color="auto" w:sz="4"/>
+<w:left w:val="single" w:color="auto" w:sz="4"/>
+<w:bottom w:val="single" w:color="auto" w:sz="4"/>
+<w:right w:val="single" w:color="auto" w:sz="4"/>
+<w:insideH w:val="single" w:color="auto" w:sz="4"/>
+<w:insideV w:val="single" w:color="auto" w:sz="4"/>
+</w:tblBorders>
+<w:tblCellMar>
+<w:top w:type="dxa" w:w="300"/>
+<w:left w:type="dxa" w:w="567"/>
+<w:bottom w:type="dxa" w:w="190"/>
+</w:tblCellMar>
+</w:tblPr>
+<w:tblGrid>
+<w:gridCol w:w="9353"/>
+</w:tblGrid>
+<w:tr>
+<w:tc>
+<w:tcPr>
+<w:tcW w:type="dxa" w:w="9353"/>
+<w:tcBorders>
+<w:top w:val="nil"/>
+<w:left w:val="single" w:color="7b7b7b" w:sz="20"/>
+<w:bottom w:val="nil"/>
+<w:right w:val="nil"/>
+</w:tcBorders>
+</w:tcPr>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Quote paragraph one</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Quote paragraph two with </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:i/>
+<w:iCs/>
+<w:rStyle w:val="Emphasis"/>
+</w:rPr>
+<w:t xml:space="preserve">emphasis</w:t>
+</w:r>
+</w:p>
+</w:tc>
+</w:tr>
+</w:tbl>
+<w:p>
+<w:r>
+<w:rPr>
+<w:i/>
+<w:iCs/>
+<w:rStyle w:val="Strong"/>
+</w:rPr>
+<w:t xml:space="preserve">bold italic</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">
+</w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:strike/>
+</w:rPr>
+<w:t xml:space="preserve">strike</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">
+</w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Code"/>
+</w:rPr>
+<w:t xml:space="preserve"> inline code </w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">
+</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">
+</w:t>
+</w:r>
+<w:hyperlink w:history="1" r:id="0">
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Hyperlink"/>
+</w:rPr>
+<w:t xml:space="preserve">link with </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:b/>
+<w:bCs/>
+<w:rStyle w:val="Hyperlink"/>
+<w:rFonts w:ascii="Roboto" w:cs="Roboto" w:eastAsia="Roboto" w:hAnsi="Roboto"/>
+</w:rPr>
+<w:t xml:space="preserve">bold</w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Hyperlink"/>
+</w:rPr>
+<w:t xml:space="preserve"> inside</w:t>
+</w:r>
+</w:hyperlink>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Link to sibling</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve"> and </w:t>
+</w:r>
+<w:hyperlink w:history="1" w:anchor="Structure_setup1">
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Hyperlink"/>
+</w:rPr>
+<w:t xml:space="preserve">link to heading</w:t>
+</w:r>
+</w:hyperlink>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="HorizontalLine"/>
+</w:pPr>
+</w:p>
+<w:tbl>
+<w:tblPr>
+<w:tblStyle w:val="FenceTable"/>
+<w:tblW w:type="auto" w:w="100"/>
+<w:tblBorders>
+<w:top w:val="single" w:color="auto" w:sz="4"/>
+<w:left w:val="single" w:color="auto" w:sz="4"/>
+<w:bottom w:val="single" w:color="auto" w:sz="4"/>
+<w:right w:val="single" w:color="auto" w:sz="4"/>
+<w:insideH w:val="single" w:color="auto" w:sz="4"/>
+<w:insideV w:val="single" w:color="auto" w:sz="4"/>
+</w:tblBorders>
+<w:tblCellMar>
+<w:top w:type="dxa" w:w="300"/>
+<w:left w:type="dxa" w:w="397"/>
+<w:bottom w:type="dxa" w:w="300"/>
+</w:tblCellMar>
+</w:tblPr>
+<w:tblGrid>
+<w:gridCol w:w="9353"/>
+</w:tblGrid>
+<w:tr>
+<w:tc>
+<w:tcPr>
+<w:tcW w:type="dxa" w:w="9353"/>
+</w:tcPr>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="Fence"/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">const answer = 42;</w:t>
+</w:r>
+</w:p>
+</w:tc>
+</w:tr>
+</w:tbl>
+<w:tbl>
+<w:tblPr>
+<w:tblStyle w:val="Table"/>
+<w:tblW w:type="auto" w:w="100"/>
+<w:tblBorders>
+<w:top w:val="single"/>
+<w:left w:val="single"/>
+<w:bottom w:val="single"/>
+<w:right w:val="single"/>
+<w:insideH w:val="single" w:color="auto" w:sz="4"/>
+<w:insideV w:val="single" w:color="auto" w:sz="4"/>
+</w:tblBorders>
+<w:tblCellMar>
+<w:top w:type="dxa" w:w="250"/>
+<w:left w:type="dxa" w:w="170"/>
+<w:bottom w:type="dxa" w:w="110"/>
+<w:right w:type="dxa" w:w="170"/>
+</w:tblCellMar>
+<w:tblLook w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/>
+</w:tblPr>
+<w:tblGrid>
+<w:gridCol w:w="4676"/>
+<w:gridCol w:w="4676"/>
+</w:tblGrid>
+<w:tr>
+<w:trPr>
+<w:cantSplit/>
+</w:trPr>
+<w:tc>
+<w:tcPr>
+<w:tcW w:type="dxa" w:w="4676"/>
+<w:gridSpan w:val="1"/>
+</w:tcPr>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Column A</w:t>
+</w:r>
+</w:p>
+</w:tc>
+<w:tc>
+<w:tcPr>
+<w:tcW w:type="dxa" w:w="4676"/>
+<w:gridSpan w:val="1"/>
+</w:tcPr>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Column B</w:t>
+</w:r>
+</w:p>
+</w:tc>
+</w:tr>
+<w:tr>
+<w:trPr>
+<w:cantSplit/>
+</w:trPr>
+<w:tc>
+<w:tcPr>
+<w:tcW w:type="dxa" w:w="4676"/>
+<w:gridSpan w:val="1"/>
+</w:tcPr>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Cell with </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Strong"/>
+</w:rPr>
+<w:t xml:space="preserve">bold</w:t>
+</w:r>
+</w:p>
+</w:tc>
+<w:tc>
+<w:tcPr>
+<w:tcW w:type="dxa" w:w="4676"/>
+<w:gridSpan w:val="1"/>
+</w:tcPr>
+<w:p>
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Code"/>
+</w:rPr>
+<w:t xml:space="preserve"> code </w:t>
+</w:r>
+</w:p>
+</w:tc>
+</w:tr>
+<w:tr>
+<w:trPr>
+<w:cantSplit/>
+</w:trPr>
+<w:tc>
+<w:tcPr>
+<w:tcW w:type="dxa" w:w="4676"/>
+<w:gridSpan w:val="1"/>
+</w:tcPr>
+<w:p>
+<w:hyperlink w:history="1" r:id="0">
+<w:r>
+<w:rPr>
+<w:rStyle w:val="Hyperlink"/>
+</w:rPr>
+<w:t xml:space="preserve">link</w:t>
+</w:r>
+</w:hyperlink>
+</w:p>
+</w:tc>
+<w:tc>
+<w:tcPr>
+<w:tcW w:type="dxa" w:w="4676"/>
+<w:gridSpan w:val="1"/>
+</w:tcPr>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">second</w:t>
+</w:r>
+</w:p>
+</w:tc>
+</w:tr>
+</w:tbl>
+<w:sectPr>
+<w:pgSz w:w="11906" w:h="16838" w:orient="portrait"/>
+<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>
+<w:pgNumType/>
+<w:docGrid w:linePitch="360"/>
+</w:sectPr>
+</w:body>
+</w:document>

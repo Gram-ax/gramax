@@ -1,4 +1,5 @@
 import type { CommandTree } from "@app/commands";
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import type Application from "@app/types/Application";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import { parsePathCandidates } from "@ext/enterprise/pathname/parsePathCandidates";
@@ -46,7 +47,7 @@ export const resolveRouteWorkspacePath = async (route: string, app: Application)
 	// Same workspace choice as page resolution: a same-named catalog from another source must not move the workspace.
 	if (isEditorLink) await findLinkedCatalog(route, app.wm);
 	else if (catalogName) await app.wm.getCatalogOrFindAtAnyWorkspace(catalogName);
-	else await app.wm.currentOrDefault();
+	else if (app.wm.hasWorkspace() || getExecutingEnvironment() !== "tauri") await app.wm.currentOrDefault();
 
 	return app.wm.maybeCurrent()?.path();
 };

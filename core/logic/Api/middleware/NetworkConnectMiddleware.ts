@@ -1,6 +1,7 @@
 import NetworkError from "@ext/errorHandlers/network/NetworkError";
 import { getGitErrorCode } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
+import { InvalidSourceData } from "@ext/storage/logic/SourceDataProvider/error/InvalidSourceData";
 import type ApiRequest from "../ApiRequest";
 import type ApiResponse from "../ApiResponse";
 import Middleware from "./Middleware";
@@ -13,6 +14,7 @@ export class NetworkConnectMiddleware extends Middleware {
 		} catch (error) {
 			// The source is down on purpose: offline mode would lock the git panels until the maintenance ends.
 			if (getGitErrorCode(error) === GitErrorCode.GitServerMaintenanceError) throw error;
+			if (error instanceof InvalidSourceData) throw error;
 
 			const sourceName = await this._getSourceName(req);
 			if (!sourceName) throw error;

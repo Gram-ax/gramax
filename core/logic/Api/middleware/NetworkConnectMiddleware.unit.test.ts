@@ -11,6 +11,7 @@ import { NetworkConnectMiddleware } from "@core/Api/middleware/NetworkConnectMid
 import NetworkError from "@ext/errorHandlers/network/NetworkError";
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
+import { InvalidSourceData } from "@ext/storage/logic/SourceDataProvider/error/InvalidSourceData";
 
 jest.mock("@core/Api/middleware/utils", () => ({ buildContext: async () => ({}), getQueryParam: (v: string) => v }));
 
@@ -46,6 +47,15 @@ describe("NetworkConnectMiddleware", () => {
 		const { thrown, healthcheck } = await run(maintenance);
 
 		expect(thrown).toBe(maintenance);
+		expect(healthcheck).not.toHaveBeenCalled();
+	});
+
+	test("passes invalid source data on without checking the source", async () => {
+		const invalid = new InvalidSourceData("gitlab.example", new Error("401"));
+
+		const { thrown, healthcheck } = await run(invalid);
+
+		expect(thrown).toBe(invalid);
 		expect(healthcheck).not.toHaveBeenCalled();
 	});
 });

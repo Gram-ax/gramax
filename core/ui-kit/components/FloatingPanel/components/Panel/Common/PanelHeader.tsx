@@ -31,7 +31,7 @@ export const PanelHeader = ({ id, title, onClose, drag }: PanelHeaderProps) => {
 			{...drag?.listeners}
 			{...drag?.attributes}
 			className={cn(
-				"absolute left-0 right-0 top-0 z-10 flex select-none items-center justify-between gap-4 p-2 pl-4 pt-2 focus-visible:outline-none",
+				"absolute left-0 right-0 top-0 z-10 flex select-none items-center justify-between gap-4 p-2 pl-4 pt-2 focus-visible:outline-hidden",
 				drag?.isDragging || isPressed ? "cursor-grabbing" : "cursor-grab",
 			)}
 			onLostPointerCapture={() => setIsPressed(false)}

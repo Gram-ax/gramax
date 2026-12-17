@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import t from "@ext/localization/locale/translate";
 import AddFilter from "@ext/markdown/elements/view/edit/components/Helpers/AddFilter";
 import GanttDates from "@ext/markdown/elements/view/edit/components/Helpers/GanttDates";
@@ -9,6 +8,7 @@ import { getInputComponent } from "@ext/properties/components/Helpers/CustomInpu
 import { isHasValue } from "@ext/properties/models";
 import { Display, getGroupbyMode } from "@ext/properties/models/display";
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { useCallback } from "react";
 
 interface ViewActionsProps {
@@ -84,19 +84,19 @@ const ViewActions = ({ settings, updateDisplay, updateAttributes }: ViewActionsP
 			<ViewButton icon="eye" tooltipText={t("properties.view.displays.name")}>
 				<DropdownMenuRadioGroup indicatorIconPosition="end" onValueChange={updateDisplay} value={display}>
 					<DropdownMenuRadioItem value={Display.List}>
-						<Icon code="list" />
+						<Icon icon="list" />
 						{t("properties.view.displays.list")}
 					</DropdownMenuRadioItem>
 					<DropdownMenuRadioItem value={Display.Kanban}>
-						<Icon code="square-kanban" />
+						<Icon icon="square-kanban" />
 						{t("properties.view.displays.kanban")}
 					</DropdownMenuRadioItem>
 					<DropdownMenuRadioItem value={Display.Table}>
-						<Icon code="table" />
+						<Icon icon="table" />
 						{t("properties.view.displays.table")}
 					</DropdownMenuRadioItem>
 					<DropdownMenuRadioItem value={Display.Gantt}>
-						<Icon code="chart-gantt" />
+						<Icon icon="chart-gantt" />
 						{t("properties.view.displays.gantt")}
 					</DropdownMenuRadioItem>
 				</DropdownMenuRadioGroup>

@@ -3,6 +3,7 @@ import t from "@ext/localization/locale/translate";
 import { IconButton } from "@ui-kit/Button";
 import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
+import { Input } from "@ui-kit/Input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { forwardRef, type InputHTMLAttributes, useRef, useState } from "react";
 import { convertSectionToFolderConfirmation, homepageDeleteConfirmation } from "../confirmations";
@@ -41,10 +42,11 @@ const SectionTitleInput = forwardRef<HTMLInputElement, SectionTitleInputProps>(
 				<span aria-hidden className="invisible overflow-hidden whitespace-pre">
 					{`${displayed} `}
 				</span>
-				<input
+				<Input
 					aria-label={t("section-title")}
+					variant="plain"
 					{...props}
-					className="w-0 min-w-full border-0 bg-transparent p-0 text-inherit outline-none [font:inherit] [letter-spacing:inherit]"
+					className="w-0 min-w-full [letter-spacing:inherit]"
 					onBlur={handleBlur}
 					onChange={(e) => setDraft(e.target.value)}
 					onKeyDown={(e) => {

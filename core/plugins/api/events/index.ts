@@ -90,9 +90,14 @@ const findParentArticleTitle = (itemLinks: ItemLink[], parentTitle: string): str
 	}
 };
 
+const articlePathInCatalog = (catalog: string | undefined, logicPath: string | undefined): string | undefined =>
+	catalog && logicPath?.startsWith(`${catalog}/`) ? logicPath.slice(catalog.length + 1) : undefined;
+
 export const buildArticleOpenPayload = (articleData: ArticlePageData): EventPayload<"article:open"> => ({
 	context: {
 		catalogName: articleData.catalogProps?.title,
+		catalog: articleData.catalogProps?.name,
+		articlePath: articlePathInCatalog(articleData.catalogProps?.name, articleData.articleProps?.logicPath),
 		parentArticle: findParentArticleTitle(articleData.itemLinks ?? [], "") ?? "",
 		articleName: articleData.articleProps?.title,
 		path: articleData.articleProps?.pathname,
@@ -102,12 +107,14 @@ export const buildArticleOpenPayload = (articleData: ArticlePageData): EventPayl
 });
 
 export const buildAppOpenPayload = (rawData: GramaxData): EventPayload<"app:open"> => {
-	const itemLinks = (rawData.data as Partial<ArticlePageData>)?.itemLinks;
+	const page = rawData.data as Partial<ArticlePageData> | undefined;
 	return {
 		data: rawData.data,
 		context: rawData.context,
 		path: rawData.path,
-		parentArticle: itemLinks ? findParentArticleTitle(itemLinks, "") : undefined,
+		parentArticle: page?.itemLinks ? findParentArticleTitle(page.itemLinks, "") : undefined,
+		catalog: page?.catalogProps?.name,
+		articlePath: articlePathInCatalog(page?.catalogProps?.name, page?.articleProps?.logicPath),
 	};
 };
 

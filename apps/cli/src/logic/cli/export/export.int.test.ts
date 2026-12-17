@@ -2,18 +2,17 @@
  * Smoke for `gramax-cli export`, run against the built CLI (`apps/cli/dist`): the unsupported elements it
  * lists before a docx or legacy-pdf export, and the file it writes after them.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { CLI as cli, prepareBuiltCli } from "../../../__testutils__/builtCli";
 
-const cliDir = resolve(__dirname, "../../../..");
-const cli = join(cliDir, "dist", "index.js");
 const sandbox = join(tmpdir(), `cli-export-${Date.now()}-${process.pid}`);
 const catalog = join(sandbox, "docs");
 
 beforeAll(() => {
-	if (!existsSync(cli)) execFileSync("bun", ["run", "--cwd", cliDir, "build"], { stdio: "inherit" });
+	prepareBuiltCli();
 	mkdirSync(join(catalog, "guide"), { recursive: true });
 	writeFileSync(join(catalog, ".doc-root.yaml"), "title: Docs\n");
 	writeFileSync(join(catalog, "guide", "_index.md"), "---\ntitle: Guide\n---\n\n```mermaid\ngraph TD; A-->B\n```\n");

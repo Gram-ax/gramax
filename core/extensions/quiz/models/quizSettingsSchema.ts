@@ -40,12 +40,24 @@ const recipientsSchema = z
 	.nullish()
 	.transform((recipients): QuizRecipients | undefined => withoutEmpty(recipients));
 
+const optionalInt = (min: number, messageKey: Parameters<typeof t>[0]) =>
+	z.preprocess(
+		(value) => (value === "" || value === null || value === undefined ? undefined : value),
+		z
+			.number({ errorMap: () => ({ message: t(messageKey) }) })
+			.int()
+			.min(min)
+			.optional(),
+	);
+
 export const quizSettingsSchema = z
 	.object({
 		mode: z.enum(["test", "survey"]).nullish(),
 		showAnswers: flag,
 		canRetake: flag,
 		shuffleQuestions: flag,
+		timeLimit: optionalInt(1, "quiz.settings.time-limit.invalid"),
+		maxAttempts: optionalInt(2, "quiz.settings.max-attempts.invalid"),
 		countOfCorrectAnswers: z
 			.number()
 			.nullish()
@@ -60,6 +72,8 @@ export const quizSettingsSchema = z
 			mode: survey ? "survey" : undefined,
 			showAnswers: survey ? undefined : quiz.showAnswers,
 			canRetake: quiz.canRetake,
+			timeLimit: survey ? undefined : quiz.timeLimit,
+			maxAttempts: quiz.canRetake ? quiz.maxAttempts : undefined,
 			shuffleQuestions: quiz.shuffleQuestions,
 			countOfCorrectAnswers: survey ? undefined : quiz.countOfCorrectAnswers,
 			recipients: quiz.recipients,

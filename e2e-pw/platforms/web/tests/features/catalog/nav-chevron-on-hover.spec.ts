@@ -79,10 +79,15 @@ for (const title of [LONG_TITLE, SHORT_TITLE, LONG_ARTICLE_TITLE]) {
 		const text = row.getByText(title, { exact: true });
 		const chevron = row.getByRole("button", { name: /^(Expand|Collapse)$/ });
 		const hasChevron = (await chevron.count()) > 0;
-		const layout = async () => ({
-			text: await text.boundingBox(),
-			chevron: hasChevron ? await chevron.boundingBox() : null,
-		});
+		// Where the title starts, not how wide its box is: a cut-off title's box reaches on to the next thing in
+		// the row so its fade ends there, and the hover buttons are that next thing.
+		const layout = async () => {
+			const box = await text.boundingBox();
+			return {
+				text: box && { x: box.x, y: box.y, height: box.height },
+				chevron: hasChevron ? await chevron.boundingBox() : null,
+			};
+		};
 
 		await navItem(sharedPage, "Start").hover();
 		const before = await layout();
@@ -104,5 +109,9 @@ for (const title of [LONG_TITLE, SHORT_TITLE, LONG_ARTICLE_TITLE]) {
 			}),
 			"the buttons lie on top of the title, not under it",
 		).toBe(true);
+
+		await articleActionsButton(sharedPage, title).click();
+		await expect(sharedPage.getByRole("menu"), "the actions button opens its menu").toBeVisible();
+		await sharedPage.keyboard.press("Escape");
 	});
 }

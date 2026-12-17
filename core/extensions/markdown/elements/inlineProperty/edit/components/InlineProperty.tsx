@@ -1,13 +1,15 @@
-import Icon from "@components/Atoms/Icon";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import Flag from "@ext/markdown/elements/inlineProperty/edit/components/inputs/Flag";
 import type { InlinePropertyOptions } from "@ext/markdown/elements/inlineProperty/edit/models/inlineProperty";
 import PropertyArticle from "@ext/properties/components/Helpers/PropertyArticle";
 import PropertyServiceProvider from "@ext/properties/components/PropertyService";
 import getDisplayValue from "@ext/properties/logic/getDisplayValue";
 import { type Property, PropertyTypes } from "@ext/properties/models";
+import { Icon } from "@ui-kit/Icon";
 import { useMemo } from "react";
 
 interface InlinePropertyProps extends InlinePropertyOptions {
@@ -52,10 +54,12 @@ const EditableProperty = ({ value, onChangeProperty, articleProp, catalogProp, i
 	if (!catalogProp) return;
 
 	const trigger = (
-		<TriggerWrapper data-focusable="true">
-			{articleProp && catalogProp?.icon && <Icon code={catalogProp?.icon} />}
-			{value}
-		</TriggerWrapper>
+		<BlockFrame asChild>
+			<TriggerWrapper>
+				{articleProp && catalogProp?.icon && <Icon icon={catalogProp?.icon} size="em" />}
+				{value}
+			</TriggerWrapper>
+		</BlockFrame>
 	);
 
 	if (!articleProp) return trigger;
@@ -122,10 +126,12 @@ const InlineProperty = ({ bind, props, canChangeProps, scope, onChangeProperty, 
 	}
 
 	return (
-		<TriggerWrapper className={selected ? "selected" : ""} data-focusable="true">
-			{articleProp && catalogProp?.icon && <Icon code={catalogProp?.icon} />}
-			{value || catalogProp?.name || bind || "???"}
-		</TriggerWrapper>
+		<BlockFrame asChild>
+			<TriggerWrapper className={selected ? "selected" : ""}>
+				{articleProp && catalogProp?.icon && <Icon icon={catalogProp?.icon} size="em" />}
+				{value || catalogProp?.name || bind || "???"}
+			</TriggerWrapper>
+		</BlockFrame>
 	);
 };
 

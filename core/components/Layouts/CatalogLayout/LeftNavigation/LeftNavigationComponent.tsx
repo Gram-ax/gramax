@@ -9,7 +9,7 @@ import stopOpeningPanels from "@core-ui/utils/stopOpeningPanels ";
 import { useSidebar } from "@ui-kit/Sidebar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import MobileNavigationBottom from "../MobileNavigationBottom";
-import { useCanSeeNavigationBottom } from "../useCanSeeNavigationBottom";
+import { useCanSeeCatalogSync, useCanSeeNavigationBottom } from "../useCanSeeNavigationBottom";
 import { CollapsedNavigationToolbar } from "./CollapsedNavigationToolbar";
 import LeftNavigationBottom from "./LeftNavigationBottom";
 import LeftNavigationLayout from "./LeftNavigationLayout";
@@ -25,6 +25,9 @@ const LeftNavigationComponent = () => {
 	const itemLinks = useItemLinks();
 	const editor = getEditorStore().editor;
 	const canSeeNavigationBottom = useCanSeeNavigationBottom();
+	const canSeeCatalogSync = useCanSeeCatalogSync();
+	const syncOnly = !canSeeNavigationBottom && canSeeCatalogSync;
+	const showLeftNavigationBottom = canSeeNavigationBottom || canSeeCatalogSync;
 
 	const sidebarRef = useRef<HTMLDivElement>(null);
 
@@ -73,8 +76,8 @@ const LeftNavigationComponent = () => {
 					isMobile
 					isVisible={false}
 					leftNavigationBottom={
-						canSeeNavigationBottom ? (
-							<MobileNavigationBottom closeNavigation={closeNavigation} />
+						showLeftNavigationBottom ? (
+							<MobileNavigationBottom closeNavigation={closeNavigation} syncOnly={syncOnly} />
 						) : undefined
 					}
 					leftNavigationContent={leftNavigationContent}
@@ -90,7 +93,9 @@ const LeftNavigationComponent = () => {
 			<LeftNavigationLayout
 				isCollapsed={isCollapsedPresentation}
 				isVisible={isVisible}
-				leftNavigationBottom={canSeeNavigationBottom ? <LeftNavigationBottom /> : undefined}
+				leftNavigationBottom={
+					showLeftNavigationBottom ? <LeftNavigationBottom syncOnly={syncOnly} /> : undefined
+				}
 				leftNavigationContent={leftNavigationContent}
 				leftNavigationTop={leftNavigationTop}
 				onResizingChange={setIsResizing}

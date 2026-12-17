@@ -5,7 +5,10 @@ import type { editor } from "monaco-editor";
 const CONTEXT_LINES = 3;
 
 /** Numbers the editor's lines as lines of the file and brings the reader to the one `?line=` names. */
-export const useFileLines = (bodyStartLine: number) => {
+export const useFileLines = (
+	bodyStartLine: number,
+	{ selectLine = true, fallbackLine }: { selectLine?: boolean; fallbackLine?: number } = {},
+) => {
 	const router = useRouter();
 	const asked = Number(router.query?.line);
 	const requested = Number.isInteger(asked) && asked > 0 ? asked : null;
@@ -18,20 +21,21 @@ export const useFileLines = (bodyStartLine: number) => {
 	};
 
 	const reveal = (editor: editor.IStandaloneCodeEditor) => {
-		if (requested === null) return;
+		const line = requested ?? fallbackLine;
+		if (!line) return;
 		// A disposed editor has no model; nothing below is safe without one.
 		const model = editor.getModel();
 		if (!model) return;
-		const modelLine = Math.max(1, requested - bodyStartLine + 1);
-		// A selection is Monaco's own way of marking a line, with no theme of ours to keep in step.
+		const modelLine = Math.min(model.getLineCount(), Math.max(1, line - bodyStartLine + 1));
 		const column = model.getLineMaxColumn(modelLine);
-		editor.setSelection({
-			startLineNumber: modelLine,
-			startColumn: 1,
-			endLineNumber: modelLine,
-			endColumn: column,
-		});
-		// No `setPosition` after it — Monaco would collapse the selection this just drew.
+		if (selectLine) {
+			editor.setSelection({
+				startLineNumber: modelLine,
+				startColumn: 1,
+				endLineNumber: modelLine,
+				endColumn: column,
+			});
+		} else editor.setPosition({ lineNumber: modelLine, column });
 		// Centred, not pinned: the tag that opened the construct is usually above.
 		editor.revealLineInCenter(modelLine);
 		// Near the top of a short file centring leaves the line on the first visible

@@ -4,10 +4,11 @@ import articleProviders from "@ext/articleProvider/logic/articleProviders";
 import type { ProviderItemRef } from "@ext/articleProvider/models/types";
 
 /** The provider that keeps this article, or nothing when it belongs to the catalog's own tree. */
-const providerOf = (catalog: ReadonlyCatalog, article: Article): ProviderItemRef => {
+const providerOf = async (catalog: ReadonlyCatalog, article: Article): Promise<ProviderItemRef> => {
 	const id = article.ref.path.name;
-	const provider = articleProviders(catalog).find((candidate) => candidate.getArticle(id) === article);
-	return provider ? { id, type: provider.type } : null;
+	for (const provider of articleProviders(catalog))
+		if ((await provider.getArticle(id)) === article) return { id, type: provider.type };
+	return null;
 };
 
 export default providerOf;

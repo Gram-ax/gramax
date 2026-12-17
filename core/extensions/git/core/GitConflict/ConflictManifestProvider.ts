@@ -4,8 +4,10 @@ import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import { diskPathOf } from "@core/FileProvider/ResourceReadSource";
 import asyncUtils from "@core/utils/asyncUtils";
-import { isPlacementOpen } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import type GitMergeResult from "@ext/git/actions/MergeConflictHandler/model/GitMergeResult";
+import { isFileConflict, isPlacementOpen } from "@ext/git/core/GitConflict/logic/isOpenConflict";
 import { openDisputes, type PropertyDispute } from "@ext/git/core/GitConflict/logic/mergeProperties";
+import { getStateConflictFiles } from "@ext/git/core/GitConflict/logic/stateConflictFiles";
 import type {
 	ArticleConflictRecord,
 	ArticleMoveRecord,
@@ -15,6 +17,7 @@ import type {
 	FrozenSnapshot,
 	PendingConflictOperation,
 } from "@ext/git/core/GitConflict/model/ArticleConflict";
+import RepositoryStateProvider from "@ext/git/core/Repository/state/RepositoryState";
 import resolveGitDirectory from "@ext/git/core/resolveGitDirectory";
 import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
 
@@ -22,6 +25,16 @@ const MANIFEST_PATH = new Path("gramax/conflicts.json");
 const MANIFEST_WRITE_PATH = new Path("gramax/conflicts.json.tmp");
 const MANIFEST_BROKEN_PATH = new Path("gramax/conflicts.json.broken");
 const BLOBS_PATH = new Path("gramax/blobs");
+
+const deleteSnapshot = async (fp: FileProvider, snapshot: Path): Promise<number> => {
+	try {
+		await fp.delete(snapshot);
+		return 1;
+	} catch (error) {
+		if (isNotFound(error)) return 0;
+		throw error;
+	}
+};
 
 const emptyManifest = (): ConflictManifest => ({ files: {}, moves: {}, operations: {}, version: 1 });
 
@@ -57,12 +70,21 @@ const isConflict = (value: unknown): value is StoredArticleConflictRecord =>
 	isIncomingCommit(value.incomingCommit) &&
 	(value.incomingChange == null || isIncomingCommit(value.incomingChange)) &&
 	(value.properties === undefined || (Array.isArray(value.properties) && value.properties.every(isDispute))) &&
+	(value.kind === undefined || value.kind === "article" || value.kind === "file") &&
 	(value.deleteOnFinish === undefined || typeof value.deleteOnFinish === "boolean") &&
 	(value.placement === undefined || isPlacement(value.placement)) &&
+	(value.relocatedResources === undefined ||
+		(Array.isArray(value.relocatedResources) && value.relocatedResources.every(isRelocatedResource))) &&
+	(value.materializedResources === undefined ||
+		(Array.isArray(value.materializedResources) &&
+			value.materializedResources.every((item) => typeof item === "string"))) &&
 	(value.unresolvedCount === undefined ||
 		(Number.isInteger(value.unresolvedCount) && (value.unresolvedCount as number) >= 0));
 
 const isDispute = (value: unknown): boolean => isObject(value) && typeof value.key === "string";
+
+const isRelocatedResource = (value: unknown): boolean =>
+	isObject(value) && typeof value.from === "string" && typeof value.to === "string";
 
 const isPlacement = (value: unknown): boolean =>
 	isObject(value) &&
@@ -200,7 +222,7 @@ export default class ConflictManifestProvider {
 
 	async getUnresolvedConflictRecords(): Promise<ArticleConflictRecord[]> {
 		const manifest = await this.read();
-		return Object.values(manifest.files).filter(({ unresolvedCount }) => unresolvedCount > 0);
+		return Object.values(manifest.files).filter((record) => !isFileConflict(record) && record.unresolvedCount > 0);
 	}
 
 	/** The stashes are added to what the operation already holds; everything else is replaced. */
@@ -276,15 +298,12 @@ export default class ConflictManifestProvider {
 		}
 
 		const manifest = await this._read();
-		const referenced = new Set<string>();
-		for (const record of Object.values(manifest.files)) this._collectSnapshotOids(record, referenced);
+		const referenced = await this._referencedSnapshotOids(manifest);
+		if (!referenced) return 0;
 
 		const swept = await asyncUtils.mapAsync(
 			names.filter((name) => !name.startsWith(".") && !referenced.has(name)),
-			async (name) => {
-				await fp.delete(directory.join(new Path(name)));
-				return 1;
-			},
+			(name) => deleteSnapshot(fp, directory.join(new Path(name))),
 		);
 		return swept.reduce((total, value) => total + value, 0);
 	}
@@ -326,6 +345,8 @@ export default class ConflictManifestProvider {
 		deletions = [],
 		properties: propertyUpdates = [],
 		placements = [],
+		relocatedResources = [],
+		materializedResources = [],
 		relocations = [],
 		remove = [],
 		resolved = [],
@@ -336,6 +357,8 @@ export default class ConflictManifestProvider {
 			deletions.length === 0 &&
 			propertyUpdates.length === 0 &&
 			placements.length === 0 &&
+			relocatedResources.length === 0 &&
+			materializedResources.length === 0 &&
 			relocations.length === 0 &&
 			remove.length === 0 &&
 			resolved.length === 0
@@ -353,14 +376,17 @@ export default class ConflictManifestProvider {
 			if (existing) this._collectSnapshotOids(existing, snapshotCandidates);
 			// The base never moves, and the disputes are not the upserting caller's to know: the freeze
 			// sees three blobs, and what the two sides made of the property block is the ingest's answer.
-			manifest.files[record.path] = existing
-				? {
-						...record,
-						base: existing.base,
-						placement: existing.placement ?? record.placement,
-						properties: existing.properties,
-					}
-				: record;
+			manifest.files[record.path] =
+				existing && !isFileConflict(existing)
+					? {
+							...record,
+							base: existing.base,
+							materializedResources: existing.materializedResources ?? record.materializedResources,
+							placement: existing.placement ?? record.placement,
+							properties: existing.properties,
+							relocatedResources: existing.relocatedResources ?? record.relocatedResources,
+						}
+					: record;
 			changed = true;
 		}
 
@@ -392,6 +418,32 @@ export default class ConflictManifestProvider {
 			changed = true;
 		}
 
+		for (const { path, resources } of relocatedResources) {
+			const conflict = manifest.files[path];
+			if (!conflict || !resources.length) continue;
+			const merged = [...(conflict.relocatedResources ?? [])];
+			for (const entry of resources) {
+				if (!merged.some((existing) => existing.from === entry.from && existing.to === entry.to)) {
+					merged.push(entry);
+				}
+			}
+			if (sameValue(conflict.relocatedResources ?? [], merged)) continue;
+			manifest.files[path] = { ...conflict, relocatedResources: merged };
+			changed = true;
+		}
+
+		for (const { path, resources } of materializedResources) {
+			const conflict = manifest.files[path];
+			if (!conflict || !resources.length) continue;
+			const merged = [...(conflict.materializedResources ?? [])];
+			for (const entry of resources) {
+				if (!merged.includes(entry)) merged.push(entry);
+			}
+			if (sameValue(conflict.materializedResources ?? [], merged)) continue;
+			manifest.files[path] = { ...conflict, materializedResources: merged };
+			changed = true;
+		}
+
 		for (const { from, to } of relocations) {
 			const conflict = manifest.files[from];
 			if (!conflict || from === to) continue;
@@ -406,6 +458,7 @@ export default class ConflictManifestProvider {
 			const conflict = manifest.files[path];
 			if (
 				!conflict ||
+				isFileConflict(conflict) ||
 				openDisputes(conflict.properties).length ||
 				isPlacementOpen(conflict) ||
 				conflict.unresolvedCount === 0
@@ -435,10 +488,24 @@ export default class ConflictManifestProvider {
 		addEvent("done", Level.Important, { reads: 1, writes: 1, removed, snapshotDeletes });
 	}
 
-	private _collectSnapshotOids(record: ArticleConflictRecord, target: Set<string>): void {
+	private _collectSnapshotOids(
+		record:
+			| Pick<ArticleConflictRecord, "base" | "mineFallback" | "incoming">
+			| Pick<GitMergeResult, "base" | "mineFallback" | "incoming">,
+		target: Set<string>,
+	): void {
 		for (const side of [record.base, record.mineFallback, record.incoming]) {
 			if (side) target.add(side.oid);
 		}
+	}
+
+	private async _referencedSnapshotOids(manifest: ConflictManifest): Promise<Set<string> | null> {
+		const state = await RepositoryStateProvider.readFromDisk(this._fp, this._repoPath);
+		if (state.value === "unreadable") return null;
+		const referenced = new Set<string>();
+		for (const record of Object.values(manifest.files)) this._collectSnapshotOids(record, referenced);
+		for (const file of getStateConflictFiles(state)) this._collectSnapshotOids(file, referenced);
+		return referenced;
 	}
 
 	/**
@@ -464,7 +531,7 @@ export default class ConflictManifestProvider {
 		const path = directory.join(MANIFEST_PATH);
 		let content: string;
 		try {
-			content = await fp.read(path);
+			content = await fp.read(path, { expectedNotFound: true });
 		} catch (error) {
 			if (isNotFound(error)) return emptyManifest();
 			throw error;
@@ -490,15 +557,13 @@ export default class ConflictManifestProvider {
 	private async _deleteUnreferencedSnapshots(manifest: ConflictManifest, candidates: Set<string>): Promise<number> {
 		if (candidates.size === 0) return 0;
 		const { fp, path } = await this._metadataStorage();
-		const referenced = new Set<string>();
-		for (const record of Object.values(manifest.files)) this._collectSnapshotOids(record, referenced);
+		const referenced = await this._referencedSnapshotOids(manifest);
+		if (!referenced) return 0;
 		const unreferenced = [...candidates].filter((oid) => !referenced.has(oid));
-		const deleted = await asyncUtils.mapAsync(unreferenced, async (oid) => {
-			const snapshot = path.join(BLOBS_PATH).join(new Path(oid));
-			if (!(await fp.exists(snapshot))) return 0;
-			await fp.delete(snapshot);
-			return 1;
-		});
+		const directory = path.join(BLOBS_PATH);
+		const deleted = await asyncUtils.mapAsync(unreferenced, (oid) =>
+			deleteSnapshot(fp, directory.join(new Path(oid))),
+		);
 		return deleted.reduce((total, value) => total + value, 0);
 	}
 

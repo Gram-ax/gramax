@@ -1,7 +1,6 @@
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useOpenState } from "@ext/enterprise/components/admin/hooks/useOpenState";
 import { buildGroupChanges } from "@ext/enterprise/components/admin/settings/groups/model/buildGroupChanges";
-import { nameColumn } from "@ext/enterprise/components/admin/settings/members/config/nameColumn";
 import { userBadgesColumn } from "@ext/enterprise/components/admin/settings/members/config/userBadgesColumn";
 import { userColumn, userColumnId } from "@ext/enterprise/components/admin/settings/members/config/userColumn";
 import { useLinkedItems } from "@ext/enterprise/components/admin/settings/members/hooks/useLinkedItems";
@@ -132,23 +131,16 @@ export const useGroupCard = ({ group, aggregate, onApply, onClose }: UseGroupCar
 	const userColumns = useMemo<ColumnDef<UserMember>[]>(
 		() => [
 			userColumn({
-				header: t("email"),
 				getName: (row) => row.value,
+				getFullName: (row) => row.name ?? "",
 			}),
-			...(ssoUsersEnabled
-				? [
-						nameColumn<UserMember>({
-							getName: (row) => row.name,
-						}),
-					]
-				: []),
 			userBadgesColumn({
 				isEditor: (row) => row.isEditor,
 				isWorkspaceOwner: (row) => row.isWorkspaceOwner,
 				isGuest: (row) => row.isGuest,
 			}),
 		],
-		[ssoUsersEnabled],
+		[],
 	);
 
 	const buildChanges = useCallback((): AccessChange[] => {

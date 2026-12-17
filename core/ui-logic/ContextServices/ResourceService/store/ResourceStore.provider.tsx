@@ -34,17 +34,25 @@ export interface ResourceLoadOptions {
 	signal?: AbortSignal;
 }
 
+export interface ResourceVideoStream {
+	url: string;
+	check: (signal: AbortSignal) => Promise<"available" | "unavailable" | "denied" | "missing">;
+	setRetry: (retry?: () => Promise<void>) => void;
+}
+
 export interface ResourceServiceType {
 	/** Resources are persisted by the document host instead of an article catalog. */
 	isEmbedded?: boolean;
 	data: ResourceData;
 	id?: string;
 	provider?: ArticleProviderType;
-	getResource: (src: string) => Promise<ResourceFetchResult>;
+	getResource: (src: string, options?: ResourceLoadOptions) => Promise<ResourceFetchResult>;
 	/** Past the cache, which keys by `src` alone and may hold another article's file of the same name. */
 	loadResource: (src: string, options?: ResourceLoadOptions) => Promise<ResourceFetchResult>;
 	/** Where a portal gives a video of the article to save, by byte ranges: it is never loaded whole. */
 	videoDownloadUrl: (src: string) => string;
+	/** A remote video that can play directly with the viewer's session. */
+	videoStream?: (src: string) => ResourceVideoStream | undefined;
 	setResource: SetResource;
 	deleteResource: DeleteResource;
 	restoreResource: RestoreResource;

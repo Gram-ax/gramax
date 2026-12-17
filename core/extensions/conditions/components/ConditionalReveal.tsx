@@ -87,7 +87,7 @@ export const ConditionalReveal = ({
 		<div
 			aria-hidden={shown ? undefined : true}
 			className={cn(
-				"grid transition-[grid-template-rows,opacity,transform,margin] motion-reduce:transition-none",
+				"grid transition-[grid-template-rows,opacity,translate,margin] motion-reduce:transition-none",
 				shown
 					? "translate-y-0 grid-rows-[1fr] opacity-100 duration-200 ease-out"
 					: cn("-translate-y-1 grid-rows-[0fr] opacity-0 duration-150 ease-in", closedClassName),

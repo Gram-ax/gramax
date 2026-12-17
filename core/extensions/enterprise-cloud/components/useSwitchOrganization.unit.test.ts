@@ -1,4 +1,6 @@
 import FetchService from "@core-ui/ApiServices/FetchService";
+import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
+import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import type { OrganizationListItem } from "@ext/enterprise-cloud/GesCloudApi";
 import initEnterpriseCloud from "@ext/enterprise-cloud/utils/initEnterpriseCloud";
 import { act, renderHook } from "@testing-library/react";
@@ -95,6 +97,7 @@ describe("useSwitchOrganization", () => {
 
 	test.each(["forbidden", "unauthorized"])("a %s handoff keeps the current organization", async (reason) => {
 		fetchMock.mockResolvedValue(response(true, reason));
+		const setModalSpy = jest.spyOn(ModalToOpenService, "setValue").mockImplementation(() => {});
 		const onSwitched = jest.fn();
 		const { result } = renderHook(() => useSwitchOrganization());
 
@@ -106,6 +109,26 @@ describe("useSwitchOrganization", () => {
 		expect(outcome).toBe(reason);
 		expect(onSwitched).not.toHaveBeenCalled();
 		expect(initMock).not.toHaveBeenCalled();
+		expect(setModalSpy).not.toHaveBeenCalled();
+		setModalSpy.mockRestore();
+	});
+
+	test("opens refusal modal on handoff refusal when showRefusalModal is enabled", async () => {
+		fetchMock.mockResolvedValue(response(true, "forbidden"));
+		const setModalSpy = jest.spyOn(ModalToOpenService, "setValue").mockImplementation(() => {});
+		const { result } = renderHook(() => useSwitchOrganization({ showRefusalModal: true }));
+
+		let outcome: unknown;
+		await act(async () => {
+			outcome = await result.current.switchOrganization(organization);
+		});
+
+		expect(outcome).toBe("forbidden");
+		expect(setModalSpy).toHaveBeenCalledWith(
+			ModalToOpen.GesCloudOrganizationSwitchRefusal,
+			expect.objectContaining({ reason: "forbidden", onClose: expect.any(Function) }),
+		);
+		setModalSpy.mockRestore();
 	});
 
 	test("a failed command does not re-add the current organization", async () => {

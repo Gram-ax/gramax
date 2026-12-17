@@ -1,9 +1,11 @@
 import { catalogTest } from "@web/fixtures/catalog.fixture";
 import type CatalogPage from "@web/pom/catalog.page";
+import { filesUnder } from "@web/utils/workspaceFiles";
 import path from "path";
 import { expect, type Page } from "playwright/test";
 
 const svgPath = path.join(new URL(".", import.meta.url).pathname, "fixtures/logo.svg");
+const pngPath = path.join(new URL(".", import.meta.url).pathname, "data/attachment.png");
 
 catalogTest.use({
 	startUrl: "/test-catalog",
@@ -21,6 +23,16 @@ const openIconPicker = async (catalogPage: CatalogPage, sharedPage: Page, trigge
 
 	await expect(sharedPage.getByRole("radio", { name: "Emoji" })).toBeVisible();
 	await expect(sharedPage.getByText("Upload")).toBeVisible();
+};
+
+/** Uploads `file` through the logo picker whose trigger is the `index`-th one reading `trigger`. */
+const uploadLogo = async (catalogPage: CatalogPage, sharedPage: Page, trigger: string, index: number, file: string) => {
+	await catalogPage.modal.getByText(trigger, { exact: true }).nth(index).click();
+	await sharedPage.getByText("Upload").click();
+	const chooser = sharedPage.waitForEvent("filechooser");
+	await sharedPage.getByText("Select a file").click();
+	await (await chooser).setFiles([file]);
+	await sharedPage.keyboard.press("Escape");
 };
 
 catalogTest.describe("Managing catalog appearance settings", () => {
@@ -75,4 +87,30 @@ catalogTest.describe("Managing catalog appearance settings", () => {
 			await expect(navigationTop.getByTestId("catalog-logo-image")).toBeVisible();
 		});
 	});
+
+	// Catalogs saved before the dark logo got a file name of its own point both themes at one file.
+	catalogTest(
+		"Replacing both logos of a catalog whose themes share one file removes that file",
+		async ({ catalogPage, sharedPage }) => {
+			await catalogPage.createFileTree(sharedPage, {
+				"test-catalog": {
+					".doc-root.yml": "title: Test Catalog\nlogo: logo.svg\nlogo_dark: logo.svg\n",
+					"logo.svg":
+						'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>',
+				},
+			});
+			await sharedPage.reload();
+			await catalogPage.waitForLoad();
+
+			await catalogPage.openCatalogSettings();
+			await expect(catalogPage.modal.getByText("logo.svg", { exact: true })).toHaveCount(2);
+			await uploadLogo(catalogPage, sharedPage, "logo.svg", 0, pngPath);
+			await uploadLogo(catalogPage, sharedPage, "logo.svg", 1, svgPath);
+			await catalogPage.saveSettings();
+
+			expect((await filesUnder(sharedPage, "test-catalog")).filter((file) => /\/logo/.test(file)).sort()).toEqual(
+				["test-catalog/logo.png", "test-catalog/logo_dark.svg"],
+			);
+		},
+	);
 });

@@ -3,7 +3,7 @@
 	"expected": [
 		{
 			"type": "deleted",
-			"node": "blockMd",
+			"node": "db-table",
 			"text": ""
 		}
 	]

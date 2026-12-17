@@ -1,4 +1,10 @@
-import type { SearchArticle, SearchArticleFilter, SearchArticleMetadata } from "@ext/serach/modulith/SearchArticle";
+import type { CatalogsDbCall } from "@core/CatalogsDb/CatalogsDb";
+import type {
+	SearchArticle,
+	SearchArticleFilter,
+	SearchArticleItemMetadata,
+	SearchArticleMetadata,
+} from "@ext/serach/modulith/SearchArticle";
 import type {
 	SearchResultBlockItem as SearcherSearchResultBlockItem,
 	SearchResultDiagramItem as SearcherSearchResultDiagramItem,
@@ -8,13 +14,18 @@ import type {
 import type { ProgressCallback } from "@ics/article-search-utils";
 
 export interface ModulithSearchClient {
+	catalogsDb?: CatalogsDbCall;
 	update(args: UpdateArgs): Promise<void>;
 	searchBatch(args: SearchBatchArgs): Promise<SearchResult[][]>;
 	getArticlePayloads<TMetadata extends SearchArticleMetadata = SearchArticleMetadata>(
 		args: GetArticlePayloadsArgs,
 	): Promise<GetArticlePayloadsResult<TMetadata>>;
+	/** The items hash the index holds each article's chunks under: `undefined` where it holds none. */
+	getItemsHashes(articleIds: string[]): Promise<(string | undefined)[]>;
 	commit(): Promise<void>;
 	terminate(): Promise<void>;
+	/** Only a client whose index can change hands calls the listener. */
+	onIndexReopened?(listener: () => void): void;
 }
 
 export interface UpdateArgs {
@@ -47,6 +58,7 @@ export type SearchResultItem = SearchResultBlockItem | SearchResultDiagramItem |
 
 export interface SearchResultBlockItem extends Omit<SearcherSearchResultBlockItem, "items"> {
 	items: SearchResultItem[];
+	metadata?: SearchArticleItemMetadata;
 }
 
 export interface SearchResultDiagramItem extends Omit<SearcherSearchResultDiagramItem, "items"> {

@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import t from "@ext/localization/locale/translate";
 import PropertiesScrollContainer from "@ext/properties/components/Helpers/PropertiesScrollContainer";
 import PropertyItem from "@ext/properties/components/Helpers/PropertyItem";
@@ -6,6 +5,7 @@ import { usePropertyEditor } from "@ext/properties/logic/hooks/usePropertyEditor
 import type { Property, PropertyValue } from "@ext/properties/models";
 import { isComplexProperty } from "@ext/templates/models/properties";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { useCallback, useMemo } from "react";
 
 interface AddPropertyProps {
@@ -66,7 +66,7 @@ const AddProperty = (props: AddPropertyProps) => {
 			{items.length > 0 && canAdd && <DropdownMenuSeparator />}
 			{canAdd && (
 				<DropdownMenuItem onSelect={() => editProperty(null)}>
-					<Icon code="plus" />
+					<Icon icon="plus" />
 					{t("properties.add")}
 				</DropdownMenuItem>
 			)}

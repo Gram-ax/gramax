@@ -89,9 +89,12 @@ test.describe("GES Cloud catalog visibility", () => {
 			await settings.confirmDelete();
 
 			expect(await catalogListStatuses(reader.page)).toEqual([404, 404]);
+			// A signed-in page can accept the new invitation in the background.
+			await reader.page.close();
 			const readerAccess = expect.objectContaining({ email: reader.email });
 			expect(await catalogAccessOf(member.page, catalog.repository)).not.toContainEqual(readerAccess);
 			await settings.invite(reader.email);
+			await expect(settings.row(reader.email).getByRole("cell", { name: "Invited", exact: true })).toBeVisible();
 			expect(await catalogAccessOf(member.page, catalog.repository)).not.toContainEqual(readerAccess);
 		});
 	});

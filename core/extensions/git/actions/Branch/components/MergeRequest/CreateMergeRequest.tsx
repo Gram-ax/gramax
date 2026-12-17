@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import useWatch from "@core-ui/hooks/useWatch";
 import AuthorInfoCodec from "@core-ui/utils/authorInfoCodec";
@@ -16,6 +15,7 @@ import { Button } from "@ui-kit/Button";
 import { CheckboxField } from "@ui-kit/Checkbox";
 import { Dialog, DialogBody, DialogContent } from "@ui-kit/Dialog";
 import { Form, FormField, FormFooter, FormHeader, FormStack } from "@ui-kit/Form";
+import { Icon } from "@ui-kit/Icon";
 import { Textarea } from "@ui-kit/Textarea";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -94,7 +94,7 @@ const CreateMergeRequestModal = (props: MergeRequestModalProps) => {
 									<span>{t("git.merge.branches")}</span>
 									<FormattedBranch name={sourceBranchRef} />
 									<span>
-										<Icon code="arrow-right" />
+										<Icon icon="arrow-right" size="em" />
 									</span>
 									<FormattedBranch name={targetBranchRef} />
 								</div>

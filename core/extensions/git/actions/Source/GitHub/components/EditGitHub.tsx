@@ -1,11 +1,8 @@
-import Icon from "@components/Atoms/Icon";
 import { parserQuery } from "@core/Api/Query";
 import createChildWindow from "@core-ui/ChildWindow/createChildWindow";
 import PageDataContext from "@core-ui/ContextServices/PageDataContext";
 import { useSetFooterButton } from "@core-ui/hooks/useFooterPortal";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
-// biome-ignore lint/style/noRestrictedImports: existing styled wrapper, Tailwind migration out of scope
-import styled from "@emotion/styled";
 import OnNetworkApiErrorService from "@ext/errorHandlers/client/OnNetworkApiErrorService";
 import type GitHubSourceData from "@ext/git/actions/Source/GitHub/logic/GitHubSourceData";
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
@@ -15,7 +12,8 @@ import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { Avatar, AvatarFallback, AvatarImage, getAvatarFallback } from "@ui-kit/Avatar";
 import { Button } from "@ui-kit/Button";
 import { Field } from "@ui-kit/Field";
-import { TextInput } from "@ui-kit/Input";
+import { Icon } from "@ui-kit/Icon";
+import { Input } from "@ui-kit/Input";
 import { useLayoutEffect, useState } from "react";
 
 type Token = {
@@ -34,12 +32,6 @@ interface EditGitHubProps {
 
 const DOMAIN = "github.com";
 const PROTOCOL = "https";
-
-const BoldIcon = styled(Icon)`
-	svg {
-		stroke-width: 2;
-	}
-`;
 
 const EditGitHub = ({ onSubmit, data: initialData }: EditGitHubProps) => {
 	const { isTauri } = usePlatform();
@@ -79,7 +71,7 @@ const EditGitHub = ({ onSubmit, data: initialData }: EditGitHubProps) => {
 
 	const startAuth = async () => {
 		if (data) return;
-		createChildWindow(
+		void createChildWindow(
 			`${authServiceUrl}/github?redirect=${domain}${basePath ?? ""}`,
 			450,
 			500,
@@ -126,7 +118,7 @@ const EditGitHub = ({ onSubmit, data: initialData }: EditGitHubProps) => {
 			<Field
 				control={() =>
 					data ? (
-						<TextInput
+						<Input
 							className="font-medium"
 							readOnly
 							startIcon={
@@ -141,7 +133,7 @@ const EditGitHub = ({ onSubmit, data: initialData }: EditGitHubProps) => {
 						/>
 					) : (
 						<Button onClick={startAuth} type="button" variant="outline">
-							<BoldIcon className="text-base" code="github" />
+							<Icon icon="github" />
 							{t("log-in")}
 							GitHub
 						</Button>

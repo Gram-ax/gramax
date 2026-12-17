@@ -7,7 +7,7 @@ import { type FsHandleResult, handleFsEvents } from "@ext/Watchers/FsEventsHandl
 import { Command } from "../../types/Command";
 
 const handleEvents: Command<
-	{ events: FsEventDto[]; currentPath?: string; catalogName?: string; ctx: Context },
+	{ events: FsEventDto[]; currentPath?: string; catalogName?: string; redirectOnly?: boolean; ctx: Context },
 	FsHandleResult
 > = Command.create({
 	path: "fs/handleEvents",
@@ -16,7 +16,7 @@ const handleEvents: Command<
 
 	middlewares: [new AuthorizeMiddleware(), new DesktopModeMiddleware()],
 
-	async do({ ctx, events, currentPath, catalogName }) {
+	async do({ ctx, events, currentPath, catalogName, redirectOnly }) {
 		const { wm, sitePresenterFactory } = this._app;
 		const workspace = wm.maybeCurrent();
 
@@ -24,6 +24,7 @@ const handleEvents: Command<
 			events,
 			catalogName: catalogName ?? "",
 			currentPath,
+			redirectOnly,
 			workspace,
 			sitePresenterFactory,
 			ctx,
@@ -31,12 +32,18 @@ const handleEvents: Command<
 	},
 
 	params(ctx, _, body) {
-		const data = body as { events?: FsEventDto[]; currentPath?: string; catalogName?: string };
+		const data = body as {
+			events?: FsEventDto[];
+			currentPath?: string;
+			catalogName?: string;
+			redirectOnly?: boolean;
+		};
 		return {
 			ctx,
 			events: data?.events ?? [],
 			currentPath: data?.currentPath,
 			catalogName: data?.catalogName,
+			redirectOnly: data?.redirectOnly === true,
 		};
 	},
 });

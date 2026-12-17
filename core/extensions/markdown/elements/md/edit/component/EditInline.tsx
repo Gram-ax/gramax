@@ -9,7 +9,7 @@ const EditInline = ({ node, selected }: NodeViewProps) => {
 		<NodeViewWrapper as={"span"} contentEditable={false}>
 			<InlineCommentView commentId={commentId}>
 				<EditMarkdown visible={selected}>
-					<RenderInline tag={node.attrs.tag} />
+					<RenderInline node={node.toJSON()} />
 				</EditMarkdown>
 			</InlineCommentView>
 		</NodeViewWrapper>

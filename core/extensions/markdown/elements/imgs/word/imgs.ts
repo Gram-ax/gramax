@@ -6,15 +6,15 @@ import type { WordBlockChild } from "../../../../wordExport/options/WordTypes";
 export const imagesWordLayout: WordBlockChild = async ({ tag, wordRenderContext }) => {
 	const { Paragraph, TextRun } = await docx();
 	const images = await Promise.all(
-		(tag.attributes.images as string[]).map((image) =>
+		(tag.attrs.images as string[]).map((image) =>
 			WordImageExporter.getImageByPath(
 				new Path(image),
 				wordRenderContext.resourceManager,
-				tag.attributes.postfix === "h" ? 600 / tag.attributes.images.length : undefined,
+				tag.attrs.postfix === "h" ? 600 / tag.attrs.images.length : undefined,
 			),
 		),
 	);
-	const lineBreak = tag.attributes.postfix === "v" ? [new TextRun({ text: "", break: 1 })] : [];
+	const lineBreak = tag.attrs.postfix === "v" ? [new TextRun({ text: "", break: 1 })] : [];
 
 	return [
 		new Paragraph({

@@ -12,6 +12,7 @@ import assert from "assert";
 import crypto from "crypto-js";
 import ChalkLogger from "../utils/ChalkLogger";
 import CliUserError from "./CliUserError";
+import fragmentBlockIds from "./fragmentBlockIds";
 import type { DirectoryInfoBasic } from "./initialDataUtils/types";
 import videoBlockPaths, { type ArticleFiles, videoOnlyFiles } from "./videoBlockPaths";
 
@@ -62,29 +63,34 @@ class StaticContentCopier {
 	private _targetDir!: Path;
 	private _copiedVideos = new Set<string>();
 	private _videoOnlyFiles = new Set<string>();
+	private _catalogFiles = new Set<string>();
 
 	/**
 	 * Copies the catalog's files under `<siteRoot>/<siteName>` and records them in the directory tree
 	 * under `siteName` too. The catalog may be a version (`docs~release-1.0`) that the site calls by
-	 * its plain name — see `StaticSite`.
+	 * its plain name — see `StaticSite`. `catalogFiles` are the catalog's files the site took, by their
+	 * paths in the catalog as they are stored there.
 	 */
 	async copyCatalog(catalog: Catalog, siteRoot: Path, siteName: string) {
 		this._initializeContext(catalog, siteRoot, siteName);
 		const catalogItems = await this._parseAndValidateCatalogItems();
-		const fragments = await this._fragments();
+		const fragments = await this._fragments(catalogItems);
+		const templates = await this._templates();
 		this._videoOnlyFiles = videoOnlyFiles(
-			(await Promise.all([...catalogItems, ...fragments].map((item) => this._filesOf(item)))).filter(
-				(files) => files !== null,
-			),
+			(
+				await Promise.all([...catalogItems, ...fragments, ...templates].map((item) => this._filesOf(item)))
+			).filter((files) => files !== null),
 		);
 
 		await this._copyRootDirectoryAndLogos();
 		const zipFilename = await this._createArticlesZip();
-		await this._copyFragments(fragments);
+		await this._copyProviderArticles(fragments);
+		// An article made from a template stores no body: the site fills it in from the template on read.
+		await this._copyProviderArticles(templates);
 		await this._copyIcons();
 		await this._copyCatalogItemResources(catalogItems);
 
-		return { zipFilename };
+		return { zipFilename, catalogFiles: [...this._catalogFiles].sort() };
 	}
 
 	async copyWordTemplates(copyTemplate?: {
@@ -108,6 +114,7 @@ class StaticContentCopier {
 		this._siteName = siteName;
 		this._targetDir = siteRoot;
 		this._copiedVideos = new Set();
+		this._catalogFiles = new Set();
 		this._helpers = this._createDirectoryHelpers();
 		this._folderPath = this._catalog.getRootCategory().folderPath.value;
 		this._wfp = this._app.wm.current().getFileProvider();
@@ -149,6 +156,7 @@ class StaticContentCopier {
 			const targetPath = fp ? to : this._targetDir.join(to);
 			await (fp || this._fp).write(targetPath, content);
 			addToDirectoryTree(to.value);
+			this._addCatalogFile(from);
 		};
 
 		const copyLogoFile = async (logoProp: string, catalog: Catalog) => {
@@ -166,10 +174,18 @@ class StaticContentCopier {
 				ChalkLogger.warn(`The catalog has no video ${from.value}: its page shows a placeholder`);
 				return;
 			}
-			if (await this._videos.copy(from, this._targetDir.join(to))) addToDirectoryTree(to.value);
+			if (!(await this._videos.copy(from, this._targetDir.join(to)))) return;
+			addToDirectoryTree(to.value);
+			this._addCatalogFile(from);
 		};
 
 		return { copyFile, copyLogoFile, copyFileFromWorkspace, copyVideo };
+	}
+
+	// A file the catalog links to from outside its folder is not the catalog's, and no copy of it holds it.
+	private _addCatalogFile(path: Path) {
+		const inCatalog = this._catalog.basePath.subDirectory(path);
+		if (inCatalog) this._catalogFiles.add(inCatalog.value);
 	}
 
 	private async _parseAndValidateCatalogItems() {
@@ -230,18 +246,34 @@ class StaticContentCopier {
 		return zipFilename;
 	}
 
-	private async _fragments() {
+	/** Only the fragments the articles show: the site of a section must not carry the text of the others. */
+	private async _fragments(items: Article[]) {
+		const shown = new Set<string>();
+		for (const item of items) {
+			const content = await item.parsedContent.read();
+			for (const id of fragmentBlockIds(content.tree, this._catalog.name)) shown.add(id);
+		}
+
 		const fragments = await this._catalog.customProviders.fragmentProvider.getItems<Article<ArticleProps>>(true);
-		return sortForDeterministicOrder(fragments, (fragment) => fragment.ref.path.value);
+		return sortForDeterministicOrder(
+			fragments.filter((fragment) => shown.has(fragment.ref.path.name)),
+			(fragment) => fragment.ref.path.value,
+		);
 	}
 
-	private async _copyFragments(fragments: Article[]) {
-		for (const fragment of fragments) {
-			const path = fragment.ref.path;
+	private async _templates() {
+		const templates = await this._catalog.customProviders.templateProvider.getItems<Article<ArticleProps>>(true);
+		return sortForDeterministicOrder(templates, (template) => template.ref.path.value);
+	}
+
+	/** Articles a provider keeps in `.gramax` (fragments, templates): the catalog's own items do not include them. */
+	private async _copyProviderArticles(articles: Article[]) {
+		for (const article of articles) {
+			const path = article.ref.path;
 			const targetPath = new Path(this._siteName).join(new Path(path.value.replace(this._folderPath, "")));
 			await this._helpers.copyFileFromWorkspace(path, targetPath);
 
-			await this._copyItemResources(fragment);
+			await this._copyItemResources(article);
 		}
 	}
 
@@ -271,7 +303,12 @@ class StaticContentCopier {
 		const rm = resources.parsedContext.getResourceManager();
 		const relativeOf = (resource: string) => decodeResource(new Path(resource));
 		const absolutePathOf = (resource: string) => rm.getAbsolutePath(relativeOf(resource));
-		const sorted = sortForDeterministicOrder(rm.resources, (resource) => resource.value);
+		// The parse lists the article's comments among its files, and they hold their authors' names and emails.
+		const commentsFile = this._catalog.customProviders.commentProvider.getFilePath(item.ref.path);
+		const sorted = sortForDeterministicOrder(
+			rm.resources.filter((resource) => !absolutePathOf(resource.value).compare(commentsFile)),
+			(resource) => resource.value,
+		);
 		const stored = new Map<string, Path>();
 		if (resolveStored) {
 			for (const resource of sorted) {
@@ -281,7 +318,7 @@ class StaticContentCopier {
 		}
 		return {
 			files: sorted.map((resource) => absolutePathOf(resource.value)),
-			videos: new Set(videoBlockPaths(resources.editTree).map((path) => absolutePathOf(path).value)),
+			videos: new Set(videoBlockPaths(resources.tree).map((path) => absolutePathOf(path).value)),
 			stored,
 		};
 	}

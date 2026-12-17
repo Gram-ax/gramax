@@ -10,7 +10,7 @@ type UiKitGlassToolbarButtonProps = ExtractComponentGeneric<typeof UiKitGlassToo
 export interface GlassToolbarButtonProps extends UiKitGlassToolbarButtonProps {
 	tooltipText?: string;
 	tooltipSide?: ExtractComponentGeneric<typeof TooltipContent>["side"];
-	tooltipSideOffset?: number;
+	tooltipExtraOffset?: number;
 	tooltipPortalContainer?: HTMLElement;
 	tooltipHidden?: boolean;
 	/**
@@ -26,7 +26,7 @@ export const GlassToolbarButton = forwardRef<HTMLButtonElement, GlassToolbarButt
 	const {
 		tooltipText,
 		tooltipSide,
-		tooltipSideOffset = 2,
+		tooltipExtraOffset,
 		tooltipPortalContainer,
 		tooltipHidden = false,
 		disabledReason,
@@ -71,7 +71,7 @@ export const GlassToolbarButton = forwardRef<HTMLButtonElement, GlassToolbarButt
 				reason={
 					<div className="flex flex-col gap-0.5">
 						{tooltipText}
-						{disabledReason && <span className="text-inverse-secondary-fg">{disabledReason}</span>}
+						{disabledReason && <span className="text-secondary-fg">{disabledReason}</span>}
 					</div>
 				}
 			>
@@ -83,10 +83,14 @@ export const GlassToolbarButton = forwardRef<HTMLButtonElement, GlassToolbarButt
 
 	return (
 		<Tooltip chained onOpenChange={setTooltipOpen} open={tooltipOpen && !tooltipHidden}>
-			<TooltipContent portalContainer={tooltipPortalContainer} side={tooltipSide} sideOffset={tooltipSideOffset}>
+			<TooltipContent
+				extraOffset={tooltipExtraOffset}
+				portalContainer={tooltipPortalContainer}
+				side={tooltipSide}
+			>
 				<div className="flex items-center gap-2">
 					{tooltipText}
-					{hotKey && <TooltipShortcut className="p-0" inverse value={hotKey} />}
+					{hotKey && <TooltipShortcut className="p-0" value={hotKey} />}
 				</div>
 			</TooltipContent>
 			<TooltipTrigger asChild>{button}</TooltipTrigger>

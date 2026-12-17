@@ -7,6 +7,8 @@ import browserScroll from "./browser/scroll";
 import browserSetAllowed from "./browser/setBrowserAllowed";
 import browserType from "./browser/type";
 import docportalHealthcheck from "./docportal/healthcheck";
+import messageQueuePush from "./message/queue/push";
+import messageQueueRemove from "./message/queue/remove";
 import messageRetry from "./message/retry";
 import messageSend from "./message/send";
 import secretsDelete from "./secrets/delete";
@@ -21,6 +23,7 @@ import sessionDelete from "./session/delete";
 import sessionDeleteAttachment from "./session/deleteAttachment";
 import sessionDraft from "./session/draft";
 import sessionList from "./session/list";
+import sessionMoveAttachments from "./session/moveAttachments";
 import sessionRename from "./session/rename";
 import sessionRestore from "./session/restore";
 import sessionSaveDraft from "./session/saveDraft";
@@ -35,6 +38,7 @@ export default {
 		attachment: sessionAttachment,
 		uploadAttachment: sessionUploadAttachment,
 		deleteAttachment: sessionDeleteAttachment,
+		moveAttachments: sessionMoveAttachments,
 		context: sessionContext,
 		cancel: sessionCancel,
 		delete: sessionDelete,
@@ -56,6 +60,10 @@ export default {
 	},
 	message: {
 		send: messageSend,
+		queue: {
+			push: messageQueuePush,
+			remove: messageQueueRemove,
+		},
 		retry: messageRetry,
 	},
 	docportal: {

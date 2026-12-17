@@ -72,8 +72,8 @@ export const NumberAnswerInput = ({ questionId, answerId }: AnswerInputProps) =>
 		<div className="flex flex-col gap-1">
 			<InputGroup
 				className={cn(
-					isCorrected === true && "border-status-success-secondary-border",
-					isCorrected === false && "border-status-error-border",
+					isCorrected === true && "!border-status-success-secondary-border !bg-status-success-bg",
+					isCorrected === false && "!border-status-error-secondary-border !bg-status-error-bg",
 				)}
 			>
 				<InputGroupInput

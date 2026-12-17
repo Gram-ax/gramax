@@ -1,7 +1,7 @@
-import type { EventArgs } from "@core/Event/EventEmitter";
+import type { EventArgs, UnsubscribeToken } from "@core/Event/EventEmitter";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
-import type { ItemEvents } from "@core/FileStructue/Item/Item";
+import type { Item, ItemEvents } from "@core/FileStructue/Item/Item";
 import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
 import { defaultLanguage } from "@ext/localization/core/model/Language";
 import type MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
@@ -21,7 +21,8 @@ export default class FSTemplateEvents {
 	private _formatter: MarkdownFormatter;
 	private _parserContextFactory: ParserContextFactory;
 
-	private _refs = [];
+	private _refs: UnsubscribeToken[] = [];
+	private _itemRefs = new WeakMap<Item, UnsubscribeToken[]>();
 
 	mount(fs: FileStructure): void {
 		this._refs.push(fs.events.on("before-item-create", this._onBeforeItemCreate.bind(this)));
@@ -49,14 +50,16 @@ export default class FSTemplateEvents {
 
 	private _onBeforeItemCreate({ catalog, mutableItem }: EventArgs<FSEvents, "before-item-create">) {
 		if (!mutableItem.item.props.template) return;
+		if (this._itemRefs.has(mutableItem.item)) return;
 
-		mutableItem.item.events.on("item-pre-save", async (args) => {
-			await this._onItemPreSave({ ...args, catalog });
-		});
-
-		mutableItem.item.events.on("item-get-content", async (args) => {
-			await this._onItemGetContent({ ...args, catalog });
-		});
+		this._itemRefs.set(mutableItem.item, [
+			mutableItem.item.events.on("item-pre-save", async (args) => {
+				await this._onItemPreSave({ ...args, catalog });
+			}),
+			mutableItem.item.events.on("item-get-content", async (args) => {
+				await this._onItemGetContent({ ...args, catalog });
+			}),
+		]);
 	}
 
 	private _onItemSerialize({ mutable }: EventArgs<FSEvents, "item-serialize">) {
@@ -88,7 +91,7 @@ export default class FSTemplateEvents {
 
 		const content = await this._parser.parse(mutable.content, parserContext);
 
-		const nodes = recursiveFindNode(content.editTree, BLOCK_PROPERTY);
+		const nodes = recursiveFindNode(content.tree, BLOCK_PROPERTY);
 		const mapNodes = new Map<string, string>();
 
 		for (const node of nodes) {

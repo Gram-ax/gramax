@@ -6,6 +6,7 @@ import BranchUpdaterService, {
 } from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
 import type ClientGitBranchData from "@ext/git/actions/Branch/model/ClientGitBranchData";
+import SyncService from "@ext/git/actions/Sync/logic/SyncService";
 import { useCallback, useEffect, useState } from "react";
 
 export const useBranches = () => {
@@ -27,7 +28,12 @@ export const useBranches = () => {
 			if (caller === OnBranchUpdateCaller.Publish) return refresh();
 		};
 		BranchUpdaterService.addListener(onBranchUpdate);
-		return () => BranchUpdaterService.removeListener(onBranchUpdate);
+		// A sync brings branches others created, merged or deleted.
+		const syncFinished = SyncService.events.on("finish", () => refresh());
+		return () => {
+			BranchUpdaterService.removeListener(onBranchUpdate);
+			SyncService.events.off(syncFinished);
+		};
 	}, [refresh]);
 
 	return { branches: branches ?? [], isLoading: !branches, refresh };

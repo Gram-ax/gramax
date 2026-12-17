@@ -24,7 +24,13 @@ const articleConflictLines = (doc: Node, data: ArticleConflictState | null): Con
 	[
 		// The stripe stays after the decision, showing which side was taken. Taking it away left the
 		// reader with a struck-through article and no control to come back to.
-		deletionConflictLine(doc, deletionOf(data), data?.incomingCommit ?? null, deletionAnswer(data)),
+		deletionConflictLine(
+			doc,
+			deletionOf(data),
+			data?.incomingCommit ?? null,
+			deletionAnswer(data),
+			data?.incomingSource ?? null,
+		),
 		hasArticleSettingsDispute(data?.disputes ?? [])
 			? null
 			: titleConflictLine(

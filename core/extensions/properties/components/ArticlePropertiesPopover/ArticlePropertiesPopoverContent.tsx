@@ -104,6 +104,7 @@ export const ArticlePropertiesPopoverContent = ({
 			)}
 			<footer className="shrink-0 border-t p-2">
 				<MenuItem
+					animateIcons
 					className="min-h-8 w-full gap-2 text-sm rounded-lg bg-transparent px-2 hover:bg-secondary-bg-hover focus-visible:bg-secondary-bg-hover"
 					onClick={() => openPropertyEditor(null)}
 					onKeyDown={(event) => {

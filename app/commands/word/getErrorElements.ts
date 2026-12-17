@@ -1,4 +1,5 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DownloadMiddleware } from "@core/Api/middleware/DownloadMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
@@ -8,11 +9,10 @@ import type { Item } from "@core/FileStructue/Item/Item";
 import type { UnsupportedElements } from "@ext/import/model/UnsupportedElements";
 import { resolveRootCategory } from "@ext/localization/core/catalogExt";
 import { tString } from "@ext/localization/locale/translate";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { getPdfExportedKeys } from "@ext/pdfExport/layouts";
 import RuleProvider from "@ext/rules/RuleProvider";
 import SecurityRules from "@ext/security/logic/SecurityRules";
-import { ExportFormat } from "@ext/wordExport/components/ItemExport";
+import { ExportFormat } from "@ext/wordExport/ExportFormat";
 import { getExportedKeys } from "@ext/wordExport/layouts";
 import MarkdownElementsFilter from "@ext/wordExport/MarkdownElementsFilter";
 import { Command } from "../../types/Command";
@@ -23,6 +23,7 @@ const getErrorElements: Command<
 > = Command.create({
 	path: "word/getErrorElements",
 	kind: ResponseKind.json,
+	middlewares: [new DownloadMiddleware()],
 
 	async do({ ctx, catalogName, itemPath, isCategory, exportFormat }) {
 		const { wm, parser, parserContextFactory } = this._app;
@@ -46,7 +47,7 @@ const getErrorElements: Command<
 				await parseContent(item as Article, catalog, ctx, parser, parserContextFactory);
 
 				const elements = await (item as Article).parsedContent.read((p) => {
-					return markdownElementsFilter.getUnsupportedElements(p.renderTree as Tag);
+					return markdownElementsFilter.getUnsupportedElements(p.tree);
 				});
 
 				if (elements.size > 0)

@@ -243,6 +243,47 @@ describe("RevisionDiffTreePresenter", () => {
 		});
 	});
 
+	test("lists a settings row's files under it, each marked as published with the row", () => {
+		const settings: DiffResource = {
+			...createDiffResource(".doc-root.yaml", FileStatus.modified),
+			title: "Catalog settings",
+			serviceGroup: "catalog-settings",
+			resources: [createDiffResource("logo.svg"), createDiffResource(".gitattributes", FileStatus.modified)],
+		};
+		const presenter = new RevisionDiffPresenter({
+			oldRoot: "catalog",
+			newRoot: "catalog",
+			oldItems: [],
+			newItems: [],
+			diffItems: {
+				items: [],
+				resources: [settings, { ...createDiffResource(".gramax/mr/open.yaml"), serviceGroup: "merge-request" }],
+			},
+		});
+
+		const result = presenter.present();
+
+		expect(
+			result.data.map((entry) =>
+				entry.type === "resource"
+					? {
+							type: entry.type,
+							name: entry.name,
+							indent: entry.indent,
+							icon: entry.icon,
+							ownerPath: entry.ownerPath,
+						}
+					: entry,
+			),
+		).toEqual([
+			{ type: "resource", name: "Catalog settings", indent: 0, icon: "folder-cog", ownerPath: undefined },
+			{ type: "resource", name: "logo.svg", indent: 1, icon: "file-image", ownerPath: ".doc-root.yaml" },
+			{ type: "resource", name: ".gitattributes", indent: 1, icon: "binary", ownerPath: ".doc-root.yaml" },
+			{ type: "resource", name: "open.yaml", indent: 0, icon: "git-pull-request-arrow", ownerPath: undefined },
+		]);
+		expect(result.overview).toEqual({ added: 2, deleted: 0, modified: 2 });
+	});
+
 	test("правильно считает общую статистику изменений", () => {
 		const items = [createItemLink("new.md"), createItemLink("modified.md"), createItemLink("deleted.md")];
 

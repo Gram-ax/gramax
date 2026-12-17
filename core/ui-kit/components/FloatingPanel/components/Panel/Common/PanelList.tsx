@@ -67,7 +67,7 @@ export const PanelListItem = ({
 			<button
 				aria-describedby={description ? descriptionId : undefined}
 				aria-labelledby={titleId}
-				className="m-0 flex min-h-8 min-w-0 flex-1 cursor-pointer appearance-none flex-col items-start justify-center rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-inherit focus-visible:shadow-focus focus-visible:outline-none"
+				className="m-0 flex min-h-8 min-w-0 flex-1 cursor-pointer appearance-none flex-col items-start justify-center rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-inherit focus-visible:shadow-focus focus-visible:outline-hidden"
 				data-testid={openTestId}
 				onClick={onOpen}
 				type="button"

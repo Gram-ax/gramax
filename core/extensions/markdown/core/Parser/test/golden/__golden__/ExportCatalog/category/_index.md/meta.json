@@ -1,0 +1,82 @@
+{
+	"toc": [
+		{
+			"level": 2,
+			"title": "Заголовок 2",
+			"url": "#заголовок-2",
+			"items": [
+				{
+					"level": 3,
+					"title": "Заголовок 3",
+					"url": "#заголовок-3",
+					"items": [
+						{
+							"level": 4,
+							"title": "Заголовок 4",
+							"url": "#заголовок-4",
+							"items": []
+						}
+					]
+				}
+			]
+		},
+		{
+			"level": 2,
+			"title": "Заголовок 2",
+			"url": "#заголовок-2-1",
+			"items": [
+				{
+					"level": 3,
+					"title": "Заголовок 3",
+					"url": "#заголовок-3-1",
+					"items": [
+						{
+							"level": 4,
+							"title": "Заголовок 4",
+							"url": "#заголовок-4-1",
+							"items": [
+								{
+									"url": "#tag-example",
+									"title": "Example",
+									"items": [
+										{
+											"url": "#operation-listversionsv2",
+											"title": "List API versions",
+											"items": []
+										},
+										{
+											"url": "#operation-getversiondetailsv2",
+											"title": "Show API version details",
+											"items": []
+										}
+									],
+									"level": 0,
+									"isEmbedded": true
+								}
+							]
+						}
+					]
+				}
+			]
+		}
+	],
+	"questions": {},
+	"links": [],
+	"resources": [
+		"./export.svg",
+		"./export.mermaid",
+		"./export.puml",
+		"./export.png",
+		"./export.yaml"
+	],
+	"dependencies": {
+		"list": [
+			{
+				"kind": "prop",
+				"key": "ExportCatalog/category/_index.md\nterms",
+				"fingerprint": "65cff66f65163526"
+			}
+		],
+		"complete": true
+	}
+}

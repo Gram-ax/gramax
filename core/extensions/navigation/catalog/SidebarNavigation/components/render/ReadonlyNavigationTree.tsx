@@ -1,7 +1,6 @@
 import { useNavTreePersistence } from "@core/SitePresenter/NavTreeStateManager";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
-import { cn } from "@core-ui/utils/cn";
 import {
 	NavigationTreeStoreProvider,
 	useNavigationTreeStore,
@@ -73,13 +72,7 @@ const ReadonlyNavigationTreeContent = ({
 	}, [toggle, setOnToggle, treeStore]);
 
 	return (
-		<div
-			className={cn(
-				"relative mt-4 flex flex-col gap-3 [&_li]:mb-0 [&_li]:list-none",
-				!isTreeStateApplied && "[&_[data-navigation-children]]:hidden",
-			)}
-			ref={containerRef}
-		>
+		<div className="relative mt-4 flex flex-col gap-3 [&_li]:mb-0 [&_li]:list-none" ref={containerRef}>
 			{beforeGroups}
 			{isTreeStateApplied ? (
 				<VirtualNavigationTree containerRef={containerRef}>

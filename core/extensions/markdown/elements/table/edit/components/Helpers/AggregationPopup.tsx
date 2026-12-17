@@ -1,6 +1,4 @@
-import Icon from "@components/Atoms/Icon";
 import type { SheetColumn } from "@core-ui/utils/Sheet";
-import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import {
 	getAggregatedValue,
@@ -26,6 +24,7 @@ import {
 	DropdownMenuSubContent,
 	DropdownMenuSubTrigger,
 } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useState } from "react";
 
@@ -37,13 +36,6 @@ interface AggregationPopupProps {
 	index: number;
 	pos: number;
 }
-
-export const AggregationItem = styled.div`
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 2em;
-`;
 
 type AggregationData = string[];
 
@@ -101,7 +93,7 @@ const AggregationPopup = ({ editor, tableSheet, node, cell, index, pos }: Aggreg
 	return (
 		<DropdownMenuSub onOpenChange={onOpenChange}>
 			<DropdownMenuSubTrigger>
-				<Icon code="sigma" />
+				<Icon icon="sigma" />
 				{t("editor.table.aggregation.name")}
 			</DropdownMenuSubTrigger>
 			<DropdownMenuSubContent>
@@ -120,7 +112,7 @@ const AggregationPopup = ({ editor, tableSheet, node, cell, index, pos }: Aggreg
 								<TooltipTrigger asChild>
 									<div className="flex items-center gap-2 w-full justify-between">
 										<div className="flex items-center gap-2">
-											<Icon code={aggregationMethodIcons[method]} />
+											<Icon icon={aggregationMethodIcons[method]} />
 											{t(`editor.table.aggregation.methods.${method}.name`)}
 										</div>
 										<span>{aggregationData[index]}</span>
@@ -134,7 +126,7 @@ const AggregationPopup = ({ editor, tableSheet, node, cell, index, pos }: Aggreg
 					<>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem onSelect={() => setAggregation(null)} type="danger">
-							<Icon code="trash" />
+							<Icon icon="trash" />
 							{t("delete")}
 						</DropdownMenuItem>
 					</>

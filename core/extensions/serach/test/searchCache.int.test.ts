@@ -7,10 +7,12 @@ import getApp from "@app/web/app";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
+import sendBug from "@ext/bugsnag/logic/sendBug";
 import { addEvent } from "@ext/loggers/opentelemetry";
-import type { CatalogCache, SearchCaches } from "@ext/serach/modulith/cache/SearchCaches";
+import { type CatalogCache, SearchCaches } from "@ext/serach/modulith/cache/SearchCaches";
 import { ModulithService } from "@ext/serach/modulith/ModulithService";
 import { SearchArticleParser } from "@ext/serach/modulith/parsing/SearchArticleParser";
+import { ParseCacheWatchdogError } from "@ext/serach/modulith/reportParseCacheWatchdog";
 import { Document, Packer, Paragraph } from "docx";
 import { join, resolve } from "path";
 
@@ -18,10 +20,12 @@ jest.mock("@ext/loggers/opentelemetry", () => ({
 	...jest.requireActual("@ext/loggers/opentelemetry"),
 	addEvent: jest.fn(),
 }));
+// biome-ignore lint/style/useNamingConvention: the ES module flag jest reads
+jest.mock("@ext/bugsnag/logic/sendBug", () => ({ __esModule: true, default: jest.fn(async () => undefined) }));
 
 process.env.ROOT_PATH = resolve(__dirname, "search_cache_tests");
 // A portal checks a random share of cache hits: off here, so that every test counts parses for sure.
-process.env.GX_CACHE_VERIFY = "0";
+process.env.GX_PARSE_CACHE_WATCHDOG = "0";
 const p = (s: string) => new Path(s);
 const dfp = new DiskFileProvider(p(process.env.ROOT_PATH));
 
@@ -34,6 +38,10 @@ const FIXTURE: Record<string, string> = {
 	"docs/.doc-root.yaml": "title: docs\nurl: docs\n",
 	"docs/section/_index.md": article("Section", "section text", "variables:\n  product: quokka\n"),
 	"docs/section/embeds.md": article("Embeds", 'embeds text\n\n<fragment id="shared"/>'),
+	"docs/section/linksFragment.md": article(
+		"Links fragment",
+		'links fragment text <fragment-link id="linked">tasmania</fragment-link>',
+	),
 	"docs/section/tabled.md": article("Tabled", "tabled text\n\n[db-table:users:./tables.yaml]"),
 	"docs/section/tables.yaml": schema("wombat"),
 	"docs/section/variable.md": article("Variable", "variable text {% $product %}"),
@@ -48,8 +56,9 @@ const FIXTURE: Record<string, string> = {
 	"docs/section/flow.mermaid": "graph TD\n  A[Start] --> B[Finish]\n",
 	"docs/plain.md": article("Plain", "plain text"),
 	"docs/.gramax/fragments/shared.md": article("Shared", "fragment text platypus"),
+	"docs/.gramax/fragments/linked.md": article("Linked", "linked fragment text kakapo"),
 };
-const ARTICLES = 10;
+const ARTICLES = 11;
 
 const parsed = jest.spyOn(SearchArticleParser.prototype, "createSearchArticle");
 const parsedPaths = () => parsed.mock.calls.map((call) => (call[3] as Article).ref.path.value).sort();
@@ -57,12 +66,12 @@ const parsedPaths = () => parsed.mock.calls.map((call) => (call[3] as Article).r
 let app: Application;
 let running = false;
 
-/** Lets the index commit land, as it does a few seconds after the last change, before the process goes away. */
+/** Persist the index and stop background work before restarting the app or removing its files. */
 const stop = async () => {
 	if (!running) return;
 	running = false;
 	const service: ModulithService = Reflect.get(app.searcherManager.getSearcher(), "_service");
-	await Reflect.get(service, "_flushCommitClient").call(service);
+	await service.terminate();
 };
 
 /** A fresh application on the same folders: what a restart of the portal or the editor sees. */
@@ -156,6 +165,17 @@ describe("Search on the parse cache", () => {
 		expect(await found("echidna")).toEqual(["docs/section/embeds.md"]);
 	});
 
+	test("takes from the cache an article that shows a fragment only through a link", async () => {
+		await start();
+
+		expect(parsedPaths()).toEqual([]);
+		expect(await found("kakapo")).toEqual(["docs/section/linksFragment.md"]);
+
+		await edit({ "docs/.gramax/fragments/linked.md": article("Linked", "linked fragment text kea") });
+
+		expect(parsedPaths()).toEqual(["docs/section/linksFragment.md"]);
+	});
+
 	test("parses again only the articles that show a changed table schema", async () => {
 		await edit({ "docs/section/tables.yaml": schema("numbat") });
 
@@ -168,14 +188,8 @@ describe("Search on the parse cache", () => {
 			"docs/section/_index.md": article("Section", "section text dingo", "variables:\n  product: emu\n"),
 		});
 
-		// The others of the section never asked for its props: their parse does not depend on them. The article that
-		// includes another asks for that one's props.
-		expect(parsedPaths()).toEqual([
-			"docs/section/_index.md",
-			"docs/section/includes.md",
-			"docs/section/tabled.md",
-			"docs/section/variable.md",
-		]);
+		// The others of the section never asked for its props: their parse does not depend on them.
+		expect(parsedPaths()).toEqual(["docs/section/_index.md", "docs/section/variable.md"]);
 		expect(await found("dingo")).toEqual(["docs/section/_index.md"]);
 	});
 
@@ -306,8 +320,24 @@ describe("Checks of the parse cache", () => {
 	const staleReports = () =>
 		jest
 			.mocked(addEvent)
-			.mock.calls.filter(([name]) => name === "cache-stale")
+			.mock.calls.filter(([name]) => name === "watchdog-stale")
 			.map(([, , attributes]) => attributes);
+
+	/** What reached Bugsnag: each report's error kind, grouping and metadata, as its `onError` writes them. */
+	const bugReports = () =>
+		jest.mocked(sendBug).mock.calls.map(([error, onError]) => {
+			const event = { groupingHash: "", metadata: {} as Record<string, unknown> };
+			const recorder = {
+				...event,
+				addMetadata: (section: string, value: unknown) => (event.metadata[section] = value),
+			};
+			onError?.(recorder as never, () => undefined);
+			return {
+				stale: error instanceof ParseCacheWatchdogError,
+				grouping: recorder.groupingHash,
+				...event.metadata,
+			};
+		});
 
 	const service = (): ModulithService => Reflect.get(app.searcherManager.getSearcher(), "_service");
 
@@ -329,6 +359,7 @@ describe("Checks of the parse cache", () => {
 	const reindex = async () => {
 		parsed.mockClear();
 		jest.mocked(addEvent).mockClear();
+		jest.mocked(sendBug).mockClear();
 		await app.searcherManager.getSearcher().updateIndex({ force: true, catalogName: "docs" });
 	};
 
@@ -341,7 +372,7 @@ describe("Checks of the parse cache", () => {
 	});
 
 	afterEach(() => {
-		process.env.GX_CACHE_VERIFY = "0";
+		process.env.GX_PARSE_CACHE_WATCHDOG = "0";
 	});
 
 	afterAll(async () => {
@@ -352,8 +383,8 @@ describe("Checks of the parse cache", () => {
 		delete global.config;
 	});
 
-	test("with GX_CACHE_VERIFY parses every hit again, and a stale entry gives way to the fresh parse", async () => {
-		process.env.GX_CACHE_VERIFY = "1";
+	test("with GX_PARSE_CACHE_WATCHDOG parses every hit again, and a stale entry gives way to the fresh parse", async () => {
+		process.env.GX_PARSE_CACHE_WATCHDOG = "1";
 		await start();
 
 		expect(parsedPaths()).toHaveLength(ARTICLES);
@@ -369,7 +400,7 @@ describe("Checks of the parse cache", () => {
 	});
 
 	test("checks a hit against table schemas read from their files, not from memory", async () => {
-		process.env.GX_CACHE_VERIFY = "1";
+		process.env.GX_PARSE_CACHE_WATCHDOG = "1";
 		await start();
 		// A parse of the article leaves its schema in memory; then that memory goes wrong while the file stays.
 		await edit({
@@ -386,26 +417,41 @@ describe("Checks of the parse cache", () => {
 		expect(await found("wombat")).toEqual(["docs/section/tabled.md"]);
 	});
 
-	test("on a portal checks a share of the hits, and a stale one has the catalog parsed anew", async () => {
-		delete process.env.GX_CACHE_VERIFY;
-		const verifies = jest.spyOn(ModulithService.prototype as never, "_verifiesHit").mockReturnValue(false as never);
+	test("checks a share of the hits, and a stale one drops every catalog's cache and has the catalog parsed anew", async () => {
+		delete process.env.GX_PARSE_CACHE_WATCHDOG;
+		const none = () => false;
+		const every = () => true;
+		const checks = jest
+			.spyOn(ModulithService.prototype as never, "_hitsWatchdogChecks")
+			.mockReturnValue(none as never);
+		const dropAll = jest.spyOn(SearchCaches.prototype, "dropAll");
 		try {
 			await start();
 
-			expect(Reflect.get(service(), "_options").cacheVerifyShare).toBe(0.01);
+			expect(Reflect.get(service(), "_options").parseCacheWatchdog).toEqual({ share: 0.01, min: 1, max: 10 });
 			expect(parsedPaths()).toEqual([]);
 
 			const id = await plantStale("docs/plain");
-			verifies.mockReturnValue(true as never);
+			checks.mockReturnValue(every as never);
 			await reindex();
 
 			expect(staleReports()).toEqual([{ catalog: "docs", articles: id }]);
+			// One report for the pass, the article by its logic path: no workspace path, no text.
+			expect(bugReports()).toEqual([
+				{
+					stale: true,
+					grouping: "parse-cache-watchdog",
+					parseCacheWatchdog: { catalog: "docs", articles: ["docs/plain"] },
+				},
+			]);
+			expect(dropAll).toHaveBeenCalledTimes(1);
 			expect(await found("wombatstale")).toEqual([]);
 			// Every hit checked, then the whole catalog parsed again on an empty cache.
 			expect(parsedPaths()).toHaveLength(2 * ARTICLES);
 			expect(cacheFileText()).not.toContain("Wombatstale");
 		} finally {
-			verifies.mockRestore();
+			checks.mockRestore();
+			dropAll.mockRestore();
 		}
 	});
 });

@@ -34,7 +34,11 @@ const useGitConflictDiff = (editor: Editor | null) => {
 		() =>
 			!editor || editor.isDestroyed
 				? []
-				: withIncomingCommit(getGitConflictRegions(editor.state.doc), data?.incomingCommit ?? null),
+				: withIncomingCommit(
+						getGitConflictRegions(editor.state.doc),
+						data?.incomingCommit ?? null,
+						data?.incomingSource ?? null,
+					),
 		[data, editor, documentRevision],
 	);
 

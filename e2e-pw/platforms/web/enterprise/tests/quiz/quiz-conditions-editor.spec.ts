@@ -1,9 +1,10 @@
 import { expect, type Page } from "@playwright/test";
+import { GIT_CALL } from "@utils/budgets";
 import { gotoWhenReady } from "@utils/navigation";
 import CatalogPage from "@web/pom/catalog.page";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
 import { enterpriseTest as test } from "../../fixtures/enterprise.fixture";
-import { writeLocalCatalog } from "../../utils/toolsApp";
+import { toolsState, writeLocalCatalog } from "../../utils/toolsApp";
 
 const CATALOG = "e2e-quiz-conditions";
 
@@ -28,10 +29,21 @@ const office = (showIf?: string) => `<question id="office" type="select" require
   </questionAnswer>
 </question>`;
 
-const toolbar = (page: Page) => page.locator('[role="article-inline-toolbar"]');
+const toolbar = (page: Page) => page.getByTestId("article-inline-toolbar");
 
 /** Questions exist in the editor only in a GES workspace with the quiz module, so the catalog goes into it. */
 const openQuizArticle = async (page: Page, baseURL: string, body: string) => {
+	// A full navigation during the first tools clone leaves a partial folder for the next app instance.
+	// Wait for it before leaving Home; an unconfigured tools repository needs no preparation.
+	await expect
+		.poll(
+			async () => {
+				const state = await toolsState(page);
+				return state.enabled ? state.status : "disabled";
+			},
+			{ timeout: GIT_CALL, message: "shared materials are ready before opening the quiz catalog" },
+		)
+		.toMatch(/^(ready|disabled)$/);
 	await writeLocalCatalog(page, CATALOG, {
 		".doc-root.yaml": "title: E2E quiz conditions\nsyntax: xml\n",
 		"quiz.md": `---\ntitle: Quiz conditions\n---\n\n${body}\n`,
@@ -67,9 +79,7 @@ test.describe("Question condition in the editor", () => {
 		const editor = await openQuizArticle(sharedPage, baseURL!, `${CITY}\n\n${office("msk")}`);
 		await expect(editor.editable.getByText("Shown if «Город» — «Москва»", { exact: true })).toBeVisible();
 
-		const moscow = editor.editable
-			.locator(".answer")
-			.filter({ has: sharedPage.getByText("Москва", { exact: true }) });
+		const moscow = editor.editable.getByRole("group", { name: "Москва", exact: true });
 		await moscow.evaluate((element) => element.scrollIntoView({ block: "center" }));
 		await moscow.hover();
 		await moscow.getByRole("button", { name: "Delete", exact: true }).click();
@@ -94,7 +104,7 @@ test.describe("Question condition in the editor", () => {
 		await editor.editable.getByRole("button", { name: "Shows 1 item", exact: true }).click();
 		await sharedPage.getByRole("button", { name: "Go to question: Question 2 · Офис", exact: true }).click();
 
-		const officeCard = editor.editable.locator(".question").filter({ hasText: "Офис" });
+		const officeCard = editor.editable.getByRole("group", { name: "Офис", exact: true });
 		await expect(officeCard).toBeInViewport();
 		await expect(editor.proseMirror).toBeFocused();
 

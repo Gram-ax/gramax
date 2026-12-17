@@ -16,8 +16,8 @@ const stepsOf = (scenario: JSONContent) =>
 
 const scenarioHealthcheck = {
 	group: { type: "scenarios" as const, title: "incorrects-scenarios", message: "Scenario error" },
-	check: (editTree) =>
-		collectNodes(editTree, "scenario").flatMap((scenario) => {
+	check: (tree) =>
+		collectNodes(tree, "scenario").flatMap((scenario) => {
 			const steps = stepsOf(scenario);
 			return getScenarioErrors(steps).map((error) => {
 				const step = steps[error.stepIndex];
@@ -29,8 +29,8 @@ const scenarioHealthcheck = {
 				};
 			});
 		}),
-	anchors: (editTree) =>
-		collectNodes(editTree, "step")
+	anchors: (tree) =>
+		collectNodes(tree, "step")
 			.map((step) => normalizeStepAttrs(step.attrs).id)
 			.filter(Boolean),
 } satisfies ArticleHealthcheck;

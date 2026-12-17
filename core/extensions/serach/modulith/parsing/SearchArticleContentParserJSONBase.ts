@@ -1,5 +1,6 @@
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import { isDebugLoggingEnabled } from "@ext/loggers/isDebugLoggingEnabled";
+import { logWarn } from "@ext/loggers/opentelemetry";
 import type { FragmentReference } from "@ext/markdown/elements/fragment/edit/model/types";
 import { NOTE_TITLE_NODE } from "@ext/markdown/elements/note/logic/noteTitleNode";
 import type { JSONContent } from "@tiptap/core";
@@ -10,6 +11,11 @@ export interface SearchFragment {
 	path: string;
 }
 
+export interface SearchFragmentOccurrence {
+	fragment: SearchFragment;
+	reference: FragmentReference;
+}
+
 export interface SearchArticleContentParserJSONBaseOptions {
 	items: JSONContent[];
 	/** `within` is the catalog that owns the enclosing fragment; absent at the article's top level. */
@@ -18,10 +24,63 @@ export interface SearchArticleContentParserJSONBaseOptions {
 	readResource?: (src: string) => Promise<string | undefined>;
 }
 
+export const collectFragmentUsageChains = async (
+	items: JSONContent[],
+	getFragmentItems: SearchArticleContentParserJSONBaseOptions["getFragmentItems"],
+	onFragment: (chain: SearchFragmentOccurrence[]) => void,
+): Promise<boolean> => {
+	const expanded = new Set<string>();
+	let complete = true;
+	const visit = async (items: JSONContent[], chain: SearchFragmentOccurrence[]): Promise<void> => {
+		for (const item of items) {
+			if (item.type === "source-comment" || item.type === "inline-source-comment" || item.type === "html")
+				continue;
+			if (item.type === "gitConflict") {
+				await visit(
+					item.content?.find((side) => side.attrs?.kind === "mine")?.content ??
+						item.content?.[0]?.content ??
+						[],
+					chain,
+				);
+				continue;
+			}
+			const references: FragmentReference[] =
+				item.type === "fragment"
+					? [{ id: item.attrs?.id, type: item.attrs?.type }]
+					: (item.marks ?? [])
+							.filter((mark) => mark.type === "fragment-link")
+							.map((mark) => ({ id: mark.attrs?.id, type: mark.attrs?.type }));
+			for (const reference of references) {
+				if (!reference.id) continue;
+				const fragment = await getFragmentItems(reference, chain.at(-1)?.fragment.owner);
+				if (!fragment) continue;
+				if (
+					chain.some(
+						(step) =>
+							step.fragment.owner.name === fragment.owner.name && step.fragment.path === fragment.path,
+					)
+				) {
+					complete = false;
+					continue;
+				}
+				const next = [...chain, { fragment, reference }];
+				onFragment(next);
+				const key = JSON.stringify([fragment.owner.name, fragment.path]);
+				if (expanded.has(key)) continue;
+				expanded.add(key);
+				await visit(fragment.items, next);
+			}
+			if (item.type !== "fragment") await visit(item.content ?? [], chain);
+		}
+	};
+	await visit(items, []);
+	return complete;
+};
+
 export abstract class SearchArticleContentParserJSONBase<
 	TOptions extends SearchArticleContentParserJSONBaseOptions = SearchArticleContentParserJSONBaseOptions,
 > {
-	protected _expandedFragments: SearchFragment[] = [];
+	protected _expandedFragments: SearchFragmentOccurrence[] = [];
 	protected _complete = true;
 
 	constructor(protected readonly _options: TOptions) {}
@@ -36,12 +95,15 @@ export abstract class SearchArticleContentParserJSONBase<
 	protected abstract _addText(text: string): void;
 	protected abstract _handleNote(note: JSONContent): Promise<void>;
 	protected abstract _handleTab(tab: JSONContent): Promise<void>;
+	protected async _handleTabs(tabs: JSONContent): Promise<void> {
+		await this._parseItems(tabs.content);
+	}
 	/** A scenario shows one step at a time, so each step is a block of its own under the step title. */
 	protected abstract _handleStep(step: JSONContent): Promise<void>;
 	protected abstract _handleTable(item: JSONContent): Promise<void>;
 	protected abstract _handleDiagrams(item: JSONContent): Promise<void>;
 	protected abstract _handleDrawio(item: JSONContent): Promise<void>;
-	protected abstract _handleBlockMd(item: JSONContent): Promise<void>;
+	protected abstract _handleDbBlock(item: JSONContent): Promise<void>;
 
 	protected async _handleParagraph(item: JSONContent): Promise<void> {
 		const text = item.content?.map((x) => this._getText(x)).join("");
@@ -65,10 +127,18 @@ export abstract class SearchArticleContentParserJSONBase<
 		if (!fragment.attrs?.id) return;
 
 		const { id, type } = fragment.attrs;
-		const resolved = await this._options.getFragmentItems({ id, type }, this._expandedFragments.at(-1)?.owner);
-		if (!resolved || this._expandedFragments.some((expanded) => expanded.path === resolved.path)) return;
+		const reference = { id, type };
+		const resolved = await this._options.getFragmentItems(
+			reference,
+			this._expandedFragments.at(-1)?.fragment.owner,
+		);
+		if (!resolved) return;
+		if (this._expandedFragments.some((expanded) => expanded.fragment.path === resolved.path)) {
+			this._complete = false;
+			return;
+		}
 
-		this._expandedFragments.push(resolved);
+		this._expandedFragments.push({ fragment: resolved, reference });
 		try {
 			if (inline) await this._parseInlineFragment(resolved.items);
 			else await this._parseItems(resolved.items);
@@ -114,8 +184,7 @@ export abstract class SearchArticleContentParserJSONBase<
 			} catch (error) {
 				this._complete = false;
 				if (isDebugLoggingEnabled()) {
-					const message = error instanceof Error ? error.message : String(error);
-					console.debug(`Error in SearchArticleContentParserJSONBase._parseItem: ${message}`, item);
+					logWarn("search-parse-item-failed", error);
 				}
 			}
 		}
@@ -147,6 +216,9 @@ export abstract class SearchArticleContentParserJSONBase<
 			case "orderedList":
 				await this._parseItems(item.content?.flatMap((x) => x.content));
 				break;
+			case "tabs":
+				await this._handleTabs(item);
+				break;
 			case "tab":
 				await this._handleTab(item);
 				break;
@@ -162,8 +234,9 @@ export abstract class SearchArticleContentParserJSONBase<
 			case "drawio":
 				await this._handleDrawio(item);
 				break;
-			case "blockMd":
-				await this._handleBlockMd(item);
+			case "db-diagram":
+			case "db-table":
+				await this._handleDbBlock(item);
 				break;
 			// Only the side that is in the article. Walking all three indexes the base — which the reader
 			// never sees anywhere — and the incoming text, which nobody has accepted yet.

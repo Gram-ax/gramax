@@ -7,13 +7,17 @@ import { createElement, Fragment, type ReactNode } from "react";
 import useOnPathnameUpdateBranch from "./useOnPathnameUpdateBranch";
 
 const mockPushPath = jest.fn();
+const mockSetPreventNextPushRefresh = jest.fn();
+let mockRouterPath = "/gitlab.example.com/group/repo/master/-/folder/article";
+let mockRouterQuery: Record<string, string | undefined> = {};
 
 jest.mock("@core/Api/useRouter", () => ({
 	useRouter: () => ({
-		path: "/gitlab.example.com/group/repo/master/-/folder/article",
+		path: mockRouterPath,
 		hash: "",
+		query: mockRouterQuery,
 		pushPath: mockPushPath,
-		setPreventNextPushRefresh: jest.fn(),
+		setPreventNextPushRefresh: mockSetPreventNextPushRefresh,
 	}),
 }));
 
@@ -64,7 +68,10 @@ const mount = () =>
 
 describe("address after a branch update", () => {
 	beforeEach(() => {
+		mockRouterPath = "/gitlab.example.com/group/repo/master/-/folder/article";
+		mockRouterQuery = {};
 		mockPushPath.mockClear();
+		mockSetPreventNextPushRefresh.mockClear();
 		mockNotify.mockClear();
 		mockFetch.mockReset();
 	});
@@ -130,6 +137,69 @@ describe("address after a branch update", () => {
 
 		expect(mockPushPath).not.toHaveBeenCalled();
 		expect(lookups()).toHaveLength(0);
+		unmount();
+	});
+
+	test("checkout from a commit revision drops the commit scope and keeps the article when present", async () => {
+		mockRouterPath = "/gitlab.example.com/group/repo/master/repo:commit-abc123def456/folder/article";
+		articleInBranch(true);
+		const { unmount } = mount();
+
+		await BranchUpdaterService.updateBranch(apiUrlCreator, OnBranchUpdateCaller.Checkout);
+
+		expect(mockPushPath).toHaveBeenCalledWith("gitlab.example.com/group/repo/feature/-/folder/article");
+		const [checked] = lookups();
+		expect(checked).toContain("catalogName=repo");
+		expect(checked).not.toContain("commit-abc123def456");
+		unmount();
+	});
+
+	test("checkout from a commit revision opens the catalog root when the article is absent on the new branch", async () => {
+		mockRouterPath = "/gitlab.example.com/group/repo/master/repo:commit-abc123def456/folder/article";
+		articleInBranch(false);
+		const { unmount } = mount();
+
+		await BranchUpdaterService.updateBranch(apiUrlCreator, OnBranchUpdateCaller.Checkout);
+
+		expect(mockPushPath).toHaveBeenCalledWith("gitlab.example.com/group/repo/feature/-");
+		unmount();
+	});
+
+	test("checkout from a compare revision drops the dif scope", async () => {
+		const oldOid = "a".repeat(40);
+		const newOid = "b".repeat(40);
+		mockRouterPath = `/gitlab.example.com/group/repo/master/repo:dif-${oldOid}-${newOid}/folder/article`;
+		articleInBranch(true);
+		const { unmount } = mount();
+
+		await BranchUpdaterService.updateBranch(apiUrlCreator, OnBranchUpdateCaller.Checkout);
+
+		expect(mockPushPath).toHaveBeenCalledWith("gitlab.example.com/group/repo/feature/-/folder/article");
+		unmount();
+	});
+
+	test("creating a branch while viewing a commit revision drops the commit scope and does not skip refresh", async () => {
+		mockRouterPath = "/gitlab.example.com/group/repo/master/repo:commit-abc123def456/folder/article";
+		articleInBranch(false);
+		const { unmount } = mount();
+
+		await BranchUpdaterService.updateBranch(apiUrlCreator, OnBranchUpdateCaller.CheckoutToNewCreatedBranch);
+
+		expect(mockPushPath).toHaveBeenCalledWith("gitlab.example.com/group/repo/feature/-");
+		expect(mockSetPreventNextPushRefresh).not.toHaveBeenCalled();
+		expect(lookups()).toHaveLength(1);
+		unmount();
+	});
+
+	test("creating a branch while viewing a query-scoped revision does not skip refresh", async () => {
+		mockRouterQuery = { diff: "1", scope: "commit-abc123def456" };
+		articleInBranch(true);
+		const { unmount } = mount();
+
+		await BranchUpdaterService.updateBranch(apiUrlCreator, OnBranchUpdateCaller.CheckoutToNewCreatedBranch);
+
+		expect(mockPushPath).toHaveBeenCalledWith("gitlab.example.com/group/repo/feature/-/folder/article");
+		expect(mockSetPreventNextPushRefresh).not.toHaveBeenCalled();
 		unmount();
 	});
 });

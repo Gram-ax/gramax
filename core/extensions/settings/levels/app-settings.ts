@@ -68,7 +68,7 @@ export const AppSettings = {
 				availableAt: Level.workspace,
 			}),
 			token: setting<string>({
-				target: Target.all,
+				target: Target.none,
 				availableAt: Level.workspace,
 			}),
 		},

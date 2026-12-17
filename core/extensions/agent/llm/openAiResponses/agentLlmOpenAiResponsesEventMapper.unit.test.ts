@@ -57,7 +57,47 @@ const USER_EVENTS: AgentEvent[] = [{ type: "user_message", turnId: "turn-1", ts:
 const buildRequestBody = (events: AgentEvent[], adapter = createAdapter(), tools?: (typeof SEARCH_TOOL)[]) =>
 	mapper.buildRequestBody(defaultApp, defaultCtx, defaultCommands, events, tools, undefined, adapter);
 
+const STEERED_TURN: AgentEvent[] = [
+	{ type: "user_message", turnId: "turn-1", ts: 1, content: "find docs" },
+	{ type: "assistant_message", turnId: "turn-1", ts: 2, content: "Searching", contentPreview: "Searching" },
+	{
+		type: "tool_call_requested",
+		turnId: "turn-1",
+		ts: 3,
+		toolCallId: "call-1",
+		name: "search_catalogs",
+		arguments: { query: "docs" },
+	},
+	{
+		type: "tool_result",
+		turnId: "turn-1",
+		ts: 4,
+		toolCallId: "call-1",
+		name: "search_catalogs",
+		content: '{"hits":[]}',
+		contentPreview: '{"hits":[]}',
+		fullLength: 11,
+		isError: false,
+	},
+	{ type: "user_message", turnId: "turn-1", ts: 5, content: "only in Gramax" },
+	{ type: "assistant_message", turnId: "turn-1", ts: 6, content: "Found", contentPreview: "Found" },
+	{ type: "turn_finished", turnId: "turn-1", ts: 7, status: "completed" },
+];
+
 describe("OpenAiResponsesLlmEventMapper.eventsToConversation", () => {
+	test("a user message pushed into a turn follows its tool results", async () => {
+		const conversation = await mapper.eventsToConversation(defaultApp, defaultCtx, defaultCommands, STEERED_TURN);
+
+		expect(conversation.input).toEqual([
+			{ role: "user", content: withDate(1, "find docs") },
+			{ role: "assistant", content: "Searching" },
+			{ type: "function_call", call_id: "call-1", name: "search_catalogs", arguments: '{"query":"docs"}' },
+			{ type: "function_call_output", call_id: "call-1", output: '{"hits":[]}' },
+			{ role: "user", content: "only in Gramax" },
+			{ role: "assistant", content: "Found" },
+		]);
+	});
+
 	test("puts the system prompt into instructions and tool calls into input items", async () => {
 		const events: AgentEvent[] = [
 			{ type: "user_message", turnId: "turn-1", ts: 1, content: "find docs" },

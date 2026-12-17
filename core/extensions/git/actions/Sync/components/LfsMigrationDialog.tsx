@@ -8,13 +8,13 @@ import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import { formatBytes } from "@core-ui/utils/formatBytes";
 import type { WorkspaceLfsDivergence } from "@ext/enterprise/lfs/workspaceLfsMigration";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
+import PublishFilesDialog, { type PublishFiles } from "@ext/git/core/GitPublish/PublishFilesDialog";
 import t from "@ext/localization/locale/translate";
 import type { DiffHunk } from "@ext/VersionControl/DiffHandler/model/DiffHunk";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
-import { AlertProgressConfirm } from "@ui-kit/AlertDialog";
 import { Skeleton } from "@ui-kit/Skeleton";
 import { diffLines } from "diff";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 const toLineHunks = ({ before, after }: { before: string; after: string }): DiffHunk[] =>
 	diffLines(before, after).map((c) => ({
@@ -93,25 +93,11 @@ const DetailsAttributes = ({ added, removed }: { added: string[]; removed: strin
 	);
 };
 
-export interface LfsMigrationDialogProps {
-	apiUrlCreator: ApiUrlCreator;
-	fileDiff?: WorkspaceLfsDivergence["fileDiff"];
-	added: string[];
-	removed: string[];
-	// Called once the flow has settled: `true` after the apply fetch has finished (regardless of
-	// its own ok/error outcome — errors surface via the fetch's default notifyError), `false` when
-	// the user dismissed the dialog (Later / Escape) without migrating. `mergeData` carries the
-	// result of the pull the apply does first — the caller opens the merge resolver on conflicts.
-	onSettled: (migrated: boolean, mergeData?: MergeData) => void;
-}
-
-const LfsMigrationDialog = ({ apiUrlCreator, fileDiff, added, removed, onSettled }: LfsMigrationDialogProps) => {
-	const [open, setOpen] = useState(true);
-	const [migrating, setMigrating] = useState(false);
-	// Walking the HEAD tree can take a while on a large catalog, so the dialog opens right away and
-	// fills the numbers in when they arrive. `undefined` is still loading, `null` is a failed request
-	// — both handled by `AffectedSummary`. The fetch keeps `notifyError` off (a stats failure must not
-	// raise the global error dialog), so the failure is surfaced by dropping the line, not spinning.
+// Walking the HEAD tree can take a while on a large catalog, so the dialog opens right away and fills
+// the numbers in when they arrive. `undefined` is still loading, `null` is a failed request — both
+// handled by `AffectedSummary`. The fetch keeps `notifyError` off: a stats failure must not raise the
+// global error dialog.
+const useMigrationStats = (apiUrlCreator: ApiUrlCreator) => {
 	const [affected, setAffected] = useState<WorkspaceLfsMigrationStats | null | undefined>(undefined);
 
 	useEffect(() => {
@@ -137,22 +123,37 @@ const LfsMigrationDialog = ({ apiUrlCreator, fileDiff, added, removed, onSettled
 		};
 	}, [apiUrlCreator]);
 
-	const handleDismiss = () => {
-		if (migrating) return;
-		setOpen(false);
-		onSettled(false);
-	};
+	return affected;
+};
 
-	const handleMigrate = async () => {
-		setMigrating(true);
+export interface LfsMigrationDialogProps {
+	apiUrlCreator: ApiUrlCreator;
+	fileDiff?: WorkspaceLfsDivergence["fileDiff"];
+	added: string[];
+	removed: string[];
+	/** `mergeData` is the pull the migration runs first: on conflicts nothing is migrated or published. */
+	onSettled: (mergeData?: MergeData) => void;
+}
+
+const NOTHING_TO_PUBLISH: PublishFiles = { files: [], commitMessage: "" };
+
+const LfsMigrationDialog = ({ apiUrlCreator, fileDiff, added, removed, onSettled }: LfsMigrationDialogProps) => {
+	const affected = useMigrationStats(apiUrlCreator);
+	const mergeData = useRef<MergeData>(undefined);
+
+	const prepare = async () => {
 		const res = await FetchService.fetch<ApplyWorkspaceLfsMigrationResult>(
-			apiUrlCreator.applyWorkspaceLfsMigration(),
+			apiUrlCreator.applyWorkspaceLfsMigration(true),
 		);
-		onSettled(true, res.ok ? (await res.json()).mergeData : undefined);
+		if (!res.ok) return NOTHING_TO_PUBLISH;
+		const result = await res.json();
+		mergeData.current = result.mergeData;
+		return result.publish ?? NOTHING_TO_PUBLISH;
 	};
 
 	return (
-		<AlertProgressConfirm
+		<PublishFilesDialog
+			apiUrlCreator={apiUrlCreator}
 			cancelText={t("git.lfs-migration.alert.later")}
 			confirmText={t("git.lfs-migration.alert.migrate")}
 			description={
@@ -173,13 +174,11 @@ const LfsMigrationDialog = ({ apiUrlCreator, fileDiff, added, removed, onSettled
 				)
 			}
 			detailsText={t("git.lfs-migration.alert.details-trigger")}
-			icon="cloud-upload"
-			note={!migrating && <p>{t("git.lfs-migration.alert.footnote")}</p>}
-			onCancel={handleDismiss}
-			onConfirm={handleMigrate}
-			open={open}
-			running={migrating}
-			title={t(`git.lfs-migration.alert.${migrating ? "migrating" : "title"}`)}
+			note={<p>{t("git.lfs-migration.alert.footnote")}</p>}
+			onSettled={() => onSettled(mergeData.current)}
+			prepare={prepare}
+			runningTitle={t("git.lfs-migration.alert.migrating")}
+			title={t("git.lfs-migration.alert.title")}
 		/>
 	);
 };

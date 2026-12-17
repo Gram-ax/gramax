@@ -1,12 +1,10 @@
-import { getSchema } from "@ext/markdown/core/edit/logic/Prosemirror";
-import editTreeToRenderTree from "@ext/markdown/core/Parser/EditTreeToRenderTree";
 import { Editor } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Text from "@tiptap/extension-text";
 import Heading from "./heading";
 
 describe("Heading IDs", () => {
-	test("assigns unique IDs to identical headings when the editor opens", () => {
+	test("keeps the ids the parser gave identical headings when the editor opens", () => {
 		const element = document.createElement("div");
 		document.body.append(element);
 		const content = {
@@ -14,17 +12,16 @@ describe("Heading IDs", () => {
 			content: [
 				{
 					type: "heading",
-					attrs: { level: 2, id: null, isCustomId: false },
+					attrs: { level: 2, id: "section", isCustomId: false },
 					content: [{ type: "text", text: "Section" }],
 				},
 				{
 					type: "heading",
-					attrs: { level: 2, id: null, isCustomId: false },
+					attrs: { level: 2, id: "section-1", isCustomId: false },
 					content: [{ type: "text", text: "Section" }],
 				},
 			],
 		};
-		editTreeToRenderTree(content, getSchema());
 		const onUpdate = jest.fn();
 		const editor = new Editor({
 			element,

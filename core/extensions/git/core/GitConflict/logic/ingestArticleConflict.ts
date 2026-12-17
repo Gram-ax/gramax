@@ -9,6 +9,7 @@ import mergeArticle from "@ext/git/core/GitConflict/logic/mergeArticle";
 import type { KnowsProperty, PropertyDispute } from "@ext/git/core/GitConflict/logic/mergeProperties";
 import readConflictSides, { readFrozenSide } from "@ext/git/core/GitConflict/logic/readConflictSides";
 import type { ArticleConflictRecord } from "@ext/git/core/GitConflict/model/ArticleConflict";
+import { countUnresolvedGitConflicts } from "@ext/markdown/elements/gitConflict/edit/logic/containsGitConflict";
 import { isStashOrientation } from "@ext/markdown/elements/gitConflict/logic/gitConflict";
 import type { JSONContent } from "@tiptap/core";
 import type { Schema } from "prosemirror-model";
@@ -50,9 +51,10 @@ const ingestArticleConflict = async (
 	if (!mineProps) return null;
 
 	const merged = await mergeArticle(sides, mine, mineProps, parse, schema, knowsProperty);
+	const doc = buildConflictDocument(merged, labelsOf(workingCopy), schema);
 	return {
-		conflicts: merged.conflicts.length,
-		doc: buildConflictDocument(merged, labelsOf(workingCopy), schema),
+		conflicts: countUnresolvedGitConflicts(doc),
+		doc,
 		mineFrom: merged.mineFrom,
 		minePropsFrom: mineProps.source,
 		properties: merged.properties,

@@ -20,7 +20,7 @@ describe("a comparison side deleted in an article conflict", () => {
 	};
 
 	test("loads an empty comparison side when the incoming side deleted the article", async () => {
-		await expect(setup()()).resolves.toEqual({ content: "", editTree: { type: "doc", content: [] } });
+		await expect(setup()()).resolves.toEqual({ content: "", tree: { type: "doc", content: [] } });
 	});
 
 	test("does not hide a missing file in other conflicts", async () => {
@@ -34,5 +34,29 @@ describe("a comparison side deleted in an article conflict", () => {
 
 	test("keeps resource failures visible", async () => {
 		await expect(setup()(true)).rejects.toBe(missing);
+	});
+});
+
+describe("a commit side of a comparison", () => {
+	test("is read from the scoped catalog at the path of the catalog it is asked for", async () => {
+		const scoped = { getItemRefPath: (path: Path) => path, findItemByItemPath: () => null, customProviders: {} };
+		const getScopedCatalog = jest.fn().mockResolvedValue(scoped);
+		const repo = {
+			events: { on: jest.fn() },
+			gvc: { showFileContent: jest.fn().mockResolvedValue("text") },
+			scopedCatalogs: { getScopedCatalog },
+		};
+		const loader = new DiffItemContent(
+			{ repo, basePath: new Path("before-rename") } as never,
+			{
+				fp: { getItemRef: (path: Path) => ({ path }) },
+			} as never,
+		);
+
+		await loader.getContent({ commit: "head" }, new Path("a.md"), null, false, {
+			basePath: new Path("after-rename"),
+		} as never);
+
+		expect(getScopedCatalog.mock.calls[0][0].value).toBe("after-rename");
 	});
 });

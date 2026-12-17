@@ -1,7 +1,5 @@
 import type { GetNameAfterMoveResult } from "@app/commands/article/getNameAfterMove";
 import { useDismissableToast } from "@components/Atoms/DismissableToast";
-import Icon from "@components/Atoms/Icon";
-import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import { useRouter } from "@core/Api/useRouter";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
@@ -13,10 +11,11 @@ import t from "@ext/localization/locale/translate";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import { useToolsEnabled } from "@ext/workspaceTools/components"; // workspace-tools seam
-import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@ui-kit/Dropdown";
+import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { Loader } from "@ui-kit/Loader";
 import { DisabledReason } from "@ui-kit/Tooltip";
-import { type ComponentProps, useRef } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { type CatalogTemplateBlock, catalogTemplateBlock } from "./catalogTemplateBlock";
 import SelectTargetWorkspaceAndCatalog, { type SelectCatalogResult } from "./SelectWorkspaceAndCatalog";
 
@@ -29,7 +28,7 @@ const ArticleMoveUnavailable = ({ reason }: { reason: string }) => {
 	return (
 		<DisabledReason reason={reason}>
 			<DropdownMenuItem>
-				<Icon code="arrow-right" />
+				<Icon icon="arrow-right" />
 				{t("article.move.to-workspace")}
 			</DropdownMenuItem>
 		</DisabledReason>
@@ -54,6 +53,7 @@ const ArticleMoveAction = ({ articlePath, itemLink }: ArticleMoveActionProps) =>
 	const targetWorkspaceRef = useRef<WorkspacePath | null>(null);
 	const targetCatalogRef = useRef<string | null>(null);
 	const createNewCatalogRef = useRef<boolean>(false);
+	const [isSubOpen, setIsSubOpen] = useState(false);
 
 	const { show, dismiss } = useDismissableToast({
 		title: t("article.move.progress"),
@@ -161,21 +161,18 @@ const ArticleMoveAction = ({ articlePath, itemLink }: ArticleMoveActionProps) =>
 	}
 
 	return (
-		<>
-			<DropdownMenuSub>
-				<DropdownMenuSubTrigger disabled={isLoading} onClick={(ev) => ev.stopPropagation()}>
-					{isLoading ? <SpinnerLoader height={16} width={16} /> : <Icon code="arrow-right" />}
-					{t("article.move.to-workspace")}
-				</DropdownMenuSubTrigger>
-				<DropdownMenuSubContent>
-					<SelectTargetWorkspaceAndCatalog
-						excludeCurrent={false}
-						onlyCurrent={true}
-						onSelect={startMoveArticle}
-					/>
-				</DropdownMenuSubContent>
-			</DropdownMenuSub>
-		</>
+		<DropdownMenuSub onOpenChange={setIsSubOpen}>
+			<DropdownMenuSubTrigger disabled={isLoading} onClick={(ev) => ev.stopPropagation()}>
+				{isLoading ? <Loader className="p-0" size="sm" /> : <Icon icon="arrow-right" />}
+				{t("article.move.to-workspace")}
+			</DropdownMenuSubTrigger>
+			<SelectTargetWorkspaceAndCatalog
+				excludeCurrent={false}
+				onlyCurrent={true}
+				onSelect={startMoveArticle}
+				open={isSubOpen}
+			/>
+		</DropdownMenuSub>
 	);
 };
 

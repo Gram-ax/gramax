@@ -6,6 +6,7 @@ import TooltipBase from "@ext/markdown/elementsUtils/prosemirrorPlugins/TooltipB
 
 export class FragmentLinkHoverTooltip extends TooltipBase {
 	fragmentId: string;
+	scope?: string;
 	isMounted = false;
 	element: HTMLElement;
 	onDestroy: () => void;
@@ -30,12 +31,14 @@ export class FragmentLinkHoverTooltip extends TooltipBase {
 		);
 	}
 
-	setFragmentId(id: string, apiUrlCreator: ApiUrlCreator) {
+	setFragmentId(id: string, apiUrlCreator: ApiUrlCreator, scope?: string) {
 		this.fragmentId = id;
+		this.scope = scope;
 		this.updateProps({
-			url: apiUrlCreator.getFragmentRenderData(id),
+			url: apiUrlCreator.getFragmentRenderData(id, scope),
 			resourceItemId: id,
 			resourceProviderType: "fragment",
+			resourceScope: scope,
 		});
 	}
 

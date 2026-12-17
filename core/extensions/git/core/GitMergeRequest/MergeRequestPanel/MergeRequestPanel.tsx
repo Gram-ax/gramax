@@ -1,10 +1,14 @@
 import { useApi } from "@core-ui/hooks/useApi";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import useIsOffline from "@ext/errorHandlers/hooks/useIsOffline";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
+import getCommitOidFromPathname from "@ext/git/actions/Revisions/logic/utils/getCommitOidFromPathname";
 import MergeRequestTab from "@ext/git/core/GitMergeRequest/components/MergeRequestTab";
 import { MERGE_REQUEST_PANEL_ID } from "@ext/git/core/GitMergeRequest/constants";
+import { cancelScheduleFirst } from "@ext/git/core/GitMergeRequest/logic/schedule/scheduleActions";
+import { useScheduleClient } from "@ext/git/core/GitMergeRequest/logic/schedule/scheduleClient";
 import { useMergeRequestStore } from "@ext/git/core/GitMergeRequest/logic/store/MergeRequestStore";
 import t from "@ext/localization/locale/translate";
 import {
@@ -26,9 +30,11 @@ export const MergeRequestPanel = () => {
 		mergeRequest: state.mergeRequest,
 		isDraft: state.isDraft,
 	}));
-	useMergeRequestPanelAvailability(!!mergeRequest);
+	const isCatalogRevision = useCatalogPropsStore((state) => Boolean(getCommitOidFromPathname(state.data?.name)));
+	useMergeRequestPanelAvailability(!!mergeRequest && !isCatalogRevision);
 	useRestoreArticleViewOnPanelClose();
 	const apiUrlCreator = useApiUrlCreator();
+	const scheduleClient = useScheduleClient();
 	const { call: deleteMergeRequest } = useApi({
 		url: (api) => api.deleteMergeRequest(),
 		onDone: () => BranchUpdaterService.updateBranch(apiUrlCreator, OnBranchUpdateCaller.MergeRequest),
@@ -36,7 +42,15 @@ export const MergeRequestPanel = () => {
 
 	return (
 		<FloatingPanel
-			headerActions={mergeRequest && <MergeRequestPanelMenu onDelete={() => void deleteMergeRequest()} />}
+			headerActions={
+				mergeRequest && (
+					<MergeRequestPanelMenu
+						onDelete={async () => {
+							if (await cancelScheduleFirst(scheduleClient, mergeRequest)) await deleteMergeRequest();
+						}}
+					/>
+				)
+			}
 			icon="git-pull-request-arrow"
 			id={MERGE_REQUEST_PANEL_ID}
 			interactionDisabled={isOffline}

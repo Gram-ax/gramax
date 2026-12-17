@@ -7,6 +7,7 @@ import {
 	addGitRemote,
 	articleMd,
 	callAsPortal,
+	collectCommands,
 	createSandbox,
 	docRoot,
 	PortalUser,
@@ -16,6 +17,9 @@ import {
 import type Application from "@app/types/Application";
 import type Query from "@core/Api/Query";
 import { isPortalCommandAllowed } from "@ext/agent/core/portalAccess";
+import GitError from "@ext/git/core/GitCommands/errors/GitError";
+import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
+import GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import AllPermission from "@ext/security/logic/Permission/AllPermission";
 import AllPermissionMap from "@ext/security/logic/PermissionMap/AllPermissionMap";
 import User from "@ext/security/logic/User/User";
@@ -27,8 +31,7 @@ import { join } from "path";
 // What GES grants the catalogOwner role on one catalog.
 const CATALOG_OWNER = ["ConfigureCatalog", "EditCatalog", "EditCatalogContent", "ReadCatalogContent"];
 
-// Refuses the connection at once, so every clone below fails and goes through its cleanup.
-const UNREACHABLE = "https://127.0.0.1:1";
+const REMOTE = "https://127.0.0.1:1";
 
 const storageData = (name: string) => ({
 	source: {
@@ -41,7 +44,7 @@ const storageData = (name: string) => ({
 	},
 	group: "group",
 	name,
-	url: `${UNREACHABLE}/group/${name}.git`,
+	url: `${REMOTE}/group/${name}.git`,
 });
 
 describe("catalog mutations on DocPortal", () => {
@@ -50,16 +53,15 @@ describe("catalog mutations on DocPortal", () => {
 	let commands: CommandTree;
 	let reader: PortalUser;
 	let admin: PortalUser;
+	let cloneTransport: jest.SpyInstance;
 
 	const inWorkspace = (path: string) => existsSync(join(sandbox.root, path));
 
 	const waitForClone = async (name: string) => {
 		const subject = cloneSubject(app.wm.current().path(), name);
-		for (let i = 0; i < 200; i++) {
-			if (!app.rp.findGoingClone(subject)) return;
-			await new Promise((resolve) => setTimeout(resolve, 50));
-		}
-		throw new Error(`clone of ${name} did not settle`);
+		const operation = app.rp.findGoingClone(subject);
+		if (!operation) return;
+		await new Promise<void>((resolve) => app.rp.onCloneSettled(operation, () => resolve()));
 	};
 
 	/** A clone of the catalog that is going and can be cancelled; `release` ends it. */
@@ -91,12 +93,22 @@ describe("catalog mutations on DocPortal", () => {
 		);
 		addGitRemote(join(sandbox.root, "B"), storageData("B").url);
 		({ app, commands } = await startServerApp(sandbox.root));
+		// A permanent remote failure exercises clone cleanup without the network retry delays.
+		cloneTransport = jest.spyOn(GitStorage, "clone").mockImplementation(async ({ repositoryPath }) => {
+			throw new GitError(
+				GitErrorCode.RemoteRepositoryNotFoundError,
+				null,
+				{ repositoryPath: repositoryPath.value },
+				"clone",
+			);
+		});
 		const workspacePath = app.wm.current().path();
 		reader = new PortalUser({ catalogs: { A: ["ReadCatalogContent"], B: ["ReadCatalogContent"] } });
 		admin = new PortalUser({ workspace: { [workspacePath]: ["ConfigureWorkspace"] } });
 	});
 
 	afterEach(() => {
+		cloneTransport?.mockRestore();
 		resetServerApp();
 		sandbox.dispose();
 	});
@@ -318,7 +330,7 @@ describe("catalog mutations on DocPortal", () => {
 
 	// B came from `storageData("B").url`; A was never cloned, so it has no remote at all.
 	const foreignRemotes = [
-		["another repository on the same host", `${UNREACHABLE}/evil/B.git`],
+		["another repository on the same host", `${REMOTE}/evil/B.git`],
 		["the same repository path on another host", "https://localhost:1/group/B.git"],
 		["the same repository over plain HTTP", "http://127.0.0.1:1/group/B.git"],
 	];
@@ -328,6 +340,7 @@ describe("catalog mutations on DocPortal", () => {
 		await waitForClone("B");
 
 		expect(response.status).toBe(200);
+		expect(cloneTransport).toHaveBeenCalledTimes(1);
 	});
 
 	describe("the owner of catalog B", () => {
@@ -519,6 +532,8 @@ describe("commands DocPortal refuses", () => {
 
 	beforeAll(async () => {
 		sandbox = createSandbox({
+			"A/.doc-root.yaml": docRoot("A"),
+			"A/article.md": articleMd("A article"),
 			"B/.doc-root.yaml": docRoot("B"),
 			"B/article.md": articleMd("B article"),
 		});
@@ -531,9 +546,8 @@ describe("commands DocPortal refuses", () => {
 		sandbox.dispose();
 	});
 
-	// A catalog owner of the workspace sees these on DocPortal: sync, repository repair, storage settings.
+	// A catalog owner of the workspace sees these on DocPortal: repository repair, storage settings.
 	const catalogOwnerCommands: Guarded[] = [
-		{ path: "storage/sync", query: { catalogName: "B" } },
 		{ path: "storage/startRecover", query: { catalogName: "B" } },
 		{ path: "storage/resetFileLock", query: { catalogName: "B" } },
 		{ path: "storage/init", query: { catalogName: "B" } },
@@ -629,16 +643,99 @@ describe("commands DocPortal refuses", () => {
 		expect(await reaches(envAdmin, guarded)).toBe(false);
 	});
 
+	describe("storage/sync", () => {
+		const syncB: Guarded = { path: "storage/sync", query: { catalogName: "B" } };
+		const syncA: Guarded = { path: "storage/sync", query: { catalogName: "A" } };
+
+		test("the owner of catalog B reaches storage/sync on B, but not on A", async () => {
+			const workspacePath = app.wm.current().path();
+			const ownerOfB = new PortalUser({
+				workspace: {
+					[workspacePath]: ["ReadWorkspace", "EditCatalog", "EditCatalogContent", "ReadCatalogContent"],
+				},
+				catalogs: {
+					A: ["EditCatalog", "EditCatalogContent", "ReadCatalogContent"],
+					B: CATALOG_OWNER,
+				},
+			});
+
+			expect(await reaches(ownerOfB, syncB)).toBe(true);
+			expect(await reaches(ownerOfB, syncA)).toBe(false);
+		});
+
+		test("a workspace-wide catalog owner reaches storage/sync on B", async () => {
+			const workspacePath = app.wm.current().path();
+			const workspaceCatalogOwner = new PortalUser({
+				workspace: { [workspacePath]: ["ConfigureCatalog"] },
+				catalogs: { B: ["ReadCatalogContent"] },
+			});
+
+			expect(await reaches(workspaceCatalogOwner, syncB)).toBe(true);
+		});
+
+		test("a workspace admin reaches storage/sync on B", async () => {
+			const workspacePath = app.wm.current().path();
+			const workspaceAdmin = new PortalUser({
+				workspace: { [workspacePath]: ["ConfigureWorkspace"] },
+			});
+
+			expect(await reaches(workspaceAdmin, syncB)).toBe(true);
+		});
+
+		test("an editor, a reader, and an anonymous visitor do not reach storage/sync on B", async () => {
+			const workspacePath = app.wm.current().path();
+			const editor = new PortalUser({
+				workspace: {
+					[workspacePath]: ["ReadWorkspace", "EditCatalog", "EditCatalogContent", "ReadCatalogContent"],
+				},
+				catalogs: { B: ["EditCatalog", "EditCatalogContent", "ReadCatalogContent"] },
+			});
+
+			expect(await reaches(editor, syncB)).toBe(false);
+			expect(await reaches(reader, syncB)).toBe(false);
+			expect(await reaches(new User(), syncB)).toBe(false);
+		});
+	});
+
 	// The branch panel lists the branches through reset before a reader switches the branch.
 	test("a reader reaches versionControl/branch/reset", async () => {
 		expect(await reaches(reader, { path: "versionControl/branch/reset", query: { catalogName: "B" } })).toBe(true);
 	});
 
+	test.each([
+		"subscriptions",
+		"channels",
+		"broadcast/availability",
+		"broadcast/articles",
+		"broadcast/groups",
+		"broadcast/users",
+		"broadcast/preview",
+		"broadcast/send",
+	])("notification authoring is unavailable on the portal: %s", async (path) => {
+		const command = findCommand(commands, `enterprise/notifications/${path}`);
+		expect(command).toBeDefined();
+		const owner = new PortalUser({ catalogs: { B: CATALOG_OWNER } });
+		const admin = new User(true, undefined, new AllPermission(), new AllPermissionMap(), new AllPermissionMap());
+		for (const user of [reader, owner, admin]) {
+			const response = await callAsPortal(
+				app,
+				commands,
+				command,
+				user,
+				{ catalogName: "B", path: "B/article.md" },
+				{},
+			);
+			expect(response.status).toBe(403);
+		}
+	});
+
 	// The agent commands carry no desktop-mode guard: on a portal, the portal command list decides which of them run.
 	test("the portal runs only the agent chat commands", () => {
-		const agentCommands = Object.values(commands.agent).flatMap((group) => Object.values(group));
+		const agentCommands = collectCommands(commands.agent);
 		const chatCommands = [
 			"agent/docportal/healthcheck",
+			"agent/message/queue/push",
+			"agent/message/queue/remove",
 			"agent/message/retry",
 			"agent/message/send",
 			"agent/session/cancel",
@@ -650,7 +747,6 @@ describe("commands DocPortal refuses", () => {
 			"agent/skills/list",
 		];
 
-		expect(agentCommands).toHaveLength(29);
 		expect(
 			agentCommands
 				.map((command) => command.path)

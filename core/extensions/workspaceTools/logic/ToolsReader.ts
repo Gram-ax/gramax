@@ -90,6 +90,10 @@ export default class ToolsReader {
 		return this._runtime.read(() => this._resolve(type, id), null);
 	}
 
+	resolveByPath(type: ToolsType, path: string): Promise<ResolvedArticle | null> {
+		return this._runtime.read(() => this._resolveByPath(type, path), null);
+	}
+
 	tree(type: ToolsType): Promise<ToolsTreeNode[]> {
 		return this._runtime.read(() => this._tree(type), []);
 	}
@@ -150,6 +154,39 @@ export default class ToolsReader {
 		return article ? { article, owner: published } : null;
 	}
 
+	private async _resolveByPath(type: ToolsType, path: string): Promise<ResolvedArticle | null> {
+		const repo = await this._readyRepository();
+		if (!repo) return null;
+
+		const worktree = await this._readWorktree(repo);
+		const targetPath = new Path(path);
+		if (worktree.changedPaths.length) {
+			const workingTree = await this._runtime.workingTree();
+			const repoPath = workingTree?.basePath.subDirectory(targetPath)?.value;
+			if (
+				repoPath &&
+				parseToolsFile(repoPath)?.type === type &&
+				worktree.changedPaths.includes(repoPath) &&
+				!worktree.deleted.has(repoPath)
+			) {
+				const article = workingTree.findItemByItemPath<Article>(targetPath);
+				if (article) return { article, owner: workingTree };
+			}
+		}
+
+		const published = await this._readPublishedOnce(repo);
+		const repoPath = published?.basePath.subDirectory(targetPath)?.value;
+		if (
+			!repoPath ||
+			parseToolsFile(repoPath)?.type !== type ||
+			worktree.deleted.has(repoPath) ||
+			worktree.changedPaths.includes(repoPath)
+		)
+			return null;
+		const article = published.findItemByItemPath<Article>(targetPath);
+		return article ? { article, owner: published } : null;
+	}
+
 	private async _tree(type: ToolsType): Promise<ToolsTreeNode[]> {
 		const layers = await this._layers(type);
 		return layers ? buildToolsTree(layers.base, layers.overlay) : [];
@@ -161,7 +198,14 @@ export default class ToolsReader {
 
 		const published = await this._readPublishedOnce(repo);
 		const group = published && findGroup(published, type);
-		const base = group ? await readToolsTreeSource(group, (item) => repoPathIn(published, item)) : [];
+		const sourceOf = (owner: Catalog, item: Item) => ({
+			path: repoPathIn(owner, item),
+			material:
+				type !== "skill"
+					? { kind: type, owner: owner.name, path: item.ref.path.removeExtraSymbols.value }
+					: undefined,
+		});
+		const base = group ? await readToolsTreeSource(group, (item) => sourceOf(published, item)) : [];
 
 		const worktree = await this._readWorktree(repo);
 		const workingTree = worktree.changedPaths.length ? await this._runtime.workingTree() : null;
@@ -172,7 +216,7 @@ export default class ToolsReader {
 			if (file.type !== type || !item) continue;
 			changed.push({
 				id: file.id,
-				path,
+				...sourceOf(workingTree, item),
 				title: item.getTitle(),
 				...(await readToolContent(item)),
 				isFolder: file.isFolder,

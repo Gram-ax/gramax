@@ -32,6 +32,15 @@ export type ArticleScope = {
 	 * the result is shown to every reader of that article; only direct requests check the owner catalog.
 	 */
 	resolve: (type: ScopedArticleType, id: ItemID) => Promise<ResolvedArticle | null>;
+	/** Resolves an exact material by its full path when duplicate filenames exist across subfolders of the scope. */
+	resolveByPath?: (type: ScopedArticleType, path: string) => Promise<ResolvedArticle | null>;
+};
+
+export const hasNotReadyScope = async (scopes: ArticleScopes, names: string[]): Promise<boolean> => {
+	for (const name of names) {
+		if (await scopes.get(name)?.notReady?.()) return true;
+	}
+	return false;
 };
 
 type Dependent = { article: WeakRef<Article>; scopes: Set<string> };

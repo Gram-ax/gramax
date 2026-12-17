@@ -9,12 +9,13 @@ import { isSelectableEntry } from "@ext/git/core/GitPublish/logic/isSelectableEn
 import t from "@ext/localization/locale/translate";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import { confirmSkipHotKey } from "@ui-kit/ConfirmPopover";
-import { TreeActions, TreeCheckbox, TreeIcon, TreeMeta, TreeRow, TreeTitle, TreeTrailing } from "@ui-kit/Tree";
+import { TreeActions, TreeCheckbox, TreeLabel, TreeMeta, TreeRow, TreeTrailing } from "@ui-kit/Tree";
 import { useState } from "react";
 import { PUBLISH_TREE_TITLE_OFFSET } from "../constants";
 import { DiscardConfirm } from "./DiscardConfirm";
 import { PublishCheckBadge } from "./PublishCheckBadge";
 import { PublishFileMeta } from "./PublishFileMeta";
+import { PublishRowFileCount } from "./PublishRowFileCount";
 
 export type PublishTreeRowProps = {
 	item: DiffTreeItem;
@@ -61,11 +62,19 @@ export const PublishTreeRow = ({
 				<DiffStatusIndicator color={item.accentColor ?? "transparent"} status={overview.status} />
 			)}
 			<TreeCheckbox label={item.title} />
-			<TreeIcon icon={item.icon} />
-			<TreeTitle>{item.title}</TreeTitle>
+			<TreeLabel icon={item.icon} muted={item.isService}>
+				{item.title}
+			</TreeLabel>
 			{hasConflict && <ConflictIndicator />}
 			{!isGroup && (
 				<TreeTrailing>
+					<PublishCheckBadge problems={problems} />
+					<PublishRowFileCount entry={item.entry} />
+					{overview && (
+						<TreeMeta>
+							<PublishFileMeta className={problems?.length ? "ml-1.5" : undefined} overview={overview} />
+						</TreeMeta>
+					)}
 					{/* the panel takes the buttons away while it reloads the list, which it does after any change in
 					the catalog; a confirmation already open stays, or it vanishes under the reader's pointer */}
 					{(canDiscard || isConfirmingDiscard) && (
@@ -76,24 +85,16 @@ export const PublishTreeRow = ({
 								onOpenChange={setIsConfirmingDiscard}
 							>
 								<TooltipIconButton
-									className="shrink-0 h-auto p-0"
+									className="shrink-0"
 									hotKey={confirmSkipHotKey()}
 									icon="reply"
 									onClick={(event) => event.stopPropagation()}
-									size="sm"
+									size="xs"
 									tooltip={t("git.discard.selected-file-arrow-tooltip")}
 									variant="text"
 								/>
 							</DiscardConfirm>
 						</TreeActions>
-					)}
-					{/* after the actions: they widen on hover and push only what stands left of them, so the mark and
-					the line counts stay under the pointer */}
-					<PublishCheckBadge problems={problems} />
-					{overview && (
-						<TreeMeta>
-							<PublishFileMeta className={problems?.length ? "ml-1.5" : undefined} overview={overview} />
-						</TreeMeta>
 					)}
 				</TreeTrailing>
 			)}

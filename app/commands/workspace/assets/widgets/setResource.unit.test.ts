@@ -5,7 +5,12 @@ import setResource from "./setResource";
 const id = "12345678-1234-1234-1234-123456789abc";
 test("writes images larger than the former embedded-resource limit", async () => {
 	const addResource = jest.fn().mockResolvedValue("picture.png");
-	Reflect.set(setResource, "_app", { wm: { getWorkspaceAssets: () => ({ widgets: { addResource } }) } });
+	Reflect.set(setResource, "_app", {
+		wm: {
+			getWorkspaceConfig: () => ({ config: { inner: () => ({}) } }),
+			getWorkspaceAssets: () => ({ widgets: { addResource } }),
+		},
+	});
 	const data = Buffer.alloc(2 * 1024 * 1024);
 	expect(await setResource.do({ workspacePath: "workspace", id, name: "picture.png", force: false, data })).toBe(
 		`./${id}/picture.png`,
@@ -32,11 +37,34 @@ test("answers a forced overwrite of the widget's own file with the src the docum
 	const setResourceFile = jest.fn().mockResolvedValue(undefined);
 	const addResource = jest.fn();
 	Reflect.set(setResource, "_app", {
-		wm: { getWorkspaceAssets: () => ({ widgets: { setResource: setResourceFile, addResource } }) },
+		wm: {
+			getWorkspaceConfig: () => ({
+				config: { inner: () => ({ enterpriseCloud: { url: "https://cloud.example" } }) },
+			}),
+			getWorkspaceAssets: () => ({ widgets: { setResource: setResourceFile, addResource } }),
+		},
 	});
 	const data = Buffer.from([1]);
 	const src = `./${id}/picture.png`;
 	expect(await setResource.do({ workspacePath: "workspace", id, name: src, force: true, data })).toBe(src);
 	expect(setResourceFile).toHaveBeenCalledWith(id, "picture.png", data);
 	expect(addResource).not.toHaveBeenCalled();
+});
+
+test.each([
+	{ workspacePath: "workspace", force: false },
+	{ workspacePath: "", force: true },
+])("rejects classic GES resource writes before opening workspace assets (%j)", async ({ workspacePath, force }) => {
+	const getWorkspaceAssets = jest.fn();
+	const getWorkspaceConfig = jest.fn(() => ({
+		config: { inner: () => ({ enterprise: { gesUrl: "https://ges.example" } }) },
+	}));
+	Reflect.set(setResource, "_app", {
+		wm: { getWorkspaceConfig, getWorkspaceAssets, maybeCurrent: () => ({ path: () => "workspace" }) },
+	});
+	await expect(
+		setResource.do({ workspacePath, id, name: `./${id}/picture.png`, force, data: Buffer.from([1]) }),
+	).rejects.toThrow("widget-resources-disabled");
+	expect(getWorkspaceConfig).toHaveBeenCalledWith("workspace");
+	expect(getWorkspaceAssets).not.toHaveBeenCalled();
 });

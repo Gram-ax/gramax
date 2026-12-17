@@ -1,21 +1,21 @@
+import { isTextNode, readChildren } from "@ext/markdown/core/render/logic/readContent";
 import type { FileChild } from "@ext/wordExport/types";
 import type { JSONContent } from "@tiptap/core";
 import type { IParagraphOptions } from "docx";
 import type { AddOptionsWord } from "../../../../wordExport/options/WordTypes";
 import type { WordSerializerState } from "../../../../wordExport/WordExportState";
-import type { Tag } from "../../../core/render/logic/Markdoc";
 
 export class WordListRenderer {
 	static async renderList(
 		state: WordSerializerState,
-		tag: Tag | JSONContent,
+		tag: JSONContent,
 		addOption?: IParagraphOptions,
 	): Promise<FileChild[]> {
-		const children = "children" in tag ? tag.children : tag.content;
+		const children = readChildren(tag);
 		return (
 			await Promise.all(
 				children.map(async (child) => {
-					if (!child || typeof child === "string") return;
+					if (!child || isTextNode(child)) return;
 					return await WordListRenderer._getRenderedBlock(state, child, addOption);
 				}),
 			)
@@ -26,7 +26,7 @@ export class WordListRenderer {
 
 	private static async _getRenderedBlock(
 		state: WordSerializerState,
-		child: Tag | JSONContent,
+		child: JSONContent,
 		addOption: IParagraphOptions,
 	): Promise<FileChild[]> {
 		return (await state.renderBlock(child, addOption as AddOptionsWord)).flat();

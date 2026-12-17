@@ -1,5 +1,5 @@
 // import Button from "@components/Atoms/Button/Button";
-// import Icon from "@components/Atoms/Icon";
+// import { Icon } from "@ui-kit/Icon";
 // import Input from "@components/Atoms/Input";
 // import FormStyle from "@components/Form/FormStyle";
 // import Modal from "@components/Layouts/Modal";
@@ -14,6 +14,7 @@ import type { LlmProviderName } from "@ics/gx-ai/dist/llm/llmFactory";
 
 // import { useEffect, useState } from "react";
 
+// biome-ignore lint/suspicious/noExplicitAny: pre-existing placeholder type of a commented-out integration
 type GroqLlmModel = any; // @ics/gx-ai/dist/llm/groq/groqLlm
 
 export interface AccountSettings {
@@ -75,7 +76,7 @@ export interface AccountSettings {
 // 				<FormStyle fieldDirection="row" formDirection="column">
 // 					<>
 // 						<legend>
-// 							<Icon code="bot" />
+// 							<Icon icon="bot" />
 // 							<span>{t("style-guide.set-up-connection")}</span>
 // 						</legend>
 // 						<fieldset>

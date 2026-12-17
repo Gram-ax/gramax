@@ -10,6 +10,7 @@ import { VIEWPORT_PADDING } from "../../../../ui-kit/lib/floating";
 import { ContentLanguageToolbar } from "./ContentLanguageToolbar";
 import { COLLAPSED_RIGHT_NAVIGATION_CONTENT_CLASS_NAME, RIGHT_NAVIGATION_WIDTH } from "./constants";
 import { SearchToolbar } from "./SearchToolbar";
+import { ShareComponent } from "./SharePopover/ShareComponent";
 import { ThemeButton } from "./ThemeButton";
 
 interface RightNavigationTopContentProps {
@@ -17,6 +18,7 @@ interface RightNavigationTopContentProps {
 	isGesCloudMode: boolean;
 	/** A catalog that is not there has nothing to search or switch: only the account control stays. */
 	catalogNotFound?: boolean;
+	catalogName?: string;
 }
 
 const AccountControl = ({ isEnterprise, isGesCloudMode }: RightNavigationTopContentProps) => {
@@ -29,6 +31,7 @@ export const RightNavigationTopContent = ({
 	isEnterprise,
 	isGesCloudMode,
 	catalogNotFound,
+	catalogName,
 }: RightNavigationTopContentProps) => (
 	<div
 		className="pointer-events-auto absolute z-[var(--z-index-header-navigation)]"
@@ -38,12 +41,14 @@ export const RightNavigationTopContent = ({
 		}}
 	>
 		<div
-			className="flex w-auto items-center justify-end gap-2 [@container_catalog-viewport_(min-width:_1024px)]:[html[data-left-sidebar-pinned=true]_&]:w-[var(--right-navigation-width)] [@container_catalog-viewport_(min-width:_1284px)]:[html[data-left-sidebar-pinned=false]_&]:w-[var(--right-navigation-width)]"
+			className="flex w-auto items-center justify-end gap-2 [@container_catalog-viewport_(min-width:_1024px)]:[html[data-left-sidebar-pinned=true]_&]:w-[var(--right-navigation-width)]"
 			data-testid="right-navigation-top-controls"
 			style={{ "--right-navigation-width": `${RIGHT_NAVIGATION_WIDTH}px` } as CSSProperties}
 		>
 			{!catalogNotFound && (
 				<>
+					{/* The layout outlives a catalog switch: unsent invitations of one catalog must not reach the next one. */}
+					<ShareComponent key={catalogName} />
 					<SearchToolbar />
 					<div className={COLLAPSED_RIGHT_NAVIGATION_CONTENT_CLASS_NAME}>
 						<ContentLanguageToolbar />
@@ -61,10 +66,12 @@ export const RightNavigationTop = () => {
 	const isEnterprise = useIsEnterprise();
 	const isGesCloudMode = useIsGesCloudMode();
 	const catalogNotFound = useCatalogPropsStore((state) => state.data?.notFound);
+	const catalogName = useCatalogPropsStore((state) => state.data?.name);
 
 	return (
 		<ComponentVariantProvider variant="glass">
 			<RightNavigationTopContent
+				catalogName={catalogName}
 				catalogNotFound={catalogNotFound}
 				isEnterprise={isEnterprise}
 				isGesCloudMode={isGesCloudMode}

@@ -4,16 +4,17 @@ import { getStepsById } from "@ext/markdown/elements/scenario/logic/scenarioGrap
 import type { StepAttrs } from "@ext/markdown/elements/scenario/model/types";
 import ChoiceTarget from "@ext/markdown/elements/scenario/render/component/ChoiceTarget";
 import { useScenarioContext } from "@ext/markdown/elements/scenario/render/component/ScenarioContext";
+import { ButtonBase } from "@ui-kit/Button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { TextOverflowTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { type ReactElement, useMemo } from "react";
 
 interface StepChoicesProps {
 	step: StepAttrs;
 }
 
-export const choiceRowClassName =
-	"scenario-choice flex w-full items-center gap-3 rounded-lg border border-secondary-border bg-primary-bg px-3 py-2 text-left text-primary-fg";
+/** An answer is the kit's outline button stretched to the column: its text on the left, where it leads on the right. */
+export const choiceRowClassName = "scenario-choice w-full justify-between gap-3 text-left";
 
 const StepChoices = ({ step }: StepChoicesProps): ReactElement => {
 	const { steps, display, isPrint, onChoose } = useScenarioContext();
@@ -62,27 +63,42 @@ const StepChoices = ({ step }: StepChoicesProps): ReactElement => {
 			{choices.map(({ choice, index, target }) => {
 				const content = (
 					<>
-						<span className="scenario-choice-text">{choice.text}</span>
+						{isPrint ? (
+							<span className="scenario-choice-text">{choice.text}</span>
+						) : (
+							<TextOverflowTooltip className="scenario-choice-text min-w-0">
+								{choice.text}
+							</TextOverflowTooltip>
+						)}
 						<ChoiceTarget isPrint={isPrint} targetTitle={target.title} text={choice.text} />
 					</>
 				);
 				if (isPrint) {
 					return (
-						<a className={cn(choiceRowClassName, "no-underline")} href={`#${target.id}`} key={index}>
-							{content}
-						</a>
+						// On paper a long answer wraps instead of being cut.
+						<ButtonBase
+							asChild
+							className={cn(choiceRowClassName, "h-auto no-underline")}
+							key={index}
+							size="md"
+							variant="outline"
+						>
+							<a href={`#${target.id}`}>{content}</a>
+						</ButtonBase>
 					);
 				}
 				const button = (
-					<button
-						className={cn(choiceRowClassName, "hover:bg-secondary-bg-hover")}
+					<ButtonBase
+						className={choiceRowClassName}
 						data-qa="qa-scenario-choice"
 						key={index}
 						onClick={() => onChoose?.(step.id, index)}
+						size="md"
 						type="button"
+						variant="outline"
 					>
 						{content}
-					</button>
+					</ButtonBase>
 				);
 				if (index > 8) return button;
 				return (

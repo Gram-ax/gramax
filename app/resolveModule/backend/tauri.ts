@@ -26,9 +26,10 @@ export const getTauriModules = async (): Promise<BackendDynamicModules> => {
 		pdfLoadFont: webLoadFont,
 		getImageByPath: TauriGetImageByPath,
 		mermaidExtractText,
-		getModulithSearchClient: async ({ cacheFileProvider, articleStorageFileProvider }) =>
-			await WebWorkerModulithSearchClient.create({ cacheFileProvider, articleStorageFileProvider }),
-		getResourceParseClient: async () => await WebWorkerResourceParseClient.create(),
+		getModulithSearchClient: async (fileProviders) =>
+			await WebWorkerModulithSearchClient.create({ ...fileProviders, engine: "sqlite" }),
+		getResourceParseClient: async () =>
+			await WebWorkerResourceParseClient.create(await tauriCommands.totalMemory()),
 		getPdfjs,
 		startInAppMedia,
 	};

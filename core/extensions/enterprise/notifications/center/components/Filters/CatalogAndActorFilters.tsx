@@ -1,5 +1,5 @@
 import { useFilterOptions } from "@ext/enterprise/notifications/center/hooks/useFilterOptions";
-import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/NotificationCenterStore";
+import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
 import t from "@ext/localization/locale/translate";
 import { ChecklistFilter } from "@ext/review/components/Filters/ChecklistFilter";
 import { ReviewMenuSection } from "@ext/review/components/Menu/ReviewMenu";

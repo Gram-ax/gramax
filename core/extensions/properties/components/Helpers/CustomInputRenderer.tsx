@@ -1,8 +1,8 @@
-import Input from "@components/Atoms/Input";
 import parseNumber from "@core-ui/utils/parseNumber";
 import t from "@ext/localization/locale/translate";
 import { PropertyTypes } from "@ext/properties/models";
 import { Calendar } from "@ui-kit/Calendar";
+import { Input } from "@ui-kit/Input";
 import { type ComponentType, useEffect, useState } from "react";
 
 type BaseValue = string | number | Date;
@@ -64,16 +64,26 @@ const NumericInput = (props: InputProps<number | string>) => {
 
 	return (
 		<Input
+			className="w-full"
 			inputMode="decimal"
 			onChange={(e) => onChange(e.target.value)}
 			placeholder={t("enter-number")}
 			value={rawValue}
+			variant="plain"
 		/>
 	);
 };
 
 const BaseInput = (props: InputProps<string>) => {
-	return <Input onChange={(e) => props.onChange(e.target.value)} placeholder={t("enter-text")} value={props.value} />;
+	return (
+		<Input
+			className="w-full"
+			onChange={(e) => props.onChange(e.target.value)}
+			placeholder={t("enter-text")}
+			value={props.value}
+			variant="plain"
+		/>
+	);
 };
 
 export const getInputComponent = (type: PropertyTypes): ComponentType<InputProps> => {

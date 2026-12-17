@@ -8,13 +8,14 @@ import type { Item } from "@core/FileStructue/Item/Item";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import { isChildListOnly } from "@ext/export/isChildListOnly";
 import { resolveLanguage } from "@ext/localization/core/model/Language";
+import { logError } from "@ext/loggers/opentelemetry";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
-import { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { SystemProperties } from "@ext/properties/models";
 import { Display } from "@ext/properties/models/display";
 import MarkdownElementsFilter from "@ext/wordExport/MarkdownElementsFilter";
 import type { TitleInfo } from "@ext/wordExport/options/WordTypes";
+import type { JSONContent } from "@tiptap/core";
 import type { DocumentTree } from "./DocumentTree";
 
 const buildDocumentTree = async (
@@ -38,7 +39,7 @@ const buildDocumentTree = async (
 		level: level,
 		number: number,
 		children: [],
-		content: "",
+		content: null,
 		resourceManager: undefined,
 		parserContext: null,
 		linkResourceManager: null,
@@ -50,7 +51,7 @@ const buildDocumentTree = async (
 			await parseContent(item as Article, catalog, ctx, parser, parserContextFactory);
 			const hideContent = hideChildLinks && (await isChildListOnly(item));
 			const parsedData = await (item as Article).parsedContent.read(async (p) => ({
-				content: hideContent ? withoutChildren(p.renderTree as Tag) : filter.getSupportedTree(p?.renderTree),
+				content: hideContent ? withoutChildren(p.tree) : filter.getSupportedTree(p.tree),
 				resourceManager: p?.parsedContext?.getResourceManager(),
 				linkResourceManager: p?.parsedContext?.getLinkManager(),
 				parserContext: await parserContextFactory.fromArticle(item as Article, catalog, resolveLanguage()),
@@ -62,7 +63,7 @@ const buildDocumentTree = async (
 			heading.language = parsedData.parserContext.getLanguage();
 			heading.parserContext = parsedData.parserContext;
 		} catch (error) {
-			console.error(error);
+			logError("word-export-heading-failed", error);
 		}
 	}
 
@@ -94,29 +95,34 @@ const buildDocumentTree = async (
 			}) || [],
 		);
 
-		if (!hideChildLinks) addViewTag(heading.content as Tag);
+		if (!hideChildLinks) heading.content = withViewWhenEmpty(heading.content);
 	} else heading.children = [];
 
 	return heading;
 };
 
-const withoutChildren = (tree: Tag) => new Tag(tree.name, tree.attributes, []);
+const withoutChildren = (tree: JSONContent): JSONContent => ({ ...tree, content: [] });
 
-const addViewTag = (content: Tag) => {
-	if (typeof content !== "object" || content === null) return;
-	content.children ??= [];
-	if (content.children.length) return;
-	content.children.push(
-		new Tag("View", {
-			defs: [
-				{
-					name: SystemProperties.hierarchy,
-					value: ["none"],
+const withViewWhenEmpty = (content: JSONContent): JSONContent => {
+	if (typeof content !== "object" || content === null || content.content?.length) return content;
+	return {
+		...content,
+		content: [
+			{
+				type: "View",
+				attrs: {
+					defs: [
+						{
+							name: SystemProperties.hierarchy,
+							value: ["none"],
+						},
+					],
+					display: Display.List,
 				},
-			],
-			display: Display.List,
-		}),
-	);
+				content: [],
+			},
+		],
+	};
 };
 
 export default buildDocumentTree;

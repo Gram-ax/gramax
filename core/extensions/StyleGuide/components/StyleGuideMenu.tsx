@@ -14,7 +14,7 @@
 // import StyleGuideAccountSettings, { AccountSettings } from "./StyleGuideAccountSettings";
 // import StyleGuideCheckSettings, { CheckSettings } from "./StyleGuideCheckSettings";
 // import { DropdownMenu, DropdownMenuItem, DropdownMenuContent, DropdownMenuTrigger } from "@ui-kit/Dropdown";
-// import Icon from "@components/Atoms/Icon";
+// import { Icon } from "@ui-kit/Icon";
 
 // const getErrorTooltipText = (accountSettings: AccountSettings, checkSettings: CheckSettings) => {
 // 	if (!accountSettings && !checkSettings) return "Настройте подключение и правила";
@@ -67,7 +67,7 @@
 // 				</DropdownMenuTrigger>
 // 				<DropdownMenuContent align="start">
 // 					<DropdownMenuItem>
-// 						<Icon code="file-check-2" />
+// 						<Icon icon="file-check-2" />
 // 						{t("style-guide.check-article")}
 // 					</DropdownMenuItem>
 // 				</DropdownMenuContent>

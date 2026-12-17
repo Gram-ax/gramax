@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import useWatch from "@core-ui/hooks/useWatch";
 import t from "@ext/localization/locale/translate";
 import {
@@ -18,6 +17,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { memo, useCallback, useMemo, useState } from "react";
 
@@ -107,7 +107,7 @@ const PropertyArticle = memo((props: PropertyArticleProps) => {
 										className="mr-0.5 size-7 shrink-0 justify-center p-0"
 										onSelect={() => onEdit(property.id)}
 									>
-										<Icon code="pen" />
+										<Icon icon="pen" />
 									</DropdownMenuItem>
 								</TooltipTrigger>
 								<TooltipContent>{t("edit2")}</TooltipContent>
@@ -120,7 +120,7 @@ const PropertyArticle = memo((props: PropertyArticleProps) => {
 					{!hideClear && (property?.values?.length > 0 || InputComponent) && <DropdownMenuSeparator />}
 					{canDelete && !hideClear && (
 						<DropdownMenuItem onSelect={deleteProperty}>
-							<Icon code="eraser" />
+							<Icon icon="eraser" />
 							{t("clear")}
 						</DropdownMenuItem>
 					)}

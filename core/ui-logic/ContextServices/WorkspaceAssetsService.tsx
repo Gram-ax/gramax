@@ -13,6 +13,7 @@ import { useWatchClient } from "@core-ui/hooks/useWatch";
 import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import useTrigger from "@core-ui/triggers/useTrigger";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import Theme from "@ext/Theme/Theme";
 import { useTheme } from "@ext/Theme/useTheme";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
@@ -20,7 +21,7 @@ import { clearAllPlugins, loadPlugins, makePluginReady } from "@plugins/store";
 import { toast } from "@ui-kit/Toast";
 import { createContext, type ReactElement, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-interface WorkspaceAssetsInterface {
+export interface WorkspaceAssetsInterface {
 	updateStyle: (newStyles: string) => void;
 	refreshStyle: () => void;
 	refreshPlugin: CallApi<GetPluginsResponse>;
@@ -210,7 +211,7 @@ class WorkspaceAssetsService implements ContextService {
 					await loadPlugins(plugins);
 				}
 			},
-			onError: (error) => console.error("[WorkspaceAssetsService] Error loading plugins:", error),
+			onError: (error) => logError("workspace-plugins-load-failed", error),
 			onFinally: () => makePluginReady(),
 		});
 

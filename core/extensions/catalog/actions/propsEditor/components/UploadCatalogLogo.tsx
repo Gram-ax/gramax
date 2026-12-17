@@ -7,7 +7,7 @@ import type {
 	IconPickerColor,
 	OnChangeCallback,
 } from "@ext/markdown/elements/icon/edit/components/IconPicker/IconPicker";
-import { IconPicker } from "@ext/markdown/elements/icon/edit/components/IconPicker/IconPicker";
+import { LazyIconPicker } from "@ext/markdown/elements/icon/edit/components/IconPicker/LazyIconPicker";
 import { useRandomIconPickerValue } from "@ext/markdown/elements/icon/edit/logic/hooks/useRandomIconPickerValue";
 import IconComponent from "@ext/markdown/elements/icon/render/components/Icon";
 import { InlineTriggerButton } from "@ui-kit/Button";
@@ -55,7 +55,7 @@ const TriggerButtonLogo = ({ state }: { state: LogoState }) => {
 	if (state.type === "file") return <img className="shrink-0 h-4 w-4 object-contain" src={state.preview} />;
 };
 
-const LogoPickerField = ({ state, onChange }: LogoPickerFieldProps) => {
+export const LogoPickerField = ({ state, onChange }: LogoPickerFieldProps) => {
 	const randomLogo = useRandomIconPickerValue(onChange);
 	const hasValue = Boolean(state);
 	const label = useMemo(() => {
@@ -92,13 +92,13 @@ const LogoPickerField = ({ state, onChange }: LogoPickerFieldProps) => {
 							</span>
 						</TooltipTrigger>
 					</Tooltip>
-					<span className="text-muted pl-2 shrink-0 aspect-square inline-flex items-center justify-center">
+					<span className="text-muted pl-[5px] shrink-0 inline-flex items-center justify-center">
 						<Icon icon="chevron-down" />
 					</span>
 				</div>
 			</PopoverTriggerButton>
 			<PopoverContent className="p-0 w-auto rounded-xl">
-				<IconPicker
+				<LazyIconPicker
 					className="max-h-[min(24rem,var(--radix-popover-content-available-height))]"
 					color={iconColor}
 					disableCatalogIcons
@@ -111,7 +111,7 @@ const LogoPickerField = ({ state, onChange }: LogoPickerFieldProps) => {
 	);
 };
 
-const UploadCatalogLogo = ({ formProps, form }: UploadCatalogLogoProps) => {
+export const useCatalogLogoFields = (form: UseFormReturn<FormData>) => {
 	const darkLogo = form.watch("logo.dark");
 	const [useDark, setUseDark] = useState(!!darkLogo);
 	const onError = useCallback(
@@ -172,6 +172,12 @@ const UploadCatalogLogo = ({ formProps, form }: UploadCatalogLogoProps) => {
 
 	const handleLightChange = makeChangeHandler("logo.light");
 	const handleDarkChange = makeChangeHandler("logo.dark");
+
+	return { useDark, setUseDark, handleLightChange, handleDarkChange };
+};
+
+const UploadCatalogLogo = ({ formProps, form }: UploadCatalogLogoProps) => {
+	const { useDark, setUseDark, handleLightChange, handleDarkChange } = useCatalogLogoFields(form);
 
 	return (
 		<>

@@ -9,18 +9,19 @@ jest.mock("@ext/enterprise/components/admin/contexts/SettingsContext", () => ({
 }));
 
 describe("useGroupPickerDialogContent", () => {
-	it("does not offer archived groups", () => {
-		const aggregate = makeAggregate({ groups: [makeGroup("team"), makeGroup("old", { isArchived: true })] });
-		const setRowsMap = jest.fn();
-		const setSelection = jest.fn();
-
+	it("offers active groups from the group configuration even if they have no members", () => {
+		const aggregate = makeAggregate({
+			groups: [makeGroup("team"), makeGroup("old", { isArchived: true }), makeGroup("referenced-only")],
+			groupToUsers: [
+				["team", []],
+				["old", []],
+			],
+		});
 		const { result } = renderHook(() =>
 			useGroupPickerDialogContent({
 				aggregate,
 				preselected: new Set(),
-				rowsMap: new Map(),
-				setRowsMap,
-				setSelection,
+				setRowsMap: jest.fn(),
 			}),
 		);
 

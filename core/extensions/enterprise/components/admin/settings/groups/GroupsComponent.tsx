@@ -8,7 +8,6 @@ import { GroupCard } from "@ext/enterprise/components/admin/settings/groups/Grou
 import { useGroupsViewModel } from "@ext/enterprise/components/admin/settings/groups/hooks/useGroupsViewModel";
 import { TypeFilterDropdown } from "@ext/enterprise/components/admin/settings/users/components/TypeFilterDropdown";
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
-import { Spinner } from "@ext/enterprise/components/admin/ui-kit/Spinner";
 import { TabErrorBlock } from "@ext/enterprise/components/admin/ui-kit/TabErrorBlock";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import {
@@ -20,17 +19,13 @@ import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip
 import { Page } from "@ext/enterprise/types/Page";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
 import t from "@ext/localization/locale/translate";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 
 const GroupsComponent = () => {
 	const { aggregate, applyChanges, card, data, form } = useGroupsViewModel();
 
 	useAdminHeader({
-		title: (
-			<>
-				{getAdminPageTitle(Page.GROUPS)}
-				{form.isLoading && <Spinner className="self-center" size="small" />}
-			</>
-		),
+		title: getAdminPageTitle(Page.GROUPS),
 		titleClassName: "items-baseline",
 	});
 
@@ -46,10 +41,29 @@ const GroupsComponent = () => {
 				columns={data.columns}
 				data={data.rows}
 				getRowId={data.getId}
-				isLoading={data.isLoading}
+				isLoading={form.isLoading || data.isLoading}
 				onRowClick={card.single.openWith}
 				onRowSelectionChange={data.setSelection}
 				onSearchChange={data.filter.query.set}
+				renderEmptyState={(searchQuery) => (
+					<SettingsEmptyState
+						action={
+							searchQuery
+								? undefined
+								: {
+										label: t("settings-empty.groups.action"),
+										onClick: () => card.single.openWith(null),
+									}
+						}
+						description={
+							searchQuery
+								? t("settings-empty.search-by-name", { query: searchQuery })
+								: t("settings-empty.groups.description")
+						}
+						icon={searchQuery ? "search-x" : "users"}
+						title={t(searchQuery ? "settings-empty.search.title" : "settings-empty.groups.title")}
+					/>
+				)}
 				rowSelection={data.selection}
 				searchPlaceholder={t("enterprise.admin.groups.find")}
 				toolbarActions={

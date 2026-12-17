@@ -9,8 +9,6 @@ import ForbiddenPage from "@ext/enterprise/components/admin/pages/ForbiddenPage"
 import { TabInitialLoader } from "@ext/enterprise/components/admin/ui-kit/TabInitialLoader";
 import type EnterpriseService from "@ext/enterprise/EnterpriseService";
 import type { AdminLink } from "@ext/enterprise/utils/adminLink";
-import t from "@ext/localization/locale/translate";
-import { DialogContent, DialogDescription, DialogHeader } from "@ui-kit/Dialog";
 
 interface AdminModalContentProps {
 	token: string;
@@ -18,10 +16,12 @@ interface AdminModalContentProps {
 	onRequestClose: () => void;
 	guardedCloseRef: React.MutableRefObject<(() => void) | null>;
 	link?: AdminLink;
+	open: boolean;
+	onDialogOpenChange: (next: boolean) => void;
 }
 
 export const AdminModalContent = (props: AdminModalContentProps) => {
-	const { enterpriseService, token, onRequestClose, guardedCloseRef, link } = props;
+	const { enterpriseService, token, onRequestClose, guardedCloseRef, link, open, onDialogOpenChange } = props;
 	const { loading, forbidden } = useAdminGate({
 		token,
 		enterpriseService,
@@ -32,28 +32,21 @@ export const AdminModalContent = (props: AdminModalContentProps) => {
 	if (forbidden) return <ForbiddenPage />;
 
 	return (
-		<DialogContent
-			// focus-visible:outline-none removes whole dialog outline when focused
-			// Dialog can focus on invalid focusable element or some other cases i dont understand
-			className="focus-visible:outline-none font-sans font-normal"
-			overlayType="dimmed"
-			showCloseButton={false}
-			size="FS"
-		>
-			<DialogHeader className="sr-only absolute !p-0">
-				<DialogDescription>{t("enterprise.admin.settings-title")}</DialogDescription>
-			</DialogHeader>
-			<AdminNavigationProvider>
-				<GuardProvider>
-					<ConfigStorageStatusProvider enterpriseService={enterpriseService} token={token}>
-						<SettingsProvider enterpriseService={enterpriseService} token={token}>
-							<ModalCloseGuard guardedCloseRef={guardedCloseRef} onRequestClose={onRequestClose}>
-								<MainContent link={link} />
-							</ModalCloseGuard>
-						</SettingsProvider>
-					</ConfigStorageStatusProvider>
-				</GuardProvider>
-			</AdminNavigationProvider>
-		</DialogContent>
+		<AdminNavigationProvider>
+			<GuardProvider>
+				<ConfigStorageStatusProvider enterpriseService={enterpriseService} token={token}>
+					<SettingsProvider enterpriseService={enterpriseService} token={token}>
+						<ModalCloseGuard guardedCloseRef={guardedCloseRef} onRequestClose={onRequestClose}>
+							<MainContent
+								link={link}
+								onClose={onRequestClose}
+								onDialogOpenChange={onDialogOpenChange}
+								open={open}
+							/>
+						</ModalCloseGuard>
+					</SettingsProvider>
+				</ConfigStorageStatusProvider>
+			</GuardProvider>
+		</AdminNavigationProvider>
 	);
 };

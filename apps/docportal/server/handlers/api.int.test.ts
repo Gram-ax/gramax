@@ -4,7 +4,14 @@
 
 import type { CommandTree } from "@app/commands";
 import { isDocportal } from "@app/resolveModule/env";
-import { articleMd, createSandbox, docRoot, resetServerApp, startServerApp } from "@app/test/serverAccess";
+import {
+	articleMd,
+	collectCommands,
+	createSandbox,
+	docRoot,
+	resetServerApp,
+	startServerApp,
+} from "@app/test/serverAccess";
 import type Application from "@app/types/Application";
 import type { Command } from "@app/types/Command";
 import { existsSync } from "fs";
@@ -128,26 +135,22 @@ describe("DocPortal api, the agent commands", () => {
 	// What the agent chat of the portal asks for; the other agent commands belong to the desktop app.
 	const chatCommands = [
 		"agent/docportal/healthcheck",
-		"agent/message/send",
+		"agent/message/queue/push",
+		"agent/message/queue/remove",
 		"agent/message/retry",
-		"agent/session/create",
-		"agent/session/state",
+		"agent/message/send",
 		"agent/session/cancel",
+		"agent/session/create",
 		"agent/session/delete",
 		"agent/session/draft",
 		"agent/session/saveDraft",
+		"agent/session/state",
 		"agent/skills/list",
 	];
 
 	let sandbox: ReturnType<typeof createSandbox>;
 	let app: Application;
 	let commands: CommandTree;
-
-	const agentCommands = () =>
-		Object.values(commands.agent).flatMap((group) => Object.values(group)) as unknown as Command<
-			unknown,
-			unknown
-		>[];
 
 	/** Whether a request for the command gets as far as running it. */
 	const reaches = async (command: Command<unknown, unknown>) => {
@@ -164,7 +167,7 @@ describe("DocPortal api, the agent commands", () => {
 
 	const reached = async () => {
 		const paths: string[] = [];
-		for (const command of agentCommands()) if (await reaches(command)) paths.push(command.path);
+		for (const command of collectCommands(commands.agent)) if (await reaches(command)) paths.push(command.path);
 		return paths;
 	};
 
@@ -175,6 +178,7 @@ describe("DocPortal api, the agent commands", () => {
 
 	afterEach(() => {
 		jest.mocked(isDocportal).mockReset();
+		delete process.env.AGENT_ALLOW_ANONYMOUS;
 	});
 
 	afterAll(() => {
@@ -182,18 +186,19 @@ describe("DocPortal api, the agent commands", () => {
 		sandbox.dispose();
 	});
 
-	test("are all there to look at", () => {
-		expect(agentCommands()).toHaveLength(29);
-		expect(agentCommands().map((command) => command.path)).toEqual(expect.arrayContaining(chatCommands));
+	test("blocks anonymous chat commands except healthcheck by default", async () => {
+		jest.mocked(isDocportal).mockReturnValue(true);
+
+		expect(await reached()).toEqual(["agent/docportal/healthcheck"]);
 	});
 
 	test.each([
 		["the DocPortal app", true],
 		["the next portal", false],
-	])("%s runs the chat commands and no other", async (_portal, docportal) => {
+	])("%s runs the chat commands and no other when anonymous access is enabled", async (_portal, docportal) => {
+		process.env.AGENT_ALLOW_ANONYMOUS = "true";
 		jest.mocked(isDocportal).mockReturnValue(docportal);
 
-		expect(await reached()).toEqual(expect.arrayContaining(chatCommands));
-		expect(await reached()).toHaveLength(chatCommands.length);
+		expect((await reached()).sort()).toEqual(chatCommands);
 	});
 });

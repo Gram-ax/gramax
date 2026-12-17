@@ -491,6 +491,42 @@ describe("onDragCancel", () => {
 		expect(store().dragTarget).toBeNull();
 		expect(store().expanded.has("folder")).toBe(false);
 	});
+
+	describe("the click of the release", () => {
+		const clicks = jest.fn();
+		beforeEach(() => {
+			clicks.mockClear();
+			document.body.addEventListener("click", clicks);
+		});
+		afterEach(() => document.body.removeEventListener("click", clicks));
+
+		const cancel = () => {
+			const result = render();
+			act(() => result.current.onDragStart({ active: { id: "leaf" } } as unknown as DragStartEvent));
+			act(() => result.current.onDragCancel());
+		};
+		const dispatch = (type: string) => document.body.dispatchEvent(new Event(type, { bubbles: true }));
+
+		test("is swallowed, and the next press's click goes through", () => {
+			cancel();
+			dispatch("pointerup");
+			dispatch("click");
+			act(() => jest.runOnlyPendingTimers());
+			expect(clicks).not.toHaveBeenCalled();
+
+			dispatch("pointerdown");
+			dispatch("pointerup");
+			dispatch("click");
+			expect(clicks).toHaveBeenCalledTimes(1);
+		});
+
+		test("a key's click goes through when no release came", () => {
+			cancel();
+			dispatch("keydown");
+			dispatch("click");
+			expect(clicks).toHaveBeenCalledTimes(1);
+		});
+	});
 });
 
 describe("dragging a multi-row selection", () => {

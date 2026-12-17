@@ -1,26 +1,16 @@
-import Icon from "@components/Atoms/Icon";
-import styled from "@emotion/styled";
+import { cn } from "@core-ui/utils/cn";
+import { Icon, type IconProps } from "@ui-kit/Icon";
 
-export const ErrorIcon = styled(Icon)`
-	vertical-align: unset !important;
-	display: unset !important;
+export const ErrorIcon = ({ className, ...props }: IconProps) => (
+	<Icon
+		className={cn("align-[unset]! [display:unset]! fill-status-error [&_line]:text-white", className)}
+		{...props}
+	/>
+);
 
-	svg {
-		fill: hsl(var(--status-error));
-		line {
-			color: white;
-		}
-	}
-`;
-
-export const SuccessIcon = styled(Icon)`
-	vertical-align: unset !important;
-	display: unset !important;
-
-	svg {
-		fill: hsl(var(--status-success));
-		path {
-			color: white;
-		}
-	}
-`;
+export const SuccessIcon = ({ className, ...props }: IconProps) => (
+	<Icon
+		className={cn("align-[unset]! [display:unset]! fill-status-success [&_path]:text-white", className)}
+		{...props}
+	/>
+);

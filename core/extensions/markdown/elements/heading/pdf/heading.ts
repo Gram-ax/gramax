@@ -1,14 +1,14 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { BASE_CONFIG } from "@ext/pdfExport/config";
 import type { pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
 import { extractContent } from "@ext/pdfExport/utils/extractTextForCases";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
+import type { JSONContent } from "@tiptap/core";
 import type { ContentText } from "pdfmake/interfaces";
 
-export async function headingHandler(node: Tag, context: pdfRenderContext): Promise<ContentText> {
-	const level = node.attributes?.level;
+export async function headingHandler(node: JSONContent, context: pdfRenderContext): Promise<ContentText> {
+	const level = node.attrs?.level;
 
-	const bookmarkName = generateBookmarkName(context.order, context.articleName, node.attributes.id);
+	const bookmarkName = generateBookmarkName(context.order, context.articleName, node.attrs.id);
 	const uniqueId = getUniqueId(bookmarkName, context.headingMap);
 
 	if (level < 1 || level > 4) {

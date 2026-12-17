@@ -10,11 +10,15 @@ import {
 } from "@ext/markdown/elements/question/render/logic/useRestoreConditionFocus";
 import type { QuestionType } from "@ext/markdown/elements/question/types";
 import { QuizArticleBottom } from "@ext/quiz/components/QuizArticleBottom";
+import { QuizAttemptCard } from "@ext/quiz/components/QuizAttemptCard";
+import { QuizAttemptPlaceholder } from "@ext/quiz/components/QuizAttemptPlaceholder";
 import { QuizConditionAnnouncer } from "@ext/quiz/components/QuizConditionAnnouncer";
+import { useIsQuizEnabled } from "@ext/quiz/hooks/useIsQuizEnabled";
+import { useQuizQuestionsLocked } from "@ext/quiz/hooks/useQuizQuestionsLocked";
 import { useRequiredForViewer } from "@ext/quiz/hooks/useRequiredForViewer";
 import { Children, type ComponentType, isValidElement, memo, type ReactNode } from "react";
 import { shallow } from "zustand/shallow";
-import { type FocusState, inDocumentOrder } from "../logic/QuestionsStore";
+import { type FocusState, questionPosition } from "../logic/QuestionsStore";
 import { useQuestionVisible } from "../logic/useQuestionVisibility";
 import { MatrixQuestionInput } from "./MatrixQuestionInput";
 import { RankingQuestionInput } from "./RankingQuestionInput";
@@ -76,7 +80,7 @@ const QUESTION_INPUTS: Partial<Record<QuestionType, ComponentType<{ questionId: 
 const withoutAnswers = (children: ReactNode) =>
 	Children.toArray(children).filter((child) => !(isValidElement(child) && child.type === Answer));
 
-export const Question = ({ children, id, required, type }: BaseQuestionProps) => {
+const QuestionContent = ({ children, id, required, type }: BaseQuestionProps) => {
 	const { isDocportal } = usePlatform();
 	const visible = useQuestionVisible(id);
 	const restoreFocus = useRestoreConditionFocus();
@@ -84,11 +88,10 @@ export const Question = ({ children, id, required, type }: BaseQuestionProps) =>
 	const QuestionInput = QUESTION_INPUTS[type];
 	const requiredForViewer = useRequiredForViewer(required, type);
 
-	const { isFocused, focusState, isLast } = useQuestionsStore(
+	const { isFocused, focusState } = useQuestionsStore(
 		(store) => ({
 			isFocused: store.focusState?.questionId === id,
 			focusState: store.focusState?.state,
-			isLast: inDocumentOrder(store.questions).at(-1)?.id === id,
 		}),
 		shallow,
 	);
@@ -113,6 +116,26 @@ export const Question = ({ children, id, required, type }: BaseQuestionProps) =>
 					</BaseQuestion>
 				</div>
 			</ConditionalReveal>
+		</>
+	);
+};
+
+const ReaderQuestion = (props: BaseQuestionProps) => {
+	const locked = useQuizQuestionsLocked();
+	const number = useQuestionsStore((store) => questionPosition(store.questions, props.id).index + 1);
+	return locked ? <QuizAttemptPlaceholder number={number} questionId={props.id} /> : <QuestionContent {...props} />;
+};
+
+export const Question = (props: BaseQuestionProps) => {
+	const enabled = useIsQuizEnabled();
+	const { isFirst, isLast } = useQuestionsStore((store) => {
+		const { index, count } = questionPosition(store.questions, props.id);
+		return { isFirst: index === 0, isLast: index >= 0 && index === count - 1 };
+	}, shallow);
+	return (
+		<>
+			{enabled && isFirst && <QuizAttemptCard />}
+			{enabled ? <ReaderQuestion {...props} /> : <QuestionContent {...props} />}
 			{isLast && (
 				<>
 					<QuizConditionAnnouncer />

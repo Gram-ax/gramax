@@ -2,7 +2,7 @@ import { cn } from "@core-ui/utils/cn";
 import { Description } from "@ui-kit/Description";
 import type { ReactNode } from "react";
 
-export const sectionTitleClass = "text-lg font-medium";
+export const sectionTitleClass = "text-sm font-semibold";
 
 interface SettingsSectionProps {
 	title?: ReactNode;
@@ -13,6 +13,9 @@ interface SettingsSectionProps {
 	className?: string;
 	contentClassName?: string;
 	titleClassName?: string;
+	headerClassName?: string;
+	/** Lets settings search find this section and scroll to it. */
+	settingId?: string;
 }
 
 export const SettingsSection = ({
@@ -24,13 +27,15 @@ export const SettingsSection = ({
 	className,
 	contentClassName,
 	titleClassName,
+	headerClassName,
+	settingId,
 }: SettingsSectionProps) => {
 	const hasHeader = title !== undefined || count !== undefined || actions !== undefined;
 
 	return (
-		<div className={cn("space-y-4", className)}>
+		<div className={cn("space-y-4", className)} data-setting-id={settingId}>
 			{(hasHeader || description) && (
-				<div className="space-y-1">
+				<div className={cn("space-y-1", headerClassName)}>
 					{hasHeader && (
 						<div className={"flex items-center justify-between gap-4"}>
 							<div className="flex items-baseline gap-2">

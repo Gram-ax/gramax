@@ -2,6 +2,7 @@ import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponen
 import { NodeViewContextableWrapper } from "@ext/markdown/core/element/NodeViewContextableWrapper";
 import { BlockCaption } from "@ext/markdown/elements/article/edit/helpers/BlockCaption";
 import { useBlockToolbar } from "@ext/markdown/elements/article/edit/helpers/useBlockToolbar";
+import { resolveFloat } from "@ext/markdown/elements/float/edit/logic/resolveFloat";
 import VideoActions from "@ext/markdown/elements/video/edit/components/VideoActions";
 import usePlayerPointer from "@ext/markdown/elements/video/edit/logic/usePlayerPointer";
 import useVideoBlock from "@ext/markdown/elements/video/edit/logic/useVideoBlock";
@@ -23,6 +24,7 @@ const EditVideo = (props: NodeViewProps): ReactElement => {
 	// The same selection as the frame: the view's `selected` goes stale once the block moves with a list item.
 	const playerPointer = usePlayerPointer({ editor, getPos, selected });
 	const layout = getVideoLayout(node.attrs.path);
+	const float = resolveFloat(node.attrs.float);
 
 	useBlockToolbar(
 		props,
@@ -38,13 +40,14 @@ const EditVideo = (props: NodeViewProps): ReactElement => {
 				upload={filePicker}
 			/>
 		),
-		{ comment: true },
+		{ comment: true, float: true },
 	);
 
 	return (
 		<NodeViewContextableWrapper
 			data-component="video"
 			data-drag-handle
+			data-float={float}
 			data-resize-container
 			draggable={true}
 			props={props}
@@ -53,10 +56,11 @@ const EditVideo = (props: NodeViewProps): ReactElement => {
 		>
 			{isEditable && fileInput && <input {...fileInput} hidden type="file" />}
 			<ArticleComponentResizer
-				aspectRatio={aspectRatio}
+				aspectRatio={aspectRatio ?? (layout === "vertical" ? 9 / 16 : undefined)}
 				className={getVideoResizerClassName(layout)}
-				defaultScale={layout === "vertical" ? undefined : "100%"}
+				defaultScale={layout === "vertical" && !float ? undefined : "100%"}
 				disabled={!isEditable}
+				float={float}
 				onChange={(scale: string) => updateAttributes({ scale })}
 				scale={node.attrs.scale}
 				selected={selected}

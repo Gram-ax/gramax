@@ -357,7 +357,7 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 		[newContent],
 	);
 
-	useEditorContext(newEditor);
+	useEditorContext(newEditor, { noWrite: readOnly });
 
 	const oldContentEditor = useEditor(
 		{
@@ -368,7 +368,7 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 		[oldContent],
 	);
 
-	useEditorContext(oldContentEditor);
+	useEditorContext(oldContentEditor, { noWrite: true });
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: onUpdateFlush reads current values via refs
 	const forceSave = useCallback(async () => {
@@ -382,15 +382,15 @@ const DiffModeViewInternal = (props: DiffModeViewProps) => {
 	// conflicts on the server has to get the pending edit onto disk first, or the debounce lands after
 	// the resolution and writes the markers back.
 	useEffect(() => {
-		if (readOnly || !newEditor) return;
-		bindEditor(newEditor, forceSave);
+		if (!newEditor || isDelete) return;
+		bindEditor(newEditor, readOnly ? undefined : forceSave);
 
 		// The store is global and outlives this component. Leaving this editor in it means the publish
 		// panel's flush runs against a destroyed one and writes its stale document — the markers — back.
 		return () => {
 			if (getEditorStore().editor === newEditor) setEditorStore({ editor: null, flushUpdate: null });
 		};
-	}, [newEditor, forceSave, readOnly]);
+	}, [newEditor, forceSave, readOnly, isDelete]);
 
 	useForceSaveHandle(readOnly ? null : forceSave);
 

@@ -1,39 +1,27 @@
 import type { SettingsTab } from "@ext/catalog/actions/propsEditor/components/Sections";
-import { EditAdvancedProps } from "@ext/catalog/actions/propsEditor/components/Sections/Advanced";
-import { type BasicProps, EditBasicProps } from "@ext/catalog/actions/propsEditor/components/Sections/Basic";
-import { EditIconsProps } from "@ext/catalog/actions/propsEditor/components/Sections/Icons";
-import { EditLanguageAndVersionsProps } from "@ext/catalog/actions/propsEditor/components/Sections/LanguageAndVersions";
-import { EditStorageProps } from "@ext/catalog/actions/propsEditor/components/Sections/Storage";
-import type { FormData, FormProps } from "@ext/catalog/actions/propsEditor/logic/createFormSchema";
+import type { FormData } from "@ext/catalog/actions/propsEditor/logic/createFormSchema";
+import { CatalogSettingsSection } from "@ext/catalog/actions/settings/components/sections/CatalogSettingsSection";
+import t from "@ext/localization/locale/translate";
+import { SettingsSection } from "@ui-kit/SettingsWindow";
+import type { ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
-import { EditLfsProps } from "./Lfs";
-import { StorageUsage } from "./StorageUsage";
 
 interface SectionComponentProps {
 	activeTab: SettingsTab;
-	formProps: FormProps;
 	form: UseFormReturn<FormData>;
-	onToggleAutoLfs?: (next: boolean) => void;
-	autoLfsChecking?: boolean;
-	lfsKnown?: boolean;
+	onClose: () => void;
+	hideOpenInGit?: boolean;
+	onToggleAutoLfs: (next: boolean) => void;
+	autoLfsChecking: boolean;
+	lfsKnown: boolean;
+	titleRetry?: ReactNode;
 }
 
-const getSectionComponentByTab = (activeTab: SettingsTab) => {
-	const components: Record<SettingsTab, React.ComponentType<BasicProps>> = {
-		general: EditBasicProps,
-		storage: EditStorageProps,
-		language: EditLanguageAndVersionsProps,
-		icons: EditIconsProps,
-		advanced: EditAdvancedProps,
-		storageUsage: StorageUsage as React.ComponentType<BasicProps>,
-		lfs: EditLfsProps,
-	};
-
-	return components[activeTab];
-};
-
-export const SectionComponent = ({ activeTab, ...props }: SectionComponentProps) => {
-	const Component = getSectionComponentByTab(activeTab);
-	if (!Component) return null;
-	return <Component {...props} />;
-};
+export const SectionComponent = ({ activeTab, ...props }: SectionComponentProps) => (
+	<SettingsSection
+		description={t(`forms.catalog-edit-props.tab-descriptions.${activeTab}`)}
+		title={t(`forms.catalog-edit-props.tabs.${activeTab}`)}
+	>
+		<CatalogSettingsSection tab={activeTab} {...props} />
+	</SettingsSection>
+);

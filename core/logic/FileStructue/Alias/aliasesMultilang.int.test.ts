@@ -28,7 +28,7 @@ const makeApp = async () => {
 	const ctx = await app.contextFactory.fromWeb({ language: "ru" });
 
 	const makeResourceUpdater = (catalog: Catalog) =>
-		new ResourceUpdater(ctx, catalog, app.parser, app.parserContextFactory, app.formatter);
+		new ResourceUpdater(ctx, catalog, app.parser, app.parserContextFactory, app.formatter, app.relations);
 
 	return { app, ctx, wm, fp: wm.getFileProvider(), makeResourceUpdater };
 };

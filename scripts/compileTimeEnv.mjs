@@ -18,10 +18,12 @@ const env = {
 	REVIEW_SERVICE_URL: null,
 	GIT_PROXY_SERVICE_URL: null,
 	CLOUD_SERVICE_URL: null,
+	TELEMETRY_SERVICE_URL: null,
 	GES_URL: null,
 	GES_CLOUD_URL: null,
 	GES_REFRESH_INTERVAL: null,
 	HIDE_ERROR_CAUSE: null,
+	ISSUE_TRACKER_URL: null,
 };
 
 const getBuiltInVariables = () => Object.keys(env).reduce((obj, x) => ({ ...obj, [x]: process.env[x] ?? env[x] }), {});

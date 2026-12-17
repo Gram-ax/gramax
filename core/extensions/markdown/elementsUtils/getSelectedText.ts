@@ -1,8 +1,8 @@
 import type { Node } from "prosemirror-model";
 import type { EditorState } from "prosemirror-state";
-import inlineMdLeafText from "../elements/md/logic/inlineMdLeafText";
+import markdocNodeLeafText from "../elements/md/logic/markdocNodeLeafText";
 
-const leafTextFuncs: ((n: Node) => string)[] = [inlineMdLeafText];
+const leafTextFuncs: ((n: Node) => string)[] = [markdocNodeLeafText];
 
 const getSelectedText = (state: EditorState) => {
 	const res =

@@ -10,6 +10,7 @@ import { PickerDialog } from "@ext/enterprise/components/admin/settings/members/
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import t from "@ext/localization/locale/translate";
 import type { RowSelectionState } from "@ui-kit/DataTable";
+import type { Dispatch, SetStateAction } from "react";
 
 type GroupPickerDialogProps = UseGroupPickerDialogArgs &
 	Pick<UseGroupPickerDialogContentArgs, "aggregate" | "preselected"> & {
@@ -18,7 +19,7 @@ type GroupPickerDialogProps = UseGroupPickerDialogArgs &
 	};
 
 export const GroupPickerDialog = (props: GroupPickerDialogProps) => {
-	const { rowsMap, setRowsMap, selection, setSelection, selectedIds, picked } = useGroupPickerDialog(props);
+	const { setRowsMap, selection, setSelection, selectedIds, picked } = useGroupPickerDialog(props);
 	return (
 		<PickerDialog
 			count={selectedIds.length}
@@ -30,7 +31,6 @@ export const GroupPickerDialog = (props: GroupPickerDialogProps) => {
 			<GroupPickerDialogContent
 				aggregate={props.aggregate}
 				preselected={props.preselected}
-				rowsMap={rowsMap}
 				selection={selection}
 				setRowsMap={setRowsMap}
 				setSelection={setSelection}
@@ -41,10 +41,11 @@ export const GroupPickerDialog = (props: GroupPickerDialogProps) => {
 
 type GroupPickerDialogContentProps = UseGroupPickerDialogContentArgs & {
 	selection: RowSelectionState;
+	setSelection: Dispatch<SetStateAction<RowSelectionState>>;
 };
 
 const GroupPickerDialogContent = (props: GroupPickerDialogContentProps) => {
-	const { data, headerLeftControls, headerControls } = useGroupPickerDialogContent(props);
+	const { data, headerLeftControls } = useGroupPickerDialogContent(props);
 
 	return (
 		<div className="flex h-full flex-col gap-2">
@@ -58,7 +59,6 @@ const GroupPickerDialogContent = (props: GroupPickerDialogContentProps) => {
 				onSearchChange={data.filter.query.set}
 				rowSelection={props.selection}
 				searchPlaceholder={t("enterprise.admin.groups.find")}
-				toolbarActions={headerControls}
 				toolbarLeftActions={headerLeftControls}
 			/>
 		</div>

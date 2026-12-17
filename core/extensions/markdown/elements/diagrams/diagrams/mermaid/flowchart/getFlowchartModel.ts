@@ -280,17 +280,13 @@ const readLine = (db: FlowDb, index: number, stroke: FlowchartStroke) => {
 	};
 };
 
-// A subgraph with nothing inside, a title in markdown or a line into the whole subgraph is mermaid's to draw.
-const hasSubgraphOfItsOwn = (db: FlowDb, data: ReturnType<FlowDb["getData"]>) => {
-	const subgraphs = db.getSubGraphs();
-	const ids = new Set(subgraphs.map((subgraph) => subgraph.id));
-	if (subgraphs.some((subgraph) => !subgraph.nodes.length || subgraph.labelType === "markdown")) return true;
-	return data.edges.some((edge) => ids.has(edge.start) || ids.has(edge.end));
-};
+// A subgraph with nothing inside or a title in markdown is mermaid's to draw.
+const hasSubgraphOfItsOwn = (db: FlowDb) =>
+	db.getSubGraphs().some((subgraph) => !subgraph.nodes.length || subgraph.labelType === "markdown");
 
 const isDrawnByMermaid = (db: FlowDb, data: ReturnType<FlowDb["getData"]>, text: string) => {
 	if (!data.nodes.some((node) => !node.isGroup)) return true;
-	if (hasOwnConfig(text) || hasShapeSyntax(text) || hasLineSettings(db) || hasSubgraphOfItsOwn(db, data)) return true;
+	if (hasOwnConfig(text) || hasShapeSyntax(text) || hasLineSettings(db) || hasSubgraphOfItsOwn(db)) return true;
 	const vertices = [...db.getVertices().values()];
 	if (
 		vertices.some(

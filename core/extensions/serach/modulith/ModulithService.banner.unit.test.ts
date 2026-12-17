@@ -160,7 +160,7 @@ describe("Indexing banner", () => {
 		await pass.finish();
 	});
 
-	test("drops the mark and the parse cache when the catalog leaves the index", async () => {
+	test("drops the mark and retains the shared parse cache when the catalog leaves the index", async () => {
 		const { storage, files } = memoryStorage();
 		const { service, catalogs, commitIndex } = makeService(storage);
 		const dropCache = jest.spyOn(SearchCaches.prototype, "drop");
@@ -172,7 +172,7 @@ describe("Indexing banner", () => {
 		await commitIndex();
 
 		expect(JSON.parse(files.get("built-catalogs.json"))).toEqual([]);
-		expect(dropCache).toHaveBeenCalledWith("/ws", "docs");
+		expect(dropCache).not.toHaveBeenCalled();
 	});
 
 	test("shows no progress on the portal while a built catalog changes", async () => {

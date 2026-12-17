@@ -1,3 +1,4 @@
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { useBreakpointAtLeast } from "@core-ui/hooks/useBreakpoint";
 import { useAgentChatAutoOpen } from "@ext/agent/components/hooks/useAgentChatAutoOpen";
 import { useAgentChatHealthcheckRunner } from "@ext/agent/components/hooks/useAgentChatHealthcheckRunner";
@@ -9,14 +10,14 @@ import { usePanelToggle } from "@ui-kit/FloatingPanel";
 import { GlassToolbar, GlassToolbarIcon, GlassToolbarText, GlassToolbarToggleButton } from "@ui-kit/GlassToolbar";
 import { useCallback, useRef } from "react";
 
-export const AgentChatButton = () => {
-	const { showToggle } = useAgentChatVisibility();
+export const AgentChatButton = ({ autoOpen = true }: { autoOpen?: boolean }) => {
 	const isLabelVisible = useBreakpointAtLeast("md");
 	const { status: healthcheckStatus } = useAgentChatHealthcheck();
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const { isOpen, open, close } = usePanelToggle(AGENT_CHAT_PANEL_ID, triggerRef);
+	const { showToggle } = useAgentChatVisibility(isOpen);
 	const { resolveTarget, runHealthcheck } = useAgentChatHealthcheckRunner(isOpen);
-	useAgentChatAutoOpen(showToggle, isOpen, open);
+	useAgentChatAutoOpen(showToggle && autoOpen, isOpen, open);
 
 	const toggleAgentChat = useCallback(() => {
 		if (isOpen) {
@@ -43,7 +44,7 @@ export const AgentChatButton = () => {
 			<GlassToolbarToggleButton
 				active={isOpen}
 				aria-label={t("agent.tooltips.toggle-chat")}
-				disabled={healthcheckStatus === "checking"}
+				disabled={healthcheckStatus === "checking" && getExecutingEnvironment() !== "docportal"}
 				onClick={toggleAgentChat}
 				ref={triggerRef}
 				tooltipText={isLabelVisible ? undefined : t("agent.tooltips.toggle-chat")}

@@ -65,7 +65,14 @@ const layout = (sections: HomeSections) =>
 
 const links = { a: {}, b: {}, c: {} } as unknown as Parameters<typeof useHomepageDnd>[1];
 
-const render = (sections: HomeSections) => renderHook(() => useHomepageDnd(sections, links)).result;
+const render = (sections: HomeSections, favorites?: HTMLElement) =>
+	renderHook(() => useHomepageDnd(sections, links, favorites ? { current: favorites } : undefined)).result;
+
+const mockFavorites = () => {
+	const element = document.createElement("div");
+	element.getBoundingClientRect = () => ({ left: 0, right: 300, top: -150, bottom: -50 }) as DOMRect;
+	return element;
+};
 
 type Dnd = ReturnType<typeof render>;
 
@@ -93,6 +100,25 @@ afterEach(() => {
 });
 
 describe("placement", () => {
+	test("dropping a regular catalog over favorites discards the previewed placement", () => {
+		const dnd = render(twoSections(), mockFavorites());
+
+		dragStart(dnd, "card:a");
+		dragMove(dnd, "card:a", 110, 0);
+		wait(200);
+		expect(layout(dnd.current.dndSections)).toEqual([["b", "a"], ["c"]]);
+
+		const collisionArgs = {
+			active: { id: "card:a" },
+			pointerCoordinates: { x: 150, y: -100 },
+		} as Parameters<typeof dnd.current.collisionDetection>[0];
+		expect(dnd.current.collisionDetection(collisionArgs)).toEqual([]);
+		dragEnd(dnd, "card:a", 100, -150);
+
+		expect(layout(storeSections())).toEqual([["a", "b"], ["c"]]);
+		expect(layout(dnd.current.dndSections)).toEqual([["a", "b"], ["c"]]);
+	});
+
 	test("a catalog takes the place under its box only after the box has rested there", () => {
 		const dnd = render(twoSections());
 
@@ -261,19 +287,24 @@ test("a catalog without a link keeps its place in the order but takes none on sc
 	expect(layout(dnd.current.dndSections)).toEqual([["gone", "b", "a"], ["c"]]);
 });
 
-test("reorders sections when a section header is dragged", () => {
-	const dnd = render(twoSections());
-
-	act(() => dnd.current.onDragStart({ active: { id: "group:left" } } as unknown as DragStartEvent));
-	act(() =>
-		dnd.current.onDragOver({
-			active: { id: "group:left" },
-			over: { id: "group:right" },
-		} as unknown as DragOverEvent),
-	);
+test("keeps a section reorder when the pointer crosses into favorites before drop", () => {
+	const dnd = render(twoSections(), mockFavorites());
+	const sectionId = "group:right";
+	const targetId = "group:left";
+	dragStart(dnd, sectionId);
+	act(() => dnd.current.onDragOver(box(sectionId, 0, 0, targetId)));
 	expect(dnd.current.dndSections.map((section) => section.id)).toEqual(["right", "left"]);
 
-	act(() => dnd.current.onDragEnd({ active: { id: "group:left" }, over: null } as unknown as DragEndEvent));
+	const targetRect = { left: 0, right: 300, top: 0, bottom: 100, width: 300, height: 100 };
+	const collisionArgs = {
+		active: { id: sectionId },
+		pointerCoordinates: { x: 150, y: -51 },
+		collisionRect: targetRect,
+		droppableContainers: [{ id: targetId }],
+		droppableRects: new Map([[targetId, targetRect]]),
+	} as Parameters<typeof dnd.current.collisionDetection>[0];
+	dnd.current.collisionDetection(collisionArgs);
+	dragEnd(dnd, sectionId);
 
 	expect(storeSections().map((section) => section.id)).toEqual(["right", "left"]);
 });

@@ -5,7 +5,7 @@ import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import useChatStore from "@ext/agent/components/store/ChatStore";
 import { agentConfig } from "@ext/agent/core/agentConfig";
-import { AgentAttachmentStore, type StoredAttachment } from "@ext/agent/core/attachmentStore";
+import { AgentAttachmentStore, type StoredAttachment, type VoiceMessageInfo } from "@ext/agent/core/attachmentStore";
 import { type Dispatch, type SetStateAction, useCallback, useMemo, useRef, useState } from "react";
 import { AgentFileErrorType } from "../utils/agentErrorMessages";
 
@@ -50,7 +50,7 @@ export const useAttachFiles = (
 	const pendingCountRef = useRef(0);
 
 	const attachFiles = useCallback(
-		(files: File[]) => {
+		async (files: File[], voice?: VoiceMessageInfo): Promise<StoredAttachment[]> => {
 			const apiUrlCreator = getApiUrlCreator();
 			const errors = files.map(getAttachmentError);
 			const valid = files.filter((_, i) => !errors[i]);
@@ -59,42 +59,71 @@ export const useAttachFiles = (
 			const limitError = accepted.length < valid.length ? AgentFileErrorType.TooMany : null;
 			setFileError(errors.find(Boolean) ?? limitError);
 			const sessionId = useChatStore.getState().activeSessionId;
-			if (!accepted.length || !sessionId) return;
+			if (!accepted.length || !sessionId) return [];
 
 			pendingCountRef.current += accepted.length;
-			void Promise.all(accepted.map((file) => uploadAttachment(apiUrlCreator, sessionId, file)))
-				.then((uploaded) => {
-					const saved = uploaded.filter((attachment): attachment is StoredAttachment => attachment !== null);
-					if (saved.length < uploaded.length) setFileError(AgentFileErrorType.UploadFailed);
-					if (useChatStore.getState().activeSessionId !== sessionId) {
-						for (const attachment of saved) deleteAttachment(apiUrlCreator, sessionId, attachment);
-						return;
-					}
-					onAttachmentsChange((prev) => [...prev, ...saved]);
-				})
-				.finally(() => {
-					pendingCountRef.current -= accepted.length;
-				});
+			try {
+				const uploaded = await Promise.all(
+					accepted.map((file) => uploadAttachment(apiUrlCreator, sessionId, file)),
+				);
+				const saved = uploaded
+					.filter((attachment): attachment is StoredAttachment => attachment !== null)
+					.map((attachment) => (voice ? { ...attachment, voice } : attachment));
+				if (saved.length < uploaded.length) setFileError(AgentFileErrorType.UploadFailed);
+				if (useChatStore.getState().activeSessionId !== sessionId) {
+					for (const attachment of saved) deleteAttachment(apiUrlCreator, sessionId, attachment);
+					return [];
+				}
+				onAttachmentsChange((prev) => [...prev, ...saved]);
+				return saved;
+			} finally {
+				pendingCountRef.current -= accepted.length;
+			}
 		},
 		[attachments.length, onAttachmentsChange, getApiUrlCreator],
 	);
 
+	const dropAttachment = useCallback(
+		(attachment: StoredAttachment) =>
+			onAttachmentsChange((prev) => prev.filter(({ storagePath }) => storagePath !== attachment.storagePath)),
+		[onAttachmentsChange],
+	);
+
+	const restoreAttachment = useCallback(
+		(attachment: StoredAttachment, index: number) =>
+			onAttachmentsChange((prev) => [...prev.slice(0, index), attachment, ...prev.slice(index)]),
+		[onAttachmentsChange],
+	);
+
+	const deleteAttachmentFile = useCallback(
+		(sessionId: string, attachment: StoredAttachment) =>
+			deleteAttachment(getApiUrlCreator(), sessionId, attachment),
+		[getApiUrlCreator],
+	);
+
 	const detachFile = useCallback(
-		(index: number) => {
-			const apiUrlCreator = getApiUrlCreator();
+		(attachment: StoredAttachment) => {
 			const sessionId = useChatStore.getState().activeSessionId;
-			const attachment = attachments[index];
-			onAttachmentsChange(attachments.filter((_, i) => i !== index));
-			if (sessionId) deleteAttachment(apiUrlCreator, sessionId, attachment);
+			dropAttachment(attachment);
+			if (sessionId) deleteAttachmentFile(sessionId, attachment);
 		},
-		[attachments, onAttachmentsChange, getApiUrlCreator],
+		[dropAttachment, deleteAttachmentFile],
 	);
 
 	const isAttaching = useCallback(() => pendingCountRef.current > 0, []);
 
 	return useMemo(
-		() => ({ attachFiles, detachFile, isAttaching, fileError, setFileError }),
-		[attachFiles, detachFile, isAttaching, fileError],
+		() => ({
+			attachFiles,
+			detachFile,
+			dropAttachment,
+			restoreAttachment,
+			deleteAttachmentFile,
+			isAttaching,
+			fileError,
+			setFileError,
+		}),
+		[attachFiles, detachFile, dropAttachment, restoreAttachment, deleteAttachmentFile, isAttaching, fileError],
 	);
 };
 export type AttachFiles = ReturnType<typeof useAttachFiles>;

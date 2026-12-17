@@ -1,4 +1,4 @@
-import { isSecretKey, REDACTED } from "@ext/loggers/redactSecrets";
+import { isSecretKey, maskByKey, REDACTED, sanitizeString, scrubText } from "@ext/loggers/redactSecrets";
 import type * as api from "@opentelemetry/api";
 import type * as sdk from "@opentelemetry/sdk-trace-base";
 
@@ -14,6 +14,14 @@ export enum SpanAttribute {
 	Args = "args",
 	Result = "res",
 	Level = "level",
+	State = "state",
+	SkippedBefore = "skippedBefore",
+	Severity = "severity",
+}
+
+export enum SpanState {
+	/** The operation began. No matching finished record for its `spanId` means it was running when the log stopped. */
+	Started = "started",
 }
 
 /**
@@ -63,16 +71,23 @@ export type Span = {
 	timestamp: number;
 };
 
+const scrubAttributes = (attributes?: api.Attributes): api.Attributes | undefined =>
+	attributes &&
+	Object.fromEntries(
+		Object.entries(attributes).map(([key, value]) => [key, typeof value === "string" ? scrubText(value) : value]),
+	);
+
 export class OtelSpanEncoder {
 	fromReadableSpan(span: sdk.ReadableSpan): Span {
 		const duration = span.duration[0] * 1000 + span.duration[1] / 1000000; // convert from [sec, nsec] to ms
 		const hasError = span.status.code === 2;
 		const parent = span.parentSpanContext;
-		const events = span.events;
+		const events = span.events.map((event) => ({ ...event, attributes: scrubAttributes(event.attributes) }));
 
 		const attrs = span.attributes;
 		Object.entries(attrs).forEach(([key, value]) => {
-			attrs[key] = otelSpanEncoder.deserialize(value);
+			const deserialized = otelSpanEncoder.deserialize<api.AttributeValue>(value);
+			attrs[key] = typeof deserialized === "string" ? scrubText(deserialized) : deserialized;
 		});
 
 		return {
@@ -82,9 +97,9 @@ export class OtelSpanEncoder {
 			parentSpanId: parent ? parent.spanId : undefined,
 			attrs,
 			events,
-			error: hasError ? span.status.message : undefined,
+			error: hasError && span.status.message ? scrubText(span.status.message) : undefined,
 			duration: duration,
-			timestamp: span.startTime[0],
+			timestamp: span.startTime[0] + span.startTime[1] / 1e9,
 		};
 	}
 
@@ -99,7 +114,8 @@ export class OtelSpanEncoder {
 
 	serialize(value: unknown): api.AttributeValue {
 		try {
-			if (typeof value === "number" || typeof value === "string" || typeof value === "boolean") return value;
+			if (typeof value === "string") return sanitizeString(value);
+			if (typeof value === "number" || typeof value === "boolean") return value;
 			if (typeof value === "function") return "function";
 
 			return JSON.stringify(this._resolveDeep(value));
@@ -127,9 +143,10 @@ export class OtelSpanEncoder {
 				budget.left -= REDACTED.length + 2;
 				return REDACTED;
 			}
+			const sanitized = sanitizeString(value);
 			const room = Math.max(0, budget.left);
-			budget.left -= value.length + 2;
-			return value.length > room ? `${value.slice(0, room)}${TRUNCATED}` : value;
+			budget.left -= sanitized.length + 2;
+			return sanitized.length > room ? `${sanitized.slice(0, room)}${TRUNCATED}` : sanitized;
 		}
 		if (typeof value !== "object") {
 			budget.left -= redacted ? REDACTED.length + 2 : 8;
@@ -181,7 +198,9 @@ export class OtelSpanEncoder {
 					break;
 				}
 				budget.left -= k.length + 4;
-				out[k] = this._resolveDeep(v, depth + 1, limit, seen, budget, redacted || isSecretKey(k));
+				out[scrubText(k)] =
+					(!redacted && maskByKey(k, v)) ||
+					this._resolveDeep(v, depth + 1, limit, seen, budget, redacted || isSecretKey(k));
 			}
 			return out;
 		});

@@ -1,18 +1,16 @@
 import { getStoredQuestionsByContent } from "./getStoredQuestionsByContent";
 
-const tag = (name: string, attributes: object, children: unknown[]) => ({
-	// biome-ignore lint/style/useNamingConvention: markdoc Tag protocol field
-	$$mdtype: "Tag",
-	name,
-	attributes,
-	children,
+const tag = (type: string, attrs: object, content: unknown[]) => ({
+	type,
+	attrs,
+	content: content.map((child) => (typeof child === "string" ? { type: "text", text: child } : child)),
 });
 
 const question = (attrs: object, content: unknown[]) => ({ type: "question", attrs, content });
 const answer = (answerId: string, content: unknown[]) => ({ type: "questionAnswer", attrs: { answerId }, content });
 
 describe("getStoredQuestionsByContent", () => {
-	test("reads question and option titles from the docportal render tree, where text is a plain string", () => {
+	test("reads question and option titles from the reader view, where a title is a converted paragraph", () => {
 		const tree = tag("article", {}, [
 			question({ id: "city", type: "select", required: true }, [
 				tag("p", {}, ["Город"]),

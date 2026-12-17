@@ -25,6 +25,7 @@ import { bulletList } from "@ext/markdown/elements/list/edit/models/bulletList/b
 import { listItem } from "@ext/markdown/elements/list/edit/models/listItem/model/listItemToken";
 import { orderedList } from "@ext/markdown/elements/list/edit/models/orderList/orderListToken";
 import { taskList } from "@ext/markdown/elements/list/edit/models/taskList/model/taskListToken";
+import markdocNodeTokens from "@ext/markdown/elements/md/edit/model/markdocNodeTokens";
 import noteToken from "@ext/markdown/elements/note/edit/model/noteToken";
 import openApiToken from "@ext/markdown/elements/openApi/edit/models/openApiToken";
 import { questionToken } from "@ext/markdown/elements/question/edit/models/questionToken";
@@ -108,7 +109,7 @@ export const getTokens = (context?: PrivateParserContext): { [name: string]: Par
 			},
 		},
 		...htmlTagTokens(context),
-		blockMd: { node: "blockMd", getAttrs: (tok) => tok.attrs },
+		...markdocNodeTokens(context),
 		...tableTokens,
 		blockquote: { block: "blockquote" },
 		paragraph: { block: "paragraph" },
@@ -125,7 +126,6 @@ export const getTokens = (context?: PrivateParserContext): { [name: string]: Par
 		softbreak: { node: "soft_break" },
 		s: { mark: "s" },
 		em: { mark: "em" },
-		inlineMd: { mark: "inlineMd" },
 		inlineCut: {
 			mark: "inlineCut",
 			getAttrs: (tok) => {

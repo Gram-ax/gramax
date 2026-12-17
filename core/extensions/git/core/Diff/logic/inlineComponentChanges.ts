@@ -1,4 +1,7 @@
 import t from "@ext/localization/locale/translate";
+import getFormatterType from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/getFormatterType";
+import markdocNodeMarkdown from "@ext/markdown/elements/md/logic/markdocNodeMarkdown";
+import { MARKDOC_INLINE_NODE_TYPES } from "@ext/markdown/elements/md/model/markdocNodes";
 import type { DiffChange } from "@gaurussel/tiptap-diff-utility";
 import type { Node } from "prosemirror-model";
 import { Plugin, PluginKey } from "prosemirror-state";
@@ -6,15 +9,13 @@ import { Decoration, DecorationSet } from "prosemirror-view";
 
 export const inlineComponentChangesKey = new PluginKey<DecorationSet>("diff-inline-component-changes");
 
-const COMPONENT = "inlineMd_component";
-
 export interface ComponentChange {
 	from: number;
 	to: number;
 	oldText: string | null;
 }
 
-const isComponent = (node: Node) => node.type.name === COMPONENT;
+const isComponent = (node: Node) => MARKDOC_INLINE_NODE_TYPES.includes(node.type.name);
 
 const componentsOf = (node: Node): { node: Node; pos: number }[] => {
 	const found: { node: Node; pos: number }[] = [];
@@ -28,18 +29,12 @@ const componentsOf = (node: Node): { node: Node; pos: number }[] => {
 const componentCount = (node: Node) => componentsOf(node).length;
 
 const sameComponent = (a: Node, b: Node) =>
-	a.attrs.text === b.attrs.text && JSON.stringify(a.attrs.tag) === JSON.stringify(b.attrs.tag);
-
-const tagText = (tag: unknown): string | null => {
-	const first = Array.isArray(tag) ? tag[0] : null;
-	const attributes = first && typeof first === "object" ? (first as { attributes?: unknown }).attributes : null;
-	if (!attributes || typeof attributes !== "object") return null;
-	const value = Object.values(attributes).find((item) => typeof item === "string" && item);
-	return (value as string) ?? null;
-};
+	a.type === b.type && JSON.stringify(a.attrs.markupAttrs) === JSON.stringify(b.attrs.markupAttrs);
 
 export const previousText = (node: Node): string | null =>
-	(typeof node.attrs.text === "string" && node.attrs.text) || tagText(node.attrs.tag);
+	isComponent(node)
+		? markdocNodeMarkdown(node.type.name, node.attrs.markupAttrs ?? {}, getFormatterType(null))
+		: null;
 
 const atomChange = (change: DiffChange, doc: Node): ComponentChange | null => {
 	const posB = change.posB as number;

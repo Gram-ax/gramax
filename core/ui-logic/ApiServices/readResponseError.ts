@@ -8,8 +8,9 @@ import type FetchResponse from "./Types/FetchResponse";
  */
 const readResponseError = async (response: FetchResponse): Promise<DefaultError | undefined> => {
 	const carried = response as FetchResponse & { error?: DefaultError; body?: DefaultError };
-	const error = carried.error ?? carried.body;
-	if (error) return error;
+	if (carried.error) return carried.error;
+	// A real `fetch` response keeps its stream in `body`, not the error.
+	if (carried.body && !("bodyUsed" in response)) return carried.body;
 
 	try {
 		return await response.json();

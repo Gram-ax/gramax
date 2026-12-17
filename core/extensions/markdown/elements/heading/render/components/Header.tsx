@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import ArticlePropsService from "@core-ui/ContextServices/ArticleProps";
 import isNavigatorAvailable from "@core-ui/isNavigatorAvailable";
 import useGetHref from "@core-ui/useGetHref";
@@ -6,6 +5,7 @@ import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 // biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import { TOC_HEADING_ATTRIBUTE } from "@ext/navigation/article/logic/scanTocItems";
+import { Icon } from "@ui-kit/Icon";
 import React, { type MouseEvent, type ReactNode, useCallback } from "react";
 
 export interface HeaderProps {
@@ -43,7 +43,7 @@ const Header = (props: HeaderProps) => {
 			{children}
 			{copyLinkIcon && !!children && (
 				<a className="anchor" contentEditable={false} data-mdignore={true} href={href} onClick={onClickHandler}>
-					<Icon className="link-icon" code="link" />
+					<Icon className="link-icon" icon="link" size="em" />
 				</a>
 			)}
 		</>

@@ -43,8 +43,7 @@ import inlineImageSchema from "@ext/markdown/elements/inlineImage/edit/models/sc
 import inlinePropertySchema from "@ext/markdown/elements/inlineProperty/edit/models/inlinePropertySchema";
 import link from "@ext/markdown/elements/link/edit/model/linkSchema";
 import * as listSchema from "@ext/markdown/elements/list/edit/models/listSchema";
-import blockMd from "@ext/markdown/elements/md/model/blockMdSchema";
-import inlineMdComponent from "@ext/markdown/elements/md/model/inlineMdSchema";
+import { getMarkdocNodeSchemas } from "@ext/markdown/elements/md/model/markdocNodes";
 import note from "@ext/markdown/elements/note/edit/model/noteSchema";
 import noteTitle from "@ext/markdown/elements/note/edit/model/noteTitleSchema";
 import openApiSchema from "@ext/markdown/elements/openApi/edit/models/openApiSchema";
@@ -128,23 +127,6 @@ export const getSchema = (additionalSchema?: Record<string, any>, modifiers?: Sc
 			"block-property": blockPropertySchema,
 			secret: secretSchema,
 
-			// "db-diagram": blockMd("db-diagram"),
-			// "db-table": blockMd("db-table"),
-			// "img-h": blockMd("img-h"),
-			// "img-v": blockMd("img-v"),
-			// formula: blockMd("formula"),
-			// module: inlineMd("module"),
-			// term: inlineMd("term"),
-			// issue: inlineMd("issue"),
-			// alfa: inlineMd("alfa"),
-			// beta: inlineMd("beta"),
-			// when: inlineMd("when"),
-			// who: inlineMd("who"),
-			// cmd: inlineMd("cmd"),
-			// kbd: inlineMd("kbd"),
-			// see: inlineMd("see"),
-			// fn: inlineMd("fn"),
-
 			"block-field": blockFieldSchema,
 
 			alert: alertSchema,
@@ -173,9 +155,7 @@ export const getSchema = (additionalSchema?: Record<string, any>, modifiers?: Sc
 			...htmlTags,
 			...htmlTagsComponents,
 
-			blockMd,
-			// biome-ignore lint/style/useNamingConvention: node type registry keys
-			inlineMd_component: inlineMdComponent,
+			...getMarkdocNodeSchemas(),
 			// biome-ignore lint/style/useNamingConvention: node type registry keys
 			inlineCut_component: inlineCutComponent,
 			...(additionalSchema?.nodes ?? {}),
@@ -192,7 +172,6 @@ export const getSchema = (additionalSchema?: Record<string, any>, modifiers?: Sc
 			em: {},
 			code: {},
 			strong: {},
-			inlineMd: {},
 			file,
 			inlineCut: { attrs: inlineCutComponent.attrs },
 			...pluginSchemas.marks,

@@ -1,10 +1,18 @@
-import { expect, type Locator, type Page } from "@playwright/test";
-import { GIT_CALL } from "@utils/budgets";
-import { gotoWhenReady } from "@utils/navigation";
+import { expect } from "@playwright/test";
+import { GIT_CALL, GIT_PUBLISH } from "@utils/budgets";
+import { getGroup, getProject, nextTempRepoName } from "@utils/gitlab";
+import { env } from "@utils/utils";
 import CatalogPage from "@web/pom/catalog.page";
-import { HomePage } from "@web/pom/home.page";
 import { dump, load } from "js-yaml";
 import { enterpriseTest } from "../fixtures/enterprise.fixture";
+import {
+	chooseGroup,
+	closePublishDialog,
+	createLocalCatalog,
+	dismissSharedMaterialsError,
+	openPublishDialog,
+	typeInto,
+} from "../pom/publishDialog.pom";
 import {
 	readConfigFile,
 	reloadGesConfig,
@@ -17,16 +25,14 @@ import {
  * Publishing a local catalog on a GES with a default GitLab group for new catalogs works like GES Cloud: the repository
  * name comes from the title, and a dialog asks for both only when the title is missing or the name is taken. Without
  * the group the dialog always opens and asks for the group too; its repository name follows the title until the user
- * types one. No case publishes: each one stops at what the button opens or at a refused name.
+ * types one. A name already saved in the catalog settings takes precedence over the title.
  */
 const WORKSPACE_CONFIG = "workspace.yaml";
 /** `gramax-test`, the group the stand's workspace already takes its repositories from. */
 const DEFAULT_GROUP_ID = 1560;
 /** A repository of the stand's group that every run finds there. */
 const TAKEN_REPOSITORY_NAME = "reader";
-const GROUP_PATH = "gramax-test";
-const NAME_TAKEN = /already tied to another catalog/;
-const NEW_CATALOG_PATH = /^\/-\/-\/-\/-\/(?<name>untitled[\w-]*)/;
+const NAME_TAKEN = "A repository with this name already exists";
 const TITLE = "Моя База";
 const TITLE_REPOSITORY_NAME = "moya-baza";
 
@@ -58,68 +64,6 @@ const test = enterpriseTest.extend<{ defaultGroup: (groupId: number | null) => P
 	],
 });
 
-/** The stand's shared materials sync can fail at any moment of the run; its dialog makes everything below it inert. */
-const sharedMaterialsError = (page: Page) =>
-	page.getByRole("alertdialog", { name: "Failed to load shared materials", exact: true });
-
-/**
- * That dialog, opening while a field is filled, sends the keys to the field focused before it: type again until the
- * field holds the value, and leave no field focused for the next one to spill into.
- */
-const typeInto = async (field: Locator, value: string) => {
-	await expect(async () => {
-		await field.fill(value, { timeout: 5000 });
-		await expect(field).toHaveValue(value, { timeout: 1000 });
-	}).toPass({ timeout: GIT_CALL });
-	await field.blur();
-};
-
-const setCatalogTitle = async (page: Page, title: string) => {
-	const catalogPage = new CatalogPage(page, "/");
-	await catalogPage.openCatalogSettings();
-	await typeInto(catalogPage.modal.getByRole("textbox", { name: "Catalog Title" }), title);
-	await catalogPage.saveSettings();
-};
-
-const createLocalCatalog = async (page: Page, title?: string) => {
-	await gotoWhenReady(page, "/");
-	// The home page of a loaded stand takes longer than one assertion budget to show the menu.
-	let addCatalog: Awaited<ReturnType<HomePage["topBar"]["getAddCatalog"]>>;
-	await expect(async () => {
-		addCatalog = await new HomePage(page, "/").topBar.getAddCatalog();
-	}).toPass({ timeout: GIT_CALL });
-	await addCatalog.open();
-	await (await addCatalog.findItemByTitle("Create new catalog")).click();
-	await page.waitForURL((url) => NEW_CATALOG_PATH.test(url.pathname));
-	if (title) await setCatalogTitle(page, title);
-};
-
-const publishDialog = (page: Page) => page.getByRole("dialog", { name: "Publish catalog", exact: true });
-
-const openPublishDialog = async (page: Page, title?: string) => {
-	await createLocalCatalog(page, title);
-	await page.getByTestId("connect-storage-trigger").click();
-	const dialog = publishDialog(page);
-	await expect(dialog).toBeVisible({ timeout: GIT_CALL });
-	return dialog;
-};
-
-const chooseGroup = async (dialog: Locator, page: Page, group: string | null = GROUP_PATH) => {
-	const trigger = dialog.getByRole("combobox", { name: "Group", exact: true });
-	const search = page.getByPlaceholder("Find", { exact: true });
-	const option = group
-		? page.getByRole("option", { name: group, exact: true })
-		: page.getByRole("option").filter({ hasNotText: GROUP_PATH }).first();
-
-	// The picker only renders one batch of options until the user scrolls or searches.
-	await expect(async () => {
-		if ((await trigger.getAttribute("aria-expanded", { timeout: 5000 })) !== "true")
-			await trigger.click({ timeout: 5000 });
-		await search.fill(group ?? "", { timeout: 5000 });
-		await option.click({ timeout: 5000 });
-	}).toPass({ timeout: GIT_CALL });
-};
-
 test.use({ role: "workspaceOwner" });
 
 test.describe("Publishing a local catalog on GES", () => {
@@ -127,26 +71,12 @@ test.describe("Publishing a local catalog on GES", () => {
 	test.describe.configure({ timeout: 3 * GIT_CALL });
 
 	test.beforeEach(async ({ sharedPage: page }) => {
-		// The dialog may close on its own before the click; Playwright still waits for it to be gone.
-		await page.addLocatorHandler(sharedMaterialsError(page), (error) =>
-			error
-				.getByRole("button", { name: "Close", exact: true })
-				.click({ timeout: 2000 })
-				.catch(() => {}),
-		);
+		await dismissSharedMaterialsError(page);
 	});
 
 	// The page is shared by the tests of a worker: an open dialog would cover the next test's page.
 	test.afterEach(async ({ sharedPage: page }) => {
-		const dialog = publishDialog(page);
-		try {
-			await expect(async () => {
-				if (await dialog.isVisible()) await page.keyboard.press("Escape");
-				await expect(dialog).toBeHidden({ timeout: 2000 });
-			}).toPass({ timeout: GIT_CALL });
-		} finally {
-			await page.removeLocatorHandler(sharedMaterialsError(page));
-		}
+		await closePublishDialog(page);
 	});
 
 	test("a workspace without a default group asks for the group in the publish dialog", async ({
@@ -175,17 +105,19 @@ test.describe("Publishing a local catalog on GES", () => {
 		await expect(dialog.getByText(NAME_TAKEN)).toBeVisible({ timeout: GIT_CALL });
 	});
 
-	test("a name typed after the group is checked only on publish", async ({ sharedPage: page, defaultGroup }) => {
+	test("checks a repository name typed after choosing the group", async ({ sharedPage: page, defaultGroup }) => {
 		await defaultGroup(null);
 		const dialog = await openPublishDialog(page);
+		const repositoryName = dialog.getByLabel("Repository name");
+		const publish = dialog.getByRole("button", { name: "Publish", exact: true });
 		await chooseGroup(dialog, page);
-		await expect(dialog.getByRole("button", { name: "Publish" })).toBeEnabled({ timeout: GIT_CALL });
 
-		await dialog.getByLabel("Repository name").fill(TAKEN_REPOSITORY_NAME);
-		await expect(dialog.getByText(NAME_TAKEN)).toBeHidden();
-		await dialog.getByRole("button", { name: "Publish" }).click();
+		await typeInto(repositoryName, `e2e-publish-${Date.now().toString(36)}`);
+		await expect(publish).toBeEnabled({ timeout: GIT_CALL });
 
+		await typeInto(repositoryName, TAKEN_REPOSITORY_NAME);
 		await expect(dialog.getByText(NAME_TAKEN)).toBeVisible({ timeout: GIT_CALL });
+		await expect(publish).toBeDisabled();
 	});
 
 	test("a title set before publishing gives the group dialog its repository name", async ({
@@ -223,6 +155,42 @@ test.describe("Publishing a local catalog on GES", () => {
 		await chooseGroup(dialog, page, null);
 		await expect(publish).toBeEnabled({ timeout: GIT_CALL });
 		await expect(repositoryName).toHaveValue("manual-code");
+	});
+
+	test("publishes under the repository name saved in the catalog settings", async ({
+		sharedPage: page,
+		defaultGroup,
+	}, testInfo) => {
+		const group = await getGroup(env("GX_E2E_GIT_TEMP_GROUP"));
+		const repositoryName = nextTempRepoName(testInfo.workerIndex);
+		const title = `${repositoryName} title`;
+		const projectPath = `${group.full_path}/${repositoryName}`;
+		await defaultGroup(group.id);
+
+		// Both names use the run prefix so GitLab teardown also cleans up a wrongly named repository.
+		const restoreConfigured = await snapshotConfigFile(`repositories/${projectPath}.yaml`);
+		const restoreGenerated = await snapshotConfigFile(`repositories/${projectPath}-title.yaml`);
+		try {
+			await createLocalCatalog(page, title);
+			const catalog = new CatalogPage(page, "/");
+			await catalog.openCatalogSettings("Repository");
+			await typeInto(catalog.modal.getByRole("textbox", { name: "Name", exact: true }), repositoryName);
+			await catalog.saveSettings();
+			await expect(page).toHaveURL(
+				(url) => url.pathname.startsWith("/-/-/-/-/") && url.pathname.split("/").includes(repositoryName),
+			);
+
+			await page.getByRole("button", { name: "Publish catalog", exact: true }).click();
+			await page.waitForURL(
+				(url) => url.pathname.includes(`/${encodeURIComponent(group.full_path)}/${repositoryName}/`),
+				{ timeout: GIT_PUBLISH },
+			);
+			await expect(catalog.git().branchTrigger).toBeVisible();
+			expect((await getProject(projectPath)).path_with_namespace).toBe(projectPath);
+		} finally {
+			await restoreConfigured();
+			await restoreGenerated();
+		}
 	});
 
 	test("a catalog without a title opens the names dialog without the group", async ({

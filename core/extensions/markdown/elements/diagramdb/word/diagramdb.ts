@@ -16,11 +16,11 @@ export const diagramdbWordLayout: WordBlockChild = async ({ tag, wordRenderConte
 		);
 
 		const diagramRef = wordRenderContext.parserContext.fp.getItemRef(
-			wordRenderContext.resourceManager.getAbsolutePath(new Path(tag.attributes.src)),
+			wordRenderContext.resourceManager.getAbsolutePath(new Path(tag.attrs.src)),
 		);
 		await diagram.addDiagram(
 			diagramRef,
-			tag.attributes.tags,
+			tag.attrs.tags,
 			resolveLanguage(),
 			wordRenderContext.resourceManager.rootPath,
 		);

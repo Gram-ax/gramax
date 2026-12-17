@@ -1,6 +1,7 @@
 import { useHomeLayoutEditBarSlot } from "@components/HomePage/HomeLayoutEditBarSlot";
 import { useHomepageLayoutStore } from "@components/HomePage/store/homepageLayoutStore";
 import { cn } from "@core-ui/utils/cn";
+import { GlassPanel } from "@ui-kit/GlassPanel";
 import type React from "react";
 
 const TopMenuWrapper = ({ children, className }: { children: React.ReactNode; className?: string }) => {
@@ -8,16 +9,17 @@ const TopMenuWrapper = ({ children, className }: { children: React.ReactNode; cl
 	const isEditing = useHomepageLayoutStore((state) => state.editScope !== null) && editBar !== null;
 
 	return (
-		<div
+		<GlassPanel
 			className={cn(
-				"w-full bg-alpha-40 top-0 pt-[var(--home-titlebar-offset,0rem)]",
+				"block w-full top-0 rounded-none pt-[var(--home-titlebar-offset,0rem)]",
 				isEditing && "bg-primary-bg",
 				className,
 			)}
 			data-qa="top-menu"
 			data-testid="top-menu"
+			elevation="none"
 			role="menubar"
-			style={{ backdropFilter: "blur(24px)", position: "sticky", zIndex: "var(--z-index-top-menu)" }}
+			style={{ position: "sticky", zIndex: "var(--z-index-top-menu)" }}
 		>
 			<div className="top-menu">
 				<div
@@ -39,7 +41,7 @@ const TopMenuWrapper = ({ children, className }: { children: React.ReactNode; cl
 					)}
 				</div>
 			</div>
-		</div>
+		</GlassPanel>
 	);
 };
 

@@ -1,4 +1,3 @@
-import type { RenderableTreeNode, RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 import type { JSONContent } from "@tiptap/core";
 import type { FragmentListItem } from "../types/constants";
 
@@ -15,25 +14,18 @@ export const filterFragments = (fragments: FragmentListItem[], query?: string | 
 	});
 };
 
-type FragmentDescriptionNode = RenderableTreeNode | JSONContent | FragmentDescriptionNode[];
-
-const collectRenderText = (node: FragmentDescriptionNode, parts: string[]) => {
+const collectRenderText = (node: JSONContent | JSONContent[], parts: string[]) => {
 	if (Array.isArray(node)) {
 		node.forEach((child) => collectRenderText(child, parts));
 		return;
 	}
-	if (typeof node === "string") {
-		parts.push(node);
-		return;
-	}
 	if (!node) return;
 
-	if ("text" in node && node.text) parts.push(node.text);
-	const children = "children" in node ? node.children : node.content;
-	children?.forEach((child) => collectRenderText(child, parts));
+	if (node.text) parts.push(node.text);
+	node.content?.forEach((child) => collectRenderText(child, parts));
 };
 
-export const getFragmentDescription = (content: RenderableTreeNodes | JSONContent | JSONContent[]) => {
+export const getFragmentDescription = (content: JSONContent | JSONContent[]) => {
 	const parts: string[] = [];
 	collectRenderText(content, parts);
 	return parts.join(" ").replace(/\s+/g, " ").trim();

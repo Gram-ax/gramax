@@ -5,36 +5,44 @@ import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { ProgressIconButton } from "@ui-kit/Button";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
+/** The card shows the failure and keeps it; only the cross drops the failed clone. */
 export const useCardError = (link: CatalogLink, error: DefaultError) => {
 	const apiUrlCreator = useApiUrlCreator();
-	const onClick = async () => {
-		ErrorConfirmService.notify(error);
+	const showError = () => ErrorConfirmService.notify(error);
+	const remove = async () => {
 		await FetchService.fetch(apiUrlCreator.getRemoveCloneCatalogUrl(link.name));
-		ErrorConfirmService.onModalClose = async () => {
-			await refreshPage();
-		};
+		await refreshPage();
 	};
 
-	return { onClick };
+	return { showError, remove };
 };
 
-const CardError = ({ onRemove }: { onRemove?: () => void }) => (
+export type CardErrorProps = {
+	onRemove?: () => void;
+	/** The retry control, shown before the cross. */
+	retry?: ReactNode;
+};
+
+const CardError = ({ onRemove, retry }: CardErrorProps) => (
 	<div className="flex flex-row gap-2 text-status-error w-full">
 		<span style={{ fontSize: "11px" }}>{t("git.clone.error.title")}</span>
-		{onRemove && (
-			<ProgressIconButton
-				className="ml-auto text-status-error hover:text-status-error-hover"
-				icon="circle-x"
-				onClick={(event: MouseEvent) => {
-					// The card runs the same handler on its own click: the icon must not reach it a second time.
-					event.stopPropagation();
-					onRemove();
-				}}
-				size="sm"
-			/>
-		)}
+		<div className="ml-auto flex flex-row items-center gap-2">
+			{retry}
+			{onRemove && (
+				<ProgressIconButton
+					aria-label={t("cancel")}
+					icon="x"
+					onClick={(event: MouseEvent) => {
+						// The card runs the same handler on its own click: the icon must not reach it a second time.
+						event.stopPropagation();
+						onRemove();
+					}}
+					size="sm"
+				/>
+			)}
+		</div>
 	</div>
 );
 

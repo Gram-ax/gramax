@@ -2,11 +2,15 @@ import type { Router } from "@core/Api/Router";
 import type { ArticleDiffData } from "@core/SitePresenter/types/ArticlePage";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import FetchService from "@core-ui/ApiServices/FetchService";
+import { extractCatalogName } from "@core-ui/utils/extractCatalogName";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
+import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
 import { PublishEmitter } from "@ext/git/actions/Publish/logic/PublishEmitter";
+import getCommitOidFromPathname from "@ext/git/actions/Revisions/logic/utils/getCommitOidFromPathname";
 import SyncService from "@ext/git/actions/Sync/logic/SyncService";
+import { setLiveDiffState, setStoredMarkdownMode } from "@ext/git/core/Diff/components/store/DiffPreferenceStore";
 import type { ArticleDiffResponse } from "@ext/git/core/Diff/logic/live/ArticleDiffResponse";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type { DiffItemContentData } from "@ext/git/core/GitDiffItemCreator/DiffItemContent/DiffItemContent";
@@ -16,7 +20,7 @@ import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import type { JSONContent } from "@tiptap/core";
 import { create } from "zustand";
 
-export type LiveDiffBaseline = { editTree: JSONContent | null; content?: string };
+export type LiveDiffBaseline = { tree: JSONContent | null; content?: string };
 export type LiveDiffStatus = "loading" | "on" | "error";
 export type LiveDiffView = "wysiwyg" | "markdown";
 
@@ -122,7 +126,15 @@ const subscribeInvalidation = () => {
 	if (subscribed) return;
 	subscribed = true;
 	PublishEmitter.events.on("finish", invalidateLiveDiff);
-	BranchUpdaterService.addListener(invalidateLiveDiff);
+	BranchUpdaterService.addListener((_, caller) => {
+		if (
+			(caller === OnBranchUpdateCaller.Checkout || caller === OnBranchUpdateCaller.CheckoutToNewCreatedBranch) &&
+			useLiveDiffStore.getState().session?.scope
+		) {
+			closeLiveDiffSession();
+		}
+		invalidateLiveDiff();
+	});
 	SyncService.events.on("finish", invalidateLiveDiff);
 	// Sync `finish` fires before conflict resolution, which has its own event.
 	SyncService.events.on("conflict-resolved", invalidateLiveDiff);
@@ -146,8 +158,23 @@ const withQuery = (router: Router, query: DiffQuery) => ({ ...(router.query || {
 const withDiffQuery = (router: Router, oldScope: string, scope?: string) =>
 	withQuery(router, { diff: "1", oldScope, scope });
 
+const isCommitScoped = (router: Router) =>
+	Boolean(getCommitOidFromPathname(router.query?.scope) || getCommitOidFromPathname(router.path));
+
 // Skip unchanged addresses: the one-shot preventNextPushRefresh flag would otherwise swallow the next navigation.
-const syncAddress = (router: Router, query: DiffQuery) => {
+const syncAddress = (router: Router, query: DiffQuery, catalogName?: string) => {
+	if (!isCommitScoped(router) && !query.scope) {
+		setLiveDiffState(
+			query.diff === "1",
+			query.diff === "1" ? query.oldScope : undefined,
+			query.diff === "1" ? extractCatalogName(catalogName) : undefined,
+		);
+		const current = router.query || {};
+		if (!current.diff && !current.oldScope && !current.scope) return;
+		router.setPreventNextPushRefresh(true);
+		router.pushQuery(withQuery(router, { diff: undefined, oldScope: undefined, scope: undefined }));
+		return;
+	}
 	const current = router.query || {};
 	const same = Object.keys(query).every((name) => (current[name] ?? undefined) === query[name]);
 	if (same) return;
@@ -190,8 +217,8 @@ const isFirstCommit = (record: CacheRecord) => !!record.revision && record.basel
 
 const lacksTree = (record: CacheRecord, view: LiveDiffView) => {
 	if (view === "markdown") return false;
-	if (record.revision && !record.revision.editTree) return true;
-	return !isFirstCommit(record) && !record.baseline?.editTree;
+	if (record.revision && !record.revision.tree) return true;
+	return !isFirstCommit(record) && !record.baseline?.tree;
 };
 
 // The open working-copy session must follow HEAD: publish, sync and discard move it under the editor.
@@ -287,11 +314,22 @@ export const enableLiveDiff = async (input: EnableLiveDiffInput) => {
 	const resolvedOldScope = record ? (scopeToString(record.data.oldScope) ?? oldScope) : oldScope;
 	if (!record || !isLiveDiffStatus(status) || (input.scope && record.revision === null)) {
 		useLiveDiffStore.setState({ session: null });
+		if (!isCommitScoped(input.router) && !input.scope) {
+			setLiveDiffState(true, resolvedOldScope, extractCatalogName(input.catalogName));
+			if (typeof refreshPage === "function") void refreshPage();
+			return;
+		}
 		input.router.pushQuery(withDiffQuery(input.router, resolvedOldScope, input.scope));
 		return;
 	}
 	if (lacksTree(record, view)) {
 		useLiveDiffStore.setState({ session: null });
+		if (!isCommitScoped(input.router) && !input.scope) {
+			setLiveDiffState(true, resolvedOldScope, extractCatalogName(input.catalogName));
+			setStoredMarkdownMode(true);
+			if (typeof refreshPage === "function") void refreshPage();
+			return;
+		}
 		input.router.pushQuery({ ...withDiffQuery(input.router, resolvedOldScope, input.scope), mode: "markdown" });
 		return;
 	}
@@ -309,12 +347,13 @@ export const enableLiveDiff = async (input: EnableLiveDiffInput) => {
 			revision: record.revision,
 		},
 	});
-	syncAddress(input.router, { diff: "1", oldScope: resolvedOldScope, scope: input.scope });
+	syncAddress(input.router, { diff: "1", oldScope: resolvedOldScope, scope: input.scope }, input.catalogName);
 };
 
 export const disableLiveDiff = (router: Router) => {
 	bump();
 	useLiveDiffStore.setState({ session: null });
+	setLiveDiffState(false, undefined);
 	const query = router.query || {};
 	if (!query.diff && !query.oldScope && !query.scope) return;
 	router.setPreventNextPushRefresh(true);

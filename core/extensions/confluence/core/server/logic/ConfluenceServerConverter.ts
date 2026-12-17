@@ -14,6 +14,7 @@ import type HTMLNodeConverter from "@ext/confluence/core/server/model/HTMLNodeCo
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { makeSourceApi } from "@ext/git/actions/Source/makeSourceApi";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import type { JSONContent } from "@tiptap/core";
 
 export default class ConfluenceServerConverter implements ConfluenceConverter {
@@ -108,7 +109,7 @@ export default class ConfluenceServerConverter implements ConfluenceConverter {
 			await this._fp.write(filePath, Buffer.from(await blob.arrayBuffer()));
 			return { newName, title: attachment.title };
 		} catch (error) {
-			console.log(error);
+			logError("confluence-attachment-download-failed", error);
 		}
 	}
 }

@@ -1,10 +1,10 @@
 import AlertError from "@components/AlertError";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import getComponents from "@ext/markdown/core/render/components/getComponents/getComponents";
 import Renderer from "@ext/markdown/core/render/components/Renderer";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
-import type { FragmentError } from "@ext/markdown/elements/fragment/edit/model/types";
+import type { FragmentError, FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
 import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
 import getFragmentErrorMessage from "@ext/markdown/elements/fragment/render/logic/getFragmentErrorMessage";
 import type { JSONContent } from "@tiptap/core";
@@ -13,11 +13,9 @@ import { createContext, useContext, useMemo } from "react";
 const fragmentClassName =
 	"-mx-2 -mt-1 mb-[0.2em] px-2 py-1 [&_*[data-focusable=true]]:![outline-offset:unset] [&_*[data-focusable=true]]:![outline:unset]";
 
-interface FragmentProps {
-	id: string;
+interface FragmentProps extends Pick<FragmentRenderData, "id" | "owner" | "path" | "material" | "reference"> {
 	type?: string;
-	owner?: string;
-	content: JSONContent | RenderableTreeNodes;
+	content: JSONContent[];
 	error?: FragmentError;
 	isPrint?: boolean;
 }
@@ -38,7 +36,7 @@ const FragmentStandIn = ({ error }: { error?: FragmentError }) => {
 };
 
 const Fragment = (props: FragmentProps) => {
-	const { id, type, owner, content, error, isPrint } = props;
+	const { id, type, owner, material, reference, content, error, isPrint } = props;
 	const lookupCatalog = useContext(EnclosingFragmentOwner);
 	const contents = useMemo(() => Renderer(content, { components: getComponents() }, isPrint), [content, isPrint]);
 
@@ -50,15 +48,22 @@ const Fragment = (props: FragmentProps) => {
 			provider="fragment"
 		>
 			<EnclosingFragmentOwner.Provider value={owner}>
-				<div
-					className={fragmentClassName}
-					data-component="fragment"
-					data-focusable="true"
-					data-fragment-id={id}
-					data-iseditable={false}
-				>
-					{contents}
-				</div>
+				<BlockFrame asChild>
+					<div
+						className={fragmentClassName}
+						data-component="fragment"
+						data-fragment-id={id}
+						data-iseditable={false}
+						data-material-kind={material?.kind}
+						data-material-owner={material?.owner}
+						data-material-path={material?.path}
+						data-material-reference-id={reference?.id}
+						data-material-reference-looked-up-in={reference?.lookedUpIn}
+						data-material-reference-scope={reference ? (reference.scope ?? "") : undefined}
+					>
+						{contents}
+					</div>
+				</BlockFrame>
 			</EnclosingFragmentOwner.Provider>
 		</ResourceService.Provider>
 	) : (

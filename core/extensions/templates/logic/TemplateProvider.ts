@@ -25,7 +25,7 @@ declare module "@ext/articleProvider/logic/ArticleProvider" {
 export default class TemplateProvider extends ArticleProvider {
 	constructor(fp: FileProvider, fs: FileStructure, catalog: Catalog) {
 		super("template", fp, fs, catalog, new Path(TEMPLATES_DIRECTORY));
-		this._readOnCatalogRead();
+		this._readWhenAsked();
 	}
 
 	public async setArticleAsTemplate(
@@ -43,13 +43,13 @@ export default class TemplateProvider extends ArticleProvider {
 
 	override async updateContent(
 		id: ItemID,
-		editTree: JSONContent,
+		tree: JSONContent,
 		formatter: MarkdownFormatter,
 		parserContextFactory: ParserContextFactory,
 		parser: MarkdownParser,
 		ctx: Context,
 	) {
-		const article = this._findTemplate(id);
+		const article = await this._findTemplate(id);
 
 		for (const item of this._catalog.getItems() as Article[]) {
 			if (item.props.template === id) {
@@ -63,7 +63,7 @@ export default class TemplateProvider extends ArticleProvider {
 			convertContentToUiLanguage(ctx.contentLanguage || this._catalog.props.language),
 		);
 
-		const markdown = await formatter.render(editTree, context);
+		const markdown = await formatter.render(tree, context);
 		await article.updateContent(markdown);
 		await article.parsedContent.write(() => parser.parse(markdown, context));
 	}
@@ -127,8 +127,8 @@ export default class TemplateProvider extends ArticleProvider {
 		await this._catalog.updateItemProps(article, props, resourceUpdaterFactory.withContext(ctx));
 	}
 
-	private _findTemplate(id: ItemID) {
-		const article = this.getArticle(id);
+	private async _findTemplate(id: ItemID) {
+		const article = await this.getArticle(id);
 		assert(article, `Template with id ${id} not found`);
 		return article;
 	}

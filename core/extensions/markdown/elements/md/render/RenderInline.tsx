@@ -1,11 +1,15 @@
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
+import getComponents from "@ext/markdown/core/render/components/getComponents/getComponents";
 import Renderer from "@ext/markdown/core/render/components/Renderer";
-import getMdComponents from "@ext/markdown/elements/md/render/getComponents/getMdComponents";
+import type { JSONContent } from "@tiptap/core";
 
-const RenderInline = ({ tag }) => {
+const RenderInline = ({ node }: { node: JSONContent }) => {
 	return (
-		<span className="focus-pointer-events inline rounded-sm" data-focusable="true">
-			{Renderer(tag, { components: getMdComponents() })}
-		</span>
+		<BlockFrame asChild>
+			<span className="focus-pointer-events inline rounded-sm">
+				{Renderer(node, { components: getComponents() })}
+			</span>
+		</BlockFrame>
 	);
 };
 

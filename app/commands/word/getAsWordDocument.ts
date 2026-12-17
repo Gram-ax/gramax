@@ -1,4 +1,5 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { DownloadMiddleware } from "@core/Api/middleware/DownloadMiddleware";
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import docx from "@dynamicImports/docx";
@@ -30,6 +31,7 @@ const getAsWordDocument: Command<
 > = Command.create({
 	path: "word",
 	kind: ResponseKind.file,
+	middlewares: [new DownloadMiddleware()],
 
 	async do({ ctx, catalogName, isCategory, itemPath, wordTemplate, options = plainWordExport, hideChildLinks }) {
 		const { wm, parser, parserContextFactory } = this._app;

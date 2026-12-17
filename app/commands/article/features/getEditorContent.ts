@@ -24,7 +24,7 @@ const getEditorContent: Command<{ ctx: Context; articlePath: Path; catalogName: 
 			const article: Article = catalog.findItemByItemPath(articlePath);
 			if (!article) return null;
 
-			return (await parseContent(article, catalog, ctx, parser, parserContextFactory)).editTree;
+			return (await parseContent(article, catalog, ctx, parser, parserContextFactory)).tree;
 		},
 
 		params(ctx, q) {

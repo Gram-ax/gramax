@@ -1,21 +1,28 @@
 import { useAgentChatVisibility } from "@ext/agent/components/hooks/useAgentChatVisibility";
 import type { SettingsTab as CatalogSettingsTab } from "@ext/catalog/actions/propsEditor/components/Sections";
+import {
+	CATALOG_SETTINGS,
+	isCatalogSettingSearchable,
+} from "@ext/catalog/actions/settings/logic/catalogSettingsRegistry";
 import t from "@ext/localization/locale/translate";
 import {
 	AppSettingsSidebarTabsRenderer,
 	type SidebarButtonItem,
 	type SidebarItem,
 } from "@ext/settings/components/AppSettingsSidebarTabsRenderer";
+import { WithSettingsSearch } from "@ext/settings/components/SettingsSearchSection";
+import { useSidebarSettingsSearch } from "@ext/settings/components/useSidebarSettingsSearch";
+import { APP_SETTINGS } from "@ext/settings/logic/appSettingsRegistry";
 import type { AppSettingsTab } from "@ext/settings/logic/formSchema";
 import { Level } from "@ext/settings/logic/settings";
 import type { DefinedFeatures, FeatureTarget } from "@ext/toggleFeatures/features";
+import { useReloadOnFeatureChange } from "@ext/toggleFeatures/logic/useReloadOnFeatureChange";
+import { SettingsWindow } from "@ui-kit/SettingsWindow";
 import { SidebarGroupLabel } from "@ui-kit/Sidebar";
 import { useCallback, useMemo, useState } from "react";
 import { useCatalogPropsStore } from "../../../ui-logic/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import CatalogPropsEditorBody from "../../catalog/actions/propsEditor/components/CatalogPropsEditorBody";
-import AppSettingsEditorLayout, {
-	type AppSettingsEditorProps,
-} from "../../settings/components/AppSettingsEditorLayout";
+import type { AppSettingsEditorProps } from "../../settings/components/AppSettingsEditor";
 import { SettingsDirtyProvider } from "../../settings/components/SettingsDirtyContext";
 import DiagnosticsSection from "../../settings/components/sections/DiagnosticsSection";
 import ExperimentalSection from "../../settings/components/sections/ExperimentalSection";
@@ -80,6 +87,7 @@ const GesCloudAppSettingsEditor = ({
 	const [appActiveTab, setAppActiveTab] = useState<AppSettingsTab>(defaultAppTab);
 
 	const editor = useAppSettingsEditorForm({ onClose });
+	useReloadOnFeatureChange();
 
 	const header = useMemo(() => settingsLevelHeader(level), [level]);
 
@@ -125,11 +133,29 @@ const GesCloudAppSettingsEditor = ({
 			editor.renderAppForm(renderSection())
 		);
 
+	const catalogSearchTabItems = useMemo(
+		() => [...catalogTabItems, ...(hasGitSource ? gitTabItems : [])],
+		[catalogTabItems, gitTabItems, hasGitSource],
+	);
+	const appSearch = useSidebarSettingsSearch<AppSettingsTab>({
+		definitions: APP_SETTINGS,
+		tabItems: appTabItems,
+		openTab: setAppActiveTab,
+	});
+	const catalogSearch = useSidebarSettingsSearch<CatalogSettingsTab>({
+		definitions: CATALOG_SETTINGS,
+		tabItems: catalogSearchTabItems,
+		openTab: setCatalogActiveTab,
+		isAvailable: isCatalogSettingSearchable,
+	});
+	const search = level === Level.catalog ? catalogSearch : appSearch;
+	const activeSidebarTab = (tab: string) => (search.isSearching ? "" : tab);
+
 	const sidebarTabs = (() => {
 		if (level === Level.app)
 			return (
 				<AppSettingsSidebarTabsRenderer
-					active={appActiveTab}
+					active={activeSidebarTab(appActiveTab)}
 					items={appTabItems}
 					onChange={(key) => setAppActiveTab(key as AppSettingsTab)}
 				/>
@@ -138,7 +164,7 @@ const GesCloudAppSettingsEditor = ({
 			return (
 				<>
 					<AppSettingsSidebarTabsRenderer
-						active={catalogActiveTab}
+						active={activeSidebarTab(catalogActiveTab)}
 						items={catalogTabItems}
 						onChange={(key) => setCatalogActiveTab(key as CatalogSettingsTab)}
 					/>
@@ -146,7 +172,7 @@ const GesCloudAppSettingsEditor = ({
 						<>
 							<SidebarGroupLabel>{t("forms.catalog-edit-props.sidebar.git")}</SidebarGroupLabel>
 							<AppSettingsSidebarTabsRenderer
-								active={catalogActiveTab}
+								active={activeSidebarTab(catalogActiveTab)}
 								items={gitTabItems}
 								onChange={(key) => setCatalogActiveTab(key as CatalogSettingsTab)}
 							/>
@@ -158,15 +184,19 @@ const GesCloudAppSettingsEditor = ({
 	})();
 
 	return (
-		<AppSettingsEditorLayout
+		<SettingsWindow
 			confirmationDialog={editor.confirmationDialog}
-			mainContent={<SettingsDirtyProvider value={editor.dirtyContextValue}>{mainContent}</SettingsDirtyProvider>}
+			mainContent={
+				<SettingsDirtyProvider value={editor.dirtyContextValue}>
+					<WithSettingsSearch search={search}>{mainContent}</WithSettingsSearch>
+				</SettingsDirtyProvider>
+			}
 			modalContentProps={modalContentProps}
 			onClose={editor.onCloseHandler}
 			onDialogOpenChange={editor.onDialogOpenChange}
 			open={editor.open}
+			search={search}
 			sidebarTabs={sidebarTabs}
-			size={level === Level.app ? "L" : "M"}
 			title={header.title}
 		/>
 	);

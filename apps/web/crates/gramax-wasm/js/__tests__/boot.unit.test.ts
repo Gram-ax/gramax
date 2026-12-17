@@ -3,6 +3,7 @@ import {
 	type BootTrackerReport,
 	classifyBootFailure,
 	moduleBody,
+	prepareBrowserStorage,
 	toBootErrorInfo,
 	toWorkerErrorInfo,
 } from "../boot";
@@ -245,5 +246,46 @@ describe("BootTracker", () => {
 		expect(tracker.complete()).toEqual({ download: 1000, compile: 200, threads: 300, storage: 400, ready: 50 });
 		advance(STALL_MS * 2);
 		expect(failures).toHaveLength(0);
+	});
+});
+
+describe("browser storage preflight", () => {
+	const pageWith = (storage: object, readLocalStorage = () => ({ key: () => null })) =>
+		({
+			navigator: { storage },
+			get localStorage() {
+				return readLocalStorage();
+			},
+		}) as unknown as Pick<Window, "navigator" | "localStorage">;
+
+	test("fails before opening OPFS when site data is blocked", async () => {
+		const blocked = new DOMException("The operation is insecure.", "SecurityError");
+		const getDirectory = jest.fn();
+		const page = pageWith({ getDirectory }, () => {
+			throw blocked;
+		});
+
+		await expect(prepareBrowserStorage(page, jest.fn())).rejects.toBe(blocked);
+		expect(getDirectory).not.toHaveBeenCalled();
+	});
+
+	test("fails with the original error when OPFS is unavailable", async () => {
+		const unavailable = new DOMException("Unable to read the storage directory", "UnknownError");
+		const getDirectory = jest.fn().mockRejectedValue(unavailable);
+		const persisted = jest.fn();
+
+		await expect(prepareBrowserStorage(pageWith({ getDirectory, persisted }), jest.fn())).rejects.toBe(unavailable);
+		expect(persisted).not.toHaveBeenCalled();
+	});
+
+	test.each(["persisted", "persist"] as const)("boots with working storage when %s fails", async (method) => {
+		const denied = new DOMException("Persistence is not granted", "NotAllowedError");
+		const storage = { getDirectory: jest.fn(), persisted: jest.fn().mockResolvedValue(false), persist: jest.fn() };
+		storage[method].mockRejectedValue(denied);
+		const onPersistenceError = jest.fn();
+
+		await expect(prepareBrowserStorage(pageWith(storage), onPersistenceError)).resolves.toBeUndefined();
+		expect(storage.getDirectory).toHaveBeenCalledTimes(1);
+		expect(onPersistenceError).toHaveBeenCalledWith(denied);
 	});
 });

@@ -114,7 +114,10 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 		if (containerRef.current) observer.observe(containerRef.current);
 		if (scroll.firstElementChild) observer.observe(scroll.firstElementChild);
 		window.addEventListener("resize", scheduleMeasure);
-		scheduleMeasure();
+		// The first measurement cannot wait for a frame: a state set from a frame callback renders after
+		// that frame is painted, so the table would first show up at the edge of the bleed and then jump.
+		if (scroll.isConnected) measure();
+		else scheduleMeasure();
 
 		return () => {
 			observer.disconnect();
@@ -124,7 +127,7 @@ const WidthWrapper = (props: WidthWrapperProps) => {
 				measureFrameRef.current = null;
 			}
 		};
-	}, [scheduleMeasure]);
+	}, [measure, scheduleMeasure]);
 
 	return (
 		<div

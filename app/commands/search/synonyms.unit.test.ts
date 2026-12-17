@@ -4,7 +4,7 @@ import searchCommand from "./searchCommand";
 jest.mock("@ext/serach/utils/getAccessibleArticleIds", () => ({ getAccessibleArticleIds: async () => [] }));
 jest.mock("@ext/serach/utils/getRestrictedArticleIds", () => ({ getRestrictedArticleIds: async () => [] }));
 
-const docs = { name: "docs", props: {}, behavior: {}, perms: null };
+const docs = { name: "docs", props: {}, behavior: {}, perms: null, ctx: () => docs };
 
 const found: Record<string, string[]> = {
 	эдо: ["/docs/edo-short"],

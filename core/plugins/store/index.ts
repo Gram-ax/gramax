@@ -94,9 +94,12 @@ export const modifyEditorExtensions = (extensions: Extensions): Extensions => {
 	return extensions.concat(pluginExtensions);
 };
 
+let parseSignature: { pluginsData: unknown; signature: string } | null = null;
+
 export const getPluginParseSignature = () => {
 	const { pluginsData } = PluginStore.getState();
-	return JSON.stringify(
+	if (parseSignature?.pluginsData === pluginsData) return parseSignature.signature;
+	const signature = JSON.stringify(
 		pluginsData
 			.map((plugin) => ({
 				id: plugin.metadata.id,
@@ -106,6 +109,8 @@ export const getPluginParseSignature = () => {
 			}))
 			.sort((a, b) => a.id.localeCompare(b.id)),
 	);
+	parseSignature = { pluginsData, signature };
+	return signature;
 };
 
 export const applyMenuModifiers = async (

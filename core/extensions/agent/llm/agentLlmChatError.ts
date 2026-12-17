@@ -14,7 +14,7 @@ export interface LlmErrorPayload {
 }
 
 const ANTHROPIC_BALANCE_EXHAUSTED_MESSAGE_PATTERN = /credit balance is too low/i;
-const OPENAI_LIKE_BALANCE_EXHAUSTED_CODES = new Set(["credit_balance_exhausted"]);
+const OPENAI_LIKE_BALANCE_EXHAUSTED_CODES = new Set(["credit_balance_exhausted", "insufficient_quota"]);
 const OPENAI_LIKE_BALANCE_EXHAUSTED_TYPES = new Set(["insufficient_quota"]);
 const OPENAI_LIKE_BALANCE_EXHAUSTED_MESSAGE_PATTERN = /insufficient balance/i;
 
@@ -113,8 +113,17 @@ export async function buildLlmResponseError(
 	);
 }
 
-export const buildLlmStreamError = (error: LlmProviderError | undefined, fallbackMessage: string): AgentError =>
-	new AgentError(resolveProviderErrorType(error) ?? AgentErrorType.Unexpected, error?.message ?? fallbackMessage);
+export const buildLlmStreamError = (
+	error: LlmProviderError | undefined,
+	fallbackMessage: string,
+	isBalanceExhausted: (payload: LlmErrorPayload) => boolean,
+): AgentError => {
+	const errorType =
+		error && isBalanceExhausted({ error })
+			? AgentErrorType.BalanceExhausted
+			: (resolveProviderErrorType(error) ?? AgentErrorType.Unexpected);
+	return new AgentError(errorType, error?.message || fallbackMessage);
+};
 
 export const isRetryableLlmResponse = (status: number, error: AgentError): boolean =>
 	status >= 500 && error.errorType !== AgentErrorType.AiNotConfigured;

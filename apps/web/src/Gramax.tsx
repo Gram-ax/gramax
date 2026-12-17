@@ -2,9 +2,7 @@ import { type Environment, getExecutingEnvironment } from "@app/resolveModule/en
 import ContextProviders from "@components/ContextProviders";
 import { WebPage } from "@components/Pages/components/WebPage";
 import type { PageProps } from "@components/Pages/models/Pages";
-import { isNotificationCenterOn } from "@ext/enterprise/notifications/center/isNotificationCenterOn";
-import { NotificationCenter } from "@ext/enterprise/notifications/center/NotificationCenter";
-import ErrorBoundary from "@ext/errorHandlers/client/components/ErrorBoundary";
+import DiagnosticsRecordingToast from "@ext/loggers/diagnostics/components/DiagnosticsRecordingToast";
 import { type Dispatch, memo, type SetStateAction, useCallback } from "react";
 
 export type GramaxData = Readonly<PageProps & { path: string }>;
@@ -25,17 +23,14 @@ const Gramax = ({ data, viewKey, refresh, setData, platform }: GramaxProps) => {
 
 	return (
 		<ContextProviders
+			beside={<DiagnosticsRecordingToast />}
 			clearData={clearData}
 			pageProps={data}
 			platform={platform || getExecutingEnvironment()}
 			refreshPage={refresh}
+			resetKey={data.path}
 		>
-			<ErrorBoundary context={data.context} resetKey={data.path}>
-				<>
-					{isNotificationCenterOn(data.context) && <NotificationCenter />}
-					<WebPage data={data} viewKey={viewKey} />
-				</>
-			</ErrorBoundary>
+			<WebPage data={data} viewKey={viewKey} />
 		</ContextProviders>
 	);
 };

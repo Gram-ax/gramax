@@ -49,6 +49,13 @@ describe("gesErrorCodeByResponse", () => {
 			"unavailable",
 		);
 	});
+	it("recognizes a rejected stale catalog ACL", async () => {
+		await expect(gesErrorCodeByResponse(response(409, { reason: "CatalogConfigConflict" }))).resolves.toBe(
+			"catalog-access-conflict",
+		);
+		await expect(gesErrorCodeByResponse(response(409))).resolves.toBe("invalid");
+	});
+
 	it("tells a save the settings storage refused", async () => {
 		await expect(gesErrorCodeByResponse(response(503, { reason: "ConfigStorageUnavailable" }))).resolves.toBe(
 			"config-storage-unavailable",
@@ -82,6 +89,16 @@ describe("gesErrorCodeByResponse", () => {
 		await expect(gesErrorCodeByResponse(response(500, { reason: "WidgetStorageUnavailable" }))).resolves.toBe(
 			"unavailable",
 		);
+	});
+
+	it.each([
+		["LAST_OWNED_ORGANIZATION", "last-owned-organization"],
+		["ACTIVE_PAID_SUBSCRIPTION", "active-paid-subscription"],
+		["LEGAL_ENTITY_ORGANIZATION", "legal-entity-organization"],
+		["PENDING_PAYMENT_EXISTS", "pending-payment-exists"],
+	] as const)("recognizes 409 organization deletion refusal %s as %s", async (reason, expectedCode) => {
+		await expect(gesErrorCodeByResponse(response(409, { reason }))).resolves.toBe(expectedCode);
+		await expect(gesErrorCodeByResponse(response(400, { reason }))).resolves.toBe("invalid");
 	});
 });
 

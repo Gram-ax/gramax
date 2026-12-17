@@ -6,16 +6,13 @@ import type { Article } from "@core/FileStructue/Article/Article";
 import { type CatalogErrorGroupKey, CatalogErrorGroups } from "@core/FileStructue/Catalog/CatalogErrorGroups";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import type { ReadonlyBaseCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
+import type ResourceManager from "@core/Resource/ResourceManager";
 import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import safeDecode from "@core/utils/safeDecode";
 import articleHealthchecks from "@ext/healthcheck/logic/articleHealthchecks";
 import { isMissingTitle } from "@ext/healthcheck/logic/healthcheckTargets";
 import t from "@ext/localization/locale/translate";
-import type { RenderableTreeNode } from "@ext/markdown/core/render/logic/Markdoc";
-import getTocItems, {
-	collapseTocItems,
-	getLevelTocItemsByRenderableTree,
-} from "@ext/navigation/article/logic/createTocItems";
+import getTocItems, { collapseTocItems, getLevelTocItemsByContent } from "@ext/navigation/article/logic/createTocItems";
 import RuleProvider from "@ext/rules/RuleProvider";
 import type { JSONContent } from "@tiptap/core";
 import type FileProvider from "../../../logic/FileProvider/model/FileProvider";
@@ -86,43 +83,45 @@ class Healthcheck {
 		for (const item of items) {
 			if (!targets && !filters.every((f) => f(item, this._catalog))) continue;
 
-			await item.parsedContent.read(async (p) => {
-				if (!p) {
-					this._errors.markup.push(
-						this._getRefCatalogError({
-							value: t("markdown-error"),
-							logicPath: item.logicPath,
-							title: item.getTitle() ?? new Path(item.logicPath).name,
-							editorLink: await this._getErrorLink(this._catalog, item),
-							isText: true,
-						}),
-					);
-					return;
-				}
+			// The checks below work on this snapshot: holding the read over them deadlocks when a refresh queues a write,
+			// and reading the article again after the release can find it already reset.
+			const p = await item.parsedContent.read((content) => content);
+			if (!p) {
+				this._errors.markup.push(
+					this._getRefCatalogError({
+						value: t("markdown-error"),
+						logicPath: item.logicPath,
+						title: item.getTitle() ?? new Path(item.logicPath).name,
+						editorLink: await this._getErrorLink(this._catalog, item),
+						isText: true,
+					}),
+				);
+				continue;
+			}
 
-				const manager = p.parsedContext.getLinkManager();
-				const { linkResources, resources } = manager;
+			const manager = p.parsedContext.getLinkManager();
+			const { linkResources, resources } = manager;
+			const resourceManager = p.parsedContext.getResourceManager();
 
-				for (const resource of p.parsedContext.getResourceManager().resources) {
-					if (resource.value.endsWith(".comments.yaml")) await this._checkComments(item, ctx);
-					await this._checkResource(item, resource);
-				}
+			for (const resource of resourceManager.resources) {
+				if (resource.value.endsWith(".comments.yaml")) await this._checkComments(item, ctx);
+				await this._checkResource(item, resourceManager, resource);
+			}
 
-				for (const resource of resources) {
-					const linksToCheck = this._getLinksToCheck(resource, linkResources);
-					await linksToCheck.forEachAsync(async ({ resource, hash }) =>
-						this._checkResourceLink(item, resource, hash),
-					);
-				}
+			for (const resource of resources) {
+				const linksToCheck = this._getLinksToCheck(resource, linkResources);
+				await linksToCheck.forEachAsync(async ({ resource, hash }) =>
+					this._checkResourceLink(item, resourceManager, resource, hash),
+				);
+			}
 
-				for (const iconCode of p.parsedContext.icons) {
-					await this._checkIcons(item, iconCode);
-				}
+			for (const iconCode of p.parsedContext.icons) {
+				await this._checkIcons(item, iconCode);
+			}
 
-				await this._checkUnsupported(item, p.renderTree);
-				await this._checkTitle(item);
-				await this._checkByArticleHealthchecks(item, p.editTree);
-			});
+			await this._checkUnsupported(item, p.tree);
+			await this._checkTitle(item);
+			await this._checkByArticleHealthchecks(item, p.tree);
 		}
 
 		this._errors.unsupported = this._groupAndRename(this._errors.unsupported);
@@ -234,10 +233,9 @@ class Healthcheck {
 		return linkedResources.length ? linkedResources : [{ resource }];
 	}
 
-	private _pathExists = async (item: Article, resource: Path) => {
-		const path = !resource.extension ? resource.join(new Path(CATEGORY_ROOT_FILENAME)) : resource;
+	private _pathExists = async (resourceManager: ResourceManager, path: Path) => {
 		try {
-			return await item.parsedContent.read((p) => p.parsedContext.getResourceManager().exists(path));
+			return await resourceManager.exists(path);
 		} catch {
 			// A path that climbs above the catalog root fails the probe with
 			// WouldEscape — report the link as broken instead of aborting (#813).
@@ -245,17 +243,15 @@ class Healthcheck {
 		}
 	};
 
-	private _getArticleByResourcePath = async (item: Article, resource: Path): Promise<Article | undefined> => {
-		const path = !resource.extension ? resource.join(new Path(CATEGORY_ROOT_FILENAME)) : resource;
-		const absolutePath = await item.parsedContent.read((p) =>
-			p.parsedContext.getResourceManager().getAbsolutePath(path),
-		);
+	private _getArticleByResourcePath = (resourceManager: ResourceManager, path: Path): Article | undefined => {
+		const absolutePath = resourceManager.getAbsolutePath(path);
 
 		return this._catalogContentItems.find((catalogItem) => catalogItem.ref.path.value === absolutePath.value);
 	};
 
-	private async _checkResourceLink(item: Article, resource: Path, hash?: string) {
-		const isExist = await this._pathExists(item, resource);
+	private async _checkResourceLink(item: Article, resourceManager: ResourceManager, resource: Path, hash?: string) {
+		const path = resource.extension ? resource : resource.join(new Path(CATEGORY_ROOT_FILENAME));
+		const isExist = await this._pathExists(resourceManager, path);
 		const errorValue = hash ? `${resource.value}${hash}` : resource.value;
 		const formattedErrorValue = errorValue.replace(/(?:\.\.\/)+/g, "");
 		const pushError = async () => {
@@ -272,28 +268,27 @@ class Healthcheck {
 		if (!isExist) return pushError();
 
 		if (hash) {
-			const article = await this._getArticleByResourcePath(item, resource);
+			const article = this._getArticleByResourcePath(resourceManager, path);
 			if (!article) return pushError();
 			if (this._parse) await this._parseOnce(article);
 
 			const anchor = safeDecode(hash);
 			const headings = await article.parsedContent.read((p) => {
-				const renderTree = p?.renderTree;
-				if (!renderTree || typeof renderTree === "string") return [];
-				return collapseTocItems(getTocItems(getLevelTocItemsByRenderableTree(renderTree.children)));
+				if (!p?.tree) return [];
+				return collapseTocItems(getTocItems(getLevelTocItemsByContent(p.tree.content)));
 			});
 			if (headings.some(({ url }) => url === anchor)) return;
 			const anchors = await article.parsedContent.read((p) =>
-				articleHealthchecks.flatMap(({ anchors }) => anchors?.(p?.editTree) ?? []),
+				articleHealthchecks.flatMap(({ anchors }) => anchors?.(p?.tree) ?? []),
 			);
 			if (!anchors.includes(anchor.replace(/^#/, ""))) return pushError();
 		}
 	}
 
-	private async _checkByArticleHealthchecks(item: Article, editTree: JSONContent) {
-		if (!editTree) return;
+	private async _checkByArticleHealthchecks(item: Article, tree: JSONContent) {
+		if (!tree) return;
 		for (const { group, check } of articleHealthchecks) {
-			for (const { value, hint } of check(editTree)) {
+			for (const { value, hint } of check(tree)) {
 				this._errors[group.type].push(
 					this._getRefCatalogError({
 						value,
@@ -318,8 +313,8 @@ class Healthcheck {
 		return parsing;
 	}
 
-	private _checkResource = async (item: Article, resource: Path) => {
-		if (await this._pathExists(item, resource)) return;
+	private _checkResource = async (item: Article, resourceManager: ResourceManager, resource: Path) => {
+		if (await this._pathExists(resourceManager, resource)) return;
 
 		const refCatalogError = this._getRefCatalogError({
 			value: resource.value,
@@ -328,10 +323,10 @@ class Healthcheck {
 			editorLink: await this._getErrorLink(this._catalog, item),
 		});
 
-		if (ResourceExtensions.diagrams.includes(resource.extension))
-			return this._errors.diagrams.push(refCatalogError);
-
-		if (ResourceExtensions.images.includes(resource.extension)) return this._errors.images.push(refCatalogError);
+		const extension = resource.extension?.toLowerCase();
+		if (ResourceExtensions.diagrams.includes(extension)) return this._errors.diagrams.push(refCatalogError);
+		if (ResourceExtensions.images.includes(extension)) return this._errors.images.push(refCatalogError);
+		this._errors.links.push(refCatalogError);
 	};
 
 	private _getErrorLink = async (catalog: ReadonlyBaseCatalog, item: Item): Promise<string> => {
@@ -383,13 +378,13 @@ class Healthcheck {
 		}
 	}
 
-	private _checkUnsupported = async (item: Article, tree: RenderableTreeNode) => {
-		if (!tree || typeof tree === "string") return;
+	private _checkUnsupported = async (item: Article, tree: JSONContent) => {
+		if (!tree) return;
 
-		if (tree.name === "Unsupported") {
+		if (tree.type === "unsupported" || tree.type === "Unsupported") {
 			this._errors.unsupported.push(
 				this._getRefCatalogError({
-					value: tree?.attributes?.type,
+					value: tree.attrs?.type,
 					logicPath: item.logicPath,
 					title: item.getTitle(),
 					editorLink: await this._getErrorLink(this._catalog, item),
@@ -397,8 +392,8 @@ class Healthcheck {
 			);
 		}
 
-		if (tree.children) {
-			await Promise.all(tree.children.map((n) => this._checkUnsupported(item, n)));
+		if (tree.content) {
+			await Promise.all(tree.content.map((n) => this._checkUnsupported(item, n)));
 		}
 	};
 

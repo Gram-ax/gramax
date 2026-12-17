@@ -1,16 +1,61 @@
 import { Level } from "@ext/settings/logic/settings";
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { TooltipProvider } from "@ui-kit/Tooltip";
+import type { ComponentProps, ReactNode } from "react";
 import AppSettingsEditor from "./AppSettingsEditor";
 
 const mockResetSettings = jest.fn();
 const mockUpdateSettings = jest.fn();
 const mockWorkspaceFormBody = jest.fn();
+const mockCatalogFormBody = jest.fn();
+let mockCatalogData: { name: string; sourceName?: string } | null = null;
+let mockCanConfigureCatalog = false;
+let mockObjectNotificationAccess = { showNotifications: false, showSubscribers: false };
 
 const CURRENT_WORKSPACE = { path: "/current", name: "Current" };
 const OTHER_WORKSPACE = { path: "/other", name: "Other" };
 
 const mockPageDataContext = { conf: { isReadOnly: false } };
+
+jest.mock("@ext/settings/components/shared", () => {
+	const react = require("react");
+	const passThrough = ({ children }: { children: ReactNode }) => react.createElement("div", null, children);
+
+	return {
+		...jest.requireActual("@ext/settings/components/shared/searchSettings"),
+		...jest.requireActual("@ext/settings/components/shared/useSettingsSearch"),
+		...jest.requireActual("@ext/settings/components/shared/settingsNavigateContext"),
+		SettingsSearchInput: () => null,
+		SettingsSearchResults: () => null,
+		SettingsLayout: ({ navigation, children }: { navigation: ReactNode; children: ReactNode }) =>
+			react.createElement("div", null, navigation, children),
+		SettingsScrollArea: react.forwardRef(passThrough),
+		SettingsPageHeaderSlot: () => null,
+		SettingsFormField: ({
+			title,
+			description,
+			render,
+			labelSuffix,
+		}: {
+			title?: ReactNode;
+			description?: ReactNode;
+			render?: (field: { value: string; onChange: () => void }) => ReactNode;
+			labelSuffix?: ReactNode;
+		}) =>
+			react.createElement(
+				"div",
+				null,
+				react.createElement("span", null, title),
+				react.createElement("span", null, description),
+				render?.({ value: "", onChange: () => {} }),
+				labelSuffix,
+			),
+		SettingsRow: ({ label, control }: { label: ReactNode; control: ReactNode }) =>
+			react.createElement("div", null, label, control),
+		settingsDescriptionClassName: "",
+		settingsLabelClassName: "",
+	};
+});
 
 jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -35,7 +80,8 @@ jest.mock("@core-ui/ContextServices/Workspace", () => ({
 }));
 
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
-	useCatalogPropsStore: (selector: (state: { data: null }) => unknown) => selector({ data: null }),
+	useCatalogPropsStore: (selector: (state: { data: typeof mockCatalogData }) => unknown) =>
+		selector({ data: mockCatalogData }),
 }));
 
 jest.mock("@core-ui/utils/initGlobalFuncs", () => ({
@@ -72,6 +118,7 @@ jest.mock("@ext/settings/logic/schemaUtils", () => ({
 	getByPath: (obj: Record<string, unknown>, path: string) =>
 		path.split(".").reduce<unknown>((acc, key) => (acc as Record<string, unknown> | undefined)?.[key], obj),
 	isClientOverridable: () => true,
+	getSchemaEntry: () => undefined,
 }));
 
 jest.mock("@core-ui/PlatformService", () => ({
@@ -87,6 +134,7 @@ jest.mock("@ext/localization/locale/translate", () => ({
 jest.mock("@ext/toggleFeatures/features", () => ({
 	currentFeatureTarget: () => 1 << 1,
 	feature: () => true,
+	getFeatureList: () => [],
 	FeatureTarget: () => ({
 		none: 0,
 		web: 1 << 0,
@@ -145,6 +193,8 @@ jest.mock("@ui-kit/Icon", () => ({
 jest.mock("@ui-kit/Button", () => ({
 	Button: ({ children }: { children: ReactNode }) =>
 		require("react").createElement("button", { type: "button" }, children),
+	IconButton: ({ children }: { children?: ReactNode }) =>
+		require("react").createElement("button", { type: "button" }, children),
 }));
 
 jest.mock("@ui-kit/Loader", () => ({
@@ -154,6 +204,7 @@ jest.mock("@ui-kit/Loader", () => ({
 jest.mock("@ui-kit/Sidebar", () => ({
 	Sidebar: ({ children }: { children: ReactNode }) => require("react").createElement("div", null, children),
 	SidebarContent: ({ children }: { children: ReactNode }) => require("react").createElement("div", null, children),
+	SidebarFooter: ({ children }: { children: ReactNode }) => require("react").createElement("div", null, children),
 	SidebarGroup: ({ children }: { children: ReactNode }) => require("react").createElement("div", null, children),
 	SidebarGroupContent: ({ children }: { children: ReactNode }) =>
 		require("react").createElement("div", null, children),
@@ -181,7 +232,10 @@ jest.mock("@ext/errorHandlers/client/components/ModalErrorHandler", () => ({
 jest.mock("@ext/catalog/actions/propsEditor/components/CatalogPropsEditorBody", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: () => null,
+	default: (props: unknown) => {
+		mockCatalogFormBody(props);
+		return null;
+	},
 }));
 
 jest.mock("@ext/workspace/components/EditWorkspaceFormBody", () => ({
@@ -195,14 +249,27 @@ jest.mock("@ext/workspace/components/EditWorkspaceFormBody", () => ({
 }));
 
 jest.mock("@ext/catalog/actions/propsEditor/components/Sections", () => ({
-	GitSettingsTabs: {},
-	SettingsTabs: {},
+	GitSettingsTabs: {
+		gitLfs: { type: "button", key: "gitLfs", icon: "database" },
+	},
+	PortalSettingsTabs: {},
+	SettingsTabs: {
+		general: { type: "button", key: "general", icon: "settings" },
+	},
+}));
+
+jest.mock("@ext/enterprise/notifications/subscriptions/objectNotificationsTab", () => ({
+	...jest.requireActual("@ext/enterprise/notifications/subscriptions/objectNotificationsTab"),
+	useObjectNotificationAccess: () => mockObjectNotificationAccess,
 }));
 
 jest.mock("@ext/security/logic/Permission/components/PermissionService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: { useCheckPermission: () => false },
+	default: {
+		useCheckPermission: () => mockCanConfigureCatalog,
+		useCheckAnyCatalogPermission: () => false,
+	},
 }));
 
 let mockVisibleFeatures: { name: string }[] = [];
@@ -219,20 +286,27 @@ jest.mock("@ext/agent/components/hooks/useAgentChatVisibility", () => ({
 	useAgentChatVisibility: () => ({ showToggle: false }),
 }));
 
+const renderEditor = (props?: ComponentProps<typeof AppSettingsEditor>) =>
+	render(
+		require("react").createElement(TooltipProvider, null, require("react").createElement(AppSettingsEditor, props)),
+	);
+
 describe("AppSettingsEditor", () => {
 	beforeEach(() => {
 		mockVisibleFeatures = [{ name: "cloud" }];
 		mockWorkspaceFormBody.mockClear();
+		mockCatalogFormBody.mockClear();
+		mockCatalogData = null;
+		mockCanConfigureCatalog = false;
+		mockObjectNotificationAccess = { showNotifications: false, showSubscribers: false };
 		mockPageDataContext.conf.isReadOnly = false;
 	});
 
 	it("edits the workspace it was opened for, not the active one", () => {
-		render(
-			require("react").createElement(AppSettingsEditor, {
-				defaultLevel: Level.workspace,
-				workspacePath: OTHER_WORKSPACE.path,
-			}),
-		);
+		renderEditor({
+			defaultLevel: Level.workspace,
+			workspacePath: OTHER_WORKSPACE.path,
+		});
 
 		expect(mockWorkspaceFormBody).toHaveBeenCalledWith(
 			expect.objectContaining({ workspace: expect.objectContaining({ path: OTHER_WORKSPACE.path }) }),
@@ -240,7 +314,7 @@ describe("AppSettingsEditor", () => {
 	});
 
 	it("falls back to the active workspace when no path is given", () => {
-		render(require("react").createElement(AppSettingsEditor, { defaultLevel: Level.workspace }));
+		renderEditor({ defaultLevel: Level.workspace });
 
 		expect(mockWorkspaceFormBody).toHaveBeenCalledWith(
 			expect.objectContaining({ workspace: expect.objectContaining({ path: CURRENT_WORKSPACE.path }) }),
@@ -248,22 +322,20 @@ describe("AppSettingsEditor", () => {
 	});
 
 	it("does not fall back to the active workspace when the path is unknown", () => {
-		render(
-			require("react").createElement(AppSettingsEditor, {
-				defaultLevel: Level.workspace,
-				workspacePath: "/gone",
-			}),
-		);
+		renderEditor({
+			defaultLevel: Level.workspace,
+			workspacePath: "/gone",
+		});
 
 		expect(mockWorkspaceFormBody).not.toHaveBeenCalled();
 	});
 
 	it("provides react-hook-form context for setting reset buttons", () => {
-		expect(() => render(require("react").createElement(AppSettingsEditor))).not.toThrow();
+		expect(() => renderEditor()).not.toThrow();
 	});
 
 	it("applies field reset to the form without persisting immediately", () => {
-		render(require("react").createElement(AppSettingsEditor));
+		renderEditor();
 
 		fireEvent.click(screen.getAllByLabelText("app-settings.actions.reset-field")[0]);
 
@@ -272,7 +344,7 @@ describe("AppSettingsEditor", () => {
 	});
 
 	it("keeps the experimental features tab while there is something to toggle", () => {
-		render(require("react").createElement(AppSettingsEditor));
+		renderEditor();
 
 		expect(screen.queryByText("app-settings.tabs.experimental-features")).not.toBeNull();
 	});
@@ -280,8 +352,37 @@ describe("AppSettingsEditor", () => {
 	it("hides the experimental features tab when no feature is available", () => {
 		mockVisibleFeatures = [];
 
-		render(require("react").createElement(AppSettingsEditor));
+		renderEditor();
 
 		expect(screen.queryByText("app-settings.tabs.experimental-features")).toBeNull();
+	});
+
+	it("shows only notification tabs and opens on notifications for an editor without catalog configuration rights", () => {
+		mockCatalogData = { name: "docs", sourceName: "https://git.example/docs.git" };
+		mockCanConfigureCatalog = false;
+		mockObjectNotificationAccess = { showNotifications: true, showSubscribers: true };
+
+		renderEditor({ defaultLevel: Level.catalog });
+
+		expect(screen.queryByText("forms.catalog-edit-props.tabs.general")).toBeNull();
+		expect(screen.queryByText("forms.catalog-edit-props.tabs.gitLfs")).toBeNull();
+		expect(screen.queryByText("forms.catalog-edit-props.sidebar.git")).toBeNull();
+		expect(screen.queryByText("notifications.subscriptions.my-subscription")).not.toBeNull();
+		expect(screen.queryByText("notifications.subscriptions.subscribers")).not.toBeNull();
+		expect(mockCatalogFormBody).toHaveBeenCalledWith(expect.objectContaining({ activeTab: "notifications" }));
+	});
+
+	it("shows catalog, git, and notification tabs and opens on general for a catalog owner", () => {
+		mockCatalogData = { name: "docs", sourceName: "https://git.example/docs.git" };
+		mockCanConfigureCatalog = true;
+		mockObjectNotificationAccess = { showNotifications: true, showSubscribers: true };
+
+		renderEditor({ defaultLevel: Level.catalog });
+
+		expect(screen.queryByText("forms.catalog-edit-props.tabs.general")).not.toBeNull();
+		expect(screen.queryByText("forms.catalog-edit-props.tabs.gitLfs")).not.toBeNull();
+		expect(screen.queryByText("notifications.subscriptions.my-subscription")).not.toBeNull();
+		expect(screen.queryByText("notifications.subscriptions.subscribers")).not.toBeNull();
+		expect(mockCatalogFormBody).toHaveBeenCalledWith(expect.objectContaining({ activeTab: "general" }));
 	});
 });

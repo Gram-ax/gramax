@@ -65,7 +65,9 @@ import FileInput from "@components/Atoms/FileInput/FileInput";
 import * as diffStore from "@core-ui/stores/DiffStore/DiffStore.provider";
 import { resetLiveDiffForTests, useLiveDiffStore } from "@ext/git/core/Diff/logic/live/liveDiffStore";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
-import { createElement } from "react";
+import { errorHandler } from "monaco-editor/esm/vs/base/common/errors";
+import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
+import { createElement, useEffect, useRef } from "react";
 
 const fileInput = FileInput as unknown as jest.Mock;
 const diffFileInput = DiffFileInput as unknown as jest.Mock;
@@ -90,7 +92,7 @@ const session = (extra: Record<string, unknown> = {}) => ({
 		scope: null,
 		oldScope: "HEAD",
 	},
-	baseline: { editTree: null, content: "# Старая версия" },
+	baseline: { tree: null, content: "# Старая версия" },
 	...extra,
 });
 
@@ -139,7 +141,7 @@ describe("ArticleMarkdownRenderer with a live session", () => {
 		render(createElement(ArticleMarkdownRenderer, { data: data as never, isReadOnly: false }));
 		act(() =>
 			useLiveDiffStore.setState({
-				session: session({ scope: "commit-x", revision: { content: "# Ревизия", editTree: null } }) as never,
+				session: session({ scope: "commit-x", revision: { content: "# Ревизия", tree: null } }) as never,
 			}),
 		);
 		const props = lastProps(diffFileInput);
@@ -157,7 +159,7 @@ describe("ArticleMarkdownRenderer with a live session", () => {
 				session: session({
 					scope: "commit-x",
 					baseline: null,
-					revision: { content: "# Ревизия", editTree: null },
+					revision: { content: "# Ревизия", tree: null },
 				}) as never,
 			}),
 		);
@@ -166,5 +168,62 @@ describe("ArticleMarkdownRenderer with a live session", () => {
 			expect.objectContaining({ value: "# Ревизия", options: expect.objectContaining({ readOnly: true }) }),
 		);
 		expect(lastProps(fileInput).path).not.toBe(markdownModelPath("cat/a.md"));
+	});
+});
+
+describe("ArticleMarkdownRenderer leaving a live comparison", () => {
+	type DiffProps = {
+		original: string;
+		modified: string;
+		originalModelPath: string;
+		modifiedModelPath: string;
+		onMount?: (editor: monaco.editor.IStandaloneDiffEditor, api: typeof monaco) => void;
+	};
+	const diffComputed: Promise<void>[] = [];
+
+	/** Monaco's own diff editor, held the way the bundled DiffEditor holds it: models kept, the editor disposed on unmount. */
+	const MonacoDiff = (props: DiffProps) => {
+		const host = useRef<HTMLDivElement>(null);
+		// biome-ignore lint/correctness/useExhaustiveDependencies: the editor is created once on mount, as the real one is
+		useEffect(() => {
+			const model = (value: string, path: string) => {
+				const uri = monaco.Uri.parse(path);
+				return monaco.editor.getModel(uri) ?? monaco.editor.createModel(value, "markdown", uri);
+			};
+			const editor = monaco.editor.createDiffEditor(host.current!, {});
+			diffComputed.push(new Promise((resolve) => editor.onDidUpdateDiff(() => resolve())));
+			editor.setModel({
+				original: model(props.original, props.originalModelPath),
+				modified: model(props.modified, props.modifiedModelPath),
+			});
+			props.onMount?.(editor, monaco);
+			return () => editor.dispose();
+		}, []);
+		return createElement("div", { ref: host });
+	};
+
+	const reported: string[] = [];
+	const defaultHandler = errorHandler.unexpectedErrorHandler;
+	beforeEach(() => {
+		reported.length = 0;
+		diffComputed.length = 0;
+		errorHandler.unexpectedErrorHandler = (error: unknown) => reported.push((error as Error).message);
+		diffFileInput.mockImplementation(MonacoDiff);
+	});
+	afterEach(() => {
+		errorHandler.unexpectedErrorHandler = defaultHandler;
+		diffFileInput.mockImplementation(() => null);
+	});
+
+	it("closing the article while it is compared disposes its models without breaking the diff editor", async () => {
+		const view = render(createElement(ArticleMarkdownRenderer, { data: data as never, isReadOnly: false }));
+		act(() => useLiveDiffStore.setState({ session: session() as never }));
+		expect(diffComputed).toHaveLength(1);
+		await act(() => diffComputed[0]);
+
+		view.unmount();
+
+		expect(reported).toEqual([]);
+		expect(monaco.editor.getModel(monaco.Uri.parse(markdownModelPath("cat/a.md")))).toBeNull();
 	});
 });

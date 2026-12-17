@@ -180,9 +180,11 @@ test.describe("diff from the publish panel", () => {
 		called.length = 0;
 		await sharedPage.getByTestId("tb-diff-toggler").click();
 		await expect(diffPanel(sharedPage)).toBeVisible({ timeout: 60_000 });
-		await expect.poll(() => sharedPage.evaluate(() => new URL(location.href).searchParams.get("diff"))).toBe("1");
+		await expect(sharedPage.getByTestId("tb-diff-toggler")).toHaveAttribute("data-state", "on");
+		await expect.poll(() => sharedPage.evaluate(() => new URL(location.href).searchParams.get("diff"))).toBeNull();
 		await sharedPage.getByTestId("tb-diff-toggler").click();
 		await expect(diffPanel(sharedPage)).toHaveCount(0);
+		await expect(sharedPage.getByTestId("tb-diff-toggler")).toHaveAttribute("data-state", "off");
 		await expect.poll(() => sharedPage.evaluate(() => new URL(location.href).searchParams.get("diff"))).toBeNull();
 		expect(called).not.toContain("page/getPageData");
 

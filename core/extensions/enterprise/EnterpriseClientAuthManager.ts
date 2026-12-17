@@ -45,7 +45,8 @@ export default class EnterpriseClientAuthManager extends AuthManager {
 		if (json.type !== "enterprise") return localUser;
 
 		const user = this._getEnterpriseUser(cookie, json as EnterpriseUserJSONData);
-		this.setUser(cookie, user);
+		// Every command asks for the user; on desktop each cookie write re-encrypts it and rewrites settings.json.
+		if (JSON.stringify(user.toJSON()) !== userData) this.setUser(cookie, user);
 		return user;
 	}
 

@@ -1,11 +1,12 @@
+import { AdminSettingRow } from "@ext/enterprise/components/admin/ui-kit/AdminSettingRow";
 import { DeleteSelectedButton } from "@ext/enterprise/components/admin/ui-kit/DeleteSelectedButton";
 import { SettingsPageLayout } from "@ext/enterprise/components/admin/ui-kit/SettingsPageLayout";
 import { SettingsSection } from "@ext/enterprise/components/admin/ui-kit/SettingsSection";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
 import { Page } from "@ext/enterprise/types/Page";
 import t from "@ext/localization/locale/translate";
-import { Description } from "@ui-kit/Description";
-import { Field } from "@ui-kit/Field";
+import { SettingsEmptyState, SettingsGroup } from "@ext/settings/components/shared";
+import { Button } from "@ui-kit/Button";
 import { Input } from "@ui-kit/Input";
 import { Switch } from "@ui-kit/Switch";
 import { GuestsToolbarAddBtn } from "./components/GuestsToolbarAddBtn";
@@ -18,6 +19,7 @@ const GuestsComponent = () => {
 	return (
 		<>
 			<SettingsPageLayout
+				contentClassName="space-y-0"
 				isInitialLoading={form.isInitialLoading}
 				isRefreshing={form.isRefreshing}
 				isSaveDisabled={form.isSaveDisabled}
@@ -28,30 +30,18 @@ const GuestsComponent = () => {
 				saveError={form.saveError}
 				tabError={form.tabError}
 			>
-				<SettingsSection title={t("enterprise.admin.guests.general-settings")}>
-					<Field
-						className="items-center"
-						control={({ id }) => (
-							<Switch
-								checked={setting.otpEnabled}
-								id={id}
-								onCheckedChange={setting.onOtpChange}
-								size="sm"
-							/>
-						)}
-						labelClassName="justify-center"
-						title={t("enterprise.admin.guests.otp-enabled")}
+				<SettingsGroup title={t("enterprise.admin.guests.general-settings")}>
+					<AdminSettingRow
+						control={
+							<Switch checked={setting.otpEnabled} onCheckedChange={setting.onOtpChange} size="sm" />
+						}
+						id="guests.otp"
+						layout="inline"
 					/>
-					<Description>{t("enterprise.admin.guests.otp-description")}</Description>
-				</SettingsSection>
-
-				{setting.otpEnabled && (
-					<>
-						<Field
-							className="items-center"
-							control={() => (
+					{setting.otpEnabled && (
+						<AdminSettingRow
+							control={
 								<Input
-									className="w-24"
 									id="sessionDurationHours"
 									min="1"
 									name="sessionDurationHours"
@@ -60,47 +50,82 @@ const GuestsComponent = () => {
 									type="number"
 									value={setting.localSettings.sessionDurationHours}
 								/>
-							)}
-							title={t("enterprise.admin.guests.session-duration-hours")}
+							}
+							controlWidth="field"
+							id="guests.session-duration"
+							layout="inline"
+						/>
+					)}
+				</SettingsGroup>
+
+				{setting.otpEnabled && (
+					<SettingsGroup title={t("enterprise.admin.guests.whitelist-settings")}>
+						<AdminSettingRow
+							control={
+								<Switch
+									checked={setting.localSettings.whitelistEnabled}
+									onCheckedChange={(checked) =>
+										setting.setLocalSettings((prev) => ({
+											...prev,
+											whitelistEnabled: checked as boolean,
+										}))
+									}
+									size="sm"
+								/>
+							}
+							id="guests.whitelist"
+							layout="inline"
 						/>
 
-						<SettingsSection title={t("enterprise.admin.guests.whitelist-settings")}>
-							<Field
-								className="items-center"
-								control={({ id }) => (
-									<Switch
-										checked={setting.localSettings.whitelistEnabled}
-										id={id}
-										onCheckedChange={(checked) =>
-											setting.setLocalSettings((prev) => ({
-												...prev,
-												whitelistEnabled: checked as boolean,
-											}))
-										}
-										size="sm"
-									/>
-								)}
-								labelClassName="justify-center"
-								title={t("enterprise.admin.guests.whitelist-enabled")}
-							/>
-
-							{setting.localSettings.whitelistEnabled && (
-								<SettingsSection
-									className="py-4"
-									description={t("enterprise.admin.guests.whitelist-domains-description")}
-									title={t("enterprise.admin.guests.whitelist-domains")}
-									titleClassName="text-sm"
-								>
-									<SelectableTable<Domain>
-										className="mt-4"
-										columns={domain.columns}
-										data={domain.rows}
-										getRowId={domain.getId}
-										onRowSelectionChange={domain.setSelection}
-										rowSelection={domain.selection}
-										searchColumnId={domain.searchColumnId}
-										searchPlaceholder={t("enterprise.admin.guests.domains.find")}
-										toolbarActions={
+						{setting.localSettings.whitelistEnabled && (
+							<SettingsSection
+								className="py-4"
+								description={t("enterprise.admin.guests.whitelist-domains-description")}
+								headerClassName="border-b border-secondary-border pb-3"
+								title={t("enterprise.admin.guests.whitelist-domains")}
+								titleClassName="text-sm"
+							>
+								<SelectableTable<Domain>
+									className="mt-4"
+									columns={domain.columns}
+									data={domain.rows}
+									getRowId={domain.getId}
+									onRowSelectionChange={domain.setSelection}
+									renderEmptyState={(searchQuery) => (
+										<SettingsEmptyState
+											className="min-h-0 py-8"
+											description={
+												searchQuery
+													? t("settings-empty.search.description", { query: searchQuery })
+													: t("settings-empty.guest-domains.description")
+											}
+											icon={searchQuery ? "search-x" : "globe"}
+											opticalCenter={false}
+											size="sm"
+											title={t(
+												searchQuery
+													? "settings-empty.search.title"
+													: "settings-empty.guest-domains.title",
+											)}
+										>
+											{!searchQuery && (
+												<GuestsToolbarAddBtn
+													existingDomains={setting.localSettings.domains || []}
+													onAddDomain={domain.add}
+													trigger={
+														<Button size="xs" startIcon="plus">
+															{t("enterprise.admin.guests.domains.add-domain")}
+														</Button>
+													}
+												/>
+											)}
+										</SettingsEmptyState>
+									)}
+									rowSelection={domain.selection}
+									searchColumnId={domain.searchColumnId}
+									searchPlaceholder={t("enterprise.admin.guests.domains.find")}
+									toolbarActions={
+										domain.rows.length > 0 && (
 											<>
 												<DeleteSelectedButton
 													count={domain.selected.length}
@@ -108,16 +133,15 @@ const GuestsComponent = () => {
 												/>
 												<GuestsToolbarAddBtn
 													existingDomains={setting.localSettings.domains || []}
-													key="add-domain"
 													onAddDomain={domain.add}
 												/>
 											</>
-										}
-									/>
-								</SettingsSection>
-							)}
-						</SettingsSection>
-					</>
+										)
+									}
+								/>
+							</SettingsSection>
+						)}
+					</SettingsGroup>
 				)}
 			</SettingsPageLayout>
 		</>

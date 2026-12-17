@@ -1,10 +1,11 @@
-import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import { isNotificationCenterOn } from "@ext/enterprise/notifications/center/isNotificationCenterOn";
-import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/NotificationCenterStore";
-import { badgeCount, formatNotificationsCount } from "@ext/enterprise/notifications/center/notificationCenterLogic";
+import {
+	badgeCount,
+	formatNotificationsCount,
+} from "@ext/enterprise/notifications/center/logic/notificationCenterLogic";
+import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
 import t from "@ext/localization/locale/translate";
 import { Counter } from "@ui-kit/Counter";
-import { DropdownMenuItem, DropdownMenuLabel } from "@ui-kit/Dropdown";
+import { DropdownMenuItem } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
 import { forwardRef, type ReactNode, type RefObject } from "react";
 
@@ -16,11 +17,10 @@ const useBadge = () => formatNotificationsCount(useNotificationCenterStore((s) =
 export const NotificationsAvatarBadge = forwardRef<HTMLSpanElement, { children: ReactNode }>(({ children }, ref) => {
 	const running = useCenterRunning();
 	const badge = useBadge();
-	if (!running) return <>{children}</>;
 	return (
 		<span className="relative inline-flex" ref={ref}>
 			{children}
-			{badge && (
+			{running && badge && (
 				<Counter
 					className="pointer-events-none absolute -top-0.5 -right-0.5 rounded-full"
 					data-testid="notifications-avatar-counter"
@@ -45,22 +45,13 @@ export const NotificationsMenuItem = ({ anchor }: { anchor: RefObject<HTMLElemen
 			data-testid="notifications-menu-item"
 			onSelect={() => anchor.current && openPanel(anchor.current)}
 		>
-			<Icon icon="bell" />
+			<Icon aria-hidden icon="bell-dot" />
 			<span className="flex-1">{t("notifications.title")}</span>
 			{badge && (
-				<Counter size="sm" status="error">
+				<Counter className="rounded-full" size="sm" status="error">
 					{badge}
 				</Counter>
 			)}
 		</DropdownMenuItem>
-	);
-};
-
-export const NotificationsSignInHint = () => {
-	if (!isNotificationCenterOn(PageDataContextService.value)) return null;
-	return (
-		<DropdownMenuLabel className="text-xs font-normal text-muted">
-			{t("notifications.center.sign-in")}
-		</DropdownMenuLabel>
 	);
 };

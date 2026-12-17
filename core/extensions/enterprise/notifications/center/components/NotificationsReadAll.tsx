@@ -1,4 +1,4 @@
-import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/NotificationCenterStore";
+import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
 import t from "@ext/localization/locale/translate";
 import { PanelHeaderButton } from "@ui-kit/FloatingPanel";
 import { useShallow } from "zustand/react/shallow";

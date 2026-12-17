@@ -1,7 +1,7 @@
 import { cn } from "@core-ui/utils/cn";
+import { ArticleSettingField } from "@ext/item/actions/propsEditor/components/ArticleSettingRow";
 import t from "@ext/localization/locale/translate";
 import type { QuizMode } from "@ext/quiz/models/types";
-import { FormField } from "@ui-kit/Form";
 import { Icon } from "@ui-kit/Icon";
 import { RadioGroup, RadioGroupItem } from "@ui-kit/RadioGroup";
 
@@ -26,8 +26,9 @@ const QuizModeCard = ({ mode, selected }: { mode: QuizMode; selected: boolean })
 );
 
 export const QuizModeField = () => (
-	<FormField
-		control={({ field }) => {
+	<ArticleSettingField
+		id="quiz.mode"
+		render={(field) => {
 			const value: QuizMode = field.value ?? "test";
 			return (
 				<RadioGroup className="grid grid-cols-2 gap-2" onValueChange={field.onChange} value={value}>
@@ -37,8 +38,5 @@ export const QuizModeField = () => (
 				</RadioGroup>
 			);
 		}}
-		layout="vertical"
-		name="quiz.mode"
-		title={t("quiz.settings.mode.title")}
 	/>
 );

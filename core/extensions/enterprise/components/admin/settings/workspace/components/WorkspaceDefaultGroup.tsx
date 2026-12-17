@@ -1,4 +1,4 @@
-import { StyledField } from "@ext/enterprise/components/admin/ui-kit/StyledField";
+import { AdminSettingRow } from "@ext/enterprise/components/admin/ui-kit/AdminSettingRow";
 import { getGesErrorTitle } from "@ext/enterprise/errors/getGesErrorText";
 import t from "@ext/localization/locale/translate";
 import { AsyncSearchSelect } from "@ui-kit/AsyncSearchSelect";
@@ -18,8 +18,8 @@ export const WorkspaceDefaultGroup = ({ value, onChange }: WorkspaceDefaultGroup
 	);
 
 	return (
-		<StyledField
-			control={() => (
+		<AdminSettingRow
+			control={
 				<div className="space-y-2">
 					<AsyncSearchSelect
 						loadMode="auto"
@@ -39,10 +39,10 @@ export const WorkspaceDefaultGroup = ({ value, onChange }: WorkspaceDefaultGroup
 						/>
 					)}
 				</div>
-			)}
-			description={t("enterprise.admin.workspace.default-group.description")}
-			descriptionPlacement="icon"
-			title={t("enterprise.admin.workspace.default-group.title")}
+			}
+			controlWidth="field"
+			id="workspace.default-group"
+			layout="inline"
 		/>
 	);
 };

@@ -5,6 +5,8 @@ import { useIsSurvey } from "@ext/quiz/hooks/useIsSurvey";
 import type { Node } from "@tiptap/pm/model";
 import type { Editor } from "@tiptap/react";
 import { GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
+import { getQuestionTypeControls } from "../getQuestionTypeControls";
+import { QuestionTypeField } from "./QuestionTypeField";
 import { SettingsForm } from "./SettingsForm";
 import { SettingsPopover } from "./SettingsPopover";
 
@@ -30,20 +32,19 @@ const toContext = (node: Node): SettingsContext => {
 
 export const QuestionSettingsButton = ({ node, editor, getPos }: QuestionSettingsButtonProps) => {
 	const isSurvey = useIsSurvey();
+	const typeControls = getQuestionTypeControls({ node, editor, getPos, focusOnSelect: false });
 	const schema = getQuestionSchema(node.attrs.type as QuestionType);
-	if (!schema) return null;
-
 	const context = toContext(node);
 	const title = t("editor.question.settings.title");
 
 	const onChange = (patch: Record<string, unknown>) => {
-		if (!editor || editor.isDestroyed) return;
+		if (editor.isDestroyed) return;
 		editor.chain().setQuestionSettings(patch, getPos()).run();
 	};
 
 	return (
 		<SettingsPopover
-			summary={schema.summary(context)}
+			summary={schema?.summary(context) ?? ""}
 			title={title}
 			trigger={
 				<GlassToolbarButton aria-label={title} focusable>
@@ -51,13 +52,18 @@ export const QuestionSettingsButton = ({ node, editor, getPos }: QuestionSetting
 				</GlassToolbarButton>
 			}
 		>
-			<SettingsForm
-				context={context}
-				errors={schema.validate(context)}
-				isSurvey={isSurvey}
-				onChange={onChange}
-				schema={schema}
-			/>
+			<div className="flex flex-col gap-3">
+				<QuestionTypeField controls={typeControls} />
+				{schema && (
+					<SettingsForm
+						context={context}
+						errors={schema.validate(context)}
+						isSurvey={isSurvey}
+						onChange={onChange}
+						schema={schema}
+					/>
+				)}
+			</div>
 		</SettingsPopover>
 	);
 };

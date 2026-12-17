@@ -1,25 +1,12 @@
 import DateUtils from "@core-ui/utils/dateUtils";
-// biome-ignore lint/style/noRestrictedImports: legacy styled component, migrate to Tailwind later
-import styled from "@emotion/styled";
-import { CheckboxField } from "@ui-kit/Checkbox";
 import dayjs from "dayjs";
 
 export type AxisLabelFormat = "daily" | "weekly" | "monthly";
-
-const MIN_PIXELS_PER_LABEL = 45;
-const MIN_PIXELS_PER_LABEL_WEEKLY = 30;
 
 const axisDateOptions: Record<AxisLabelFormat, Intl.DateTimeFormatOptions> = {
 	daily: { day: "2-digit", month: "2-digit" },
 	weekly: { day: "2-digit", month: "short" },
 	monthly: { month: "short", year: "numeric" },
-};
-
-export const getOptimalAxisFormat = (dataLength: number, containerWidth: number): AxisLabelFormat => {
-	const pixelsPerLabel = containerWidth / dataLength;
-	if (pixelsPerLabel >= MIN_PIXELS_PER_LABEL) return "daily";
-	if (pixelsPerLabel >= MIN_PIXELS_PER_LABEL_WEEKLY) return "weekly";
-	return "monthly";
 };
 
 export const formatDateForAxis = (date: string, format: AxisLabelFormat): string => {
@@ -46,13 +33,3 @@ export const aggregateByPeriod = <T extends { date: string }>(
 
 	return Array.from(periodMap.values()).sort((a, b) => a.date.localeCompare(b.date));
 };
-
-export const StyledCheckboxField = styled(CheckboxField)`
-	button {
-	height:14px;
-	width:14px;
-	}
-	svg {
-		height: 0.9rem;
-		}
-	`;

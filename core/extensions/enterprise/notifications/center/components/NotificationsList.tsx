@@ -1,56 +1,47 @@
-import NotificationCard from "@ext/enterprise/notifications/center/components/NotificationCard";
-import NotificationStacks, {
-	type RenderCard,
-} from "@ext/enterprise/notifications/center/components/NotificationStacks";
-import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/NotificationCenterStore";
-import { useNotificationsViewStore } from "@ext/enterprise/notifications/center/NotificationsViewStore";
-import { groupByPeriod, isActionRequired } from "@ext/enterprise/notifications/center/notificationCenterLogic";
+import { NotificationListRow } from "@ext/enterprise/notifications/center/components/NotificationListRow";
+import NotificationsEmpty from "@ext/enterprise/notifications/center/components/NotificationsEmpty";
+import { useNotificationsList } from "@ext/enterprise/notifications/center/hooks/useNotificationsList";
 import type { NotificationItem } from "@ext/enterprise/notifications/center/types";
 import t from "@ext/localization/locale/translate";
-import { PanelList } from "@ui-kit/FloatingPanel";
 import { LoadMoreTrigger } from "@ui-kit/LoadMoreTrigger";
-import { useShallow } from "zustand/react/shallow";
+import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 
-const SECTION_TITLE = "px-3 pt-3 pb-1 text-xs font-medium uppercase text-muted";
-
-const NotificationsList = ({ onOpen }: { onOpen: (item: NotificationItem) => void }) => {
-	const { items, hasMore, loadMore } = useNotificationCenterStore(
-		useShallow((s) => ({ items: s.items, hasMore: !!s.nextCursor, loadMore: s.loadMore })),
-	);
-	const grouping = useNotificationsViewStore((s) => s.grouping);
-	const pending = items.filter(isActionRequired);
-	const rest = items.filter((item) => !isActionRequired(item));
-
-	const card: RenderCard = (item, { onExpand, title } = {}) => (
-		<NotificationCard item={item} key={item.id} onExpand={onExpand} onOpen={onOpen} title={title} />
-	);
+const NotificationsList = ({ onOpen, query = "" }: { query?: string; onOpen: (item: NotificationItem) => void }) => {
+	const { scrollRef, virtualizer, rows, setActiveKey, toggle, hasMore, loading, loadMore, searchEmpty } =
+		useNotificationsList(query);
+	if (searchEmpty) return <NotificationsEmpty searching />;
 
 	return (
-		<PanelList className="mt-0 px-1 pb-1">
-			{pending.length > 0 && (
-				<section data-testid="notifications-action-required">
-					<div className={SECTION_TITLE}>
-						{t("notifications.center.action-required")} · {pending.length}
-					</div>
-					{pending.map((item) => card(item))}
-				</section>
-			)}
-			{groupByPeriod(rest, new Date()).map(({ period, items }) => (
-				<section key={period}>
-					<div className={SECTION_TITLE}>{t(`notifications.center.periods.${period}`)}</div>
-					{grouping === "none" ? (
-						items.map((item) => card(item))
-					) : (
-						<NotificationStacks by={grouping} card={card} items={items} key={grouping} />
-					)}
-				</section>
-			))}
+		<ScrollShadowContainer
+			className="mt-0 flex min-h-0 flex-1 flex-col overflow-x-hidden px-1 pb-1"
+			data-testid="notifications-list"
+			ref={scrollRef}
+		>
+			<div className="relative w-full shrink-0" style={{ height: virtualizer.getTotalSize() }}>
+				{virtualizer.getVirtualItems().map((virtualRow) => {
+					const row = rows[virtualRow.index];
+					return (
+						<div
+							className="absolute left-0 top-0 w-full"
+							data-index={virtualRow.index}
+							key={virtualRow.key}
+							onFocusCapture={() => setActiveKey(row.key)}
+							onPointerDownCapture={() => setActiveKey(row.key)}
+							ref={virtualizer.measureElement}
+							style={{ transform: `translateY(${virtualRow.start}px)` }}
+						>
+							<NotificationListRow onOpen={onOpen} onToggle={toggle} row={row} />
+						</div>
+					);
+				})}
+			</div>
 			<LoadMoreTrigger
 				hasMore={hasMore}
+				isLoading={loading}
 				loadingText={t("notifications.center.loading")}
 				onLoad={() => void loadMore()}
 			/>
-		</PanelList>
+		</ScrollShadowContainer>
 	);
 };
 

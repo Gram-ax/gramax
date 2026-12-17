@@ -7,7 +7,7 @@ import { UserAccessPickerDialog } from "@ext/enterprise/components/admin/setting
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
 import { CancelButton } from "@ext/enterprise/components/admin/ui-kit/CancelButton";
 import { CloseConfirmationDialog } from "@ext/enterprise/components/admin/ui-kit/CloseConfirmationDialog";
-import { BigCounter } from "@ext/enterprise/components/admin/ui-kit/Counter";
+import { SectionCounter } from "@ext/enterprise/components/admin/ui-kit/Counter";
 import { SaveButton } from "@ext/enterprise/components/admin/ui-kit/SaveButton";
 import { SheetComponent } from "@ext/enterprise/components/admin/ui-kit/SheetComponent";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
@@ -126,7 +126,11 @@ export const BulkRepoCard = (props: BulkRepoCardProps) => {
 										rowSelection={user.selection}
 										rowVersions={user.rowVersions}
 										searchColumnId={user.searchColumnId}
-										searchPlaceholder={t("enterprise.admin.users.find-by-email")}
+										searchPlaceholder={
+											user.ssoEnabled
+												? t("enterprise.admin.users.find")
+												: t("enterprise.admin.users.find-by-email")
+										}
 										toolbarActions={
 											<>
 												<SelectionDropdown selectedCount={user.selected.length}>
@@ -212,7 +216,7 @@ export const BulkRepoCard = (props: BulkRepoCardProps) => {
 				title={
 					<div className="flex items-baseline gap-2">
 						{t("enterprise.admin.resources.editing-many")}
-						<BigCounter>{repos.length}</BigCounter>
+						<SectionCounter>{repos.length}</SectionCounter>
 					</div>
 				}
 			/>

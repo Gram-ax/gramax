@@ -19,11 +19,11 @@ interface AgentErrorAlertProps {
 }
 
 export const AgentErrorAlert = ({ text, details, status = "error", className, action }: AgentErrorAlertProps) => (
-	<Alert className={cn("min-w-0 grid-cols-[auto_1fr_auto]", className)} focus="medium" status={status}>
+	<Alert className={cn("min-w-0 grid-cols-[auto_1fr_auto]", className)} focus="low" status={status}>
 		<AlertIcon icon={status === "warning" ? "triangle-alert" : "alert-circle"} />
 		<div className="col-start-2 flex min-w-0 flex-col gap-1.5">
 			<AlertTitle>{text.title}</AlertTitle>
-			<AlertDescription className="break-words">{text.description}</AlertDescription>
+			<AlertDescription className="break-words whitespace-pre-line">{text.description}</AlertDescription>
 		</div>
 		{action && (
 			<Button

@@ -6,7 +6,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "маршрут",
 					"isCustomId": false
 				},
 				"content": [
@@ -67,7 +67,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "маршрут",
 					"isCustomId": false
 				},
 				"content": [

@@ -1,190 +1,136 @@
-import FetchService from "@core-ui/ApiServices/FetchService";
-import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
-import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
-import { CancelButton } from "@ext/enterprise/components/admin/ui-kit/CancelButton";
-import NotificationUsersField from "@ext/enterprise/components/NotificationUsersField";
-import type { ArticleNotificationSettings } from "@ext/enterprise/notifications/types";
-import { NotificationState } from "@ext/enterprise/notifications/types";
-import { useRecipientOptions } from "@ext/enterprise/notifications/useRecipientOptions";
-import t from "@ext/localization/locale/translate";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { ItemType } from "@core/FileStructue/Item/ItemType";
+import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
+import WorkspaceService from "@core-ui/ContextServices/Workspace";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import { useItemLinks } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
+import getArticleItemLink from "@ext/article/LinkCreator/logic/getArticleItemLink";
+import { ObjectNotificationSettings } from "@ext/enterprise/notifications/subscriptions/ObjectNotificationSettings";
 import {
-	Dialog,
-	DialogBody,
-	DialogClose,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@ui-kit/Dialog";
-import { Field } from "@ui-kit/Field";
-import { Form, FormSectionTitle, FormStack } from "@ui-kit/Form";
-import { Label } from "@ui-kit/Label";
-import { MultiSelect } from "@ui-kit/MultiSelect";
-import { RadioGroup, RadioGroupItem } from "@ui-kit/RadioGroup";
-import type { SearchSelectOption } from "@ui-kit/SearchSelect";
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
-
+	isObjectNotificationTab,
+	type ObjectNotificationTab,
+	objectNotificationTabs,
+	useObjectNotificationAccess,
+} from "@ext/enterprise/notifications/subscriptions/objectNotificationsTab";
+import { useObjectSubscriptionDraft } from "@ext/enterprise/notifications/subscriptions/useObjectSubscriptionDraft";
+import { useSubscriptionSettings } from "@ext/enterprise/notifications/subscriptions/useSubscriptionSettings";
+import PropsEditor from "@ext/item/actions/propsEditor/components/PropsEditor";
+import type { PropsEditorTarget } from "@ext/item/actions/propsEditor/logic/usePropsEditorSubmit";
+import t from "@ext/localization/locale/translate";
+import type { CategoryLink } from "@ext/navigation/NavigationLinks";
+import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
+import {
+	configureCatalogPermission,
+	editCatalogContentPermission,
+	editCatalogPermission,
+} from "@ext/security/logic/Permission/Permissions";
+import AppSettingsEditor from "@ext/settings/components/AppSettingsEditor";
+import { AppSettingsSidebarTabsRenderer } from "@ext/settings/components/AppSettingsSidebarTabsRenderer";
+import { useSettingsCloseGuard } from "@ext/settings/components/useSettingsCloseGuard";
+import { Level } from "@ext/settings/logic/settings";
+import { useIsStorageConnected } from "@ext/storage/logic/utils/useStorage";
+import { Button } from "@ui-kit/Button";
+import { SettingsWindow } from "@ui-kit/SettingsWindow";
+import { useState } from "react";
 export interface NotificationSettingsModalProps {
 	initialIsOpen?: boolean;
 	onClose?: () => void;
+	onNavigateToParent?: (itemRefPath: string) => void;
 	itemRefPath: string;
+	itemActions?: Pick<PropsEditorTarget, "onExpandedChange" | "setItemLink">;
 }
 
-const formSchema = z.object({
-	state: z.string(),
-	groups: z.array(
-		z.object({
-			value: z.union([z.string(), z.number()]),
-			label: z.string(),
-		}),
-	),
-	users: z.array(
-		z.object({
-			value: z.union([z.string(), z.number()]),
-			label: z.string(),
-		}),
-	),
-});
+const SubscriptionOnlyDialog = (props: NotificationSettingsModalProps) => {
+	const state = useSubscriptionSettings(props.itemRefPath);
+	return <ObjectNotificationSettings {...props} state={state} />;
+};
 
-const NotificationSettingsModal = ({ initialIsOpen = true, onClose, itemRefPath }: NotificationSettingsModalProps) => {
-	const apiUrlCreator = useApiUrlCreator();
-	const { groups, loadGroupOptions, toGroupOptions } = useRecipientOptions();
-	const [notifications, setNotifications] = useState<ArticleNotificationSettings | null>(null);
-
-	const form = useForm<z.infer<typeof formSchema>>({
-		resolver: zodResolver(formSchema),
-		defaultValues: {
-			state: NotificationState.OnCreate,
-			groups: [],
-			users: [],
-		},
+const SubscriptionSettingsWindow = (props: NotificationSettingsModalProps) => {
+	const [section, setSection] = useState<ObjectNotificationTab>("notifications");
+	const draft = useObjectSubscriptionDraft(props.itemRefPath, true);
+	const guard = useSettingsCloseGuard({
+		isDirty: draft.dirty,
+		onClose: props.onClose,
+		onDiscard: () => {},
 	});
-
-	useEffect(() => {
-		const fetchNotifications = async () => {
-			const response = await FetchService.fetch(apiUrlCreator.getNotifications(itemRefPath));
-			if (!response.ok) return;
-			const data = (await response.json()) as ArticleNotificationSettings | null;
-			setNotifications(data);
-			if (data) {
-				form.reset({
-					state: data.state || NotificationState.OnCreate,
-					groups: form.getValues("groups"),
-					users: data.users?.map((email) => ({ value: email, label: email })) || [],
-				});
-			}
-		};
-		void fetchNotifications();
-	}, [apiUrlCreator, itemRefPath, form]);
-
-	useEffect(() => {
-		if (!groups || !Array.isArray(notifications?.groups)) return;
-		form.setValue("groups", toGroupOptions(notifications.groups));
-	}, [groups, notifications, form, toGroupOptions]);
-
-	const handleOpenChange = (open: boolean) => {
-		if (!open) {
-			onClose?.();
-		}
-	};
-
-	const onSubmit = async (values: z.infer<typeof formSchema>) => {
-		const groupIds = values.groups.map((g) => g.value);
-		const userEmails = values.users.map((u) => u.value);
-
-		await FetchService.fetch(
-			apiUrlCreator.updateNotifications(itemRefPath),
-			JSON.stringify({
-				state: values.state,
-				groups: groupIds,
-				users: userEmails,
-			}),
-			MimeTypes.json,
-		);
-
-		onClose?.();
-	};
-
 	return (
-		<Dialog onOpenChange={handleOpenChange} open={initialIsOpen}>
-			<DialogContent overlayBlur={false} overlayType="default" style={{ maxWidth: "600px" }}>
-				<Form {...form}>
-					<form onSubmit={form.handleSubmit(onSubmit)}>
-						<DialogHeader className="flex flex-col gap-1.5 border-b-0 pb-0 lg:pb-0">
-							<DialogTitle>{t("notifications.settings")}</DialogTitle>
-						</DialogHeader>
-						<DialogBody>
-							<FormStack className="gap-2">
-								<FormSectionTitle>{t("notifications.title")}</FormSectionTitle>
-								<RadioGroup
-									className="mt-0"
-									onValueChange={(value) => form.setValue("state", value)}
-									value={form.watch("state")}
-								>
-									<div className="flex items-center space-x-2">
-										<RadioGroupItem id="on-create" value={NotificationState.OnCreate} />
-										<Label htmlFor="on-create">{t("notifications.on-create")}</Label>
-									</div>
-									<div className="flex items-center space-x-2">
-										<RadioGroupItem id="on-change" value={NotificationState.OnChange} />
-										<Label htmlFor="on-change">{t("notifications.on-change")}</Label>
-									</div>
-									<div className="flex items-center space-x-2">
-										<RadioGroupItem id="on-both" value={NotificationState.OnBoth} />
-										<Label htmlFor="on-both">{t("notifications.on-both")}</Label>
-									</div>
-									<div className="flex items-center space-x-2">
-										<RadioGroupItem id="disabled" value={NotificationState.Disabled} />
-										<Label htmlFor="disabled">{t("notifications.disabled")}</Label>
-									</div>
-								</RadioGroup>
-
-								<FormSectionTitle className="mt-2">{t("notifications.mailing-list")}</FormSectionTitle>
-								<Field
-									control={() => (
-										<MultiSelect
-											emptyText={t("enterprise.admin.resources.groups.not-found")}
-											errorText={t("enterprise.admin.search-error")}
-											loadOptions={loadGroupOptions}
-											onChange={(value) =>
-												form.setValue("groups", value as z.infer<typeof formSchema>["groups"])
-											}
-											placeholder={t("notifications.mailing-list-select-groups")}
-											value={form.watch("groups") as SearchSelectOption[]}
-										/>
-									)}
-									layout="vertical"
-									title={t("notifications.mailing-list-groups")}
-								/>
-								<Field
-									control={() => (
-										<NotificationUsersField
-											onChange={(value) =>
-												form.setValue("users", value as z.infer<typeof formSchema>["users"])
-											}
-											value={form.watch("users") as SearchSelectOption[]}
-										/>
-									)}
-									layout="vertical"
-									title={t("notifications.mailing-list-users")}
-								/>
-							</FormStack>
-						</DialogBody>
-						<DialogFooter className="border-t-0 pt-0 lg:pt-0 flex justify-end gap-2">
-							<DialogClose asChild>
-								<CancelButton />
-							</DialogClose>
-							<Button type="submit">{t("save")}</Button>
-						</DialogFooter>
-					</form>
-				</Form>
-			</DialogContent>
-		</Dialog>
+		<SettingsWindow
+			confirmationDialog={guard.confirmationDialog}
+			mainContent={
+				<ObjectNotificationSettings
+					{...props}
+					embeddedSaveButton={
+						<Button
+							disabled={!draft.dirty || draft.unavailable}
+							onClick={async () => {
+								if (await draft.saveChanges()) guard.close();
+							}}
+							type="button"
+						>
+							{t("save")}
+						</Button>
+					}
+					section={section}
+					state={draft.state}
+				/>
+			}
+			onClose={guard.close}
+			onDialogOpenChange={(open) => {
+				if (!draft.state.saving) guard.onDialogOpenChange(open);
+			}}
+			open={guard.open}
+			sidebarTabs={
+				<AppSettingsSidebarTabsRenderer
+					active={section}
+					items={objectNotificationTabs(true)}
+					onChange={(key) => {
+						if (isObjectNotificationTab(key)) setSection(key);
+					}}
+				/>
+			}
+			startOnPage
+			title={t("app-settings.tabs.notifications")}
+		/>
 	);
 };
 
+// Editors can manage their subscription even when they cannot open the object's editing tabs.
+const NotificationSettingsModal = (props: NotificationSettingsModalProps) => {
+	const { itemRefPath, onClose } = props;
+	const catalog = useCatalogPropsStore((s) => s.data);
+	const workspacePath = WorkspaceService.current()?.path;
+	const readOnly = PageDataContextService.value.conf.isReadOnly;
+	const canEdit = PermissionService.useCheckPermission(editCatalogContentPermission, workspacePath, catalog?.name);
+	const canConfigure = PermissionService.useCheckPermission(configureCatalogPermission, workspacePath, catalog?.name);
+	const canCreateCatalog = PermissionService.useCheckPermission(editCatalogPermission, workspacePath);
+	const connected = useIsStorageConnected();
+	const links = useItemLinks();
+	const { showNotifications, showSubscribers } = useObjectNotificationAccess();
+	if (!showNotifications) return null;
+	if (!readOnly && !itemRefPath && (canConfigure || (canCreateCatalog && !connected)))
+		return <AppSettingsEditor defaultCatalogTab="notifications" defaultLevel={Level.catalog} onClose={onClose} />;
+
+	const link = itemRefPath && getArticleItemLink(links, itemRefPath);
+	if (
+		!readOnly &&
+		canEdit &&
+		link &&
+		link.ref.path === itemRefPath &&
+		!link.options?.isHasErrorCode &&
+		!catalog?.behavior.limitedActions
+	) {
+		const category = link.type === ItemType.category;
+		if (!(category && catalog?.behavior.readOnlyTopCategories && links.includes(link))) {
+			return (
+				<PropsEditor
+					{...props.itemActions}
+					initialTab="notifications"
+					isCategory={category && (link as CategoryLink).items.length > 0}
+					itemLink={link}
+					onClose={onClose}
+				/>
+			);
+		}
+	}
+	return showSubscribers ? <SubscriptionSettingsWindow {...props} /> : <SubscriptionOnlyDialog {...props} />;
+};
 export default NotificationSettingsModal;

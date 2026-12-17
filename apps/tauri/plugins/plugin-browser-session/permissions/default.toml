@@ -15,4 +15,5 @@ permissions = [
   "allow-scroll",
   "allow-reveal",
   "allow-teardown",
+  "allow-public-get",
 ]

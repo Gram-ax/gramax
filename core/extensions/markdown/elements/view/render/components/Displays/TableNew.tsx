@@ -1,6 +1,7 @@
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import Group from "@ext/markdown/elements/view/render/components/Displays/Helpers/Table/Group";
 import PropertyServiceProvider from "@ext/properties/components/PropertyService";
@@ -26,45 +27,45 @@ const TableNew = ({ content, className, groupby, select, commentId }: TableNewPr
 
 	return (
 		<BlockCommentView commentId={commentId}>
-			<Table
-				className={cn("article-links", CELL_PADDING, className)}
-				containerClassName="max-h-full"
-				data-focusable="true"
-			>
-				<TableHeader sticky>
-					<TableRow>
-						<TableHead className={stickyCellStyles({ part: "head", className: "left-0" })} scope="col">
-							{firstColumn ? properties.get(firstColumn)?.name || firstColumn : t("properties.article")}
-						</TableHead>
-						{otherColumns.map((name) => (
-							<TableHead key={`groupby-${name}`} scope="col">
-								{properties.get(name)?.name || name}
+			<BlockFrame asChild>
+				<Table className={cn("article-links", CELL_PADDING, className)} containerClassName="max-h-full">
+					<TableHeader sticky>
+						<TableRow>
+							<TableHead className={stickyCellStyles({ part: "head", className: "left-0" })} scope="col">
+								{firstColumn
+									? properties.get(firstColumn)?.name || firstColumn
+									: t("properties.article")}
 							</TableHead>
+							{otherColumns.map((name) => (
+								<TableHead key={`groupby-${name}`} scope="col">
+									{properties.get(name)?.name || name}
+								</TableHead>
+							))}
+							{groupby.length > 0 && <TableHead scope="col">{t("properties.article")}</TableHead>}
+							{select.map((name) => (
+								<TableHead key={name} scope="col">
+									{properties.get(name)?.name || name}
+								</TableHead>
+							))}
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{content.map((group) => (
+							<Group
+								Cell={TableCell}
+								catalogName={catalogName}
+								catalogProperties={properties}
+								firstColumnClassName={stickyCellStyles({ className: "left-0" })}
+								group={group}
+								groupCount={groupby.length}
+								key={group.group?.[0]}
+								Row={TableRow}
+								select={select}
+							/>
 						))}
-						{groupby.length > 0 && <TableHead scope="col">{t("properties.article")}</TableHead>}
-						{select.map((name) => (
-							<TableHead key={name} scope="col">
-								{properties.get(name)?.name || name}
-							</TableHead>
-						))}
-					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{content.map((group) => (
-						<Group
-							Cell={TableCell}
-							catalogName={catalogName}
-							catalogProperties={properties}
-							firstColumnClassName={stickyCellStyles({ className: "left-0" })}
-							group={group}
-							groupCount={groupby.length}
-							key={group.group?.[0]}
-							Row={TableRow}
-							select={select}
-						/>
-					))}
-				</TableBody>
-			</Table>
+					</TableBody>
+				</Table>
+			</BlockFrame>
 		</BlockCommentView>
 	);
 };

@@ -43,6 +43,5 @@ export const isExactLanguageMatch = (item: Item, currentLanguage: ContentLanguag
 	currentLanguage === ContentLanguage[item.logicPath.split("/")[1]];
 
 export const isSupportedCategoryLanguage = (item: Item, catalog: Catalog, currentLanguage: ContentLanguage) => {
-	const maybeItemLanguage = ContentLanguage[item.getFileName()];
-	return catalog.props.supportedLanguages.includes(maybeItemLanguage) ? currentLanguage === maybeItemLanguage : true;
+	return !isRootLanguageCategory(catalog, item) || currentLanguage === ContentLanguage[item.getFileName()];
 };

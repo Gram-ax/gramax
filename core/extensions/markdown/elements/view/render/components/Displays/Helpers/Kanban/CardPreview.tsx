@@ -1,5 +1,6 @@
 import { classNames } from "@components/libs/classNames";
 import ButtonLink from "@components/Molecules/ButtonLink";
+// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import AddProperty from "@ext/properties/components/Helpers/AddProperty";
@@ -38,6 +39,7 @@ const CardPreview = forwardRef<HTMLDivElement, CardProps>((props, ref) => {
 		removeLink,
 	} = props;
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: pre-existing dependency list; this change only swaps the title's CSS
 	const properties = useMemo(
 		() =>
 			otherProps.map((property) => {
@@ -79,7 +81,7 @@ const CardPreview = forwardRef<HTMLDivElement, CardProps>((props, ref) => {
 			ref={ref}
 			style={style}
 		>
-			<div className="card-title" onMouseEnter={onMouseEnter}>
+			<div className="card-title line-clamp-2" onMouseEnter={onMouseEnter}>
 				{title}
 			</div>
 			{properties.length > 0 && (
@@ -139,13 +141,7 @@ export default styled(CardPreview)`
 		color: var(--color-article-text) !important;
 		font-weight: 400;
 		height: 2.5em;
-		text-overflow: ellipsis;
 		word-wrap: break-word;
-		overflow: hidden;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		-webkit-box-orient: vertical;
-		max-height: 2.5em;
 	}
 
 	.card-content {

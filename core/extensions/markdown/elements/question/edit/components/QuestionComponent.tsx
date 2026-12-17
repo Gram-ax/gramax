@@ -87,7 +87,12 @@ const QuestionComponent = (props: NodeViewProps) => {
 	useBlockToolbar(props, <QuestionActions editor={editor} getPos={getPos} node={node} />, {});
 
 	return (
-		<NodeViewContextableWrapper props={props} ref={hoverElementRef}>
+		<NodeViewContextableWrapper
+			aria-label={node.firstChild?.textContent}
+			props={props}
+			ref={hoverElementRef}
+			role="group"
+		>
 			<div className="mb-4 mt-4">
 				<Question
 					addAnswer={addAnswer}

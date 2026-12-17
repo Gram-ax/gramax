@@ -53,7 +53,7 @@ const getRevisions: Command<
 		assert(catalog?.repo?.gvc);
 
 		const headCommit = await catalog.repo.gvc.getHeadCommit();
-		if (headCommit.toString() === commitOid && !oldCommitOid) {
+		if (!oldCommitOid && (commitOid === "HEAD" || headCommit.toString() === commitOid)) {
 			return await catalog.getPathname(catalog.findItemByItemPath(currentArticlePath));
 		}
 

@@ -23,10 +23,14 @@ import { EditorContent } from "@tiptap/react";
 import { GlassToolbar } from "@ui-kit/GlassToolbar";
 import { TooltipProvider } from "@ui-kit/Tooltip";
 
-jest.mock("@components/Atoms/Icon", () => ({
+jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: () => null,
+	default: { value: { conf: { isReadOnly: false } } },
+}));
+jest.mock("@ui-kit/Icon", () => ({
+	...jest.requireActual("@ui-kit/Icon"),
+	Icon: () => null,
 }));
 
 const Paragraph = Node.create({
@@ -288,6 +292,9 @@ describe("Scenario in the editor", () => {
 			{ id: "step", title: "" },
 		]);
 		expect(editor.state.doc.nodeAt(stepPos(editor, "a")).attrs.choices[0].to).toBe("step");
+		// The author is taken to the step just created, as a reader following the answer would be
+		await act(async () => {});
+		expect(visibleSteps(container)).toEqual(["step"]);
 		editor.destroy();
 		delete Element.prototype.scrollIntoView;
 	});
@@ -425,6 +432,48 @@ describe("Scenario in the editor", () => {
 		expect(parentText()).toBe("Перед сценарием");
 	});
 
+	test("ArrowDown at the end of a scenario inside an isolating block-property inserts a paragraph inside the block instead of leaving it", () => {
+		const BlockProperty = Node.create({
+			name: "block-property",
+			group: "block",
+			content: "block+",
+			isolating: true,
+			defining: true,
+			draggable: true,
+			parseHTML: () => [{ tag: "block-property" }],
+			renderHTML: () => ["block-property", 0],
+		});
+
+		const editor = createEditor(
+			doc(
+				paragraph("Шаблон до"),
+				{ type: "block-property", content: threeSteps().content.slice(1) },
+				paragraph("Шаблон после"),
+			),
+			BlockProperty,
+		);
+		editor.view.endOfTextblock = () => true;
+
+		let endPos = -1;
+		editor.state.doc.descendants((node, pos) => {
+			if (endPos < 0 && node.isText && node.text === "Какая карта?") endPos = pos + node.text.length;
+		});
+
+		editor.commands.setTextSelection(endPos);
+		expect(stopAtStepEdge(editor, "down")).toBe(true);
+
+		const head = editor.state.selection.$head;
+		expect(head.parent.type.name).toBe("paragraph");
+		expect(head.parent.textContent).toBe("");
+		expect(head.node(1).type.name).toBe("block-property");
+		expect(head.node(1).childCount).toBe(2);
+
+		editor.commands.setTextSelection(endPos);
+		expect(stopAtStepEdge(editor, "down")).toBe(true);
+		expect(editor.state.selection.$head.node(1).childCount).toBe(2);
+		editor.destroy();
+	});
+
 	test("Renaming a step keeps the answers that lead to it", async () => {
 		const editor = createEditor(threeSteps());
 		const { container } = mount(editor);
@@ -460,7 +509,7 @@ describe("Scenario in the editor", () => {
 				<GlassToolbar>{getBlockToolbarRegistry(editor).at(pos).actions}</GlassToolbar>
 			</TooltipProvider>,
 		);
-		expect(queryByRole("button", { name: t("editor.scenario.display-list") })).toBeNull();
+		expect(queryByRole("radio", { name: t("editor.scenario.display-list") })).toBeNull();
 		// Nothing follows the delete of the step, so no divider hangs after it
 		expect(toolbar.querySelector("[role='separator']")).toBeNull();
 		act(() => {
@@ -476,16 +525,18 @@ describe("Scenario in the editor", () => {
 		const { container } = mount(editor);
 		await act(async () => {});
 		const pos = scenarioPos(editor);
-		const { getByRole } = render(
+		const { getByRole, queryByText } = render(
 			<TooltipProvider>
 				<GlassToolbar>{getBlockToolbarRegistry(editor).at(pos).actions}</GlassToolbar>
 			</TooltipProvider>,
 		);
-		expect(getByRole("button", { name: t("editor.scenario.display-buttons") }).getAttribute("aria-pressed")).toBe(
-			"true",
+		// Like the other blocks, the scenario's toolbar does not name the block; the two looks are one toggle group
+		expect(queryByText(t("editor.scenario.name"))).toBeNull();
+		expect(getByRole("radio", { name: t("editor.scenario.display-buttons") }).getAttribute("data-state")).toBe(
+			"on",
 		);
 		act(() => {
-			fireEvent.click(getByRole("button", { name: t("editor.scenario.display-list") }));
+			fireEvent.click(getByRole("radio", { name: t("editor.scenario.display-list") }));
 		});
 		await act(async () => {});
 		expect(editor.state.doc.nodeAt(scenarioPos(editor)).attrs.display).toBe("list");
@@ -493,11 +544,28 @@ describe("Scenario in the editor", () => {
 		editor.destroy();
 	});
 
+	test("The scenario has the resize handle of an image at its edge, and a double click on it returns the column width", async () => {
+		const wide = threeSteps();
+		wide.content[1].attrs = { scale: "600px" };
+		const editor = createEditor(wide);
+		const { container } = mount(editor);
+		await act(async () => {});
+		expect(editor.state.doc.nodeAt(scenarioPos(editor)).attrs.scale).toBe("600px");
+		act(() => {
+			fireEvent.doubleClick(
+				container.querySelector("[data-component='scenario'] [data-testid='component-resizer']"),
+			);
+		});
+		await act(async () => {});
+		expect(editor.state.doc.nodeAt(scenarioPos(editor)).attrs.scale).toBeNull();
+		editor.destroy();
+	});
+
 	test("What a toolbar acts on is outlined: the selected scenario, the step with the cursor, the answer edited", async () => {
 		const editor = createEditor(threeSteps());
 		const { container } = mount(editor);
 		await act(async () => {});
-		const box = container.querySelector<HTMLElement>("[data-component='scenario']");
+		const box = container.querySelector<HTMLElement>("[data-component='scenario'] [data-focusable]");
 		expect(box.dataset.focusable).toBe("true");
 		const outlined = () =>
 			[...container.querySelectorAll<HTMLElement>(".scenario-step, [data-qa='qa-scenario-choice']")]

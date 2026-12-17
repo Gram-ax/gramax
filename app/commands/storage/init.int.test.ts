@@ -112,8 +112,9 @@ describe("storage/init of a catalog without git", () => {
 			return repo;
 		});
 
-		await initCatalog();
+		const pathname = await initCatalog();
 
 		await expectGitRepository();
+		expect(pathname).toBe(await (await catalog()).getPathname());
 	});
 });

@@ -11,6 +11,7 @@ const COMMANDS: &[&str] = &[
 	"scroll",
 	"reveal",
 	"teardown",
+	"public_get",
 ];
 
 fn main() {

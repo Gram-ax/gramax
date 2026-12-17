@@ -58,11 +58,11 @@ const TABS = [
 describe.each([Syntax.xml, Syntax.legacy])("Tabs round trip in %s", (syntax) => {
 	test("tabs survive save and reparse", async () => {
 		const context = new SyntaxContext(syntax);
-		const opened = (await parser.parse(TABS, context)).editTree;
+		const opened = (await parser.parse(TABS, context)).tree;
 		const shown = getSchema().nodeFromJSON(structuredClone(opened));
 
 		const saved = await formatter.render(structuredClone(opened), context);
-		const reparsed = (await parser.parse(saved, context)).editTree;
+		const reparsed = (await parser.parse(saved, context)).tree;
 
 		expect(saved).toContain("Second text");
 		expect(isUnchangedContent(shown, reparsed)).toBe(true);

@@ -53,18 +53,18 @@ describe("a fragment block in the editor", () => {
 
 		rerender(<FragmentComponent {...blockProps({ error: failed })} />);
 		expect(shown()).toBe(JSON.stringify(failed));
-		rerender(<FragmentComponent {...blockProps({ content: ["Req text"], error: null })} />);
-		expect(shown()).toBe('["Req text"]');
+		rerender(<FragmentComponent {...blockProps({ content: [{ type: "text", text: "Req text" }], error: null })} />);
+		expect(shown()).toBe('[{"type":"text","text":"Req text"}]');
 	});
 
 	test("keeps an update of the fragment service until the article is read back", () => {
 		const { rerender } = render(<FragmentComponent {...blockProps({ error: loading })} />);
 		const [[, show]] = jest.mocked(FragmentUpdateService.addUpdateContent).mock.calls;
 
-		act(() => show({ content: ["Updated text"] }));
-		expect(shown()).toBe('["Updated text"]');
+		act(() => show({ content: [{ type: "text", text: "Updated text" }] }));
+		expect(shown()).toBe('[{"type":"text","text":"Updated text"}]');
 		rerender(<FragmentComponent {...blockProps({ error: loading, comment: { id: "c1" } })} />);
-		expect(shown()).toBe('["Updated text"]');
+		expect(shown()).toBe('[{"type":"text","text":"Updated text"}]');
 
 		rerender(<FragmentComponent {...blockProps({ error: failed })} />);
 		expect(shown()).toBe(JSON.stringify(failed));

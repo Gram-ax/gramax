@@ -1,5 +1,5 @@
-import type { RenderableTreeNode } from "@ext/markdown/core/render/logic/Markdoc";
-import getTocItems, { getLevelTocItemsByRenderableTree } from "./createTocItems";
+import type { JSONContent } from "@tiptap/core";
+import getTocItems, { getLevelTocItemsByContent } from "./createTocItems";
 
 describe("getTocItems", () => {
 	test("првильно вадает TocItems по levelTocItems", () => {
@@ -67,35 +67,25 @@ describe("getTocItems", () => {
 		expect(testTocItems).toEqual(TocItems);
 	});
 
-	test("includes headings from a fragment in the render tree", () => {
-		const tags = [
+	test("includes headings from a fragment in the reader view", () => {
+		const nodes: JSONContent[] = [
+			{ type: "Heading", attrs: { level: 2 }, content: [{ type: "text", text: "Article heading" }] },
 			{
-				// biome-ignore lint/style/useNamingConvention: Markdoc tag protocol field
-				$$mdtype: "Tag",
-				name: "Heading",
-				attributes: { level: 2 },
-				children: ["Article heading"],
-			},
-			{
-				// biome-ignore lint/style/useNamingConvention: Markdoc tag protocol field
-				$$mdtype: "Tag",
-				name: "fragment",
-				attributes: {
+				type: "fragment",
+				attrs: {
 					content: [
 						{
-							// biome-ignore lint/style/useNamingConvention: Markdoc tag protocol field
-							$$mdtype: "Tag",
-							name: "Heading",
-							attributes: { level: 3, id: "fragment-heading" },
-							children: ["Fragment heading"],
+							type: "Heading",
+							attrs: { level: 3, id: "fragment-heading" },
+							content: [{ type: "text", text: "Fragment heading" }],
 						},
 					],
 				},
-				children: [],
+				content: [],
 			},
-		] as unknown as RenderableTreeNode[];
+		];
 
-		expect(getTocItems(getLevelTocItemsByRenderableTree(tags))).toEqual([
+		expect(getTocItems(getLevelTocItemsByContent(nodes))).toEqual([
 			{
 				level: 2,
 				url: "#article-heading",
@@ -106,12 +96,10 @@ describe("getTocItems", () => {
 	});
 
 	test("accepts embedded navigation through the generic navigation attribute", () => {
-		const tags = [
+		const nodes: JSONContent[] = [
 			{
-				// biome-ignore lint/style/useNamingConvention: Markdoc tag protocol field
-				$$mdtype: "Tag",
-				name: "AnyExtension",
-				attributes: {
+				type: "AnyExtension",
+				attrs: {
 					navigation: [
 						{
 							url: "#group",
@@ -120,11 +108,11 @@ describe("getTocItems", () => {
 						},
 					],
 				},
-				children: [],
+				content: [],
 			},
-		] as unknown as RenderableTreeNode[];
+		];
 
-		expect(getTocItems(getLevelTocItemsByRenderableTree(tags))).toEqual([
+		expect(getTocItems(getLevelTocItemsByContent(nodes))).toEqual([
 			{
 				level: 0,
 				url: "#group",

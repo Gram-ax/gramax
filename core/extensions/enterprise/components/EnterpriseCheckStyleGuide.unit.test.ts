@@ -7,10 +7,9 @@ const mockResetValue = jest.fn();
 const mockToast = jest.fn();
 const mockCheckStyleGuide = jest.fn();
 
-jest.mock("@components/Atoms/Icon", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
-	__esModule: true,
-	default: () => null,
+jest.mock("@ui-kit/Icon", () => ({
+	...jest.requireActual("@ui-kit/Icon"),
+	Icon: () => null,
 }));
 jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker

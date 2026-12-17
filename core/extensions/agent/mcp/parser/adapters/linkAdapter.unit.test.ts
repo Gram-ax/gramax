@@ -1,10 +1,19 @@
 import Path from "@core/FileProvider/Path/Path";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeFormats/model/Syntax";
+import type { AgentMode } from "../../../core/agentMode";
 import { MCP_PROMPT_MAP } from "../../../prompts/mcpPromptMap";
 import { AgentFileHandler, type ResourceRef } from "../agentFileHandler";
 import type { ArticleAdapterContext } from "./adapter";
 import { LinkAdapter } from "./linkAdapter";
+
+let mockMode: AgentMode = "full";
+
+jest.mock("../../../core/agentMode", () => ({ getAgentMode: () => mockMode }));
+
+afterEach(() => {
+	mockMode = "full";
+});
 
 const DOCS_ITEMS = ["docs/intro.md", "docs/guides/_index.md", "docs/guides/setup.md", "docs/guides/api-doc.md"];
 const OTHER_ITEMS = ["other/handbook.md"];
@@ -77,8 +86,14 @@ const createCatalog = (name: string, itemPaths: string[], syntax?: Syntax, folde
 	getRepositoryRelativePath: (ref: { path: Path }) => new Path(folder).subDirectory(ref.path),
 	toCatalogRelativePath: (path: Path) => new Path(folder).subDirectory(path),
 	getItemRefPath: (path: Path) => new Path(folder).join(path),
-	getPathname: async (item: { ref: { path: Path } }) => `/-/-/-/-/${item.ref.path.value}`,
-	customProviders: { agentResourcesProvider: createSkillProvider(folder) },
+	getPathname: async (item?: { ref: { path: Path } }) => `/-/-/-/-/${item ? item.ref.path.value : folder}`,
+	customProviders: {
+		agentResourcesProvider: createSkillProvider(folder),
+		fragmentProvider: {
+			findArticleByPath: () => undefined,
+			getArticle: (id: string) => (id === "pvr" ? {} : undefined),
+		},
+	},
 });
 
 const VERSION = "docs:release-1.0";
@@ -645,6 +660,19 @@ describe("LinkAdapter.toChat", () => {
 		expect(await toChat(source)).toBe(source);
 	});
 
+	test("catalog fragment link leads to its catalog, which opens the fragment", async () => {
+		expect(await toChat("[ПВР](other/@fragments/pvr)")).toBe("[ПВР](/-/-/-/-/other?openFragment=pvr)");
+	});
+
+	test("fragment link on the docportal does not open the fragment", async () => {
+		mockMode = "readOnly";
+		expect(await toChat("[ПВР](other/@fragments/pvr)")).toBe("[ПВР](other/@fragments/pvr)");
+	});
+
+	test("link to a fragment the catalog does not have keeps the agent format", async () => {
+		expect(await toChat("[Нет](docs/@fragments/missing)")).toBe("[Нет](docs/@fragments/missing)");
+	});
+
 	test("image and skill links keep the agent format for chat", async () => {
 		const source = "![](docs/guides/setup@resources/imgs/1.png) [Таблицы](docs/@skills/tables)";
 		expect(await toChat(source)).toBe(source);
@@ -893,6 +921,18 @@ describe("LinkAdapter in chat with file numbers", () => {
 	test("numbers and attachments in a streamed chat answer are not links", () => {
 		expect(LinkAdapter.isUnopenableAgentHref("@resources/r3")).toBe(true);
 		expect(LinkAdapter.isUnopenableAgentHref("@attachments/a1")).toBe(true);
+	});
+
+	test("a known attachment resolves to a downloadable chat link with its original filename", async () => {
+		const handles = new AgentFileHandler();
+		const filename = "Отчёт #1 (50%).pdf";
+		const storagePath = `sessions/s1/files/id/${filename}`;
+		const address = handles.issue({ kind: "attachment", storagePath, filename });
+		const markdown = await LinkAdapter.toChat(`[Файл](${address})`, createWorkspaceManager(), handles);
+		const href = `@attachments/${encodeURIComponent(storagePath)}`;
+		expect(markdown).toBe(`[Файл](<${href}>)`);
+		expect(LinkAdapter.fromChatAttachmentHref(href)).toEqual({ storagePath, originalFilename: filename });
+		expect(LinkAdapter.fromChatAttachmentHref(address)).toBeNull();
 	});
 });
 

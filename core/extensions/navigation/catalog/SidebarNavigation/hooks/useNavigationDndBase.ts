@@ -9,6 +9,28 @@ import { invalidateNavigationCollisionDetection } from "../utils/navigationColli
 
 const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: DRAG_ACTIVATION_DISTANCE } };
 
+// dnd-kit swallows the click of the release for 50 ms after a drag stops. A drag called off with Escape is
+// released later, and that click would land on the row as a plain click that opens it and drops the selection.
+const swallowClickOfRelease = () => {
+	const swallow = (event: MouseEvent) => {
+		event.preventDefault();
+		event.stopPropagation();
+	};
+	const stop = () => {
+		window.removeEventListener("click", swallow, true);
+		window.removeEventListener("pointerdown", stop, true);
+		window.removeEventListener("keydown", stop, true);
+		window.removeEventListener("pointerup", stopAfterClick, true);
+	};
+	const stopAfterClick = () => setTimeout(stop);
+
+	window.addEventListener("click", swallow, true);
+	// A cancel with no release to come (pointercancel, the page hidden) must not eat the next press or key's click.
+	window.addEventListener("pointerdown", stop, true);
+	window.addEventListener("keydown", stop, true);
+	window.addEventListener("pointerup", stopAfterClick, true);
+};
+
 export const useNavigationDndBase = (containerRef: RefObject<HTMLDivElement | null>) => {
 	const { setDragging, setDragTarget } = useNavigationTreeStore((s) => ({
 		setDragging: s.setDragging,
@@ -104,6 +126,11 @@ export const useNavigationDndBase = (containerRef: RefObject<HTMLDivElement | nu
 		setDragTarget(null);
 	}, [cancelAutoExpand, stopAutoScroll, setDragging, setDragTarget]);
 
+	const cancelDrag = useCallback(() => {
+		swallowClickOfRelease();
+		finishDrag();
+	}, [finishDrag]);
+
 	const trackPointer = useCallback(({ activatorEvent, delta }: Pick<DragMoveEvent, "activatorEvent" | "delta">) => {
 		const pointerX =
 			pointerXRef.current !== null
@@ -126,7 +153,7 @@ export const useNavigationDndBase = (containerRef: RefObject<HTMLDivElement | nu
 	return {
 		sensors,
 		onDragStart,
-		onDragCancel: finishDrag,
+		onDragCancel: cancelDrag,
 		finishDrag,
 		setDragTarget,
 		startAutoScroll,

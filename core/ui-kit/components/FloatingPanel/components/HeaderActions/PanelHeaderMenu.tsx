@@ -57,7 +57,7 @@ const InlineMenu = ({
 					/>
 				</DropdownMenuTrigger>
 			</TooltipTrigger>
-			<TooltipContent sideOffset={2}>{label}</TooltipContent>
+			<TooltipContent>{label}</TooltipContent>
 		</Tooltip>
 		<DropdownMenuContent align="start" {...contentProps}>
 			{children}

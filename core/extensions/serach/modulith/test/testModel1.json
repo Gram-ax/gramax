@@ -120,7 +120,7 @@
 										{
 											"type": "link",
 											"attrs": {
-												"href": "gitlab.ics-it.ru/dr/gramax/ver2/-/quick-start/create-catalog",
+												"href": "gitlab.example.com/dr/gramax/ver2/-/quick-start/create-catalog",
 												"resourcePath": "./create-catalog.md",
 												"hash": "",
 												"isFile": false
@@ -149,7 +149,7 @@
 										{
 											"type": "link",
 											"attrs": {
-												"href": "gitlab.ics-it.ru/dr/gramax/ver2/-/quick-start/publish-repository",
+												"href": "gitlab.example.com/dr/gramax/ver2/-/quick-start/publish-repository",
 												"resourcePath": "./publish-repository.md",
 												"hash": "",
 												"isFile": false
@@ -178,7 +178,7 @@
 										{
 											"type": "link",
 											"attrs": {
-												"href": "gitlab.ics-it.ru/dr/gramax/ver2/-/quick-start/own-server",
+												"href": "gitlab.example.com/dr/gramax/ver2/-/quick-start/own-server",
 												"resourcePath": "./own-server/_index.md",
 												"hash": "",
 												"isFile": false
@@ -259,7 +259,7 @@
 										{
 											"type": "link",
 											"attrs": {
-												"href": "gitlab.ics-it.ru/dr/gramax/ver2/-/app",
+												"href": "gitlab.example.com/dr/gramax/ver2/-/app",
 												"resourcePath": "./../app/_index.md",
 												"hash": "",
 												"isFile": false
@@ -278,7 +278,7 @@
 										{
 											"type": "link",
 											"attrs": {
-												"href": "gitlab.ics-it.ru/dr/gramax/ver2/-/catalog",
+												"href": "gitlab.example.com/dr/gramax/ver2/-/catalog",
 												"resourcePath": "./../catalog/_index.md",
 												"hash": "",
 												"isFile": false
@@ -297,7 +297,7 @@
 										{
 											"type": "link",
 											"attrs": {
-												"href": "gitlab.ics-it.ru/dr/gramax/ver2/-/article",
+												"href": "gitlab.example.com/dr/gramax/ver2/-/article",
 												"resourcePath": "./../article/_index.md",
 												"hash": "",
 												"isFile": false
@@ -326,7 +326,7 @@
 										{
 											"type": "link",
 											"attrs": {
-												"href": "gitlab.ics-it.ru/dr/gramax/ver2/-/storage",
+												"href": "gitlab.example.com/dr/gramax/ver2/-/storage",
 												"resourcePath": "./../storage/_index.md",
 												"hash": "",
 												"isFile": false
@@ -345,7 +345,7 @@
 										{
 											"type": "link",
 											"attrs": {
-												"href": "gitlab.ics-it.ru/dr/gramax/ver2/-/collaboration",
+												"href": "gitlab.example.com/dr/gramax/ver2/-/collaboration",
 												"resourcePath": "./../collaboration/_index.md",
 												"hash": "",
 												"isFile": false
@@ -364,7 +364,7 @@
 										{
 											"type": "link",
 											"attrs": {
-												"href": "gitlab.ics-it.ru/dr/gramax/ver2/-/doc-portal",
+												"href": "gitlab.example.com/dr/gramax/ver2/-/doc-portal",
 												"resourcePath": "./../doc-portal/_index.md",
 												"hash": "",
 												"isFile": false
@@ -393,7 +393,7 @@
 										{
 											"type": "link",
 											"attrs": {
-												"href": "gitlab.ics-it.ru/dr/gramax/ver2/-/doc-portal",
+												"href": "gitlab.example.com/dr/gramax/ver2/-/doc-portal",
 												"resourcePath": "./../doc-portal/_index.md",
 												"hash": "",
 												"isFile": false

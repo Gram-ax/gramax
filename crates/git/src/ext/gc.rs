@@ -6,8 +6,8 @@ use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use git2::*;
-use itertools::intersperse;
 use itertools::Itertools;
+use itertools::intersperse;
 
 use crate::creds::Creds;
 use crate::error::OrUtf8Err;

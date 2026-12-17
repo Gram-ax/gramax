@@ -60,6 +60,46 @@ describe("FloatingPanelView", () => {
 		expect(useFloatingPanelStore.getState().panels[PANEL_ID].size.height).toBe(580);
 	});
 
+	it("keeps the right edge fixed while resizing from the left", () => {
+		useFloatingPanelStore.getState().setSizeAndPosition(PANEL_ID, { width: 400, height: 480 }, { x: 100, y: 100 });
+		const { container } = renderFloatingPanelView({
+			id: PANEL_ID,
+			title: "Test panel",
+			position: { x: 100, y: 100 },
+			zIndex: 10,
+			isMaximized: false,
+			animationOrigin: "top-left",
+			presenceState: "open",
+			drag,
+			onActivate: jest.fn(),
+			onClose: jest.fn(),
+		});
+		const panel = container.firstElementChild as HTMLElement;
+		const leftHandle = container.querySelector<HTMLElement>("[style*='cursor: col-resize'][style*='left: -5px']");
+		const parentWidth = jest.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1200);
+		Object.defineProperties(panel, {
+			offsetHeight: { configurable: true, get: () => Number.parseFloat(panel.style.height) },
+			offsetWidth: { configurable: true, get: () => Number.parseFloat(panel.style.width) },
+		});
+		panel.getBoundingClientRect = () => {
+			const left = Number.parseFloat(panel.style.left);
+			const top = Number.parseFloat(panel.style.top);
+			const width = Number.parseFloat(panel.style.width);
+			const height = Number.parseFloat(panel.style.height);
+			return { left, top, right: left + width, bottom: top + height, width, height } as DOMRect;
+		};
+
+		expect(leftHandle).not.toBeNull();
+		fireEvent.mouseDown(leftHandle!, { clientX: 100, clientY: 200 });
+		fireEvent.mouseMove(window, { clientX: 140, clientY: 200 });
+
+		expect(panel.style.left).toBe("140px");
+		expect(Number.parseFloat(panel.style.left) + Number.parseFloat(panel.style.width)).toBe(500);
+
+		fireEvent.mouseUp(window, { clientX: 140, clientY: 200 });
+		parentWidth.mockRestore();
+	});
+
 	it("prevents text selection when resizing starts", () => {
 		const { container } = renderFloatingPanelView({
 			id: PANEL_ID,

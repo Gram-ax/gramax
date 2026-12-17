@@ -15,9 +15,9 @@ type Row = StoredAnswer;
 
 const correctnessClassName = (isCorrect: boolean | undefined, checked: boolean) =>
 	cn(
-		"inline-flex rounded-full",
-		isCorrect === true && "outline outline-2 outline-offset-2 outline-status-success",
-		isCorrect === false && checked && "outline outline-2 outline-offset-2 outline-status-error",
+		isCorrect === true && checked && "!border-status-success !bg-status-success",
+		isCorrect === true && !checked && "!border-status-success !bg-status-success-primary-bg",
+		isCorrect === false && checked && "!border-status-error !bg-status-error",
 	);
 
 const getRowError = (question: StoredQuestion, chosen: string[], columnsCount: number, submitFailed: boolean) => {
@@ -104,24 +104,28 @@ const MatrixTableRow = ({
 		const label = `${row.title ?? ""}: ${column.title}`;
 		return (
 			<TableCell className="text-center" key={column.id}>
-				<span className={correctnessClassName(correctness(column.id), checked)}>
-					{multiple ? (
-						<Checkbox
-							aria-label={label}
-							checked={checked}
-							disabled={disabled}
-							onCheckedChange={() => onToggle(column.id)}
-						/>
-					) : (
-						<RadioGroupItem aria-label={label} disabled={disabled} value={column.id} />
-					)}
-				</span>
+				{multiple ? (
+					<Checkbox
+						aria-label={label}
+						checked={checked}
+						className={correctnessClassName(correctness(column.id), checked)}
+						disabled={disabled}
+						onCheckedChange={() => onToggle(column.id)}
+					/>
+				) : (
+					<RadioGroupItem
+						aria-label={label}
+						className={correctnessClassName(correctness(column.id), checked)}
+						disabled={disabled}
+						value={column.id}
+					/>
+				)}
 			</TableCell>
 		);
 	});
 	const content = (
 		<TableRow className={cn(error && "bg-status-error-bg")}>
-			<TableCell className="text-primary-fg">
+			<TableCell className="break-words text-primary-fg">
 				{row.title}
 				{error && <span className="block text-xs text-status-error">{error}</span>}
 			</TableCell>
@@ -148,25 +152,27 @@ const MatrixCardRow = ({
 }: RowControlsProps) => {
 	const option = (column: MatrixColumn, control: ReactNode) => (
 		<Label className="flex items-center gap-2 text-sm font-normal" key={column.id}>
-			<span className={correctnessClassName(correctness(column.id), chosen.includes(column.id))}>{control}</span>
+			{control}
 			{column.title}
 		</Label>
 	);
+	const fill = (column: MatrixColumn) => correctnessClassName(correctness(column.id), chosen.includes(column.id));
 	return (
 		<fieldset
 			className={cn(
 				"m-0 flex flex-col gap-2 rounded-lg border border-secondary-border bg-secondary-bg p-3",
-				error && "border-status-error-border",
+				error && "border-status-error-secondary-border",
 			)}
 		>
 			<legend className="sr-only">{row.title}</legend>
-			<span className="text-primary-fg">{row.title}</span>
+			<span className="break-words text-primary-fg">{row.title}</span>
 			{multiple ? (
 				columns.map((column) =>
 					option(
 						column,
 						<Checkbox
 							checked={chosen.includes(column.id)}
+							className={fill(column)}
 							disabled={disabled}
 							onCheckedChange={() => onToggle(column.id)}
 						/>,
@@ -174,7 +180,12 @@ const MatrixCardRow = ({
 				)
 			) : (
 				<RadioGroup onValueChange={onToggle} value={chosen[0] ?? ""}>
-					{columns.map((column) => option(column, <RadioGroupItem disabled={disabled} value={column.id} />))}
+					{columns.map((column) =>
+						option(
+							column,
+							<RadioGroupItem className={fill(column)} disabled={disabled} value={column.id} />,
+						),
+					)}
 				</RadioGroup>
 			)}
 			{error && <span className="text-xs text-status-error">{error}</span>}
@@ -207,7 +218,11 @@ export const MatrixQuestionInput = ({ questionId }: { questionId: string }) => {
 					<TableRow>
 						<TableHead />
 						{columns.map((column) => (
-							<TableHead className="text-center font-normal text-muted" key={column.id} scope="col">
+							<TableHead
+								className="break-words text-center font-normal text-muted"
+								key={column.id}
+								scope="col"
+							>
 								{column.title}
 							</TableHead>
 						))}

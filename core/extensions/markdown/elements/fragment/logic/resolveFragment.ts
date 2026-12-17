@@ -4,16 +4,16 @@ import Path from "@core/FileProvider/Path/Path";
 import type { Article, Content } from "@core/FileStructue/Article/Article";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
-import type { ResolvedArticle, ScopeNotReady } from "@ext/articleProvider/logic/ArticleScopes";
+import { hasNotReadyScope, type ResolvedArticle, type ScopeNotReady } from "@ext/articleProvider/logic/ArticleScopes";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import type PrivateParserContext from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import type {
 	FragmentError,
 	FragmentReference,
 	FragmentRenderData,
 } from "@ext/markdown/elements/fragment/edit/model/types";
 import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
+import type { MaterialReference } from "@ext/serach/Searcher";
 
 export const parseFragment = async (fragment: Article, context: ParserContext): Promise<Content> => {
 	const parse = async () => {
@@ -21,12 +21,12 @@ export const parseFragment = async (fragment: Article, context: ParserContext): 
 		context.dependOn(articleDependency(fragment, text));
 		return context.parser.parse(text, context);
 	};
-	// A check of a cached parse neither takes the fragment's parse from memory nor leaves its own there.
-	if (context.parsesFromScratch()) return await parse();
+	// A check of a cached parse or a trimmed material-usages parse neither reads nor writes fragment.parsedContent.
+	if (context.parsesFromScratch() || context.getParsingPurpose?.() === "material-usages") return await parse();
 
 	const markCurrent = fragment.beginParse();
 	const cached = fragment.parsedContent.peek();
-	if (cached && !fragment.isParseStale() && vouchesFor(cached.dependencies, fragment)) {
+	if (cached?.dependencies.complete && !fragment.isParseStale() && vouchesFor(cached.dependencies, fragment)) {
 		for (const name of context.getCatalog().articleScopes.dependenciesOf(fragment)) context.dependOnScope(name);
 		replayDependencies(context, cached.dependencies);
 		return cached;
@@ -46,14 +46,19 @@ export const getFragmentRenderData = async (
 	id: string,
 	fragment: Article,
 	context: ParserContext,
+	reference?: MaterialReference,
 ): Promise<FragmentRenderData> => {
 	const content = await parseFragment(fragment, context);
+	const owner = context.getCatalog().name;
 
 	return {
 		id,
 		title: fragment.getTitle(),
-		content: (content.renderTree as Tag).children,
+		content: content.tree.content,
 		path: fragment.ref.path.value,
+		owner,
+		material: { kind: "fragment", owner, path: fragment.ref.path.removeExtraSymbols.value },
+		reference,
 	};
 };
 
@@ -119,21 +124,30 @@ export const resolveFragment = async (
 	const catalog = context.getCatalog();
 
 	try {
-		const lookup = await ArticleProvider.lookup(catalog, "fragment", id, scope, (name) =>
-			context.dependOnScope(name),
-		);
+		const queriedScopes: string[] = [];
+		const lookup = await ArticleProvider.lookup(catalog, "fragment", id, scope, (name) => {
+			queriedScopes.push(name);
+			context.dependOnScope(name);
+		});
 		resolved = lookup.resolved;
 		context.dependOn(fragmentDependency(catalog, scope, id, resolved));
+		if (lookup.unavailable.length) context.markIncomplete();
 		if (!resolved) {
 			const missing = await missingFragment(catalog, id, scope, lookup.unavailable);
 			if (isTransient(missing.error)) context.markIncomplete();
 			return missing;
 		}
+		if (await hasNotReadyScope(catalog.articleScopes, queriedScopes.slice(0, -1))) context.markIncomplete();
 		if (context.getEmbeddingChain().includes(resolved.article.ref.path.value))
 			return failed(id, { reason: "cycle", id, path: pathInOwner(resolved) });
 
 		const fragmentContext = context.createContext(resolved.article, resolved.owner);
-		const data = await getFragmentRenderData(id, resolved.article, fragmentContext);
+		const data = await getFragmentRenderData(id, resolved.article, fragmentContext, {
+			kind: "fragment",
+			id,
+			lookedUpIn: catalog.name,
+			scope,
+		});
 		if (!scope) context.fragment.add(id);
 		return { ...data, owner: resolved.owner.name, foreign: resolved.owner !== catalog };
 	} catch {

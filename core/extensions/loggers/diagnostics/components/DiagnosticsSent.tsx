@@ -52,7 +52,7 @@ export const DiagnosticsSent = ({ id, onDone, open = true }: DiagnosticsSentProp
 							</InputGroup>
 							<span>
 								{translateTemplate("app-settings.diagnostics.sent.instruction", {
-									issue: <IssueHref />,
+									issue: <IssueHref traceId={id} />,
 								})}
 							</span>
 						</div>

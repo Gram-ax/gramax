@@ -1,0 +1,56 @@
+{
+	"toc": [
+		{
+			"level": 2,
+			"title": "After questions",
+			"url": "#after-questions",
+			"items": []
+		}
+	],
+	"questions": {
+		"age": {
+			"id": "age",
+			"order": 0,
+			"title": "How old are you?",
+			"type": "number",
+			"answers": {
+				"null": {
+					"id": null,
+					"title": "",
+					"value": false
+				}
+			},
+			"selectedAnswers": {},
+			"isRequired": true,
+			"multiple": false,
+			"range": false,
+			"min": 18,
+			"max": 99,
+			"step": 1,
+			"unit": "years"
+		},
+		"areas": {
+			"id": "areas",
+			"order": 1,
+			"title": "Which areas?",
+			"type": "select",
+			"answers": {
+				"null": {
+					"id": null,
+					"title": "",
+					"value": false
+				}
+			},
+			"selectedAnswers": {},
+			"isRequired": false,
+			"multiple": true,
+			"range": false
+		}
+	},
+	"links": [],
+	"resources": [],
+	"dependencies": {
+		"list": [],
+		"complete": true
+	}
+}

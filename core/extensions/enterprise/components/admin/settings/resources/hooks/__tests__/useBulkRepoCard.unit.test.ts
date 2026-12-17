@@ -39,6 +39,26 @@ describe("useBulkRepoCard", () => {
 	const guest = makeGuest("guest@test.com");
 
 	describe("bulk add access", () => {
+		it("creates the group once when assigning it to several catalogs", async () => {
+			const { result, onApply } = render([repo1, repo2], { repos: [repo1, repo2] });
+			const pendingGroup = makeGroup("new-group", { pendingCreation: true });
+
+			act(() => result.current.group.picker.picked([makeRepoGroupAccess(pendingGroup, "reader")]));
+			await act(() => result.current.form.persist());
+
+			expect(onApply).toHaveBeenCalledTimes(1);
+			expect(onApply).toHaveBeenCalledWith([
+				{ kind: "createGroup", groupId: pendingGroup.id, groupName: pendingGroup.name },
+				...[repo1, repo2].map(({ id }) => ({
+					kind: "setGroupAccess",
+					resourceId: id,
+					groupId: pendingGroup.id,
+					source: GroupSource.GX_GROUPS,
+					role: "reader",
+				})),
+			]);
+		});
+
 		it("calls onApply with setGroupAccess, setUserAccess, setGuestAccess for all repos", async () => {
 			const { result, onApply } = render([repo1, repo2], {
 				repos: [repo1, repo2],

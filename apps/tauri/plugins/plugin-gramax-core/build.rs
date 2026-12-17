@@ -82,7 +82,7 @@ const COMMANDS: &[&str] = &[
 	"media_listen",
 	"media_respond",
 	"running_operations",
-	"attach_operation"
+	"attach_operation",
 ];
 
 fn main() {

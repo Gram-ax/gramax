@@ -26,7 +26,12 @@ export type EnableAutoLfsAttachmentsResult = {
 	 */
 	patterns?: string[];
 	/**
-	 * Why a migration that reports `migrated: true` still did not finish — the batch committed, the push
+	 * What the migration left for the client to publish, as repository paths, and the message to publish
+	 * it with. The command commits nothing of its own last step: the publish goes the way every one does.
+	 */
+	publish?: { files: string[]; commitMessage: string };
+	/**
+	 * Why a migration that reports `migrated: true` still did not finish — a batch committed, a later step
 	 * failed. Answered 200 on purpose: the setting and the new masks are on disk, so the rest of this
 	 * result is true and the client must keep it; the message only tells the user the push failed.
 	 */
@@ -109,17 +114,23 @@ const enableAutoLfsAttachments: Command<
 			);
 			patterns = [...existing, ...added];
 
-			if (added.length) {
-				// The doc-root rides in the service commit: it holds the switch that caused this migration,
-				// and a clone that pulls the masks and the pointers without it would auto-add nothing.
-				await applyLfsMigration(workspace, catalog, data, patterns, LFS_ATTACHMENTS_COMMIT_MESSAGE, {
-					extraFiles: [docRootRelPath(catalog)],
-					onCommitted: () => {
-						committed = true;
-					},
-				});
-			}
-			return { migrated: true, mergeData: { ok: true }, patterns };
+			if (!added.length) return { migrated: true, mergeData: { ok: true }, patterns };
+
+			// The doc-root rides in the service commit: it holds the switch that caused this migration,
+			// and a clone that pulls the masks and the pointers without it would auto-add nothing.
+			const files = await applyLfsMigration(workspace, catalog, data, patterns, LFS_ATTACHMENTS_COMMIT_MESSAGE, {
+				extraFiles: [docRootRelPath(catalog)],
+				onCommitted: () => {
+					committed = true;
+				},
+				leavePublish: true,
+			});
+			return {
+				migrated: true,
+				mergeData: { ok: true },
+				patterns,
+				publish: { files: files.map((file) => file.value), commitMessage: LFS_ATTACHMENTS_COMMIT_MESSAGE },
+			};
 		} catch (e) {
 			// A commit landed, so the repository is migrated for real and the setting must stay on. Throwing
 			// would answer 500 and leave the form holding `auto: false` and its pre-migration mask list, whose

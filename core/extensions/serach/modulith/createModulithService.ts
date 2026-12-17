@@ -1,5 +1,5 @@
 import type { AppConfig } from "@app/config/AppConfig";
-import { env, isServerMode } from "@app/resolveModule/env";
+import { env } from "@app/resolveModule/env";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type Path from "@core/FileProvider/Path/Path";
@@ -8,8 +8,10 @@ import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
 import { BuiltCatalogs, type BuiltCatalogsStorage } from "@ext/serach/modulith/BuiltCatalogs";
 import { SearchCaches } from "@ext/serach/modulith/cache/SearchCaches";
-import { ModulithService } from "@ext/serach/modulith/ModulithService";
+import { ModulithService, type ParseCacheWatchdog } from "@ext/serach/modulith/ModulithService";
+import { PARSE_CACHE_VERSION } from "@ext/serach/modulith/parseCacheVersion";
 import { SearchArticleParser } from "@ext/serach/modulith/parsing/SearchArticleParser";
+import { reportParseCacheWatchdog } from "@ext/serach/modulith/reportParseCacheWatchdog";
 import type { ResourceParseClient } from "@ext/serach/modulith/resourceParse/ResourceParseClient";
 import type { ModulithSearchClient } from "@ext/serach/modulith/search/ModulithSearchClient";
 import type { RemoteModulithSearchClient } from "@ext/serach/modulith/search/RemoteModulithSearchClient";
@@ -27,14 +29,12 @@ export interface CreateModulithServiceArgs {
 	/** Where the parse caches are kept; none keeps them in memory only. */
 	parseCacheStorage: FileProvider | undefined;
 	buildIdentity?: string;
-	/** The share of cache hits each pass parses again to check them. */
-	cacheVerifyShare?: number;
+	parseCacheWatchdog?: ParseCacheWatchdog;
 	remoteClient?: RemoteModulithSearchClient;
 	immediateIndexing?: boolean;
 	tablesManager: TableDB;
 	resourceSearchEnabled: boolean;
 	failOnRemoteError?: boolean;
-	pauseResourceParsingOnCommit?: boolean;
 }
 
 export async function createModulithService({
@@ -46,13 +46,12 @@ export async function createModulithService({
 	builtCatalogsStorage,
 	parseCacheStorage,
 	buildIdentity,
-	cacheVerifyShare,
+	parseCacheWatchdog,
 	remoteClient,
 	immediateIndexing,
 	tablesManager,
 	resourceSearchEnabled,
 	failOnRemoteError,
-	pauseResourceParsingOnCommit,
 }: CreateModulithServiceArgs): Promise<ModulithService> {
 	const sap = new SearchArticleParser({
 		parser,
@@ -69,36 +68,34 @@ export async function createModulithService({
 		sap,
 		builtCatalogs: new BuiltCatalogs(builtCatalogsStorage),
 		caches: new SearchCaches(parseCacheStorage),
-		cacheVerifyShare,
+		parseCacheWatchdog,
+		reportWatchdog: reportParseCacheWatchdog,
 		immediateIndexing,
 		resourceSearchEnabled,
 		failOnRemoteError,
-		pauseResourceParsingOnCommit,
 	});
 
 	return service;
 }
 
 /**
- * The share of parse cache hits a pass checks against a parse from scratch. `GX_CACHE_VERIFY` set checks every hit, or
- * the share it names (`0` none); a portal checks one in a hundred without it.
+ * The parse cache hits a pass checks against a parse from scratch, on every platform, so a parse change released
+ * without a new `PARSE_CACHE_VERSION` is caught: one in a hundred cached articles of a catalog, at least one and at
+ * most ten. `GX_PARSE_CACHE_WATCHDOG` set checks every hit, or the share it names (`0` none), unbounded.
  */
-export const cacheVerifyShare = (): number => {
-	const verify = globalThis.process?.env?.GX_CACHE_VERIFY;
-	if (!verify) return isServerMode() ? 0.01 : 0;
-	const share = Number(verify);
-	return share >= 0 && share <= 1 ? share : 1;
+const DEFAULT_WATCHDOG: ParseCacheWatchdog = { share: 0.01, min: 1, max: 10 };
+
+export const parseCacheWatchdog = (): ParseCacheWatchdog => {
+	const set = globalThis.process?.env?.GX_PARSE_CACHE_WATCHDOG;
+	if (!set) return DEFAULT_WATCHDOG;
+	const share = Number(set);
+	return { share: share >= 0 && share <= 1 ? share : 1, min: 0, max: Number.POSITIVE_INFINITY };
 };
 
-/**
- * What a build is: its version and the commit it was built from. A production image the commit does not reach, as
- * the portal's, is its version, which every release changes. A build from a working copy is none, and a cached parse
- * there lives no longer than the process — the parser may change without the version changing.
- */
 export const buildIdentity = (config: AppConfig): string | undefined => {
+	if (config.isProduction) return PARSE_CACHE_VERSION;
 	const commit = env("CI_COMMIT_SHA");
-	if (commit) return `${config.buildVersion} ${commit}`;
-	return config.isProduction ? config.buildVersion : undefined;
+	return commit ? `${config.buildVersion} ${commit}` : undefined;
 };
 
 /** Where the search folder is in the app's data. A static site's folder is the one its builder wrote. */

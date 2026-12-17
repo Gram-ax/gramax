@@ -20,6 +20,7 @@ import {
 	getSelectStorageFormSchema,
 	type SelectFormSchemaType,
 } from "@ext/storage/logic/SourceDataProvider/model/SelectSourceFormSchema";
+import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import getSourceDataByStorageName from "@ext/storage/logic/utils/getSourceDataByStorageName";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@ui-kit/Button";
@@ -108,16 +109,15 @@ const SelectStorageDataForm = (props: SelectStorageDataFormProps) => {
 	const { isEnterprise, enterpriseSourceKey, shouldDisableStorageSelect } =
 		useEnterpriseSourceData(filteredSourceDatas);
 
-	const formDescription =
-		formProps.description ??
-		(shouldDisableStorageSelect ? t("forms.clone-repo.enterprise-description") : t("forms.clone-repo.description"));
-
 	const [isCreateStorageOpen, setIsCreateStorageOpen] = useState(!filteredSourceDatas.length);
 	const [invalidSourceData, setInvalidSourceData] = useState<GitSourceDatas>(null);
 	const [isLoading, setIsLoading] = useState(false);
 
 	const form = useForm<SelectFormSchemaType>({
-		resolver: zodResolver(getSelectStorageFormSchema(mode)),
+		resolver: (values, context, options) => {
+			const source = getSourceDataByStorageName(values.sourceKey, filteredSourceDatas);
+			return zodResolver(getSelectStorageFormSchema(mode, source?.sourceType))(values, context, options);
+		},
 		defaultValues: {
 			sourceKey: selectedStorage ?? enterpriseSourceKey,
 		},
@@ -130,6 +130,13 @@ const SelectStorageDataForm = (props: SelectStorageDataFormProps) => {
 		() => (sourceKey ? (getSourceDataByStorageName(sourceKey, filteredSourceDatas) as GitSourceDatas) : null),
 		[sourceKey, filteredSourceDatas],
 	);
+	const isGitLabGroupSelection = mode === "init" && sourceData?.sourceType === SourceType.gitLab;
+	const defaultDescription = shouldDisableStorageSelect
+		? t("forms.clone-repo.enterprise-description")
+		: t("forms.clone-repo.description");
+	const formDescription =
+		formProps.description ??
+		(isGitLabGroupSelection ? t("forms.clone-repo.group-description") : defaultDescription);
 
 	const formSubmit = (e) => {
 		void form.handleSubmit(async (data) => {

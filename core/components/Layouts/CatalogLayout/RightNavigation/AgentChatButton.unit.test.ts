@@ -1,3 +1,4 @@
+import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { AGENT_CHAT_AUTO_OPENED_KEY } from "@ext/agent/components/hooks/useAgentChatAutoOpen";
 import {
 	setAgentChatHealthcheck,
@@ -25,7 +26,7 @@ let mockUser = { id: "user-id", mail: "user@example.com" };
 
 jest.mock("@app/resolveModule/env", () => ({
 	...jest.requireActual("@app/resolveModule/env"),
-	getExecutingEnvironment: () => "web",
+	getExecutingEnvironment: jest.fn(() => "web"),
 }));
 
 jest.mock("@ui-kit/GlassToolbar", () => {
@@ -110,6 +111,7 @@ const isOpen = () => useFloatingPanelStore.getState().panels[AGENT_CHAT_PANEL_ID
 describe("AgentChatButton", () => {
 	beforeEach(() => {
 		mockConf = { enterprise: {}, enterpriseCloud: {} };
+		jest.mocked(getExecutingEnvironment).mockReturnValue("web");
 		mockCloudHealthcheck = jest.fn();
 		mockCloudModels = jest.fn().mockResolvedValue({ models: SOME_MODELS, modelPickAvailable: true });
 		mockEnterpriseHealthcheck = jest.fn();
@@ -121,6 +123,18 @@ describe("AgentChatButton", () => {
 		useFloatingPanelStore.getState().registerPanel({ id: AGENT_CHAT_PANEL_ID, title: "Agent" });
 		setAgentChatIsOpen(false);
 		setAgentChatHealthcheck({ status: "idle" });
+	});
+
+	test("lets the reader close the Docportal chat during a healthcheck", () => {
+		jest.mocked(getExecutingEnvironment).mockReturnValue("docportal");
+		mockConf.enterprise = { gesUrl: "https://ges" };
+		setAgentChatHealthcheck({ status: "checking", target: "docportal", docportalEnabled: true });
+		setAgentChatIsOpen(true);
+
+		clickToggle();
+
+		expect(isOpen()).toBe(false);
+		expect(healthcheck().status).toBe("checking");
 	});
 
 	test("marks the agent available in the cloud when the backend reports it is up", async () => {
@@ -260,6 +274,16 @@ describe("AgentChatButton", () => {
 
 		expect(isOpen()).toBe(true);
 		expect(window.localStorage.getItem(`${AGENT_CHAT_AUTO_OPENED_KEY}:another@example.com`)).toBe("true");
+	});
+
+	test("does not automatically open the chat where auto-open is off and keeps it for the first catalog", () => {
+		mockConf.enterpriseCloud = { url: "https://cloud", enabled: true };
+		window.localStorage.removeItem(`${AGENT_CHAT_AUTO_OPENED_KEY}:user@example.com`);
+
+		render(require("react").createElement(AgentChatButton, { autoOpen: false }) as ReactNode);
+
+		expect(isOpen()).toBe(false);
+		expect(window.localStorage.getItem(`${AGENT_CHAT_AUTO_OPENED_KEY}:user@example.com`)).toBeNull();
 	});
 
 	test("does not automatically open the chat for Enterprise", () => {

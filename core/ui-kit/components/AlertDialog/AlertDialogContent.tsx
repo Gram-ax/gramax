@@ -2,8 +2,19 @@ import { AlertDialogContent as UiKitAlertDialogContent } from "ics-ui-kit/compon
 import type { FC } from "react";
 import type { ExtractComponentGeneric } from "../../lib/extractComponentGeneric";
 
-type UiKitAlertDialogContentProps = ExtractComponentGeneric<typeof UiKitAlertDialogContent>;
+type UiKitAlertDialogContentProps = Omit<
+	ExtractComponentGeneric<typeof UiKitAlertDialogContent>,
+	"overlayType" | "overlayBlur"
+>;
 
 export const AlertDialogContent: FC<UiKitAlertDialogContentProps> = (props) => {
-	return <UiKitAlertDialogContent {...props} data-qa="modal-content" data-testid="modal" />;
+	return (
+		<UiKitAlertDialogContent
+			{...props}
+			data-qa="modal-content"
+			data-testid="modal"
+			overlayBlur={false}
+			overlayType="dimmed"
+		/>
+	);
 };

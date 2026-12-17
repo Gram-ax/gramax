@@ -71,6 +71,7 @@ const indexChangingCommands = new Set([
 	"versionControl/mergeConflict/resolveFileConflict",
 	"versionControl/branch/checkout",
 	"versionControl/branch/create",
+	"versionControl/branch/mergeInto",
 	"versionControl/discard",
 	"versionControl/undoDiscard",
 	"versionControl/restore",

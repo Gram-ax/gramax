@@ -2,7 +2,7 @@ import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
 import type TabAttrs from "@ext/markdown/elements/tabs/model/TabAttrs";
 import type { PropertyValue } from "@ext/properties/models";
 
-const isVisible = (tabProperties: PropertyValue[], view: CatalogView): boolean => {
+export const isTabVisible = (tabProperties: PropertyValue[], view: CatalogView): boolean => {
 	if (!view.filters?.length) return true;
 	const hasNoneFilter = view.filters.some((filter) => filter.value?.includes("none"));
 	if (!tabProperties?.length) return !hasNoneFilter;
@@ -20,7 +20,7 @@ const getVisibleTabs = (tabs: TabAttrs[], view?: CatalogView): { tabs: TabAttrs[
 	const indexes = tabs.map((_, index) => index);
 	if (!view || !tabs.some((tab) => tab.property?.length)) return { tabs, indexes };
 
-	const visibleIndexes = indexes.filter((index) => isVisible(tabs[index].property, view));
+	const visibleIndexes = indexes.filter((index) => isTabVisible(tabs[index].property, view));
 	return {
 		indexes: visibleIndexes,
 		tabs: visibleIndexes.map((index, idx) => ({ ...tabs[index], idx })),

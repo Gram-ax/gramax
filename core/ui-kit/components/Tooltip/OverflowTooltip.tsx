@@ -9,58 +9,45 @@ type Side = NonNullable<React.ComponentPropsWithoutRef<typeof TooltipContent>["s
 
 type Align = NonNullable<React.ComponentPropsWithoutRef<typeof TooltipContent>["align"]>;
 
-/** Mirrors the ui-kit `TooltipContent` default, needed to add the measured distance on top of it. */
-const DEFAULT_SIDE_OFFSET = 8;
-
 export type OverflowTooltipProps = {
 	children: React.ReactNode;
 	triggerTag?: React.ElementType;
+	tabIndex?: number;
 	className?: string;
 	tooltipClassName?: string;
 	side?: Side;
 	align?: Align;
-	focus?: "high";
-	sideOffset?: number;
 	offsetBoundarySelector?: string;
 	delay?: TooltipDelayTier;
-	disableHoverableContent?: boolean;
 };
 
 export const OverflowTooltip = ({
 	children,
 	className,
-	focus,
 	triggerTag,
+	tabIndex,
 	tooltipClassName,
 	side,
 	align,
-	sideOffset,
 	offsetBoundarySelector,
 	delay,
-	disableHoverableContent,
 }: OverflowTooltipProps) => {
 	const { open, onOpenChange, ref } = useOverflowTooltip<HTMLDivElement>();
 	const boundaryDistance = useBoundaryDistance(ref, offsetBoundarySelector, open && side === "right");
 	const TriggerTag = triggerTag || "span";
 
 	return (
-		<Tooltip
-			delay={delay}
-			disableHoverableContent={disableHoverableContent}
-			onOpenChange={onOpenChange}
-			open={open}
-		>
+		<Tooltip delay={delay} onOpenChange={onOpenChange} open={open}>
 			<TooltipTrigger asChild>
-				<TriggerTag className={cn(className)} ref={ref}>
+				<TriggerTag className={cn(className)} ref={ref} tabIndex={tabIndex}>
 					{children}
 				</TriggerTag>
 			</TooltipTrigger>
 			<TooltipContent
 				align={align}
 				className={cn("max-w-xs", tooltipClassName)}
-				focus={focus ?? "default"}
+				extraOffset={boundaryDistance}
 				side={side}
-				sideOffset={boundaryDistance ? (sideOffset ?? DEFAULT_SIDE_OFFSET) + boundaryDistance : sideOffset}
 			>
 				{children}
 			</TooltipContent>

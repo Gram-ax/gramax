@@ -1,8 +1,8 @@
-import { useRouter } from "@core/Api/useRouter";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useItemLinks } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import { useCatalogViewsAccess } from "@ext/catalog/views/logic/hooks/useCatalogViews";
+import { useDiffMode } from "@ext/git/core/Diff/logic/hooks/useDiffMode";
 import { useCurrentItemActions } from "@ext/item/useCurrentItemActions";
 import { useArticleTocStore } from "@ext/navigation/article/logic/ArticleTocStore";
 import { useArticlePropertiesSectionData } from "./sections/ArticlePropertiesSection";
@@ -16,7 +16,7 @@ export const useCollapsedRightNavigationContent = () => {
 	const { hasContent: hasProperties, ...properties } = useArticlePropertiesSectionData();
 	const links = useLinksSectionData();
 	const itemLinks = useItemLinks();
-	const isMarkdownMode = useRouter().query?.mode === "markdown";
+	const { isMarkdown: isMarkdownMode } = useDiffMode();
 	const articleActions = useCurrentItemActions(itemLinks, !isMarkdownMode);
 
 	const showTableOfContents = errorCode !== 500 && hasTableOfContents;

@@ -1,8 +1,3 @@
-import PageDataContext from "@core-ui/ContextServices/PageDataContext";
-import Workspace from "@core-ui/ContextServices/Workspace";
-import { BACKGROUND_READ, useApi } from "@core-ui/hooks/useApi";
-import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
-import t from "@ext/localization/locale/translate";
 import type {
 	AnswerType,
 	AnswerValueType,
@@ -12,19 +7,14 @@ import type {
 	TypedAnswer,
 } from "@ext/markdown/elements/answer/types";
 import { getAnswerType, isSingleChoice } from "@ext/markdown/elements/question/logic/questionTypeTraits";
-import {
-	type QuestionStorage,
-	useQuestionsStore,
-} from "@ext/markdown/elements/question/render/logic/QuestionsProvider";
 import type { Question, QuestionResult, QuizCorrect } from "@ext/markdown/elements/question/types";
+import { useQuizAttempt } from "@ext/quiz/attempts/QuizAttemptProvider";
 import { isEmptyAnswerValue } from "@ext/quiz/logic/isEmptyAnswerValue";
 import { isIsoDate, isIsoDateRange, toIsoDate } from "@ext/quiz/logic/isoDate";
+import { getResultFingerprint } from "@ext/quiz/logic/quizDraft";
 import { getVisibility, isAnswerable, toConditionalQuestions, type Visibility } from "@ext/quiz/logic/visibility";
-import type { QuizResult, StoredQuizResult } from "@ext/quiz/models/types";
-import { toast } from "@ui-kit/Toast";
-import { type DependencyList, useLayoutEffect } from "react";
+import type { StoredQuizResult } from "@ext/quiz/models/types";
 import { create } from "zustand";
-import { shallow } from "zustand/shallow";
 
 export interface StoredAnswer extends Omit<TypedAnswer<AnswerType>, "type"> {
 	title?: string;
@@ -104,6 +94,17 @@ export interface StoredQuestion extends Omit<Question, "answers"> {
 export const inDocumentOrder = (questions: Record<string, StoredQuestion>): StoredQuestion[] =>
 	Object.values(questions).sort((a, b) => a.order - b.order);
 
+const positions = new WeakMap<Record<string, StoredQuestion>, Map<string, number>>();
+
+export const questionPosition = (questions: Record<string, StoredQuestion>, questionId: string) => {
+	let byId = positions.get(questions);
+	if (!byId) {
+		byId = new Map(inDocumentOrder(questions).map((question, index) => [question.id, index]));
+		positions.set(questions, byId);
+	}
+	return { index: byId.get(questionId) ?? -1, count: byId.size };
+};
+
 const renumberRanking = (question: StoredQuestion, visibility: Visibility): SelectedAnswer => {
 	const positions = question.selectedAnswers as Record<string, number>;
 	const visibleIds = Object.keys(question.answers).filter((answerId) => visibility.answers.has(answerId));
@@ -160,10 +161,62 @@ export const applyVisibility = (
 
 export type QuestionsStoreState = {
 	passed: QuizCorrect;
-	type: "loading" | "answering" | "checking" | "finished" | "error";
+	type: "loading" | "paused" | "answering" | "checking" | "finished" | "error";
 	countOfCorrectAnswers?: number;
 	sentAt?: number;
+	retaking?: boolean;
 };
+
+export type FinishedSnapshot = Pick<QuestionsStore, "questions" | "visibility" | "state">;
+
+const applyStoredResult = (questions: Record<string, StoredQuestion>, result: StoredQuizResult): FinishedSnapshot => {
+	const next = Object.fromEntries(
+		Object.entries(questions).map(([id, question]) => [
+			id,
+			{
+				...question,
+				selectedAnswers: {},
+				isCorrected: undefined,
+				correctAnswers: undefined,
+				correctValue: undefined,
+				correctValues: undefined,
+			},
+		]),
+	);
+
+	result.questions.forEach((questionResult) => {
+		if (next[questionResult.questionId]) {
+			next[questionResult.questionId] = {
+				...next[questionResult.questionId],
+				isCorrected: questionResult.isCorrect,
+				correctAnswers: questionResult.correctAnswersIds,
+				correctValue: questionResult.correctValue,
+				correctValues: questionResult.correctValues,
+			};
+		}
+	});
+
+	result.selectedAnswers.forEach((answer) => {
+		if (next[answer.questionId]) {
+			next[answer.questionId] = { ...next[answer.questionId], selectedAnswers: answer.answersIds };
+		}
+	});
+
+	return {
+		...applyVisibility(next, null, toIsoDate(new Date())),
+		state: {
+			type: "finished",
+			passed: result.passed,
+			countOfCorrectAnswers: result.countOfCorrectAnswers,
+		},
+	};
+};
+
+export const getSnapshotFingerprint = ({ questions, state }: FinishedSnapshot): string =>
+	getResultFingerprint(
+		Object.fromEntries(Object.values(questions).map((question) => [question.id, question.selectedAnswers])),
+		state.countOfCorrectAnswers,
+	);
 
 export type FocusState = "default" | "error";
 
@@ -173,10 +226,13 @@ export interface QuestionsStore {
 	/** The question whose answer changed last: focus returns there when a condition hides the focused element. */
 	lastChangedQuestionId: string | null;
 	state: QuestionsStoreState;
+	previousResult: FinishedSnapshot | null;
 	focusState?: { questionId: string; state: FocusState };
 	invalidInputs: Record<string, true>;
 	setInputInvalid: (questionId: string, invalid: boolean) => void;
 	resetStore: () => void;
+	cancelRetake: () => void;
+	restoreDraft: (answers: Record<string, unknown>, retaking: boolean, previousResult?: StoredQuizResult) => void;
 	applyDateDefaults: (today: string) => void;
 	setState: (state: Partial<QuestionsStoreState>) => void;
 	selectAnswer: (questionId: string, answerId: string, value: AnswerValueType<AnswerType>) => void;
@@ -184,17 +240,21 @@ export interface QuestionsStore {
 	getAnswer: (questionId: string, answerId: string) => StoredAnswer;
 	getSelectedAnswers: (questionId: string) => SelectedAnswer;
 	restoreStoredAnswers: (result: StoredQuizResult) => void;
+	fingerprintResult: (result: StoredQuizResult) => string;
 	setIsCorrectedQuestions: (result: QuestionResult[]) => void;
 	setFocusedQuestion: (questionId: string, state: FocusState) => void;
 }
 
-export const createQuestionsStore = (questions: Record<string, StoredQuestion>, storage: QuestionStorage) => {
+export const createQuestionsStore = (
+	questions: Record<string, StoredQuestion>,
+	initialStateType: QuestionsStoreState["type"] = "loading",
+) => {
 	const seeded = Object.fromEntries(
 		Object.entries(questions ?? {}).map(([questionId, question]) => [
 			questionId,
 			{
 				...question,
-				selectedAnswers: getInitialSelectedAnswers(question, storage.getQuestion(questionId), null),
+				selectedAnswers: getInitialSelectedAnswers(question, {}, null),
 			},
 		]),
 	);
@@ -204,11 +264,6 @@ export const createQuestionsStore = (questions: Record<string, StoredQuestion>, 
 		const commit = (nextQuestions: Record<string, StoredQuestion>, changedQuestionId: string) => {
 			const { questions, visibility } = applyVisibility(nextQuestions, get().visibility, toIsoDate(new Date()));
 			set({ questions, visibility, focusState: null, lastChangedQuestionId: changedQuestionId });
-			Object.keys(questions).forEach((questionId) => {
-				if (questionId === changedQuestionId || questions[questionId] !== nextQuestions[questionId]) {
-					storage.saveQuestion(questionId, questions[questionId].selectedAnswers);
-				}
-			});
 		};
 
 		return {
@@ -217,7 +272,8 @@ export const createQuestionsStore = (questions: Record<string, StoredQuestion>, 
 			lastChangedQuestionId: null,
 			focusState: null,
 			invalidInputs: {},
-			state: { type: "loading", passed: false, countOfCorrectAnswers: undefined },
+			state: { type: initialStateType, passed: false, countOfCorrectAnswers: undefined },
+			previousResult: null,
 			setInputInvalid: (questionId: string, invalid: boolean) => {
 				const { invalidInputs } = get();
 				if (!!invalidInputs[questionId] === invalid) return;
@@ -234,10 +290,35 @@ export const createQuestionsStore = (questions: Record<string, StoredQuestion>, 
 						{ ...question, selectedAnswers: getInitialSelectedAnswers(question, {}, today) },
 					]),
 				);
+				const { state, questions: finished, visibility } = get();
 				set({
 					...applyVisibility(defaults, null, today),
 					invalidInputs: {},
-					state: { type: "answering", passed: false, countOfCorrectAnswers: undefined },
+					state: { type: "answering", passed: false, countOfCorrectAnswers: undefined, retaking: true },
+					previousResult: state.type === "finished" ? { state, questions: finished, visibility } : null,
+				});
+			},
+			cancelRetake: () => {
+				const { previousResult } = get();
+				if (!previousResult) return;
+				set({ ...previousResult, previousResult: null, invalidInputs: {}, focusState: null });
+			},
+			restoreDraft: (answers, retaking, previousResult) => {
+				const today = toIsoDate(new Date());
+				const restored = Object.fromEntries(
+					Object.entries(questions ?? {}).map(([questionId, question]) => [
+						questionId,
+						{
+							...question,
+							selectedAnswers: getInitialSelectedAnswers(question, answers[questionId], today),
+						},
+					]),
+				);
+				set({
+					...applyVisibility(restored, null, today),
+					invalidInputs: {},
+					state: { type: "answering", passed: false, countOfCorrectAnswers: undefined, retaking },
+					previousResult: previousResult ? applyStoredResult(get().questions, previousResult) : null,
 				});
 			},
 			applyDateDefaults: (today: string) =>
@@ -256,8 +337,11 @@ export const createQuestionsStore = (questions: Record<string, StoredQuestion>, 
 				})),
 			setState: (state: Partial<QuestionsStoreState>) => {
 				const oldState = get().state;
-				if (state.type === "finished") storage.clearQuestions();
-				return set({ state: { ...oldState, ...state } });
+				const finished = state.type === "finished";
+				return set({
+					state: { ...oldState, ...state, ...(finished && { retaking: false }) },
+					...(finished && { previousResult: null }),
+				});
 			},
 			selectAnswer: (questionId: string, answerId: string, value?: AnswerValueType<AnswerType>) => {
 				const { questions } = get();
@@ -321,121 +405,11 @@ export const createQuestionsStore = (questions: Record<string, StoredQuestion>, 
 				});
 			},
 			restoreStoredAnswers: (result: StoredQuizResult) => {
-				const { questions } = get();
-				const newQuestions = { ...questions };
-
-				result.questions.forEach((questionResult) => {
-					if (newQuestions[questionResult.questionId]) {
-						newQuestions[questionResult.questionId] = {
-							...newQuestions[questionResult.questionId],
-							isCorrected: questionResult.isCorrect,
-							correctAnswers: questionResult.correctAnswersIds,
-							correctValue: questionResult.correctValue,
-							correctValues: questionResult.correctValues,
-						};
-					}
-				});
-
-				result.selectedAnswers.forEach((answer) => {
-					if (newQuestions[answer.questionId]) {
-						newQuestions[answer.questionId] = {
-							...newQuestions[answer.questionId],
-							selectedAnswers: answer.answersIds,
-						};
-					}
-				});
-
-				set({
-					...applyVisibility(newQuestions, null, toIsoDate(new Date())),
-					state: {
-						type: "finished",
-						passed: result.passed,
-						countOfCorrectAnswers: result.countOfCorrectAnswers,
-					},
-				});
+				set({ ...applyStoredResult(get().questions, result), previousResult: null });
 			},
+			fingerprintResult: (result) => getSnapshotFingerprint(applyStoredResult(get().questions, result)),
 		};
 	});
 };
 
-export const useCheckAnswers = () => {
-	const { questions, setState, setIsCorrectedQuestions } = useQuestionsStore(
-		(store) => ({
-			questions: Object.values(store.questions).map((question) => ({
-				questionId: question.id,
-				selectedAnswers: question.selectedAnswers,
-			})),
-			setState: store.setState,
-			setIsCorrectedQuestions: store.setIsCorrectedQuestions,
-		}),
-		shallow,
-	);
-
-	const { call: checkAnswers } = useApi<QuizResult>({
-		url: (api) => api.getAnswers(),
-		opts: {
-			body: JSON.stringify({
-				answers: Object.values(questions).map((question) => ({
-					questionId: question.questionId,
-					answersIds: question.selectedAnswers,
-				})),
-			}),
-		},
-		onStart: () => setState({ type: "checking" }),
-		onError: () => setState({ type: "error" }),
-		onDone: (result) => {
-			setIsCorrectedQuestions(result.questions);
-			setState({
-				type: "finished",
-				passed: result.passed,
-				countOfCorrectAnswers: result.countOfCorrectAnswers,
-				sentAt: Date.now(),
-			});
-		},
-	});
-
-	return checkAnswers;
-};
-
-export const useIsAnsweredToTest = (deps: DependencyList, enabled: boolean) => {
-	const workspace = Workspace.current();
-	const user = PageDataContext.value?.user?.info;
-	const catalogExist = useCatalogPropsStore((state) => !!state.data?.name);
-
-	const { setState, restoreStoredAnswers } = useQuestionsStore(
-		(store) => ({
-			setState: store.setState,
-			restoreStoredAnswers: store.restoreStoredAnswers,
-		}),
-		shallow,
-	);
-
-	const { call: isAnswered } = useApi<StoredQuizResult>({
-		url: (api) => api.isAnsweredTest(),
-		opts: BACKGROUND_READ,
-		onError: () => {
-			toast(t("editor.question.answer.check-failed"), {
-				status: "error",
-				icon: "triangle-alert",
-				duration: 10000,
-			});
-			setState({ type: "answering" });
-		},
-		onDone: (result) => {
-			if (!result) return setState({ type: "answering" });
-			restoreStoredAnswers(result);
-			setState({
-				type: "finished",
-				passed: result.passed,
-				countOfCorrectAnswers: result.countOfCorrectAnswers,
-			});
-		},
-	});
-
-	useLayoutEffect(() => {
-		if (!enabled || !workspace?.enterprise?.modules?.quiz || !user?.mail || !catalogExist) return;
-		void isAnswered();
-	}, [enabled, workspace?.enterprise?.modules?.quiz, isAnswered, user, catalogExist, ...deps]);
-
-	return isAnswered;
-};
+export const useCheckAnswers = () => useQuizAttempt().submit;

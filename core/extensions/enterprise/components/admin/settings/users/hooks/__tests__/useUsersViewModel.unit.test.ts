@@ -7,6 +7,7 @@ const mockSnapshot: { aggregate: MemberAggregate } = { aggregate: makeAggregate(
 const mockSettings = {
 	ssoUsersEnabled: false,
 	ssoUsersEagerList: false,
+	ssoUsersRegistry: false,
 	searchUsers: jest.fn(),
 	settings: { workspace: { modules: { guests: true } } },
 };
@@ -30,11 +31,30 @@ const select = (result: { current: ReturnType<typeof useUsersViewModel> }, ids: 
 
 describe("useUsersViewModel", () => {
 	beforeEach(() => {
+		mockSettings.ssoUsersEnabled = false;
+		mockSettings.ssoUsersEagerList = false;
+		mockSettings.ssoUsersRegistry = false;
+		mockSettings.searchUsers.mockResolvedValue([]);
 		mockApplyAndSave.mockReset();
 		mockSnapshot.aggregate = makeAggregate({
 			users: [makeUser("user@test.com")],
 			guests: [makeGuest("guest@digital.gov.ru")],
 		});
+	});
+
+	it.each([
+		{ mode: "manual", enabled: false, registry: false, canAdd: true },
+		{ mode: "database", enabled: true, registry: true, canAdd: true },
+		{ mode: "directory", enabled: true, registry: false, canAdd: false },
+		{ mode: "unknown", enabled: null, registry: false, canAdd: false },
+	])("sets manual user creation to $canAdd in $mode mode", ({ enabled, registry, canAdd }) => {
+		mockSettings.ssoUsersEnabled = enabled;
+		mockSettings.ssoUsersEagerList = registry;
+		mockSettings.ssoUsersRegistry = registry;
+
+		const { result } = renderHook(() => useUsersViewModel());
+
+		expect(result.current.data.canAddUser).toBe(canAdd);
 	});
 
 	it("leaves external readers out of bulk edit", () => {

@@ -2,7 +2,7 @@ import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import { Checkbox, type CheckedState } from "@ui-kit/Checkbox";
 import { Icon } from "@ui-kit/Icon";
-import { PopoverInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { MenuItem } from "@ui-kit/MenuItem";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { Skeleton } from "@ui-kit/Skeleton";
@@ -65,12 +65,13 @@ export const ChecklistFilter = ({ options, isLoading, placeholder, selected, onC
 
 	return (
 		<div className="space-y-1.5">
-			<PopoverInput
+			<Input
 				className="h-8 text-sm"
-				onChange={(value) => setSearch(value)}
+				onChange={(event) => setSearch(event.target.value)}
 				placeholder={placeholder}
 				startIcon={<Icon className="text-muted" icon="search" />}
 				value={search}
+				variant="panel"
 			/>
 			<ScrollShadowContainer className="max-h-48 space-y-0.5">
 				<FilterItem checked={allSelected} className="!text-muted" onClick={handleSelectAll}>

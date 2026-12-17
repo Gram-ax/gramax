@@ -5,33 +5,39 @@ import Path from "@core/FileProvider/Path/Path";
 import { isLogoIcon } from "@ext/catalog/logo/catalogLogoIcon";
 import Theme from "@ext/Theme/Theme";
 
-const deleteLogo: Command<{ catalogName: string; theme: Theme; content: string }, void> = Command.create({
+const deleteLogo: Command<{ catalogName: string; themes: Theme[] }, void> = Command.create({
 	path: "catalog/logo/delete",
 	kind: ResponseKind.none,
 	middlewares: [new DesktopModeMiddleware()],
 
-	async do({ catalogName, theme }) {
+	async do({ catalogName, themes }) {
 		const workspace = this._app.wm.current();
 		const catalog = await workspace.getBaseCatalog(catalogName);
 		if (!catalog) return;
 
-		const logoPath = Theme[theme] === Theme.light ? catalog.props.logo : catalog.props[`logo_${theme}`];
-		if (!logoPath || isLogoIcon(logoPath)) return;
+		const logoPathOf = (theme: Theme): string =>
+			theme === Theme.light ? catalog.props.logo : catalog.props[`logo_${theme}`];
 
 		// Catalogs saved before logos got per-theme file names keep both props on one file.
-		// Deleting it for one theme would take the other theme's logo with it.
-		const otherThemeLogoPath = Theme[theme] === Theme.light ? catalog.props.logo_dark : catalog.props.logo;
-		if (otherThemeLogoPath === logoPath) return;
+		// It goes only when every theme that uses it is being replaced.
+		const keptPaths = new Set(
+			Object.values(Theme)
+				.filter((theme) => !themes.includes(theme))
+				.map(logoPathOf),
+		);
+		const paths = new Set(
+			themes.map(logoPathOf).filter((path) => path && !isLogoIcon(path) && !keptPaths.has(path)),
+		);
 
-		const path = catalog.getRootCategoryDirectoryPath().join(new Path(logoPath));
-
-		await workspace.getFileProvider().delete(path);
+		for (const path of paths) {
+			await workspace.getFileProvider().delete(catalog.getRootCategoryDirectoryPath().join(new Path(path)));
+		}
 	},
 
-	params(ctx, q, body) {
+	params(ctx, q) {
 		const catalogName = q.catalogName;
-		const theme = q.theme as Theme;
-		return { ctx, catalogName, theme, content: body };
+		const themes = q.themes.split(",").filter((theme): theme is Theme => Object.hasOwn(Theme, theme));
+		return { ctx, catalogName, themes };
 	},
 });
 

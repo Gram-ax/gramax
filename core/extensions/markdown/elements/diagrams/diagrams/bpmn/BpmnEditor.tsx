@@ -1,4 +1,5 @@
 import UnsavedChangesModal from "@components/UnsavedChangesModal";
+import DiagramType from "@core/components/Diagram/DiagramType";
 import Path from "@core/FileProvider/Path/Path";
 import type { ResourceError } from "@core-ui/ContextServices/ResourceService/errors";
 import { useGetResource } from "@core-ui/ContextServices/ResourceService/hooks/useGetResource";
@@ -11,12 +12,12 @@ import t from "@ext/localization/locale/translate";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
 import type { BpmnModelerInstance } from "@ext/markdown/elements/diagrams/diagrams/bpmn/BpmnModelerCanvas";
 import getBpmnDiagram from "@ext/markdown/elements/diagrams/diagrams/bpmn/getBpmnDiagram";
+import { getDiagramDescriptor } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
 import { reportDiagramError } from "@ext/markdown/elements/diagrams/logic/diagramErrors";
 import getNaturalSize from "@ext/markdown/elements/diagrams/logic/getNaturalSize";
 import type { Editor } from "@tiptap/core";
 import { Button } from "@ui-kit/Button";
-import { FormDescription, FormHeaderBase, FormTitle } from "@ui-kit/Form";
-import { FeatureIcon } from "@ui-kit/Icon";
+import { GlassModal } from "@ui-kit/GlassModal";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 interface BpmnEditorProps {
@@ -106,48 +107,37 @@ const BpmnEditor = ({ editor, src, onClose }: BpmnEditorProps) => {
 		claimHistoryEntry();
 	}, [claimHistoryEntry]);
 
+	const { icon, label, about } = getDiagramDescriptor(DiagramType.bpmn);
+
 	return (
 		<>
-			<div
-				className="fixed inset-0 z-[var(--z-index-ui-kit-modal)] flex flex-col bg-primary-bg"
-				data-modal-root
-				data-qa="qa-bpmn-editor"
+			<GlassModal
+				about={about?.()}
+				actions={
+					<Button className="mx-1" disabled={!initialXml} onClick={save} size="xs">
+						{t("save")}
+					</Button>
+				}
+				dismissible={false}
+				icon={icon}
+				kind={label()}
+				name={new Path(src).nameWithExtension}
+				onClose={requestExit}
 			>
-				<FormHeaderBase className="flex items-center justify-between gap-4">
-					<div className="flex min-w-0 items-center gap-3">
-						<FeatureIcon className="flex-shrink-0" icon="bpmn" size="lg" />
-						<div className="flex min-w-0 flex-col gap-0.5">
-							<FormTitle>{t("diagram.bpmn-editor")}</FormTitle>
-							{/* Имя файла — единственное, что отличает одну схему статьи от другой. */}
-							<FormDescription className="truncate">{new Path(src).nameWithExtension}</FormDescription>
-						</div>
-					</div>
-					<div className="flex items-center gap-2">
-						<Button onClick={requestExit} variant="outline">
-							{t("diagram.modal.warning-have-changes.exit")}
-						</Button>
-						<Button disabled={!initialXml} onClick={save} variant="outline">
-							{t("save")}
-						</Button>
-						<Button disabled={!initialXml} onClick={saveAndExit}>
-							{t("save-and-exit")}
-						</Button>
-					</div>
-				</FormHeaderBase>
-				<div className="min-h-0 flex-1">
+				<div className="min-h-0 flex-1" data-modal-root>
 					{loadError ? (
 						<DiagramError diagramName="BPMN" error={loadError} />
 					) : (
-						<Suspense fallback={<div className="h-full w-full bg-[var(--color-diagram-bg)]" />}>
+						<Suspense fallback={<div className="h-full w-full" />}>
 							{initialXml === null ? (
-								<div className="h-full w-full bg-[var(--color-diagram-bg)]" />
+								<div className="h-full w-full" />
 							) : (
 								<LazyBpmnModelerCanvas onChange={onChange} onReady={onReady} xml={initialXml} />
 							)}
 						</Suspense>
 					)}
 				</div>
-			</div>
+			</GlassModal>
 			{showWarning && (
 				<UnsavedChangesModal isOpen={showWarning} onDontSave={exit} onOpenChange={stay} onSave={saveAndExit} />
 			)}

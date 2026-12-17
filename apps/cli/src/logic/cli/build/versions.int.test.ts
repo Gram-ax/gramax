@@ -8,10 +8,8 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symli
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { CLI as cli, CLI_DIR as cliDir, CLI_DIST as dist, prepareBuiltCli } from "../../../__testutils__/builtCli";
 
-const cliDir = resolve(__dirname, "../../../..");
-const dist = join(cliDir, "dist");
-const cli = join(dist, "index.js");
 const sandbox = join(tmpdir(), `cli-versions-${Date.now()}-${process.pid}`);
 
 const nativeLoads = () => {
@@ -76,7 +74,7 @@ const commit = (dir: string, message: string) => {
 };
 
 beforeAll(() => {
-	if (!existsSync(cli)) execFileSync("bun", ["run", "--cwd", cliDir, "build"], { stdio: "inherit" });
+	prepareBuiltCli();
 	rmSync(sandbox, { recursive: true, force: true });
 	mkdirSync(sandbox, { recursive: true });
 }, 600_000);

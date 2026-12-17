@@ -36,7 +36,7 @@ const anyChange = (page: Page) =>
 		.or(columnMarkers(page))
 		.or(article(page).locator(".diff-inline-deleted, .diff-inline-inserted, .diff-inline-replaced"))
 		.or(page.getByRole("button", { name: /came here from|from here/i }).locator("svg"))
-		.or(article(page).locator(".case.diff-tab-changed"));
+		.or(article(page).locator(".case[data-diff-tab]"));
 
 // Old content keeps its own element and role; the class is the only thing that marks it as deleted.
 const deletedContent = (page: Page) => article(page).locator(".diff-deleted-block");
@@ -178,7 +178,7 @@ test.describe("node type situations", () => {
 					changeBars(sharedPage),
 					"switching away from the changed tab takes its bars along",
 				).toHaveCount(0);
-				await expect(tabs.locator(".case.diff-tab-changed")).toHaveText("Cloud");
+				await expect(tabs.locator(".case[data-diff-tab]")).toHaveText("Cloud");
 				await tabs.getByText("Cloud", { exact: true }).click();
 				await expect(changeBars(sharedPage).first(), "switching back brings the bars back").toBeVisible();
 			}
@@ -210,7 +210,7 @@ test.describe("node type situations", () => {
 					"a change in a hidden tab draws no bar over the open one",
 				).toHaveCount(0);
 				// The changed tab is hidden; its header is the only place that tells it apart.
-				await expect(tabs.locator(".case.diff-tab-changed"), "the hidden changed tab is marked").toHaveText(
+				await expect(tabs.locator(".case[data-diff-tab]"), "the hidden changed tab is marked").toHaveText(
 					"Open Source",
 				);
 				await tabs.getByText("Open Source", { exact: true }).click();
@@ -441,6 +441,20 @@ test.describe("node type situations", () => {
 					await expect(placeholder).toHaveCount(0);
 					for (const label of ["A", "B", "C"])
 						await expect(expanded.getByText(label, { exact: true })).toBeVisible();
+				} else if (situation.id === "drawio-deleted") {
+					await expect(placeholder).toHaveCount(0);
+					const preview = expanded.getByTestId("drawio").getByRole("img").first();
+					await expect(preview).toBeVisible({ timeout: 10_000 });
+					await expect
+						.poll(() =>
+							preview.evaluate((node) => {
+								if (node instanceof HTMLImageElement) return node.complete && node.naturalWidth > 0;
+								const svg = node.shadowRoot?.querySelector("svg") ?? node.querySelector("svg");
+								const rect = svg?.getBoundingClientRect();
+								return Boolean(rect && rect.width > 0 && rect.height > 0);
+							}),
+						)
+						.toBe(true);
 				} else {
 					await expect(placeholder).toHaveCount(0);
 					// An image with an empty alt has no role.
@@ -668,6 +682,8 @@ test.describe("node type situations", () => {
 				const chip = article(sharedPage).getByTitle("Tab deleted");
 				await expect(chip).toHaveText("Вторая");
 				await expect(article(sharedPage).getByText("Текст второй вкладки.")).toBeHidden();
+				await chip.click();
+				await expect(article(sharedPage).getByText("Текст второй вкладки.")).toBeVisible();
 			}
 			if (situation.id === "nested-image-replaced") {
 				const popover = await openPopover();

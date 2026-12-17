@@ -1,4 +1,3 @@
-import { getMarkdocFormatter } from "@ext/markdown/core/edit/logic/Formatter/Formatters/getMarkdocFormatter";
 import type NodeTransformerFunc from "@ext/markdown/core/edit/logic/Prosemirror/NodeTransformerFunc";
 import { getSchema } from "@ext/markdown/core/edit/logic/Prosemirror/schema";
 import type TokenTransformerFunc from "@ext/markdown/core/edit/logic/Prosemirror/TokenTransformerFunc";
@@ -6,12 +5,6 @@ import { Transformer } from "@ext/markdown/core/edit/logic/Prosemirror/transform
 import type PrivateParserContext from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
 import { SchemaType } from "@ext/markdown/core/render/logic/Markdoc";
 import type { JSONContent } from "@tiptap/core";
-
-jest.mock("@ext/markdown/core/edit/logic/Formatter/Formatters/getMarkdocFormatter", () => ({
-	getMarkdocFormatter: jest.fn(() => () => "{% custom /%}"),
-}));
-
-const mockGetMarkdocFormatter = jest.mocked(getMarkdocFormatter);
 
 const context = undefined as PrivateParserContext;
 
@@ -102,34 +95,64 @@ describe("ProseMirror Transformer", () => {
 			expect(customTransformers).toEqual([customTransformer]);
 		});
 
-		test("converts variables and top-level annotations to inline Markdown tokens", () => {
+		test("converts variables and annotations to their own nodes, a top-level annotation in a paragraph", () => {
 			const transformer = createTransformer();
 
 			const result = transformer.transformToken([
-				{ type: "variable", info: "product.name" },
+				{ type: "variable", info: "$product.name" },
 				{ type: "annotation", info: "#anchor" },
 			]);
 
 			expect(result).toEqual([
-				{ type: "inlineMd_open", tag: "inlineMd" },
-				{ type: "text", content: "{% product.name %}" },
-				{ type: "inlineMd_close", tag: "inlineMd" },
-				{ type: "inlineMd_open", tag: "inlineMd" },
-				{ type: "text", content: "{#anchor}" },
-				{ type: "inlineMd_close", tag: "inlineMd" },
+				{ type: "variable", tag: "variable", attrs: { name: "$product.name" } },
+				{ type: "paragraph_open", tag: "p" },
+				{
+					type: "inline",
+					tag: "",
+					children: [{ type: "annotation", tag: "annotation", attrs: { info: "#anchor" } }],
+					content: "",
+				},
+				{ type: "paragraph_close", tag: "p" },
 			]);
 		});
 
-		test("creates a formatter once for repeated tags of the same type", () => {
-			mockGetMarkdocFormatter.mockClear();
-			const transformer = new Transformer({ custom: { type: SchemaType.inline } }, [], [], context, getSchema());
+		test("turns a Markdoc component tag into its node, in a paragraph when it stands alone", () => {
+			const transformer = createTransformer();
 
-			transformer.transformToken([
-				{ type: "tag", meta: { tag: "custom" } },
-				{ type: "tag", meta: { tag: "custom" } },
+			const result = transformer.transformToken([
+				{ type: "tag", meta: { tag: "kbd", attributes: [{ name: "text", value: "Esc" }] } },
 			]);
 
-			expect(mockGetMarkdocFormatter).toHaveBeenCalledTimes(1);
+			expect(result).toEqual([
+				{ type: "paragraph_open", tag: "p" },
+				{
+					type: "inline",
+					tag: "",
+					children: [{ type: "kbd", tag: "kbd", attrs: { text: "Esc" } }],
+					content: "",
+				},
+				{ type: "paragraph_close", tag: "p" },
+			]);
+		});
+
+		test("keeps a known Markdoc tag without an editor node as markup", () => {
+			const transformer = new Transformer({ custom: { type: SchemaType.inline } }, [], [], context, getSchema());
+
+			const [, inline] = transformer.transformToken([{ type: "tag", meta: { tag: "custom" } }]) as {
+				children?: unknown[];
+			}[];
+
+			expect(inline.children).toEqual([
+				{ type: "markup", tag: "markup", attrs: { tag: "custom", attributes: {}, part: "self" } },
+			]);
+		});
+
+		test("refuses a tag Markdoc does not know", () => {
+			const transformer = createTransformer();
+
+			expect(() => transformer.transformToken([{ type: "tag", meta: { tag: "custom" } }])).toThrow(
+				'Markdoc tag "custom" has no editor node',
+			);
 		});
 	});
 
@@ -189,79 +212,6 @@ describe("ProseMirror Transformer", () => {
 			);
 
 			expect(result.content).toEqual([{ type: "first" }, { type: "second" }]);
-		});
-	});
-
-	describe("transformMdComponents", () => {
-		test("renders inline and block Markdown components recursively", async () => {
-			const renderCalls: Array<{ content: string; isBlock: boolean }> = [];
-			const renderer = async (content: string, _context, options): Promise<string> => {
-				renderCalls.push({ content, isBlock: options.isBlock });
-				return `rendered-${content}`;
-			};
-			const transformer = createTransformer();
-			const tree: JSONContent = {
-				type: "doc",
-				content: [
-					{
-						type: "text",
-						text: "inline",
-						marks: [{ type: "inlineMd" }, { type: "comment", attrs: { id: "1" } }],
-					},
-					{ type: "blockMd", attrs: { text: "block" } },
-				],
-			};
-
-			const result = await transformer.transformMdComponents(tree, renderer);
-
-			expect(result.content).toEqual([
-				{
-					type: "inlineMd_component",
-					attrs: {
-						comment: { id: "1" },
-						tag: "rendered-inline",
-						text: "inline",
-					},
-					marks: [],
-				},
-				{
-					type: "blockMd",
-					attrs: {
-						text: "block",
-						tag: "rendered-block",
-					},
-				},
-			]);
-			expect(renderCalls).toEqual([
-				{ content: "inline", isBlock: false },
-				{ content: "block", isBlock: true },
-			]);
-		});
-
-		test("starts all component renders before waiting for their results", async () => {
-			const resolvers: Array<() => void> = [];
-			const renderer = jest.fn(
-				(content: string) =>
-					new Promise<string>((resolve) => resolvers.push(() => resolve(`rendered-${content}`))),
-			);
-			const transformer = createTransformer();
-			const tree: JSONContent = {
-				type: "doc",
-				content: [
-					{ type: "text", text: "first", marks: [{ type: "inlineMd" }] },
-					{ type: "blockMd", attrs: { text: "second" } },
-				],
-			};
-
-			const resultPromise = transformer.transformMdComponents(tree, renderer);
-			expect(renderer).toHaveBeenCalledTimes(2);
-			for (const resolve of resolvers) resolve();
-			await expect(resultPromise).resolves.toMatchObject({
-				content: [
-					{ type: "inlineMd_component", attrs: { tag: "rendered-first" } },
-					{ type: "blockMd", attrs: { tag: "rendered-second" } },
-				],
-			});
 		});
 	});
 });

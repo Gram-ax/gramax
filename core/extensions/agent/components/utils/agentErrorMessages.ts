@@ -102,11 +102,15 @@ const isCloudNotResponding = ({ target, reason }: AgentChatHealthcheckState) =>
 	reason !== "access_denied" &&
 	reason !== "access_restricted";
 
+const isDocportalNotResponding = ({ target, docportalEnabled, reason }: AgentChatHealthcheckState) =>
+	target === "docportal" && docportalEnabled !== false && !reason;
+
 export const getAgentUnavailableStatus = (state: AgentChatHealthcheckState): "error" | "warning" =>
-	isCloudNotResponding(state) ? "error" : "warning";
+	isCloudNotResponding(state) || isDocportalNotResponding(state) ? "error" : "warning";
 
 export const getAgentUnavailableText = (state: AgentChatHealthcheckState): AgentErrorText => {
 	if (isCloudNotResponding(state)) return getNotRespondingText(true);
+	if (isDocportalNotResponding(state)) return getNotRespondingText(false);
 	if (state.target !== "enterprise-cloud") return enterpriseUnavailableText();
 	if (state.reason === "balance_empty") return availabilityErrorText(AgentErrorType.BalanceEmpty);
 	return availabilityErrorText(AgentErrorType.AccessDenied);

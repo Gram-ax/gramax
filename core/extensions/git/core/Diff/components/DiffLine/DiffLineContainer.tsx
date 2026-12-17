@@ -21,7 +21,7 @@ interface DiffLineContainerProps {
 	 */
 	hasControl?: boolean;
 	tooltipText?: string;
-	tooltipOffset?: [number, number];
+	tooltipAlignOffset?: number;
 	onClick?: () => void;
 	className?: string;
 }
@@ -33,7 +33,7 @@ export const DiffLineContainer = ({
 	interactive,
 	hasControl,
 	tooltipText,
-	tooltipOffset,
+	tooltipAlignOffset = 8,
 	onClick,
 	className,
 }: DiffLineContainerProps) => {
@@ -61,12 +61,7 @@ export const DiffLineContainer = ({
 		<Tooltip>
 			<TooltipTrigger asChild>{container}</TooltipTrigger>
 			{/* Centered, the tooltip drifts onto the left panel. */}
-			<TooltipContent
-				align="start"
-				alignOffset={tooltipOffset?.[0] ?? 8}
-				side="top"
-				sideOffset={tooltipOffset?.[1] ?? 8}
-			>
+			<TooltipContent align="start" alignOffset={tooltipAlignOffset} side="top">
 				{tooltipText}
 			</TooltipContent>
 		</Tooltip>

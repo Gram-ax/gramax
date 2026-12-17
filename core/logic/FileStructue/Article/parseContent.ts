@@ -50,13 +50,13 @@ const getArticleConflictContext = async (article: Article, catalog: ReadonlyCata
 
 const hydrateCachedConflictMetadata = async (article: Article, catalog: ReadonlyCatalog | undefined) => {
 	const hasConflict = await article.parsedContent.read((content) =>
-		content?.editTree ? containsGitConflict(content.editTree) : false,
+		content?.tree ? containsGitConflict(content.tree) : false,
 	);
 	if (!hasConflict) return;
 	const conflictContext = await getArticleConflictContext(article, catalog);
 	if (!conflictContext?.incomingCommit) return;
 	await article.parsedContent.write((content) => {
-		if (content?.editTree) applyGitConflictMetadata(content.editTree, conflictContext.incomingCommit);
+		if (content?.tree) applyGitConflictMetadata(content.tree, conflictContext.incomingCommit);
 		return content;
 	});
 };
@@ -107,8 +107,8 @@ export async function parseWrittenContent(
 
 		parsed = await parser.parse(content, context, requestUrl);
 		const conflictContext = await getArticleConflictContext(article, catalog);
-		if (conflictContext?.incomingCommit && containsGitConflict(parsed.editTree)) {
-			applyGitConflictMetadata(parsed.editTree, conflictContext.incomingCommit);
+		if (conflictContext?.incomingCommit && containsGitConflict(parsed.tree)) {
+			applyGitConflictMetadata(parsed.tree, conflictContext.incomingCommit);
 		}
 		const header = leadingHeader(parsed);
 		if (header && !article.titleInFrontmatter) {

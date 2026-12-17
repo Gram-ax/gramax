@@ -1,7 +1,7 @@
 '1':
   comment:
     user:
-      mail: ekaterina.pavlova@ics-it.ru
-      name: ekaterina.pavlova@ics-it.ru
+      mail: user@example.com
+      name: user@example.com
     content: Комментарий тест.
   answers: []

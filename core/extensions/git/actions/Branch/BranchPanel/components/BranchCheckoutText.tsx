@@ -1,10 +1,16 @@
 import SmallFence from "@components/Labels/SmallFence";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { Fragment, type ReactNode } from "react";
 
 const BranchName = ({ name }: { name: string }) => (
-	<span className="inline-flex min-w-0 max-w-full align-middle" title={name}>
-		<SmallFence fixWidth overflow="hidden" value={name} />
-	</span>
+	<Tooltip>
+		<TooltipTrigger asChild>
+			<span className="inline-flex min-w-0 max-w-full align-middle">
+				<SmallFence fixWidth overflow="hidden" value={name} />
+			</span>
+		</TooltipTrigger>
+		<TooltipContent>{name}</TooltipContent>
+	</Tooltip>
 );
 
 export const renderWithBranches = (template: string, branches: Record<string, string>): ReactNode => {

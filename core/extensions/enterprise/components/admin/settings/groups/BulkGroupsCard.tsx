@@ -11,7 +11,7 @@ import { UserPickerDialog } from "@ext/enterprise/components/admin/settings/user
 import { AddButton } from "@ext/enterprise/components/admin/ui-kit/AddButton";
 import { CancelButton } from "@ext/enterprise/components/admin/ui-kit/CancelButton";
 import { CloseConfirmationDialog } from "@ext/enterprise/components/admin/ui-kit/CloseConfirmationDialog";
-import { BigCounter } from "@ext/enterprise/components/admin/ui-kit/Counter";
+import { SectionCounter } from "@ext/enterprise/components/admin/ui-kit/Counter";
 import { SaveButton } from "@ext/enterprise/components/admin/ui-kit/SaveButton";
 import { SheetComponent } from "@ext/enterprise/components/admin/ui-kit/SheetComponent";
 import { SelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/SelectableTable";
@@ -123,7 +123,7 @@ export const BulkGroupsCard = (props: BulkGroupsCardProps) => {
 				title={
 					<div className="flex items-baseline gap-2">
 						{t("enterprise.admin.groups.editing-many")}
-						<BigCounter>{groups.length}</BigCounter>
+						<SectionCounter>{groups.length}</SectionCounter>
 					</div>
 				}
 			/>

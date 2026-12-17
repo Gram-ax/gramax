@@ -1,6 +1,7 @@
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
 import { useSidebarGroupOpen } from "@ext/enterprise/components/admin/hooks/useSidebarGroupOpen";
 import { AdminSidebarMenuSubButton } from "@ext/enterprise/components/admin/sidebar/AdminSidebarMenuSubButton";
+import { useSettingsNavigate } from "@ext/settings/components/shared";
 import { Button } from "@ui-kit/Button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@ui-kit/Collapsible";
 import { Icon } from "@ui-kit/Icon";
@@ -50,7 +51,7 @@ const SidebarTabsGroup = ({ item, active, onChange }: SidebarTabsGroupProps) => 
 		<Collapsible className="group/sidebar-menu" onOpenChange={setOpen} open={open}>
 			<SidebarMenuItem>
 				<SidebarMenuButton
-					className="[&>svg]:hover:text-primary-fg"
+					className="hover:[&>svg]:text-primary-fg"
 					onClick={() => {
 						onItemClick();
 						onChange(targetKey);
@@ -97,29 +98,42 @@ const SidebarTabsGroup = ({ item, active, onChange }: SidebarTabsGroupProps) => 
 	);
 };
 
-export const AppSettingsSidebarTabsRenderer = ({ items, active, onChange }: AppSettingsSidebarTabsRendererProps) => (
-	<SidebarMenu className="gap-0.5">
-		{items.map((item) =>
-			item.type === "button" ? (
-				item.children ? (
-					<SidebarTabsGroup active={active} item={item} key={item.key} onChange={onChange} />
+export const findSidebarItemLabel = (items: SidebarItem[], key: string): string =>
+	items
+		.flatMap((item) => [item, ...(item.type === "button" ? (item.children ?? []) : [])])
+		.find((item) => item.key === key)?.label ?? "";
+
+export const AppSettingsSidebarTabsRenderer = ({ items, active, onChange }: AppSettingsSidebarTabsRendererProps) => {
+	const navigate = useSettingsNavigate();
+	const select = (key: string) => {
+		onChange(key);
+		navigate();
+	};
+
+	return (
+		<SidebarMenu className="gap-0.5">
+			{items.map((item) =>
+				item.type === "button" ? (
+					item.children ? (
+						<SidebarTabsGroup active={active} item={item} key={item.key} onChange={select} />
+					) : (
+						<SidebarMenuItem key={item.key}>
+							<SidebarMenuButton
+								className="hover:[&>svg]:text-primary-fg"
+								isActive={active === item.key}
+								onClick={() => select(item.key)}
+							>
+								<Icon icon={item.icon} />
+								<span>{item.label}</span>
+							</SidebarMenuButton>
+						</SidebarMenuItem>
+					)
 				) : (
-					<SidebarMenuItem key={item.key}>
-						<SidebarMenuButton
-							className="[&>svg]:hover:text-primary-fg"
-							isActive={active === item.key}
-							onClick={() => onChange(item.key)}
-						>
-							<Icon icon={item.icon} />
-							<span>{item.label}</span>
-						</SidebarMenuButton>
-					</SidebarMenuItem>
-				)
-			) : (
-				<SidebarGroupLabel key={item.key}>
-					<span>{item.label}</span>
-				</SidebarGroupLabel>
-			),
-		)}
-	</SidebarMenu>
-);
+					<SidebarGroupLabel key={item.key}>
+						<span>{item.label}</span>
+					</SidebarGroupLabel>
+				),
+			)}
+		</SidebarMenu>
+	);
+};

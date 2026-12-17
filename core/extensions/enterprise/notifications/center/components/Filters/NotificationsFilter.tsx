@@ -1,8 +1,8 @@
 import CatalogAndActorFilters from "@ext/enterprise/notifications/center/components/Filters/CatalogAndActorFilters";
 import PeriodFilter from "@ext/enterprise/notifications/center/components/Filters/PeriodFilter";
 import UnreadOrAllTabs from "@ext/enterprise/notifications/center/components/Filters/UnreadOrAllTabs";
-import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/NotificationCenterStore";
-import { hasFilters } from "@ext/enterprise/notifications/center/notificationCenterLogic";
+import { hasFilters } from "@ext/enterprise/notifications/center/logic/notificationCenterLogic";
+import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
 import t from "@ext/localization/locale/translate";
 import { ReviewMenu, ReviewMenuSection } from "@ext/review/components/Menu/ReviewMenu";
 import { Button } from "@ui-kit/Button";
@@ -10,11 +10,12 @@ import { useShallow } from "zustand/react/shallow";
 
 const NotificationsFilter = () => {
 	const { changed, resetFilters } = useNotificationCenterStore(
-		useShallow((s) => ({ changed: s.tab !== "unread" || hasFilters(s.filters), resetFilters: s.resetFilters })),
+		useShallow((s) => ({ changed: s.tab !== "all" || hasFilters(s.filters), resetFilters: s.resetFilters })),
 	);
 
 	return (
 		<ReviewMenu
+			align="end"
 			className="max-h-[var(--radix-popover-content-available-height)] w-80 overflow-y-auto"
 			hasIndicator={changed}
 			headerAction={

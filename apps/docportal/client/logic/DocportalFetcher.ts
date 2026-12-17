@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: idc */
 
 import type Url from "@core-ui/ApiServices/Types/Url";
+import NetworkError from "@ext/errorHandlers/network/NetworkError";
 import LocalizerModule from "@ext/localization/core/Localizer";
 import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
 
@@ -29,6 +30,8 @@ const DocportalFetcher = async (
 	body?: BodyInit,
 	mime?: any,
 	method?: any,
+	notifyErrorOrSignal?: boolean | AbortSignal,
+	_onDidCommand?: (command: string, args: object, result: unknown) => void,
 	signal?: AbortSignal,
 ): Promise<DocportalResponse> => {
 	if (typeof window === "undefined") return getResponseMock();
@@ -45,21 +48,22 @@ const DocportalFetcher = async (
 		"x-gramax-language": l,
 	};
 
+	const init: RequestInit = { headers };
+	if (body) {
+		init.method = method;
+		init.body = body;
+	}
+	const requestSignal = signal ?? (typeof notifyErrorOrSignal === "object" ? notifyErrorOrSignal : undefined);
+	if (requestSignal) init.signal = requestSignal;
+	const requestUrl = url.toString();
 	let res: Response;
 	try {
-		const init: RequestInit = { headers };
-		if (body) {
-			init.method = method;
-			init.body = body;
-		}
-		if (signal) init.signal = signal;
-		res = await fetch(url.toString(), init);
-	} catch (e) {
-		if (e instanceof DOMException && e.name === "AbortError") throw e;
-
-		const error = new Error(`[${url.pathname}] ${(e as Error).message}`);
-		error.stack = (e as Error).stack;
-		throw error;
+		res = await fetch(requestUrl, init);
+	} catch (error) {
+		if (!(error instanceof TypeError)) throw error;
+		const networkError = new NetworkError();
+		networkError.cause = error;
+		throw networkError;
 	}
 
 	(res as any).buffer = async () => Buffer.from(await res.arrayBuffer());

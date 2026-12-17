@@ -1,4 +1,3 @@
-import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
 import type { PaginatedItemsResponse } from "@ext/enterprise/components/admin/settings/metrics/components/filters/hooks/useInfiniteSelectList";
 import { useInfiniteSelectList } from "@ext/enterprise/components/admin/settings/metrics/components/filters/hooks/useInfiniteSelectList";
 import t from "@ext/localization/locale/translate";
@@ -13,11 +12,14 @@ import {
 } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
 import { Loader } from "@ui-kit/Loader";
-import { type FC, useCallback, useMemo } from "react";
+import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
+import { TextOverflowTooltip } from "@ui-kit/Tooltip";
+import { AnimatePresence, motion } from "motion/react";
+import { type ComponentProps, type FC, type ReactNode, useCallback, useMemo } from "react";
 
-interface FilterMultiSelectSubmenuProps {
+export interface FilterMultiSelectSubmenuProps {
 	label: string;
-	icon: IconCode;
+	icon: ComponentProps<typeof Icon>["icon"];
 	selected: string[];
 	fetchItems: (search?: string, limit?: number, cursor?: number) => Promise<PaginatedItemsResponse | null>;
 	onToggle: (item: string) => void;
@@ -26,6 +28,8 @@ interface FilterMultiSelectSubmenuProps {
 	searchPlaceholder: string;
 	noResultsText: string;
 	getItemLabel?: (item: string) => string;
+	/** Draws an item other than as one line of text: a person as `PersonLabel`. */
+	renderItem?: (item: string) => ReactNode;
 }
 
 const FilterMultiSelectSubmenu: FC<FilterMultiSelectSubmenuProps> = ({
@@ -39,6 +43,7 @@ const FilterMultiSelectSubmenu: FC<FilterMultiSelectSubmenuProps> = ({
 	searchPlaceholder,
 	noResultsText,
 	getItemLabel,
+	renderItem,
 }) => {
 	const { items, searchQuery, isLoading, isLoadingMore, handleSearchChange, handleScroll, reset, loadInitial } =
 		useInfiniteSelectList({ onFetch: fetchItems });
@@ -54,7 +59,17 @@ const FilterMultiSelectSubmenu: FC<FilterMultiSelectSubmenuProps> = ({
 		[loadInitial, reset],
 	);
 
-	const getLabel = useCallback((item: string) => (getItemLabel ? getItemLabel(item) : item), [getItemLabel]);
+	const renderLabel = useCallback(
+		(item: string) =>
+			renderItem ? (
+				renderItem(item)
+			) : (
+				<TextOverflowTooltip className="min-w-0">
+					{getItemLabel ? getItemLabel(item) : item}
+				</TextOverflowTooltip>
+			),
+		[getItemLabel, renderItem],
+	);
 
 	const unifiedList = useMemo(() => {
 		const list: { value: string; isSelected: boolean }[] = [];
@@ -79,9 +94,13 @@ const FilterMultiSelectSubmenu: FC<FilterMultiSelectSubmenuProps> = ({
 			<DropdownMenuSubTrigger>
 				<Icon className="mr-2 h-4 w-4 shrink-0" icon={icon} />
 				<span>{label}</span>
-				{hasSelected && <span className="ml-auto text-xs text-muted-foreground">{selected.length}</span>}
+				{hasSelected && <span className="ml-auto text-xs text-muted tabular-nums">{selected.length}</span>}
 			</DropdownMenuSubTrigger>
-			<DropdownMenuSubContent className="min-w-56 max-h-[400px] overflow-hidden flex flex-col p-0">
+			<DropdownMenuSubContent
+				className="flex max-h-96 w-80 flex-col overflow-x-hidden overflow-y-hidden max-sm:data-[side=left]:translate-x-48 max-sm:data-[side=right]:-translate-x-48"
+				collisionPadding={8}
+				style={{ maxWidth: "calc(100vw - 1rem)" }}
+			>
 				<div className="shrink-0" onKeyDown={(e) => e.stopPropagation()}>
 					<DropdownMenuSearchItem
 						autoFocus
@@ -89,21 +108,12 @@ const FilterMultiSelectSubmenu: FC<FilterMultiSelectSubmenuProps> = ({
 						placeholder={searchPlaceholder}
 						value={searchQuery}
 					/>
+					<DropdownMenuSeparator />
 				</div>
-				{hasSelected && (
-					<DropdownMenuItem
-						className="text-muted-foreground text-sm shrink-0"
-						onSelect={(e) => {
-							e.preventDefault();
-							onClear();
-						}}
-					>
-						{clearText}
-					</DropdownMenuItem>
-				)}
-				<DropdownMenuSeparator className="shrink-0" />
-				<div className="overflow-y-auto flex-1" onScroll={handleScroll}>
-					{/* Selected items always at top */}
+				<ScrollShadowContainer
+					className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+					onScroll={handleScroll}
+				>
 					{unifiedList
 						.filter((i) => i.isSelected)
 						.map((item) => (
@@ -115,18 +125,17 @@ const FilterMultiSelectSubmenu: FC<FilterMultiSelectSubmenuProps> = ({
 									onToggle(item.value);
 								}}
 							>
-								<span className="whitespace-nowrap">{getLabel(item.value)}</span>
+								{renderLabel(item.value)}
 							</DropdownMenuCheckboxItem>
 						))}
 
-					{/* Initial loading state */}
 					{isLoading && unselectedItems.length === 0 ? (
 						<div className="flex items-center justify-center gap-2 py-4">
 							<Loader />
 							{t("metrics.filters.users.loading")}
 						</div>
 					) : showNoResultsState ? (
-						<div className="py-4 text-center text-muted-foreground">{noResultsText}</div>
+						<div className="py-4 text-center text-muted">{noResultsText}</div>
 					) : (
 						<>
 							{unselectedItems.map((item) => (
@@ -138,7 +147,7 @@ const FilterMultiSelectSubmenu: FC<FilterMultiSelectSubmenuProps> = ({
 										onToggle(item.value);
 									}}
 								>
-									<span className="whitespace-nowrap">{getLabel(item.value)}</span>
+									{renderLabel(item.value)}
 								</DropdownMenuCheckboxItem>
 							))}
 
@@ -149,7 +158,32 @@ const FilterMultiSelectSubmenu: FC<FilterMultiSelectSubmenuProps> = ({
 							)}
 						</>
 					)}
-				</div>
+				</ScrollShadowContainer>
+				<AnimatePresence initial={false}>
+					{hasSelected && (
+						<motion.div
+							animate={{ opacity: 1, height: "auto" }}
+							className="-mx-1 shrink-0 px-1"
+							exit={{ opacity: 0, height: 0 }}
+							initial={{ opacity: 0, height: 0 }}
+							key="clear-selection"
+							style={{ overflow: "hidden" }}
+							transition={{ duration: 0.15, ease: "easeOut" }}
+						>
+							<DropdownMenuSeparator />
+							<DropdownMenuItem
+								className="whitespace-nowrap text-sm"
+								onSelect={(e) => {
+									e.preventDefault();
+									onClear();
+								}}
+							>
+								<Icon icon="eraser" />
+								{clearText}
+							</DropdownMenuItem>
+						</motion.div>
+					)}
+				</AnimatePresence>
 			</DropdownMenuSubContent>
 		</DropdownMenuSub>
 	);

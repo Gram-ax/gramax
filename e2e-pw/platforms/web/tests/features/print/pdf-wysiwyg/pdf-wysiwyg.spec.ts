@@ -44,10 +44,13 @@ catalogTest.use({
 
 catalogTest.setTimeout(120_000);
 
+const printPreview = (page: Page) => page.getByRole("region", { name: "Print preview" });
+const closePreviewButton = (page: Page) => printPreview(page).getByRole("button", { name: "Close", exact: true });
+
 catalogTest.afterEach(async ({ sharedPage }) => {
-	const close = sharedPage.locator(".print-debug-close");
+	const close = closePreviewButton(sharedPage);
 	if (await close.count()) await close.click();
-	await expect(sharedPage.locator(".print-body")).toHaveCount(0, { timeout: PRINT_PREVIEW });
+	await expect(printPreview(sharedPage)).toHaveCount(0, { timeout: PRINT_PREVIEW });
 });
 
 /** The editor's text column at its widest; below this window width the editor narrows it and wraps on its own. */
@@ -63,18 +66,20 @@ const open = async (target: Locator) => {
 /** A window wide enough for the editor's column to reach its full width. */
 const openWideEditor = async (page: Page) => {
 	await page.setViewportSize({ width: 1600, height: 1000 });
-	const column = page.locator("#article p", { hasText: PARAGRAPHS[0] });
+	const column = page.getByRole("paragraph").filter({ hasText: PARAGRAPHS[0] });
 	await expect(column).toBeVisible();
 	await expect.poll(() => column.evaluate((p) => p.getBoundingClientRect().width)).toBe(EDITOR_COLUMN);
-	await expect(page.locator('#article [data-testid="image"] img')).toHaveCount(3);
+	await expect(page.getByTestId("image")).toHaveCount(3);
 };
 
 const exportCatalogToPdf = async (page: Page) => {
-	await open(page.getByTestId("catalog-actions"));
-	await open(page.getByRole("menuitem", { name: /Export/i }));
-	await open(page.getByRole("menuitem", { name: /Catalog to PDF/i }));
-	await open(page.getByRole("button", { name: /Open print dialog/i }));
-	await expect(page.locator(".print-debug-close")).toBeVisible({ timeout: PRINT_CATALOG });
+	await open(page.getByRole("button", { name: "Share", exact: true }));
+	const exportPopover = page.getByRole("dialog");
+	await open(exportPopover.getByRole("radio", { name: "Export", exact: true }));
+	await open(exportPopover.getByRole("tab", { name: "Catalog", exact: true }));
+	await open(exportPopover.getByRole("radio", { name: "PDF", exact: true }));
+	await open(page.getByRole("button", { name: /^Download PDF$/ }));
+	await expect(closePreviewButton(page)).toBeVisible({ timeout: PRINT_CATALOG });
 };
 
 /** Each paragraph's rendered lines under `root`, whitespace dropped — the paper's text extraction keeps none of it at a break. */

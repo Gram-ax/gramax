@@ -28,7 +28,7 @@ const getMergedArticle: Command<{ ctx: Context; catalogName: string; articlePath
 			const catalog = await wm.current().getCatalog(catalogName, ctx);
 			if (!catalog) return null;
 
-			const article = itemAtItemPath<Article>(catalog, articlePath);
+			const article = await itemAtItemPath<Article>(catalog, articlePath);
 			const manifest = catalog.repo.conflictManifest;
 			if (!article || !manifest) return null;
 

@@ -5,7 +5,16 @@ import {
 	type RequestData,
 } from "@ext/enterprise/components/admin/ui-kit/table/LazyInfinityTable/LazyInfinityTable";
 import { getCoreRowModel, useReactTable, useTableSelection } from "@ui-kit/DataTable";
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type Dispatch,
+	type SetStateAction,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { ChartDataPoint } from "../../types";
 import { createMetricsTableColumns, type MetricsTableRow } from "./MetricsTableConfig";
 
@@ -25,6 +34,7 @@ interface MetricsTableProps {
 	sortOrder: SortOrder;
 	onSortChange: (sortBy: SortByColumn, sortOrder: SortOrder) => void;
 	catalogFilter?: string[];
+	isLoading: boolean;
 }
 
 const MetricsTable = ({
@@ -35,6 +45,7 @@ const MetricsTable = ({
 	sortOrder,
 	onSortChange,
 	catalogFilter,
+	isLoading,
 }: MetricsTableProps) => {
 	const { settings } = useSettings();
 	const metricsSettings = settings?.metrics;
@@ -102,7 +113,9 @@ const MetricsTable = ({
 		[initialData],
 	);
 
-	useEffect(() => {
+	// A layout effect: when the page's data and the end of its loading arrive in one render, the table's
+	// first fetch (a child's passive effect) must already read the cursor after the loaded page.
+	useLayoutEffect(() => {
 		setAllRows(initialData);
 		cursorRef.current = initialCursor;
 		setHasMore(initialHasMore);
@@ -169,10 +182,11 @@ const MetricsTable = ({
 		<LazyInfinityTable<MetricsTableRow>
 			columns={columns}
 			deps={[sortBy, sortOrder, catalogFilter?.join(",") ?? ""]}
+			fillHeight
+			fixedColumns
 			hasMore={hasMore}
+			isLoading={isLoading}
 			loadOptions={loadOptions}
-			responsive={false}
-			selectedRowIds={Array.from(selectedArticleIds)}
 			setData={deferredSetAllRows}
 			table={table}
 		/>

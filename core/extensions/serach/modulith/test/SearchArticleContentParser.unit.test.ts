@@ -296,39 +296,31 @@ describe("SearchArticleContentParser", () => {
 		]);
 	});
 
-	it("indexes db-table blockMd as text label and field table", async () => {
+	it("indexes db-table as text label and field table", async () => {
 		const content: JSONContent[] = [
 			{
-				type: "blockMd",
+				type: "db-table",
 				attrs: {
-					text: "[db-table:MyTable:./tables.yaml]",
-					tag: [
-						{
-							name: "Db-table",
-							attributes: {
-								object: {
-									code: "MyTable",
-									title: { default: "My Table Title" },
-									description: null,
-									fields: [
-										{
-											code: "ID",
-											title: { default: "Identifier" },
-											sqlType: "int",
-											primary: true,
-											nullable: false,
-										},
-										{
-											code: "Name",
-											title: { default: "Full Name" },
-											sqlType: "varchar",
-											nullable: false,
-										},
-									],
-								},
+					object: {
+						code: "MyTable",
+						title: { default: "My Table Title" },
+						description: null,
+						fields: [
+							{
+								code: "ID",
+								title: { default: "Identifier" },
+								sqlType: "int",
+								primary: true,
+								nullable: false,
 							},
-						},
-					],
+							{
+								code: "Name",
+								title: { default: "Full Name" },
+								sqlType: "varchar",
+								nullable: false,
+							},
+						],
+					},
 				},
 			},
 		];
@@ -356,21 +348,13 @@ describe("SearchArticleContentParser", () => {
 	it("indexes db-table with no title using code only", async () => {
 		const content: JSONContent[] = [
 			{
-				type: "blockMd",
+				type: "db-table",
 				attrs: {
-					text: "[db-table:Bare:./tables.yaml]",
-					tag: [
-						{
-							name: "Db-table",
-							attributes: {
-								object: {
-									code: "Bare",
-									title: null,
-									fields: [{ code: "ID", sqlType: "int" }],
-								},
-							},
-						},
-					],
+					object: {
+						code: "Bare",
+						title: null,
+						fields: [{ code: "ID", sqlType: "int" }],
+					},
 				},
 			},
 		];
@@ -394,18 +378,7 @@ describe("SearchArticleContentParser", () => {
 		const texts = ["Order: Sales Order", "ID", "Order ID", "int", "Amount", "decimal"];
 		const getDbDiagramTexts = jest.fn(async (_src: string, _tags: string, _primary: string) => texts);
 		const content: JSONContent[] = [
-			{
-				type: "blockMd",
-				attrs: {
-					text: "[db-diagram:./diagrams/Sales.yaml]",
-					tag: [
-						{
-							name: "Db-diagram",
-							attributes: { src: "./diagrams/Sales.yaml", tags: "finance", primary: "Order" },
-						},
-					],
-				},
-			},
+			{ type: "db-diagram", attrs: { src: "./diagrams/Sales.yaml", tags: "finance", primary: "Order" } },
 		];
 		const actual = await new SearchArticleContentParser({
 			items: content,
@@ -430,18 +403,7 @@ describe("SearchArticleContentParser", () => {
 
 	it("skips db-diagram when getDbDiagramTables is not provided", async () => {
 		const content: JSONContent[] = [
-			{
-				type: "blockMd",
-				attrs: {
-					text: "[db-diagram:./diagrams/Foo.yaml]",
-					tag: [
-						{
-							name: "Db-diagram",
-							attributes: { src: "./diagrams/Foo.yaml", tags: "", primary: "" },
-						},
-					],
-				},
-			},
+			{ type: "db-diagram", attrs: { src: "./diagrams/Foo.yaml", tags: "", primary: "" } },
 		];
 		const actual = await new SearchArticleContentParser({
 			items: content,
@@ -700,28 +662,6 @@ describe("SearchArticleContentParser", () => {
 			{ type: "block", title: "TTT", items: [{ type: "text", text: "Fragment text" }] },
 		]);
 	});
-
-	it("ignores blockMd with unknown tag name", async () => {
-		const content: JSONContent[] = [
-			{
-				type: "blockMd",
-				attrs: {
-					text: "[unknown-tag:foo]",
-					tag: [{ name: "Unknown-tag", attributes: {} }],
-				},
-			},
-		];
-		const actual = await new SearchArticleContentParser({
-			items: content,
-			getFragmentItems,
-			getPropertyValue,
-			getLinkId,
-			lang: "none",
-			articleId: "test-unknown-tag",
-			title: "",
-		}).parse();
-		expect(toHierarchical(actual)).toEqual([]);
-	});
 });
 
 describe.each(["local", "remote"])("%s fragment links", (target) => {
@@ -903,4 +843,49 @@ describe("RemoteSearchArticleContentParser", () => {
 			},
 		]);
 	});
+});
+
+test("records properties for every tab in a filtered group, including untagged and nested tabs", async () => {
+	const paragraph = { type: "paragraph", content: [{ type: "text", text: "f,kfrf" }] };
+	const actual = await new SearchArticleContentParser({
+		articleId: "login",
+		title: "Login",
+		lang: "none",
+		getFragmentItems,
+		getPropertyValue,
+		getLinkId,
+		items: [
+			{
+				type: "tabs",
+				content: [
+					{
+						type: "tab",
+						attrs: { name: "Cloud", property: [{ id: "distribution", value: ["cloud"] }] },
+						content: [paragraph],
+					},
+					{
+						type: "tab",
+						attrs: { name: "Shared" },
+						content: [
+							{
+								type: "tabs",
+								content: [{ type: "tab", attrs: { name: "Ordinary" }, content: [paragraph] }],
+							},
+						],
+					},
+					{
+						type: "tab",
+						attrs: { name: "Enterprise", property: [{ id: "distribution", value: ["enterprise"] }] },
+						content: [paragraph],
+					},
+				],
+			},
+		],
+	}).parse();
+	expect(actual.entries.filter((entry) => entry.metadata?.type === "tab").map((entry) => entry.metadata)).toEqual([
+		{ type: "tab", properties: [{ id: "distribution", value: ["cloud"] }] },
+		{ type: "tab", properties: [] },
+		{ type: "tab", properties: [{ id: "distribution", value: ["enterprise"] }] },
+	]);
+	expect(actual.entries.find((entry) => entry.text === "Ordinary").metadata).toBeUndefined();
 });

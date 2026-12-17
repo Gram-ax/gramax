@@ -1,8 +1,12 @@
 import { TableComponent } from "@ext/enterprise/components/admin/ui-kit/table/TableComponent";
 import { TableToolbarTextInput } from "@ext/enterprise/components/admin/ui-kit/table/TableToolbarTextInput";
-import { useSelectableTable } from "@ext/enterprise/components/admin/ui-kit/table/useSelectableTable";
+import {
+	type UseSelectableTableArgs,
+	useSelectableTable,
+} from "@ext/enterprise/components/admin/ui-kit/table/useSelectableTable";
 import t from "@ext/localization/locale/translate";
 import type { ColumnDef, Row, RowSelectionState } from "@ui-kit/DataTable";
+import { HorizontalScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
 import { type ReactNode, useCallback } from "react";
 
 interface SelectableTableProps<T> {
@@ -25,10 +29,14 @@ interface SelectableTableProps<T> {
 	rowVersions?: Map<string, number>;
 	selectable?: boolean;
 	renderEmptyState?: (searchValue: string) => ReactNode;
+	serverSorting?: UseSelectableTableArgs<T>["serverSorting"];
+	/** Every column keeps its `size`: rows of another page do not move the columns. */
+	fixedColumns?: boolean;
 }
 
 export const SelectableTable = <T,>(props: SelectableTableProps<T>) => {
 	const {
+		data,
 		onRowClick,
 		searchPlaceholder,
 		searchColumnId,
@@ -43,18 +51,19 @@ export const SelectableTable = <T,>(props: SelectableTableProps<T>) => {
 		rowVersions,
 		rowSelection,
 		renderEmptyState,
+		fixedColumns,
 	} = props;
 
 	const { table, allColumns, searchValue, handleSearchChange } = useSelectableTable(props);
 
 	const isServerSearch = Boolean(onSearchChange);
-	const showSearchInput = isServerSearch || Boolean(searchColumnId);
+	const showSearchInput = isServerSearch || (Boolean(searchColumnId) && (isLoading || data.length > 0));
 
 	const onRowClickWrap = useCallback((row: Row<T>) => onRowClick?.(row.original), [onRowClick]);
 
 	const toolbarInput = showSearchInput ? (
 		<TableToolbarTextInput
-			onChange={handleSearchChange}
+			onChange={(event) => handleSearchChange(event.target.value)}
 			placeholder={searchPlaceholder ?? t("enterprise.admin.search")}
 			value={searchValue}
 		/>
@@ -64,21 +73,22 @@ export const SelectableTable = <T,>(props: SelectableTableProps<T>) => {
 	return (
 		<div className={className}>
 			{hasToolbar && (
-				<div className={"flex items-center gap-3 py-4 pt-0"}>
+				<HorizontalScrollShadowContainer className="mb-3" contentClassName="items-center gap-3">
 					{toolbarInput && (
-						<div className="flex gap-3 flex-1 min-w-0">
+						<div className="flex min-w-0 flex-1 basis-64 gap-3 [&>*:not(:first-child)]:shrink-0">
 							{toolbarInput}
 							{toolbarLeftActions}
 						</div>
 					)}
-					<div className="flex items-center gap-3 flex-shrink-0 ml-auto">{toolbarActions}</div>
-				</div>
+					<div className="ml-auto flex flex-shrink-0 items-center gap-3">{toolbarActions}</div>
+				</HorizontalScrollShadowContainer>
 			)}
 			{!isLoading && !isLoadingMore && table.getRowModel().rows.length === 0 && renderEmptyState ? (
 				renderEmptyState(searchValue)
 			) : (
 				<TableComponent<T>
 					columns={allColumns}
+					fixedColumns={fixedColumns}
 					isLoading={isLoading}
 					isLoadingMore={isLoadingMore}
 					onBottomReached={onBottomReached}

@@ -1,4 +1,5 @@
-import { buildDiffTreeItems } from "@ext/git/core/Diff/components/Changes/diffTreeItems";
+import { cn } from "@core-ui/utils/cn";
+import { buildDiffTreeItems, serviceRowsStartId } from "@ext/git/core/Diff/components/Changes/diffTreeItems";
 import type { DiffFlattenTreeAnyItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import type { ArticleProblems } from "@ext/git/core/GitPublish/articleCheck/articleCheck";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -35,6 +36,7 @@ export const PublishTree = ({
 	const [scrollMargin, setScrollMargin] = useState(0);
 	const { items } = useMemo(() => buildDiffTreeItems(entries, conflictPaths), [conflictPaths, entries]);
 	const rows = useMemo(() => flattenTreeItems(items), [items]);
+	const serviceRowsStart = serviceRowsStartId(items);
 
 	useLayoutEffect(() => {
 		const element = findScrollParent(listRef.current);
@@ -62,10 +64,11 @@ export const PublishTree = ({
 
 				return (
 					<div
-						className="absolute left-0 top-0 w-full"
+						className={cn("absolute left-0 top-0 w-full", item.id === serviceRowsStart && "pt-2")}
+						data-index={virtualRow.index}
 						key={virtualRow.key}
+						ref={virtualizer.measureElement}
 						style={{
-							height: virtualRow.size,
 							transform: `translateY(${virtualRow.start - scrollMargin}px)`,
 						}}
 					>

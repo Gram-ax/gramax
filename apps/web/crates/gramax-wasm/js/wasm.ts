@@ -1,14 +1,22 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: idc */
 import { getConfig } from "@app/config/AppConfig";
 import { dispatchRemoteProgress, onRustWasmCallback } from "@app/resolveModule/rustcall/wasm";
-import BootError from "@ext/errorHandlers/logic/BootError";
+import BootError, { type BootStage } from "@ext/errorHandlers/logic/BootError";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { bootLogLevel } from "@ext/loggers/diagnostics/logic/sessionDiagnostics";
 import { addEvent, handleWasmSpans, Level, traced } from "@ext/loggers/opentelemetry";
 import { levelRank } from "@ext/loggers/opentelemetry/span";
 import setWorkerProxy from "../../../src/logic/setWorkerProxy";
 import wasmMeta from "../dist/gramax-wasm.meta.json";
-import { type BootEvent, BootTracker, type BootTrackerReport, toBootErrorInfo, toWorkerErrorInfo } from "./boot";
+import {
+	type BootEvent,
+	BootTracker,
+	type BootTrackerReport,
+	prepareBrowserStorage,
+	storageRefusalReport,
+	toBootErrorInfo,
+	toWorkerErrorInfo,
+} from "./boot";
 
 const STALL_AFTER_MS = 30_000;
 
@@ -28,7 +36,7 @@ const toBootError = (report: BootTrackerReport, attempt: number, cause?: Error) 
 const assertSupported = () => {
 	const supported =
 		typeof window !== "undefined" &&
-		window.navigator.storage &&
+		typeof window.navigator.storage?.getDirectory === "function" &&
 		window.SharedArrayBuffer &&
 		window.WebAssembly &&
 		window.Worker;
@@ -39,25 +47,14 @@ const assertHttps = () => {
 	if (!window.isSecureContext || !window.crossOriginIsolated) throw notHttps();
 };
 
-const assertPersisted = async () => {
-	if (await window.navigator.storage.persisted()) return;
-	await window.navigator.storage.persist();
-};
-
-// A private window or blocked site data refuses OPFS before the module is even fetched.
 const assertStorage = async () => {
 	try {
-		await window.navigator.storage.getDirectory();
+		await prepareBrowserStorage(window, (error) => {
+			const { name, message } = toBootErrorInfo(error);
+			addEvent("storage-persistence-unavailable", Level.Important, { name, message });
+		});
 	} catch (error) {
-		const report: BootTrackerReport = {
-			reason: "storage",
-			stage: "preflight",
-			durations: {},
-			downloaded: 0,
-			error: toBootErrorInfo(error),
-			output: [],
-		};
-		throw toBootError(report, 1, error as Error);
+		throw toBootError(storageRefusalReport(error), 1, error as Error);
 	}
 };
 
@@ -69,7 +66,9 @@ const routeWorkerMessages = (worker: Worker) => {
 	});
 };
 
-const startWorker = (attempt: number): Promise<Worker> =>
+type StartedWorker = { worker: Worker; durations: Partial<Record<BootStage, number>> };
+
+const startWorker = (attempt: number): Promise<StartedWorker> =>
 	new Promise((resolve, reject) => {
 		const worker = new Worker(new URL("./wasm.worker.ts", import.meta.url), { type: "module" });
 		const tracker = new BootTracker(
@@ -87,9 +86,7 @@ const startWorker = (attempt: number): Promise<Worker> =>
 		worker.addEventListener("message", (ev) => {
 			if (ev.data.type === "boot") tracker.handle(ev.data as BootEvent);
 			if (ev.data.type !== "ready") return;
-			for (const [stage, ms] of Object.entries(tracker.complete()))
-				addEvent("stage", Level.Important, { stage, ms });
-			resolve(worker);
+			resolve({ worker, durations: tracker.complete() });
 		});
 	});
 
@@ -104,11 +101,12 @@ export const initWasm = (corsProxy: string) =>
 	traced("wasm-boot", async () => {
 		assertHttps();
 		assertSupported();
-		await assertPersisted();
 		await assertStorage();
 
 		const w = window as any;
-		w.wasm = await startWorkerRetryingDownload();
+		const { worker, durations } = await startWorkerRetryingDownload();
+		for (const [stage, ms] of Object.entries(durations)) addEvent("stage", Level.Important, { stage, ms });
+		w.wasm = worker;
 		setWorkerProxy(corsProxy);
 		w.wasm.postMessage({ type: "set-otel-level", rank: levelRank(bootLogLevel()) });
 	});

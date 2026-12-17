@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 
+import { AgentError, AgentErrorType } from "../../core/agentError";
 import { AnthropicAgentStreamHandler } from "./agentLlmAnthropicStreamHandler";
 
 const createStream = (...events: unknown[]) =>
@@ -42,5 +43,37 @@ describe("AnthropicAgentStreamHandler", () => {
 				prompt_cache_miss_tokens: 450,
 			},
 		]);
+	});
+
+	it("classifies a mid-stream low credit balance error event as BalanceExhausted", async () => {
+		const message = "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing.";
+		const result = new AnthropicAgentStreamHandler().collectStreamResult(
+			createStream({
+				type: "error",
+				error: { type: "invalid_request_error", message },
+			}),
+			() => {},
+		);
+
+		await expect(result).rejects.toBeInstanceOf(AgentError);
+		await expect(result).rejects.toMatchObject({
+			errorType: AgentErrorType.BalanceExhausted,
+			message,
+		});
+	});
+
+	it("classifies a mid-stream overloaded_error event as ModelOverloaded", async () => {
+		const result = new AnthropicAgentStreamHandler().collectStreamResult(
+			createStream({
+				type: "error",
+				error: { type: "overloaded_error", message: "Overloaded" },
+			}),
+			() => {},
+		);
+
+		await expect(result).rejects.toMatchObject({
+			errorType: AgentErrorType.ModelOverloaded,
+			message: "Overloaded",
+		});
 	});
 });

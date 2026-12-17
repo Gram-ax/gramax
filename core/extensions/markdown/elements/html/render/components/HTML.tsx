@@ -1,4 +1,5 @@
 import { ArticleComponentResizer } from "@ext/article/Components/ArticleComponentResizer";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import { type ReactElement, useEffect, useMemo, useRef } from "react";
 import { HTML_SANDBOX, sandboxedHtmlDocument } from "../../logic/sandboxedHtml";
 import { useResolveHtmlOptions } from "../../logic/useResolveHtmlOptions";
@@ -32,19 +33,21 @@ const Html = ({ content, className, scale, isPrint, inEditor }: HtmlProps): Reac
 	}, [iframeId]);
 
 	const block = (
-		<div className={`${className ?? ""} focus-pointer-events`} data-focusable="true" data-testid="html-block">
-			<iframe
-				data-hover-target="true"
-				frameBorder={0}
-				ref={iframeRef}
-				referrerPolicy="no-referrer"
-				sandbox={HTML_SANDBOX}
-				srcDoc={srcDoc}
-				style={{ border: 0, height: 200 }}
-				title="embedded-html"
-				width="100%"
-			/>
-		</div>
+		<BlockFrame asChild>
+			<div className={`${className ?? ""} focus-pointer-events`} data-testid="html-block">
+				<iframe
+					data-hover-target="true"
+					frameBorder={0}
+					ref={iframeRef}
+					referrerPolicy="no-referrer"
+					sandbox={HTML_SANDBOX}
+					srcDoc={srcDoc}
+					style={{ border: 0, height: 200 }}
+					title="embedded-html"
+					width="100%"
+				/>
+			</div>
+		</BlockFrame>
 	);
 
 	if (inEditor) return block;

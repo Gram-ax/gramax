@@ -9,7 +9,11 @@ import buildMiddleware from "@core/Api/middleware/buildMiddleware";
 import trustedClientAddress from "@core/Api/trustedClientAddress";
 import type HashItem from "@core/Hash/HashItems/HashItem";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
-import { isPortalCommandAllowed, isPortalRequestWithinLimit } from "@ext/agent/core/portalAccess";
+import {
+	isPortalAgentRequestAuthorized,
+	isPortalCommandAllowed,
+	isPortalRequestWithinLimit,
+} from "@ext/agent/core/portalAccess";
 import type ServerContext from "../types/ServerContext";
 import withContext from "../utils/withContext";
 import respondByteRange from "./respondByteRange";
@@ -43,6 +47,9 @@ const api = async ({ path, req, res, app, commands }: ServerContext) => {
 		const body = await parseBody(req.bunReq);
 		let response: Response | undefined;
 		const ctx = await app.contextFactory.fromNode({ req, res });
+		if (!isPortalAgentRequestAuthorized(commandPath, ctx.user)) {
+			return res.mergeInto(new Response("Unauthorized", { status: 401 }));
+		}
 		const clientAddress = trustedClientAddress(req.bunReq.headers.get("x-forwarded-for"), req.remoteAddress);
 		if (!isPortalRequestWithinLimit(commandPath, ctx.user, clientAddress)) {
 			return new Response("Too Many Requests", { status: 429 });

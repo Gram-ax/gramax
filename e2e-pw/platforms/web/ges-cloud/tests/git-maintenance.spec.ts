@@ -1,5 +1,5 @@
 import { expect, type Page, type Route } from "@playwright/test";
-import { GIT_CALL, GIT_PUBLISH } from "@utils/budgets";
+import { GIT_CALL, GIT_PUBLISH, GIT_UI } from "@utils/budgets";
 import { gotoWhenReady } from "@utils/navigation";
 import { ArticleEditorPom } from "@web/pom/editor.pom";
 import { GitPom } from "@web/pom/git.pom";
@@ -61,8 +61,8 @@ const publishNewCatalog = async (page: Page, publishCatalog: (title: string) => 
 };
 
 const appendParagraph = async (editor: ArticleEditorPom, text: string) => {
-	await expect(editor.proseMirror).toBeVisible();
-	await editor.focusAtEnd();
+	// After publishing, the editor node can appear before Tiptap attaches the editor to it.
+	await expect(() => editor.focusAtEnd(), "the published article editor takes focus").toPass({ timeout: GIT_UI });
 	await editor.press("Enter");
 	await editor.type(text);
 	await editor.forceSave();

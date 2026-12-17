@@ -1,13 +1,18 @@
 import { mapAgentTimelineToViewModel } from "@ext/agent/components/utils/agentTimeline";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { setChatState } from "../store/ChatStore";
+import type { SessionStatePayload } from "../types/chat";
 import { useAgentOpenCatalogPaths } from "./useAgentOpenCatalogPaths";
 import { useAgentSender } from "./useAgentSender";
 import { useAgentSession } from "./useAgentSession";
 import { useAgentTimeline } from "./useAgentTimeline";
 import { useSessionPolling } from "./useSessionPolling";
 
-export const useAgentChat = (sessionId: string | null) => {
+export const useAgentChat = (
+	sessionId: string | null,
+	openSession: (session: SessionStatePayload & { id: string }, shouldActivate: boolean) => void,
+	consumeDraftTransfer?: (fromId: string, toId: string) => boolean,
+) => {
 	const { openCatalogName, openItemPath } = useAgentOpenCatalogPaths();
 
 	const { timeline, applyEvents, replaceEvents, appendError, dismissErrors, reset } = useAgentTimeline();
@@ -34,6 +39,8 @@ export const useAgentChat = (sessionId: string | null) => {
 		browserAllowed,
 		setBrowserAllowed,
 		send,
+		editQueued,
+		openQueuedInNewChat,
 		retry,
 		cancel,
 		sending,
@@ -49,6 +56,8 @@ export const useAgentChat = (sessionId: string | null) => {
 		startPolling,
 		stopPolling,
 		appendError,
+		openSession,
+		consumeDraftTransfer,
 	});
 
 	const vm = useMemo(() => mapAgentTimelineToViewModel(timeline), [timeline]);
@@ -65,6 +74,10 @@ export const useAgentChat = (sessionId: string | null) => {
 
 	const sendRef = useRef(send);
 	sendRef.current = send;
+	const editQueuedRef = useRef(editQueued);
+	editQueuedRef.current = editQueued;
+	const openQueuedRef = useRef(openQueuedInNewChat);
+	openQueuedRef.current = openQueuedInNewChat;
 	const retryRef = useRef(retry);
 	retryRef.current = retry;
 	const cancelRef = useRef(cancel);
@@ -79,7 +92,9 @@ export const useAgentChat = (sessionId: string | null) => {
 			onAttachmentsChange: setAttachments,
 			onSkillChange: setSelectedSkill,
 			onBrowserAllowedChange: (allowed) => setBrowserAllowedRef.current(allowed),
-			onSubmit: () => void sendRef.current(),
+			onSubmit: (steer) => void sendRef.current(steer),
+			onEditQueued: (messageId) => editQueuedRef.current(messageId),
+			onOpenQueuedInNewChat: (messageId) => void openQueuedRef.current(messageId),
 			onCancel: () => void cancelRef.current(),
 			onRetry: (retryWith) => {
 				if (retryWith === "retry") return void retryRef.current();

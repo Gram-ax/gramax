@@ -8,6 +8,7 @@ import { fitRowsToTable, restoreDeletedColumn } from "@ext/git/core/Diff/logic/d
 import { useHoverPopover } from "@ext/git/core/Diff/logic/hooks/useHoverPopover";
 import { restoreDeleted } from "@ext/git/core/Diff/logic/restoreChange";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import type { DiffChange } from "@gaurussel/tiptap-diff-utility";
 import { Popover, PopoverAnchor } from "@ui-kit/Popover";
 import { TooltipProvider } from "@ui-kit/Tooltip";
@@ -117,9 +118,8 @@ const deletedRestore = (getChanges: () => DiffChange[] | undefined) =>
 					setTimeout(() => {
 						try {
 							root.unmount();
-						} catch {
-							// Nothing to report it with: the logger pulls in zone.js, and zone.js in this module
-							// breaks React's scheduling for every editor that mounts the plugin.
+						} catch (error) {
+							logError("diff-widget-unmount-failed", error);
 						}
 					}, 0);
 			};

@@ -288,6 +288,24 @@ export class GitPom {
 		await expect(dialog).toBeHidden({ timeout: GIT_CALL });
 	}
 
+	/**
+	 * Opens "Create merge request" from the row of `target` without Gramax Enterprise Server, where approvers are
+	 * picked from the repository's commit authors: takes the first of them and creates the request.
+	 */
+	async createMergeRequestWithCommitAuthor(target: string): Promise<void> {
+		await this._openBranchMenu(target);
+		await this._page.getByRole("menuitem", { name: "Create merge request" }).click();
+
+		const dialog = this._page.getByRole("dialog", { name: "Create merge request" });
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole("button", { name: "Add user" }).click();
+		await this._page.getByRole("menuitemcheckbox").first().click();
+		await this._page.keyboard.press("Escape");
+
+		await dialog.getByRole("button", { name: "Create request" }).click();
+		await expect(dialog).toBeHidden({ timeout: GIT_CALL });
+	}
+
 	async openPublish(): Promise<void> {
 		// The trigger is live before the tab can mount, so a click can land with nothing to show for
 		// it. Retry the pair rather than the assertion alone — and keep the click's own budget well
@@ -340,10 +358,7 @@ export class GitPom {
 	/**
 	 * Starts a sync without waiting for it to finish.
 	 *
-	 * For the flows that put a dialog in the middle of the sync and expect the test to answer it:
-	 * `runLfsMigrationFlow` awaits the user's choice inside `SyncService._onFinish`, so the sync is
-	 * not over — and the spinner does not stop — until that dialog is dismissed. Waiting for
-	 * completion first would deadlock against the test that is supposed to dismiss it.
+	 * For the flows where the sync opens a dialog and the test answers it before asserting anything else.
 	 */
 	async clickSync(): Promise<void> {
 		await expect(this.syncTrigger).toBeVisible({ timeout: GIT_CALL });
@@ -404,11 +419,22 @@ export class GitPom {
 	 * The switch is persisted across pages, so it is set rather than flipped; returns the state it had.
 	 */
 	async setDiffExtendedMode(on: boolean): Promise<boolean> {
-		await this.publishTab.getByTestId("diff-extended-mode-trigger").click();
+		const trigger = this.publishTab.getByTestId("diff-extended-mode-trigger");
 		const menu = this._page.getByRole("menu", { name: "Actions" });
 		const item = menu.getByRole("menuitem", { name: "Advanced mode" });
-		const was = (await item.getByRole("switch").getAttribute("aria-checked")) === "true";
-		if (was !== on) await item.click();
+		const toggle = item.getByRole("switch");
+
+		// The menu closes as soon as the focus leaves it, and the app moves the focus by itself right after
+		// an operation: the article editor re-created after a conflict answer took it while the menu was
+		// open (job 2366684), and the click went to an item already gone. Open and set it as a pair.
+		let was: boolean | undefined;
+		await expect(async () => {
+			if (!(await menu.isVisible())) await trigger.click({ timeout: 5000 });
+			const checked = (await toggle.getAttribute("aria-checked", { timeout: 2000 })) === "true";
+			was ??= checked;
+			if (checked !== on) await item.click({ timeout: 2000 });
+			await expect(toggle).toHaveAttribute("aria-checked", String(on), { timeout: 2000 });
+		}).toPass({ timeout: GIT_UI });
 
 		// An open menu hides the whole tab from the accessibility tree, and under load one Escape has
 		// been seen to leave it open. Retry the pair, as `openPublish` does.
@@ -416,7 +442,7 @@ export class GitPom {
 			if (await menu.isVisible()) await this._page.keyboard.press("Escape");
 			await expect(menu).toBeHidden({ timeout: 2000 });
 		}).toPass({ timeout: GIT_UI });
-		return was;
+		return was === true;
 	}
 
 	private _modal(): Locator {

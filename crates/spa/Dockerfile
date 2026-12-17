@@ -8,7 +8,11 @@ COPY . .
 
 ARG NEXUS_APT_MIRROR
 ARG NEXUS_REPOSITORY
-COPY --chmod=755 .ci/scripts/apt-get-mirror.sh /usr/local/bin/apt-get
+RUN if [ -f .ci/scripts/apt-get-mirror.sh ]; then \
+		install -m 755 .ci/scripts/apt-get-mirror.sh /usr/local/bin/apt-get; \
+	else \
+		printf '#!/bin/sh\nexec /usr/bin/apt-get "$@"\n' > /usr/local/bin/apt-get && chmod 755 /usr/local/bin/apt-get; \
+	fi
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
 	ca-certificates \
@@ -28,12 +32,12 @@ RUN GITHUB_MIRROR="${NEXUS_REPOSITORY:+$NEXUS_REPOSITORY/raw-github}" && \
 
 ENV PATH="/root/.bun/bin:$PATH"
 
-RUN . ./.ci/scripts/cargo-nexus-crates.sh && cargo install --path crates/spa
+RUN if [ -f .ci/scripts/cargo-nexus-crates.sh ]; then . ./.ci/scripts/cargo-nexus-crates.sh; fi && cargo install --path crates/spa
 
 FROM ${NEXUS_DOCKERHUB}/oven/bun:debian AS run
 
 ARG NEXUS_APT_MIRROR
-COPY --chmod=755 .ci/scripts/apt-get-mirror.sh /usr/local/bin/apt-get
+COPY --from=build /usr/local/bin/apt-get /usr/local/bin/apt-get
 
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
 	curl \

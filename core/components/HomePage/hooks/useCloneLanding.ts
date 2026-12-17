@@ -19,7 +19,7 @@ const useCloneLanding = () => {
 	const { call: loadHomePage } = useApi<PageProps>({ url: (api) => api.getPageData("/") });
 
 	return useCallback(
-		async (catalogName: string, goHome: () => void) => {
+		async (catalogName: string, goHome: () => void, options?: { replace?: boolean }) => {
 			let sections = selectHomeSections(useHomepageLayoutStore.getState());
 			if (sections.length === 0) {
 				const page = await loadHomePage();
@@ -34,7 +34,7 @@ const useCloneLanding = () => {
 			// the user is sent to the card, so it wins over where the screen was left
 			requestHomeReveal(landing.href, landing.selector, { overSaved: true });
 			if (landing.href === "/") goHome();
-			else void router.pushPath(landing.href);
+			else void (options ? router.pushPath(landing.href, undefined, options) : router.pushPath(landing.href));
 		},
 		[router, favorites, loadHomePage],
 	);

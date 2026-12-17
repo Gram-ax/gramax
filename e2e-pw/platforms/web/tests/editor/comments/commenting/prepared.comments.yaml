@@ -2,7 +2,7 @@
   comment:
     dateTime: '2026-08-31T09:00:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Обычная форма: обертка вокруг куска текста в той же строке."
   answers: []
@@ -10,7 +10,7 @@
   comment:
     dateTime: '2026-08-31T09:01:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Кусок в середине абзаца — текст вокруг остается снаружи обертки."
   answers: []
@@ -18,7 +18,7 @@
   comment:
     dateTime: '2026-08-31T09:02:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Один комментарий на двух абзацах — в файле это две обертки с одним номером."
   answers: []
@@ -26,7 +26,7 @@
   comment:
     dateTime: '2026-08-31T09:03:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Комментарий поверх ссылки. Раньше кнопка комментария здесь была серой."
   answers: []
@@ -34,7 +34,7 @@
   comment:
     dateTime: '2026-08-31T09:04:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Комментарий поверх инлайн-кода. Раньше это запрещала схема редактора."
   answers: []
@@ -42,7 +42,7 @@
   comment:
     dateTime: '2026-08-31T09:05:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Комментарий на кодовом блоке. Раньше его сюда было не поставить, а из файла он пропадал молча."
   answers: []
@@ -50,7 +50,7 @@
   comment:
     dateTime: '2026-08-31T09:06:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Комментарий на ноуте целиком, а не на тексте внутри него."
   answers: []
@@ -58,7 +58,7 @@
   comment:
     dateTime: '2026-08-31T09:07:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Один номер на абзаце и кодовом блоке под ним."
   answers: []
@@ -66,7 +66,7 @@
   comment:
     dateTime: '2026-08-31T09:08:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Картинка с размерами — форма, которая раньше стиралась при следующем сохранении."
   answers: []
@@ -74,7 +74,7 @@
   comment:
     dateTime: '2026-08-31T09:09:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Комментарий вокруг одной иконки."
   answers: []
@@ -82,7 +82,7 @@
   comment:
     dateTime: '2026-08-31T09:10:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Комментарий через иконку — одна обертка на весь кусок."
   answers: []
@@ -90,7 +90,7 @@
   comment:
     dateTime: '2026-08-31T09:11:00.000Z'
     user:
-      mail: nikita.voronov@ics-it.ru
+      mail: user@example.com
       name: Никита Воронов
     content: "Комментарий внутри ячейки таблицы."
   answers: []

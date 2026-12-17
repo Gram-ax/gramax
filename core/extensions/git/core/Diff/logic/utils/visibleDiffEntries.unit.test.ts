@@ -1,6 +1,8 @@
 import {
+	countRowFiles,
 	countSelectedBytes,
 	countSelectedVisibleEntries,
+	countVisibleEntries,
 	countVisibleOverview,
 	isDiffEntryVisible,
 } from "@ext/git/core/Diff/logic/utils/visibleDiffEntries";
@@ -41,11 +43,33 @@ describe("isDiffEntryVisible", () => {
 		expect(isDiffEntryVisible(node(0, "docs"), false)).toBe(true);
 	});
 
+	test("прячет файлы настроек под строкой «Настройки каталога» только в упрощённом режиме", () => {
+		const settingsFile = { ...resource(1, "logo.svg"), ownerPath: ".doc-root.yaml" } as DiffFlattenTreeAnyItem;
+
+		expect(isDiffEntryVisible(resource(0, ".doc-root.yaml"), false)).toBe(true);
+		expect(isDiffEntryVisible(settingsFile, false)).toBe(false);
+		expect(isDiffEntryVisible(settingsFile, true)).toBe(true);
+	});
+
 	test.each([
-		["изменённый", resource(1, "docs/_index.comments.yaml")],
-		["удалённый", resource(1, "", "docs/_index.comments.yaml")],
-	])("прячет %s файл комментариев только в упрощённом режиме", (_, entry) => {
+		["изменённый", articleFile(1, "docs/_index.comments.yaml", "docs/_index.md")],
+		[
+			"удалённый",
+			{
+				...articleFile(1, "", "docs/_index.md"),
+				filepath: { new: "", old: "docs/_index.comments.yaml" },
+			} as DiffFlattenTreeAnyItem,
+		],
+	])("прячет привязанный %s файл комментариев только в упрощённом режиме", (_, entry) => {
 		expect(isDiffEntryVisible(entry, false)).toBe(false);
+		expect(isDiffEntryVisible(entry, true)).toBe(true);
+	});
+
+	test.each([
+		["изменённый", resource(0, "docs/_index.comments.yaml")],
+		["удалённый", resource(0, "", "docs/_index.comments.yaml")],
+	])("показывает непривязанный %s файл комментариев в обоих режимах", (_, entry) => {
+		expect(isDiffEntryVisible(entry, false)).toBe(true);
 		expect(isDiffEntryVisible(entry, true)).toBe(true);
 	});
 });
@@ -91,6 +115,28 @@ describe("countSelectedVisibleEntries", () => {
 	});
 });
 
+describe("countVisibleEntries", () => {
+	test("считает видимые строки без папок в простом и расширенном режимах", () => {
+		const changes = [
+			node(0, "docs"),
+			item(1, "docs/article.md"),
+			articleFile(2, "docs/pic.png", "docs/article.md"),
+			articleFile(2, "docs/article.comments.yaml", "docs/article.md"),
+			resource(0, ".doc-root.yaml"),
+			{ ...resource(1, "logo.svg"), ownerPath: ".doc-root.yaml" } as DiffFlattenTreeAnyItem,
+			resource(0, "docs/orphan.comments.yaml"),
+		];
+
+		expect(countVisibleEntries(changes, false)).toBe(3);
+		expect(countVisibleEntries(changes, true)).toBe(6);
+	});
+
+	test("пустой список", () => {
+		expect(countVisibleEntries(undefined, false)).toBe(0);
+		expect(countVisibleEntries([], true)).toBe(0);
+	});
+});
+
 describe("countVisibleOverview", () => {
 	const withStatus = (entry: DiffFlattenTreeAnyItem, status: FileStatus, isChanged = true) =>
 		({ ...entry, isChanged, overview: { status } }) as DiffFlattenTreeAnyItem;
@@ -101,7 +147,7 @@ describe("countVisibleOverview", () => {
 		withStatus(articleFile(2, "docs/resources/new.png", "docs/article.md"), FileStatus.new),
 		withStatus(articleFile(2, "docs/resources/old.png", "docs/article.md"), FileStatus.delete),
 		withStatus(item(1, "docs/new.md", "docs/old.md"), FileStatus.rename),
-		withStatus(resource(1, "docs/_index.comments.yaml"), FileStatus.modified),
+		withStatus(articleFile(2, "docs/_index.comments.yaml", "docs/_index.md"), FileStatus.modified),
 	];
 
 	test("в упрощённом режиме считает только видимые строки, перенос — изменение", () => {
@@ -116,7 +162,7 @@ describe("countVisibleOverview", () => {
 	test("статья, у которой изменились только комментарии, — одно изменение в обоих режимах", () => {
 		const commentsOnly = [
 			withStatus(item(1, "docs/1.md"), FileStatus.modified, false),
-			withStatus(resource(2, "docs/1.comments.yaml"), FileStatus.modified),
+			withStatus(articleFile(2, "docs/1.comments.yaml", "docs/1.md"), FileStatus.modified),
 		];
 
 		expect(countVisibleOverview(commentsOnly, false)).toEqual({ added: 0, deleted: 0, modified: 1 });
@@ -162,5 +208,25 @@ describe("countSelectedBytes", () => {
 
 		expect(countSelectedBytes(changes, isSelected)).toBe(20);
 		expect(countSelectedBytes(undefined, selectAll)).toBe(0);
+	});
+});
+
+describe("countRowFiles", () => {
+	const files = (count: number) => Array.from({ length: count }, (_, i) => ({ filePath: { path: `f${i}` } }));
+
+	test("считает файл строки и файлы, которые публикуются с ней", () => {
+		const settings = { ...resource(0, ".doc-root.yaml"), resources: files(4) } as DiffFlattenTreeAnyItem;
+		const article = { ...item(0, "a.md"), isChanged: true, resources: files(2) } as DiffFlattenTreeAnyItem;
+
+		expect(countRowFiles(settings)).toBe(5);
+		expect(countRowFiles(article)).toBe(3);
+		expect(countRowFiles(resource(0, "pic.png"))).toBe(1);
+	});
+
+	test("не считает статью, у которой поменялись только ее файлы", () => {
+		const article = { ...item(0, "a.md"), isChanged: false, resources: files(2) } as DiffFlattenTreeAnyItem;
+
+		expect(countRowFiles(article)).toBe(2);
+		expect(countRowFiles(node(0, "docs"))).toBe(0);
 	});
 });

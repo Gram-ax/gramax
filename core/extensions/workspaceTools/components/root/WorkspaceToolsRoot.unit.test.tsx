@@ -1,4 +1,6 @@
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { emitApiEvent } from "@core-ui/hooks/useApi";
+import { configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import type { ReloadResult, ToolsError, ToolsLinks, WorkspaceToolsState } from "../../model/types";
 import type { ApiResult } from "../api/workspaceToolsApi";
 import { useWorkspaceToolsActions } from "../store/useWorkspaceToolsActions";
@@ -9,6 +11,11 @@ import { LOADING_STATUS_DELAY_MS, useWorkspaceToolsStatus } from "./useWorkspace
 import { becameFailed, becameReady, stateChanging } from "./useWorkspaceToolsSync";
 
 const mockPage = { isLogged: true, isReadOnly: false };
+const TOOLS_REPOSITORY = "group/workspace-tools";
+const mockWorkspace: { path: string; toolsRepository?: string } = {
+	path: "workspace",
+	toolsRepository: TOOLS_REPOSITORY,
+};
 const mockApi = {
 	getState: jest.fn<Promise<ApiResult<WorkspaceToolsState>>, []>(),
 	ensure: jest.fn<Promise<ApiResult<WorkspaceToolsState>>, [boolean?]>(),
@@ -35,6 +42,12 @@ jest.mock("@ext/localization/locale/translate", () => {
 });
 const mockRefreshPage = jest.fn();
 
+// lowlight does not render under jsdom.
+jest.mock("@ext/markdown/elements/codeBlockLowlight/render/component/CodeBlock", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+	__esModule: true,
+	default: ({ children }: { children?: unknown }) => <pre>{children as never}</pre>,
+}));
 jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ pushPath: jest.fn() }) }));
 const mockShowLandedTools = jest.fn(async (_apiUrlCreator: unknown) => undefined);
 const mockShowFailedTools = jest.fn(async (_apiUrlCreator: unknown) => undefined);
@@ -54,7 +67,8 @@ jest.mock("./showLandedTools", () => ({
 	showWaitingTools: (apiUrlCreator: unknown) => mockShowWaitingTools(apiUrlCreator),
 }));
 
-const mockPlatform = { isDocportal: false, canEditTools: false };
+const mockPlatform = { isDocportal: false, canConfigureWorkspace: false };
+const mockCheckPermission = jest.fn((..._args: unknown[]) => mockPlatform.canConfigureWorkspace);
 
 jest.mock("@core-ui/hooks/usePlatform", () => ({
 	usePlatform: () => ({
@@ -68,7 +82,9 @@ jest.mock("@core-ui/hooks/usePlatform", () => ({
 jest.mock("@ext/security/logic/Permission/components/PermissionService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: { useCheckPermission: () => mockPlatform.canEditTools },
+	default: {
+		useCheckPermission: (...args: unknown[]) => mockCheckPermission(...args),
+	},
 }));
 
 jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
@@ -83,7 +99,7 @@ jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 jest.mock("@core-ui/ContextServices/Workspace", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
-	default: { current: () => ({ path: "workspace", toolsRepository: "group/workspace-tools" }) },
+	default: { current: () => mockWorkspace },
 }));
 jest.mock("../api/workspaceToolsApi", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
@@ -309,22 +325,86 @@ describe("a way into the tools after a failed load", () => {
 	});
 });
 
+describe("workspace tools status on DocPortal", () => {
+	beforeEach(() => {
+		Object.assign(mockPlatform, { isDocportal: true, canConfigureWorkspace: true });
+		mockApi.getState.mockResolvedValue(answer(toolsState({ onDisk: true })));
+	});
+
+	afterEach(() => {
+		Object.assign(mockPlatform, { isDocportal: false, canConfigureWorkspace: false });
+		mockPage.isLogged = true;
+		mockWorkspace.toolsRepository = TOOLS_REPOSITORY;
+		jest.useRealTimers();
+	});
+
+	test.each([
+		["before sign-in", false, TOOLS_REPOSITORY, true],
+		["without a configured repository", true, undefined, true],
+		["for a signed-in user who cannot configure the workspace", true, TOOLS_REPOSITORY, false],
+	] as const)("skips the status request %s", async (_, isLogged, toolsRepository, canConfigureWorkspace) => {
+		mockPage.isLogged = isLogged;
+		mockWorkspace.toolsRepository = toolsRepository;
+		mockPlatform.canConfigureWorkspace = canConfigureWorkspace;
+		const { rerender } = await renderRoot();
+
+		expect(mockApi.getState).not.toHaveBeenCalled();
+		expect(mockCheckPermission).toHaveBeenCalledWith(configureWorkspacePermission, mockWorkspace.path);
+
+		mockPage.isLogged = true;
+		mockWorkspace.toolsRepository = TOOLS_REPOSITORY;
+		mockPlatform.canConfigureWorkspace = true;
+		await act(async () => rerender(<Root />));
+
+		expect(mockApi.getState).toHaveBeenCalledTimes(1);
+		expect(mockApi.ensure).not.toHaveBeenCalled();
+	});
+
+	test("cancels a pending status refresh on sign-out", async () => {
+		jest.useFakeTimers();
+		mockPage.isLogged = true;
+		const { rerender } = await renderRoot();
+		expect(mockApi.getState).toHaveBeenCalledTimes(1);
+
+		await act(async () => emitApiEvent("on-did-command", { command: "storage/fetch", args: {}, result: null }));
+		mockPage.isLogged = false;
+		await act(async () => rerender(<Root />));
+		await act(async () => jest.runOnlyPendingTimers());
+
+		expect(mockApi.getState).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("a failed load on DocPortal", () => {
-	afterEach(() => Object.assign(mockPlatform, { isDocportal: false, canEditTools: false }));
+	afterEach(() => Object.assign(mockPlatform, { isDocportal: false, canConfigureWorkspace: false }));
 
 	const failedOnServer = () => answer(toolsState({ status: "error", error: cloneError }));
 
-	test("shows no error to someone who cannot edit the tools, as before", async () => {
-		Object.assign(mockPlatform, { isDocportal: true, canEditTools: false });
+	test("neither fetches state nor shows errors or warnings to a signed-in non-admin", async () => {
+		Object.assign(mockPlatform, { isDocportal: true, canConfigureWorkspace: false });
 		mockPage.isLogged = true;
 		mockApi.getState.mockResolvedValue(failedOnServer());
 		await renderRoot();
 
+		expect(mockApi.getState).not.toHaveBeenCalled();
 		expect(screen.queryByTestId("workspace-tools-error-modal")).toBeNull();
+		expect(statusOfKind("warning")).toBeNull();
+
+		act(() =>
+			useWorkspaceToolsStore.getState().setState(
+				null,
+				toolsState({
+					onDisk: true,
+					error: { kind: "fetch", code: "no-access", message: "Unauthorized", seq: 6 },
+				}),
+			),
+		);
+		expect(screen.queryByTestId("workspace-tools-error-modal")).toBeNull();
+		expect(statusOfKind("warning")).toBeNull();
 	});
 
-	test("shows the error with Reload to an editor of the tools", async () => {
-		Object.assign(mockPlatform, { isDocportal: true, canEditTools: true });
+	test("shows the error with Reload to a workspace administrator", async () => {
+		Object.assign(mockPlatform, { isDocportal: true, canConfigureWorkspace: true });
 		mockPage.isLogged = true;
 		mockApi.getState.mockResolvedValue(failedOnServer());
 		await renderRoot();
@@ -333,8 +413,8 @@ describe("a failed load on DocPortal", () => {
 		expect(screen.getByTestId("workspace-tools-error-reload")).toBeTruthy();
 	});
 
-	test("offers an editor no way into the tools catalog, which DocPortal does not show", async () => {
-		Object.assign(mockPlatform, { isDocportal: true, canEditTools: true });
+	test("offers a workspace administrator no way into the tools catalog, which DocPortal does not show", async () => {
+		Object.assign(mockPlatform, { isDocportal: true, canConfigureWorkspace: true });
 		mockPage.isLogged = true;
 		mockApi.getState.mockResolvedValue(failedOnServer());
 		await renderRoot();
@@ -393,6 +473,35 @@ describe("an error from lack of access to the tools repository", () => {
 		expect(isSecondary(reload)).toBe(false);
 		expect(isSecondary(close)).toBe(true);
 		expect(footerOrder(reload, close)).toEqual(["close", "workspace-tools-error-goto", "reload"]);
+	});
+});
+
+describe("an unexpected failure of the load", () => {
+	const RAW = "cannot read catalog: nothing at '.workspace/tools'";
+	const MESSAGE = "An unexpected error occurred. If it persists, contact the workspace administrator.";
+
+	const showError = async (error: ToolsError) => {
+		mockPage.isLogged = true;
+		mockApi.getState.mockResolvedValue(answer(toolsState({ status: "error", onDisk: true, error })));
+		await renderRoot();
+	};
+
+	test("shows its own text only in the technical details, never as the message", async () => {
+		await showError({ ...cloneError, message: MESSAGE, details: RAW });
+
+		const dialog = screen.getByRole("alertdialog");
+		expect(within(dialog).getByText(MESSAGE)).toBeTruthy();
+		const details = screen.getByTestId("workspace-tools-error-details");
+		expect(details.textContent).toContain("technical-details");
+		expect(details.textContent).toContain(RAW);
+		expect(dialog.textContent.replace(details.textContent, "")).not.toContain(RAW);
+	});
+
+	test("leaves a known failure without technical details", async () => {
+		await showError({ ...cloneError, code: "no-access" });
+
+		expect(screen.getByTestId("workspace-tools-error-modal")).toBeTruthy();
+		expect(screen.queryByTestId("workspace-tools-error-details")).toBeNull();
 	});
 });
 
@@ -462,6 +571,37 @@ describe("a failed update of the tools already on disk", () => {
 
 		expect(screen.getByTestId("workspace-tools-error-modal")).toBeTruthy();
 		expect(indicator()).toBeNull();
+	});
+
+	describe("on DocPortal", () => {
+		beforeEach(() => Object.assign(mockPlatform, { isDocportal: true, canConfigureWorkspace: true }));
+		afterEach(() => Object.assign(mockPlatform, { isDocportal: false, canConfigureWorkspace: false }));
+
+		test("names the server token and env vars on no-access without blaming the workspace administrator", async () => {
+			mockPage.isLogged = true;
+			mockApi.getState.mockResolvedValue(
+				answer(toolsState({ onDisk: true, error: updateFailed(10, "no-access") })),
+			);
+			await renderRoot();
+
+			expect(screen.queryByTestId("workspace-tools-error-modal")).toBeNull();
+			const details = openDetails();
+			expect(details).toContain("The server token has no access to the repository.");
+			expect(details).toContain("WEBHOOK_TOKEN");
+			expect(details).toContain("AUTO_PULL_TOKEN");
+			expect(details).not.toContain("workspace administrator");
+		});
+
+		test("points to DocPortal server logs on other failures without blaming the workspace administrator", async () => {
+			mockPage.isLogged = true;
+			mockApi.getState.mockResolvedValue(answer(toolsState({ onDisk: true, error: updateFailed(11) })));
+			await renderRoot();
+
+			expect(screen.queryByTestId("workspace-tools-error-modal")).toBeNull();
+			const details = openDetails();
+			expect(details).toContain("Check the DocPortal server logs and retry the update later.");
+			expect(details).not.toContain("workspace administrator");
+		});
 	});
 });
 

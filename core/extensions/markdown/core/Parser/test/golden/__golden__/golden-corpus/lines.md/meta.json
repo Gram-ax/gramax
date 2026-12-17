@@ -1,0 +1,68 @@
+{
+	"toc": [
+		{
+			"level": 2,
+			"title": "Included part",
+			"url": "#included-part",
+			"items": []
+		},
+		{
+			"level": 2,
+			"title": "Included heading",
+			"url": "#included-heading",
+			"items": []
+		},
+		{
+			"level": 2,
+			"title": "Included part",
+			"url": "#included-part-1",
+			"items": []
+		},
+		{
+			"level": 2,
+			"title": "Included heading",
+			"url": "#included-heading-1",
+			"items": []
+		},
+		{
+			"level": 2,
+			"title": "Included part",
+			"url": "#included-part-2",
+			"items": []
+		},
+		{
+			"level": 2,
+			"title": "Included heading",
+			"url": "#included-heading-2",
+			"items": []
+		}
+	],
+	"questions": {},
+	"links": [
+		"./included/part.md",
+		"./diagrams/missing.yaml"
+	],
+	"resources": [
+		"./diagrams/missing.mp4"
+	],
+	"dependencies": {
+		"list": [
+			{
+				"kind": "article",
+				"key": "golden-corpus/included/part.md",
+				"fingerprint": "210dfdd3df3143f5"
+			},
+			{
+				"kind": "prop",
+				"key": "golden-corpus/lines.md\nvariables",
+				"fingerprint": "cdfb06e760542cca"
+			},
+			{
+				"kind": "file",
+				"key": "golden-corpus/diagrams/missing.yaml",
+				"fingerprint": null
+			}
+		],
+		"complete": true
+	}
+}

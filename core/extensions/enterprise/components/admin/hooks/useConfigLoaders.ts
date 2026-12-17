@@ -51,13 +51,13 @@ export const useConfigLoaders = (args: UseConfigLoadersArgs) => {
 	const makeEnsureLoaded = useCallback(
 		(tab: TabKey) =>
 			async (force = false) => {
-				await withLoad(tab, Boolean(settingsRef.current?.[tab]), async () => {
+				await withLoad(tab, Object.hasOwn(settingsRef.current, tab), async () => {
 					const { data, etag, notModified } = await enterpriseService.getConfig(
 						tab,
 						token,
 						force ? undefined : etagsRef.current[tab],
 					);
-					if (!notModified && data) setStateObjectValue(setSettings, tab, data as Settings[typeof tab]);
+					if (!notModified) setStateObjectValue(setSettings, tab, data as Settings[typeof tab]);
 					setEtag(tab, etag);
 					return true as const;
 				});
@@ -112,7 +112,7 @@ export const useConfigLoaders = (args: UseConfigLoadersArgs) => {
 				enterpriseService.getConfig("metrics", token, etagsRef.current.metrics),
 			]);
 
-			const metricsConfigEnabled = metricsConfigResult.data?.enabled ?? false;
+			const metricsConfigEnabled = metricsConfigResult.data?.enabled ?? true;
 			setEtag("metrics", metricsConfigResult.etag);
 
 			if (chartData && tableData) {

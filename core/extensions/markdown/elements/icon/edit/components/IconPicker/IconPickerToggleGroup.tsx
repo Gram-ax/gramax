@@ -15,7 +15,7 @@ interface IconPickerToggleGroupProps {
 
 const toggleGroupItemStyles = tv({
 	base: [
-		"h-7 transition-colors focus:outline-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
+		"h-7 transition-colors focus:outline-hidden data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
 	],
 	variants: {
 		variant: {

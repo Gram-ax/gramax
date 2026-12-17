@@ -2,7 +2,7 @@ import type { SortOrder } from "@ext/enterprise/components/admin/settings/metric
 import type { ArticleRatingRow } from "@ext/enterprise/components/admin/settings/metrics/types";
 import t from "@ext/localization/locale/translate";
 import type { ColumnDef } from "@ui-kit/DataTable";
-import { SortableHeader, TruncatedText } from "../../view/table/TableHelpers";
+import { SortableHeader, TruncatedLink, TruncatedText } from "../../view/table/TableHelpers";
 
 export type { ArticleRatingRow };
 
@@ -53,7 +53,7 @@ export const createArticleRatingsTableColumns = (
 		},
 		{
 			accessorKey: "articleTitle",
-			size: 250,
+			size: 216,
 			header: () => (
 				<SortableHeader<ArticleRatingSortByColumn>
 					align="left"
@@ -65,21 +65,15 @@ export const createArticleRatingsTableColumns = (
 				/>
 			),
 			cell: ({ row }) => (
-				<div className="text-left">
-					<a
-						className="text-blue-600 hover:underline"
-						href={row.original.articleUrl}
-						rel="noopener noreferrer"
-						target="_blank"
-					>
-						<TruncatedText text={row.original.articleTitle || t("metrics.table.not-specified")} />
-					</a>
-				</div>
+				<TruncatedLink
+					href={row.original.articleUrl}
+					text={row.original.articleTitle || t("metrics.table.not-specified")}
+				/>
 			),
 		},
 		{
 			accessorKey: "searchCount",
-			size: 120,
+			size: 82,
 			header: () => (
 				<SortableHeader<ArticleRatingSortByColumn>
 					align="right"
@@ -94,7 +88,7 @@ export const createArticleRatingsTableColumns = (
 		},
 		{
 			accessorKey: "ctr",
-			size: 100,
+			size: 60,
 			header: () => (
 				<SortableHeader<ArticleRatingSortByColumn>
 					align="right"
@@ -110,7 +104,7 @@ export const createArticleRatingsTableColumns = (
 		},
 		{
 			accessorKey: "avgPosition",
-			size: 120,
+			size: 114,
 			header: () => (
 				<SortableHeader<ArticleRatingSortByColumn>
 					align="right"
@@ -126,7 +120,7 @@ export const createArticleRatingsTableColumns = (
 		},
 		{
 			accessorKey: "refinementRate",
-			size: 140,
+			size: 98,
 			header: () => (
 				<SortableHeader<ArticleRatingSortByColumn>
 					align="right"

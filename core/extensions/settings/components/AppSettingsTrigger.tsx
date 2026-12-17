@@ -11,9 +11,10 @@ type Props = {
 	defaultLevel?: Level;
 };
 
-const open = (defaultLevel: Level) => {
+const open = (defaultLevel: Level, defaultAppTab?: ComponentProps<typeof AppSettingsEditor>["defaultAppTab"]) => {
 	ModalToOpenService.setValue<ComponentProps<typeof AppSettingsEditor>>(ModalToOpen.AppSettings, {
 		defaultLevel,
+		defaultAppTab,
 		onClose: () => ModalToOpenService.resetValue(),
 	});
 };

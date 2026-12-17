@@ -20,14 +20,15 @@ declare module "@ext/articleProvider/logic/ArticleProvider" {
 export default class FragmentProvider extends ArticleProvider {
 	constructor(fp: FileProvider, fs: FileStructure, catalog: Catalog) {
 		super("fragment", fp, fs, catalog, new Path(FRAGMENTS_DIRECTORY));
-		this._readOnCatalogRead(async () => {
+		this._readWhenAsked(async () => {
 			const gramaxSnippetsPath = new Path([this._catalog.basePath.value, GRAMAX_DIRECTORY, "snippets"]);
 			await this.readArticles(gramaxSnippetsPath); // legacy: old OPFS storage path
 			await this.readArticles();
 		});
 	}
 
-	public async getArticlesWithFragment(fragmentId: string) {
+	/** Articles showing the fragment among those parsed: the others have no parse to drop. */
+	private async _parsedShowing(fragmentId: string) {
 		const result = [];
 		for (const item of this._catalog.getContentItems()) {
 			await item.parsedContent.read((p) => {
@@ -45,9 +46,9 @@ export default class FragmentProvider extends ArticleProvider {
 		ctx: Context,
 		keepResources = false,
 	) {
-		const article = this.getArticle(id);
+		const article = await this.getArticle(id);
 
-		const articles = await this.getArticlesWithFragment(id);
+		const articles = await this._parsedShowing(id);
 		for (const article of articles) {
 			await article.parsedContent.write(() => null);
 		}
@@ -62,7 +63,7 @@ export default class FragmentProvider extends ArticleProvider {
 	}
 
 	public async clearArticlesContentWithFragment(fragmentId: string) {
-		const articles = await this.getArticlesWithFragment(fragmentId);
+		const articles = await this._parsedShowing(fragmentId);
 		for (const article of articles) {
 			await article.parsedContent.write(() => null);
 		}
@@ -70,33 +71,25 @@ export default class FragmentProvider extends ArticleProvider {
 
 	override async updateContent(
 		id: ItemID,
-		editTree: JSONContent,
+		tree: JSONContent,
 		formatter: MarkdownFormatter,
 		parserContextFactory: ParserContextFactory,
 		parser: MarkdownParser,
 		ctx: Context,
 	) {
-		const article = this.getArticle(id);
+		const article = await this.getArticle(id);
 		if (!article) return;
 
 		if (this._isOldFragment(article.ref.path)) {
 			await this.remove(id, parser, parserContextFactory, ctx);
 			await this._fp.delete(article.ref.path);
 
-			await this.create(
-				article.ref.path.name,
-				editTree,
-				formatter,
-				parserContextFactory,
-				parser,
-				ctx,
-				article.props,
-			);
+			await this.create(article.ref.path.name, tree, formatter, parserContextFactory, parser, ctx, article.props);
 
 			return;
 		}
 
-		await super.updateContent(id, editTree, formatter, parserContextFactory, parser, ctx);
+		await super.updateContent(id, tree, formatter, parserContextFactory, parser, ctx);
 	}
 
 	private _isOldFragment(path: Path) {

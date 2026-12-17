@@ -193,6 +193,29 @@ describe("homepageLayoutStore undo/redo history", () => {
 		expect(selectHomeSections(useHomepageLayoutStore.getState())).toBe(sections);
 	});
 
+	test("keeps a save locked through refresh and isolates saves across workspaces", () => {
+		const getState = useHomepageLayoutStore.getState;
+		getState().init(emptySection, emptySection, false, "first-workspace");
+		getState().beginEdit("personal");
+		const firstSave = getState().beginSave()!;
+		expect(firstSave).toBe(getState().editSession);
+		expect(getState().beginSave()).toBeNull();
+
+		getState().commitEdit();
+		getState().init(emptySection, emptySection, false, "first-workspace");
+		expect(getState().saveSession).toBe(firstSave);
+
+		getState().init(emptySection, emptySection, false, "second-workspace");
+		expect(getState().saveSession).toBeNull();
+		getState().beginEdit("personal");
+		const secondSave = getState().beginSave()!;
+		expect(secondSave).toBe(getState().editSession);
+		getState().finishSave(firstSave);
+		expect(getState().saveSession).toBe(secondSave);
+		getState().finishSave(secondSave);
+		expect(getState().saveSession).toBeNull();
+	});
+
 	test("drops the draft when the active workspace changes", () => {
 		useHomepageLayoutStore.getState().init(emptySection, emptySection, false, "first-workspace");
 		useHomepageLayoutStore.getState().beginEdit("global");

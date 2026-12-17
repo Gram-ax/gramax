@@ -1,5 +1,7 @@
-import { SettingsSection } from "@ext/enterprise/components/admin/ui-kit/SettingsSection";
+import type { AdminFieldSettingId } from "@ext/enterprise/components/admin/search/adminSettingsRegistry";
+import { AdminSettingRow } from "@ext/enterprise/components/admin/ui-kit/AdminSettingRow";
 import t from "@ext/localization/locale/translate";
+import { SettingsGroup } from "@ext/settings/components/shared";
 import { FileUploadCompact, type FileValue } from "@ui-kit/FileUpload";
 import { type Dispatch, type SetStateAction, useCallback, useMemo } from "react";
 import type { ExportTemplate, WorkspaceSettings } from "../types/WorkspaceComponent";
@@ -23,8 +25,7 @@ interface WorkspaceTemplateUploadsProps {
 }
 
 interface TemplateUploadProps extends WorkspaceTemplateUploadsProps {
-	title: string;
-	description: string;
+	id: AdminFieldSettingId;
 	accept: string;
 	mimeType: string;
 	getTemplates: (settings: WorkspaceSettings) => ExportTemplate[];
@@ -34,14 +35,13 @@ interface TemplateUploadProps extends WorkspaceTemplateUploadsProps {
 
 export function WorkspaceTemplateUploads(props: WorkspaceTemplateUploadsProps) {
 	return (
-		<SettingsSection
-			contentClassName="grid grid-cols-2 gap-2"
+		<SettingsGroup
 			description={t("enterprise.admin.workspace.templates.description")}
 			title={t("enterprise.admin.workspace.templates.title")}
 		>
 			<WordTemplateUpload {...props} />
 			<PdfTemplateUpload {...props} />
-		</SettingsSection>
+		</SettingsGroup>
 	);
 }
 
@@ -50,12 +50,11 @@ function WordTemplateUpload(props: WorkspaceTemplateUploadsProps) {
 		<TemplateUpload
 			{...props}
 			accept={WORD_ACCEPT}
-			description={t("enterprise.admin.workspace.templates.word.description")}
 			getTemplates={(settings) => settings.wordTemplates ?? []}
+			id="workspace.templates.word"
 			mimeType={WORD_MIME}
 			readFile={readTemplate}
 			setTemplates={(settings, templates) => ({ ...settings, wordTemplates: templates })}
-			title={t("enterprise.admin.workspace.templates.word.title")}
 		/>
 	);
 }
@@ -65,12 +64,11 @@ function PdfTemplateUpload(props: WorkspaceTemplateUploadsProps) {
 		<TemplateUpload
 			{...props}
 			accept={PDF_ACCEPT}
-			description={t("enterprise.admin.workspace.templates.pdf.description")}
 			getTemplates={(settings) => settings.pdfTemplates ?? []}
+			id="workspace.templates.pdf"
 			mimeType={PDF_MIME}
 			readFile={readTemplate}
 			setTemplates={(settings, templates) => ({ ...settings, pdfTemplates: templates })}
-			title={t("enterprise.admin.workspace.templates.pdf.title")}
 		/>
 	);
 }
@@ -78,8 +76,7 @@ function PdfTemplateUpload(props: WorkspaceTemplateUploadsProps) {
 function TemplateUpload({
 	localSettings,
 	setLocalSettings,
-	title,
-	description,
+	id,
 	accept,
 	mimeType,
 	getTemplates,
@@ -127,15 +124,18 @@ function TemplateUpload({
 	);
 
 	return (
-		<FileUploadCompact
-			accept={accept}
-			description={description}
-			files={files}
-			multiple
-			onAdd={handleAdd}
-			onDownload={handleDownload}
-			onRemove={handleRemove}
-			title={title}
+		<AdminSettingRow
+			control={
+				<FileUploadCompact
+					accept={accept}
+					files={files}
+					multiple
+					onAdd={handleAdd}
+					onDownload={handleDownload}
+					onRemove={handleRemove}
+				/>
+			}
+			id={id}
 		/>
 	);
 }

@@ -1,0 +1,23 @@
+{
+	"toc": [
+		{
+			"level": 2,
+			"title": "Included heading",
+			"url": "#included-heading",
+			"items": []
+		}
+	],
+	"questions": {},
+	"links": [],
+	"resources": [],
+	"dependencies": {
+		"list": [
+			{
+				"kind": "prop",
+				"key": "golden-corpus/included/part.md\nvariables",
+				"fingerprint": "cdfb06e760542cca"
+			}
+		],
+		"complete": true
+	}
+}

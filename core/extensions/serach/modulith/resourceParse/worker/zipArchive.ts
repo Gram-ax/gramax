@@ -45,17 +45,26 @@ export function listZipEntries(data: Uint8Array): ZipEntry[] | undefined {
 }
 
 export function readZipEntry(data: Uint8Array, entry: ZipEntry, inflateRaw: InflateRaw): Uint8Array | undefined {
+	const packed = packedZipEntry(data, entry);
+	if (!packed) return undefined;
+	return packed.deflated ? inflateRaw(packed.bytes, entry.size) : packed.bytes;
+}
+
+/** The entry's bytes as stored, and whether they are deflated; `undefined` for an entry that cannot be unpacked. */
+export function packedZipEntry(
+	data: Uint8Array,
+	entry: ZipEntry,
+): { bytes: Uint8Array; deflated: boolean } | undefined {
 	if (!Number.isFinite(entry.size)) return undefined;
 	const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
 	const header = entry.localHeaderOffset;
 	if (header + 30 > view.byteLength || view.getUint32(header, true) !== LOCAL_FILE_HEADER) return undefined;
 
 	const start = header + 30 + view.getUint16(header + 26, true) + view.getUint16(header + 28, true);
-	const compressed = data.subarray(start, start + entry.compressedSize);
-	if (entry.method === STORED) return compressed;
-	if (entry.method === DEFLATED) {
-		return entry.size > entry.compressedSize * MAX_DEFLATE_RATIO ? undefined : inflateRaw(compressed, entry.size);
-	}
+	const bytes = data.subarray(start, start + entry.compressedSize);
+	if (entry.method === STORED) return { bytes, deflated: false };
+	if (entry.method === DEFLATED && entry.size <= entry.compressedSize * MAX_DEFLATE_RATIO)
+		return { bytes, deflated: true };
 	return undefined;
 }
 

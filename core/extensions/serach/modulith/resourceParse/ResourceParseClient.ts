@@ -4,8 +4,11 @@ import type { ArticleId } from "@ics/article-search/article";
 import type { ProgressCallback } from "@ics/article-search-utils";
 import type { Buffer } from "buffer";
 
-/** How many resources a client parses at once. */
-export const RESOURCE_PARSE_PARALLEL_LIMIT = 3;
+/**
+ * How many resources a client parses at once. One: the indexing peak is the sum of the files parsed together, and a
+ * machine with 2 GB of memory has to fit it; indexing runs in the background and may take longer.
+ */
+export const RESOURCE_PARSE_PARALLEL_LIMIT = 1;
 
 export interface ResourceParseClient {
 	parseResource(

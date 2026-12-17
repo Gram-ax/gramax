@@ -1,10 +1,14 @@
 import { expect } from "@playwright/test";
 import { GIT_CALL, GIT_SYNC, GIT_UI } from "@utils/budgets";
+import { navItem } from "@utils/catalogTree";
 import { env } from "@utils/utils";
+import CatalogPage from "@web/pom/catalog.page";
+import { ArticleEditorPom } from "@web/pom/editor.pom";
 import { GitPom } from "@web/pom/git.pom";
 import { readWorkdirFile, waitForIndexed, writeWorkdirFile } from "@web/tests/features/git/stash/stash-helpers";
 import { enterpriseTest as test } from "../../fixtures/enterprise.fixture";
 import {
+	createRemoteBranch,
 	deleteRemoteBranch,
 	reloadGesConfig,
 	snapshotResourceConfig,
@@ -31,13 +35,6 @@ const gitlab = (path: string, init?: RequestInit) =>
 		headers: { "Content-Type": "application/json", "PRIVATE-TOKEN": env("GIT_SERVER_TOKEN") },
 	});
 
-const createRemoteBranch = async (branch: string) => {
-	const res = await gitlab(`/repository/branches?branch=${encodeURIComponent(branch)}&ref=master`, {
-		method: "POST",
-	});
-	if (!res.ok) throw new Error(`GitLab create branch ${branch}: ${res.status} ${await res.text()}`);
-};
-
 const commitArticle = async (branch: string, action: "create" | "update", body: string) => {
 	const res = await gitlab("/repository/commits", {
 		body: JSON.stringify({
@@ -57,14 +54,14 @@ const protect = (mainBranch: string) =>
 	).then(reloadGesConfig);
 
 test.describe("A protected main branch", () => {
-	test("is merged into through a merge request, not instantly", async ({ newSession }, testInfo) => {
+	test("allows a clean instant merge into the protected main branch", async ({ newSession }, testInfo) => {
 		const main = `e2e-main-${testInfo.parallelIndex}-${Date.now()}`;
 		const work = `${main}-work`;
 
 		await withStandConfigLock(async () => {
 			const restoreConfig = await snapshotResourceConfig(RESOURCE_ID);
 			try {
-				await createRemoteBranch(main);
+				await createRemoteBranch(RESOURCE_ID, main);
 				await protect(main);
 
 				const editor = await newSession("editor");
@@ -78,11 +75,54 @@ test.describe("A protected main branch", () => {
 
 				await git.mergeCurrentInto(main);
 
-				await expect(editor.page.getByText(`Merging straight into ${main} is not allowed`)).toBeVisible({
-					timeout: GIT_CALL,
+				await git.assertCurrentBranch(main, GIT_SYNC);
+			} finally {
+				await restoreConfig();
+				await deleteRemoteBranch(RESOURCE_ID, work);
+				await deleteRemoteBranch(RESOURCE_ID, main);
+			}
+		});
+	});
+
+	test("resolves conflicting instant merge in the source branch", async ({ newSession, baseURL }, testInfo) => {
+		const main = `e2e-main-${testInfo.parallelIndex}-${Date.now()}`;
+		const work = `${main}-work`;
+
+		await withStandConfigLock(async () => {
+			const restoreConfig = await snapshotResourceConfig(RESOURCE_ID);
+			try {
+				await createRemoteBranch(RESOURCE_ID, main);
+				await commitArticle(main, "create", "The release ships in autumn.");
+				await protect(main);
+
+				const editor = await newSession("editor");
+				await editor.signIn();
+				const git = new GitPom(editor.page);
+				await openHome(editor.page, CATALOG);
+				await loadedCard(editor.page, CATALOG).click();
+				await git.sync();
+				await git.switchBranch(main);
+				await git.createBranch(work);
+
+				const path = `${CATALOG}/${ARTICLE}`;
+				await expect.poll(() => readWorkdirFile(editor.page, path), { timeout: GIT_SYNC }).toContain("autumn");
+				// Through the editor, not a write behind the app: see ArticleEditorPom.rewrite.
+				await navItem(editor.page, "Protected").click();
+				await new ArticleEditorPom(new CatalogPage(editor.page, baseURL!)).rewrite(
+					"The release ships on Friday.",
+				);
+				await git.publish("e2e: work edit");
+				await commitArticle(main, "update", "The release ships on Monday.");
+
+				await git.mergeCurrentInto(main);
+
+				await expect(editor.page.getByRole("dialog").filter({ hasText: "Merge branches" })).toBeHidden({
+					timeout: GIT_SYNC,
 				});
-				await editor.page.getByRole("button", { name: "Close", exact: true }).click();
 				await git.assertCurrentBranch(work);
+				await git.openPublish();
+				await expect(git.publishTab.getByTestId("catalog-conflicts")).toBeVisible({ timeout: GIT_CALL });
+				await expect(git.publishTab.getByRole("button", { name: "Add new branch" })).toHaveCount(0);
 			} finally {
 				await restoreConfig();
 				await deleteRemoteBranch(RESOURCE_ID, work);
@@ -97,7 +137,7 @@ test.describe("A protected main branch", () => {
 		await withStandConfigLock(async () => {
 			const restoreConfig = await snapshotResourceConfig(RESOURCE_ID);
 			try {
-				await createRemoteBranch(main);
+				await createRemoteBranch(RESOURCE_ID, main);
 				await commitArticle(main, "create", "The release ships in autumn.");
 				await protect(main);
 

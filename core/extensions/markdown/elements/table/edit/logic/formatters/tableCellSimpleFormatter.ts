@@ -3,7 +3,8 @@ import type { Node } from "prosemirror-model";
 
 const width = (node: Node) => {
 	const columns = node.attrs.colwidth as number[] | null;
-	return columns?.[0] ? ` {width=${columns[0]}px}` : "";
+	const px = Math.round(columns?.[0] ?? 0);
+	return Number.isSafeInteger(px) && px > 0 ? ` {width=${px}px}` : "";
 };
 
 const tableCellSimple: NodeSerializerSpec = async (state, node) => {

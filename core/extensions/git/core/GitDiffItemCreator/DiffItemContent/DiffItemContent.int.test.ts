@@ -5,11 +5,14 @@ import { join } from "node:path";
 import { createCommands } from "@app/commands";
 import { getConfig } from "@app/config/AppConfig";
 import getApp from "@app/node/app";
+import * as environment from "@app/resolveModule/env";
 import { PortalContext } from "@app/test/serverAccess";
 import type Application from "@app/types/Application";
 import Path from "@core/FileProvider/Path/Path";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
+import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
+import ScopedCatalogsResolver from "@ext/git/core/ScopedCatalogs/events/ScopedCatalogsResolver";
 
 const AUTHOR = {
 	GIT_AUTHOR_NAME: "test",
@@ -27,18 +30,19 @@ const git = (args: string) => execSync(`git ${args}`, { cwd: docs, stdio: "pipe"
 
 const ctx = new PortalContext();
 let app: Application;
+let executingEnvironment: jest.SpyInstance;
 
 const catalog = async () => (await app.wm.current().getContextlessCatalog("docs")) as Catalog;
 
 const shownInChangesPanel = async () => {
-	const { editTree } = await createCommands(app).versionControl.diff.getDiffItemContent.do({
+	const { tree } = await createCommands(app).versionControl.diff.getDiffItemContent.do({
 		ctx,
 		catalogName: "docs",
 		scope: "workdir",
 		filePath: new Path("a.md"),
 		isResource: false,
 	});
-	return JSON.stringify(editTree);
+	return JSON.stringify(tree);
 };
 
 describe("The changes panel shows an article as it is in the working tree", () => {
@@ -46,9 +50,14 @@ describe("The changes panel shows an article as it is in the working tree", () =
 		mkdirSync(docs, { recursive: true });
 		writeFileSync(join(docs, ".doc-root.yaml"), "title: Docs\n");
 		writeFileSync(join(docs, "a.md"), md("Committed text"));
+		mkdirSync(join(docs, "files"), { recursive: true });
+		writeFileSync(join(docs, "files/scheme.drawio.svg"), "<svg>old-diagram</svg>");
 		for (const path of providerPaths) {
 			mkdirSync(join(docs, path, ".."), { recursive: true });
-			writeFileSync(join(docs, path), md("Published provider text"));
+			writeFileSync(
+				join(docs, path),
+				md('Published provider text\n\n<drawio path="./../../files/scheme.drawio.svg" />'),
+			);
 		}
 		git("init -q -b master");
 		git("add -A");
@@ -59,9 +68,12 @@ describe("The changes panel shows an article as it is in the working tree", () =
 		delete global.config;
 		process.env.ROOT_PATH = root;
 		app = await getApp({ ...getConfig(), isReadOnly: false });
+		executingEnvironment = jest.spyOn(environment, "getExecutingEnvironment").mockReturnValue("tauri");
+		new ScopedCatalogsResolver(app.wm.current(), app.rp).mount();
 	});
 
 	afterAll(async () => {
+		executingEnvironment?.mockRestore();
 		await RepositoryProvider.resetRepo();
 		delete global.app;
 		delete global.commands;
@@ -98,8 +110,8 @@ describe("The changes panel shows an article as it is in the working tree", () =
 			scope,
 		});
 		expect(diff.content).toContain("Published provider text");
-		expect(JSON.stringify(diff.editTree)).toContain("Published provider text");
-		expect(JSON.stringify(diff.editTree)).not.toContain("Unpublished provider text");
+		expect(JSON.stringify(diff.tree)).toContain("Published provider text");
+		expect(JSON.stringify(diff.tree)).not.toContain("Unpublished provider text");
 
 		const page = await commands.page.getScopedPageDataByArticleData.do({
 			articlePath: `docs/${filePath}`,
@@ -108,5 +120,12 @@ describe("The changes panel shows an article as it is in the working tree", () =
 			scope,
 		});
 		expect(page.articleProps.title).toBe("A");
+
+		rmSync(join(docs, "files/scheme.drawio.svg"), { force: true });
+		const scopedCreator = new ApiUrlCreator("", page.catalogProps.name, page.articleProps.ref.path);
+		const query = scopedCreator.getArticleResource("./../../files/scheme.drawio.svg").query;
+		const resource = await commands.article.resource.get.do(commands.article.resource.get.params(ctx, query, null));
+		expect(resource).toBeDefined();
+		expect((await resource.hashItem.getContent()).toString()).toBe("<svg>old-diagram</svg>");
 	});
 });

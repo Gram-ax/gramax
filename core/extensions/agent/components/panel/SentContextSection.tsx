@@ -12,7 +12,7 @@ import { AgentContextViewer } from "./AgentContextViewer";
 const CONTEXT_OPTS = { consumeError: true } as const;
 
 const SECTION_BOX_CLASSES =
-	"w-full rounded-lg border border-secondary-border bg-secondary-bg px-3 py-2.5 shadow-soft-sm outline-none transition-colors lg:py-2 font-sans text-sm text-primary-fg min-h-14";
+	"w-full rounded-lg border border-secondary-border bg-secondary-bg px-3 py-2.5 shadow-soft-sm outline-hidden transition-colors lg:py-2 font-sans text-sm text-primary-fg min-h-14";
 
 type State = { kind: "loading" } | { kind: "error" } | { kind: "ready"; json: string };
 

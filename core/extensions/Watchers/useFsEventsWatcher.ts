@@ -11,6 +11,8 @@ import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreat
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useItemLinksStore } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
+import isSameItemRef from "@core-ui/utils/isSameItemRef";
+import { getRenameInFlight } from "@core-ui/utils/renameInFlight";
 import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import type { FsEventDto, FsEventPayload } from "@ext/Watchers/FsEvent";
@@ -51,19 +53,19 @@ const useFsEventsWatcher = (): void => {
 	const apiUrlCreator = useApiUrlCreator();
 
 	const router = useRouter();
-	const currentArticlePath = useArticlePropsStore((state) => state?.data?.ref?.path);
+	const currentArticle = useArticlePropsStore((state) => state?.data?.ref);
 	const catalogName = useCatalogPropsStore((state) => state?.data?.name);
 	const setItemLinks = useItemLinksStore((state) => state?.setItemLinks);
 	const patchItemProps = useItemLinksStore((state) => state?.patchItemProps);
 
-	const articleRef = useRef(currentArticlePath);
-	articleRef.current = currentArticlePath;
+	const articleRef = useRef(currentArticle);
+	articleRef.current = currentArticle;
 	// Where the open article was shown. The app may already be on another address while that article still loads.
 	const shownArticleAddressRef = useRef<string>();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: re-read for every newly opened article
 	useEffect(() => {
 		shownArticleAddressRef.current = currentAddress();
-	}, [currentArticlePath]);
+	}, [currentArticle?.path, currentArticle?.storageId]);
 	const apiUrlCreatorRef = useRef(apiUrlCreator);
 	apiUrlCreatorRef.current = apiUrlCreator;
 	const catalogNameRef = useRef(catalogName);
@@ -98,7 +100,11 @@ const useFsEventsWatcher = (): void => {
 		let unlisten: (() => void) | undefined;
 		let stopped = false;
 
-		const fetchResult = async (events: FsEventDto[]): Promise<FsHandleResult | null> => {
+		const fetchResult = async (
+			events: FsEventDto[],
+			currentPath: string | undefined,
+			redirectOnly?: true,
+		): Promise<FsHandleResult | null> => {
 			const creator = apiUrlCreatorRef.current;
 			if (!creator) {
 				logDropped("no-api-url-creator", events.length);
@@ -110,8 +116,9 @@ const useFsEventsWatcher = (): void => {
 					creator.handleFsEvents(),
 					JSON.stringify({
 						events,
-						currentPath: articleRef.current,
+						currentPath,
 						catalogName: catalogNameRef.current,
+						redirectOnly,
 					}),
 					MimeTypes.json,
 				);
@@ -129,7 +136,7 @@ const useFsEventsWatcher = (): void => {
 			}
 		};
 
-		const applyResult = (result: FsHandleResult, readerStillOnArticle: () => boolean) => {
+		const applyResult = (result: FsHandleResult) => {
 			const ui = {
 				cacheCleared: false,
 				itemLinksReplaced: false,
@@ -153,39 +160,51 @@ const useFsEventsWatcher = (): void => {
 				patchProps(result.modifiedArticleProps);
 				ui.propsPatched = true;
 			}
-			const cur = articleRef.current;
+			const cur = articleRef.current?.path;
 			const creator = apiUrlCreatorRef.current;
 			const articleStillExists = !result.currentArticleRedirectTo;
 			if (cur && creator && articleStillExists && result.changedArticles.includes(cur)) {
 				void ArticleUpdaterService.update(creator, { keepLocalEdits: true });
 				ui.articleReloaded = true;
 			}
-			// The app moves the reader itself on a delete, a discard or a rename, before or while this request is in flight.
-			if (result.currentArticleRedirectTo && readerStillOnArticle()) {
-				void routerRef.current.pushPath(result.currentArticleRedirectTo, undefined, { keepSticky: true });
-				ui.redirected = true;
-			}
-
 			return ui;
 		};
 
 		const flushBatch = async (events: FsEventDto[]) => {
 			const ownWatcherId = getCurrentWatcherId();
+			const article = articleRef.current;
 			addEvent("batch", Level.Important, {
 				...batchLog.takeBatch(),
 				"fs.events": events.length,
 				"fs.catalogName": catalogNameRef.current ?? "",
-				"fs.currentPath": articleRef.current ?? "",
+				"fs.currentPath": article?.path ?? "",
 				...(ownWatcherId !== undefined && { "fs.ownWatcherId": ownWatcherId }),
 			});
 
 			// The article the app opens instead may finish loading before the answer and take over the ref.
 			const shownAtFlush = shownArticleAddressRef.current;
-			const readerOnArticle = () => currentAddress() === shownAtFlush;
+			const readerOnArticle = () =>
+				!stopped && currentAddress() === shownAtFlush && isSameItemRef(article, articleRef.current);
 			const wasOnArticle = readerOnArticle();
-			const result = await fetchResult(events);
-			if (!result) return;
-			const ui = applyResult(result, () => wasOnArticle && readerOnArticle());
+			const renameAtFlush = article && getRenameInFlight(article);
+			const result = await fetchResult(events, article?.path);
+			if (!result || stopped) return;
+			const ui = applyResult(result);
+
+			let redirect = result.currentArticleRedirectTo;
+			const rename = (article && getRenameInFlight(article)) ?? renameAtFlush;
+			if (redirect && rename && wasOnArticle && readerOnArticle()) {
+				// A move on disk can reach the watcher before the editor applies the rename response.
+				const move = await rename;
+				redirect =
+					move || !readerOnArticle()
+						? null
+						: ((await fetchResult(events, article?.path, true))?.currentArticleRedirectTo ?? null);
+			}
+			if (redirect && wasOnArticle && readerOnArticle()) {
+				void routerRef.current.pushPath(redirect, undefined, { keepSticky: true });
+				ui.redirected = true;
+			}
 
 			addEvent("result", Level.Important, {
 				"fs.result.navChanged": result.navChanged,
@@ -206,8 +225,7 @@ const useFsEventsWatcher = (): void => {
 		);
 		batcherRef.current = batcher;
 
-		// biome-ignore lint/nursery/noFloatingPromises: idc
-		(async () => {
+		void (async () => {
 			unlisten = await getCurrentWebviewWindow().listen<FsEventPayload>("fs-event", (ev) => {
 				// A batch still in flight from the watcher of the previous workspace holds paths of another root.
 				if (ev.payload.id !== getCurrentWatcherId()) return;

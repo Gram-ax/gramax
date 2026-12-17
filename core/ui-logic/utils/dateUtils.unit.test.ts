@@ -2,7 +2,7 @@ import dateUtils, { DatePreset, shortDateOptions } from "@core-ui/utils/dateUtil
 import UiLanguage from "@ext/localization/core/model/Language";
 import { cachedSettingsStore, getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
 
-describe("system dates and UI-language relative labels", () => {
+describe("system short dates and UI-language full dates and relative labels", () => {
 	const DateTimeFormat = Intl.DateTimeFormat;
 	const originalLanguage = getCachedSetting("general.language");
 
@@ -21,8 +21,24 @@ describe("system dates and UI-language relative labels", () => {
 		jest.useRealTimers();
 	});
 
-	test("full dates use the system locale even with an English UI", () => {
-		expect(dateUtils.getDateViewModel(new Date("2026-09-08T15:05:00"))).toBe("8 сентября 2026 г. в 15:05");
+	test("full dates follow the UI language, independently of the system locale", () => {
+		const date = new Date("2026-09-08T15:05:00");
+		expect(dateUtils.getDateViewModel(date)).toBe("September 8, 2026, 15:05");
+		cachedSettingsStore.getState().set("general.language", UiLanguage.ru);
+		expect(dateUtils.getDateViewModel(date)).toBe("8 сентября 2026, 15:05");
+	});
+
+	test.each([
+		["2026-11-14T00:01:00", "November 14, 2026, 00:01", "14 ноября 2026, 00:01"],
+		["2026-11-14T10:01:00", "November 14, 2026, 10:01", "14 ноября 2026, 10:01"],
+		["2026-11-14T23:09:00", "November 14, 2026, 23:09", "14 ноября 2026, 23:09"],
+	])("full date %s uses 24-hour time without changing the instant", (input, en, ru) => {
+		const date = new Date(input);
+		const before = date.getTime();
+		expect(dateUtils.getDateViewModel(date)).toBe(en);
+		cachedSettingsStore.getState().set("general.language", UiLanguage.ru);
+		expect(dateUtils.getDateViewModel(date)).toBe(ru);
+		expect(date.getTime()).toBe(before);
 	});
 
 	test("relative labels keep the UI language", () => {

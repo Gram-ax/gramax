@@ -91,7 +91,7 @@ export const ArticlePropertyRow = ({
 							<TooltipIconButton
 								aria-label={t("properties.edit")}
 								className="size-5 shrink-0"
-								icon="pen"
+								icon="settings"
 								iconClassName="shrink-0"
 								onClick={() => onEdit(property.id)}
 								size="sm"

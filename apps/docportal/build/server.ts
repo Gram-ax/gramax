@@ -12,16 +12,22 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 compileTimeEnv.setVersion("docportal");
 compileTimeEnv.setBuildVersion("docportal");
 
+// Bun.build sets NODE_ENV to "development" unless told otherwise, and bakes the branch it picks into the bundle: an
+// environment variable of the running server changes nothing.
+const productionDefine = isProduction() ? { "process.env.NODE_ENV": JSON.stringify("production") } : {};
+
 const options = {
 	outdir: "dist",
 	target: "node",
 	sourcemap: isProduction() ? "none" : "inline",
 	define: {
+		...productionDefine,
 		"process.env.VITE_ENVIRONMENT": JSON.stringify("docportal"),
 		// Read by env() ahead of the runtime environment, the way the vite builds bake them in.
 		"process.builtIn": JSON.stringify({
 			GRAMAX_VERSION: process.env.GRAMAX_VERSION,
 			BUILD_VERSION: process.env.BUILD_VERSION,
+			...(process.env.ISSUE_TRACKER_URL ? { ISSUE_TRACKER_URL: process.env.ISSUE_TRACKER_URL } : {}),
 		}),
 	},
 	plugins: [replaceImportPlugin(dirname), reactSSRLayoutEffectPlugin(), msgpackrExtractPlugin()],

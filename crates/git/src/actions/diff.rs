@@ -253,7 +253,10 @@ impl<C: Creds> Repo<'_, C> {
 
 				info!(target: TAG, "tree2workdir diff: {tree_commit_id} -> workdir");
 				let base_commit = self.0.find_object(tree_commit_id, None).and_then(|o| o.peel_to_tree()).ok();
-				self.0.diff_tree_to_workdir_with_index(base_commit.as_ref(), Some(&mut diff_opts))?
+				match tree_id {
+					Some(_) => self.diff_older_tree_to_workdir(base_commit.as_ref(), &mut diff_opts)?,
+					None => self.0.diff_tree_to_workdir_with_index(base_commit.as_ref(), Some(&mut diff_opts))?,
+				}
 			}
 			DiffCompareOptions::Tree2Index { tree: tree_id } => {
 				let head_commit = self.0.head()?.peel_to_commit()?;
@@ -265,9 +268,10 @@ impl<C: Creds> Repo<'_, C> {
 
 				info!(target: TAG, "tree2index diff: {tree_commit_id} -> index");
 				let base_commit = self.0.find_object(tree_commit_id, None).and_then(|o| o.peel_to_tree()).ok();
-				self
-					.0
-					.diff_tree_to_index(base_commit.as_ref(), Some(&self.0.index()?), Some(&mut diff_opts))?
+				match tree_id {
+					Some(_) => self.diff_older_tree_to_index(base_commit.as_ref(), &mut diff_opts)?,
+					None => self.0.diff_tree_to_index(base_commit.as_ref(), Some(&self.0.index()?), Some(&mut diff_opts))?,
+				}
 			}
 		};
 
@@ -303,17 +307,36 @@ impl<C: Creds> Repo<'_, C> {
 			DiffCompareOptions::Tree2Workdir { tree: _ } => {
 				info!(target: TAG, "tree2workdir diff: {merge_base} -> workdir (using merge base)");
 				let base_commit = self.0.find_object(merge_base, None).and_then(|o| o.peel_to_tree()).ok();
-				self.0.diff_tree_to_workdir_with_index(base_commit.as_ref(), Some(&mut diff_opts))?
+				self.diff_older_tree_to_workdir(base_commit.as_ref(), &mut diff_opts)?
 			}
 			DiffCompareOptions::Tree2Index { tree: _ } => {
 				let base_commit = self.0.find_object(merge_base, None).and_then(|o| o.peel_to_tree()).ok();
 				info!(target: TAG, "tree2index diff: {merge_base} -> index (using merge base)");
-				self
-					.0
-					.diff_tree_to_index(base_commit.as_ref(), Some(&self.0.index()?), Some(&mut diff_opts))?
+				self.diff_older_tree_to_index(base_commit.as_ref(), &mut diff_opts)?
 			}
 		};
 
+		Ok(diff)
+	}
+
+	/// A tree other than `HEAD` against the index. In the browser every entry `HEAD` agrees with carries the
+	/// assume-unchanged bit (`AssumeUnchanged`), and libgit2 drops a one-sided delta of a marked entry
+	/// (`diff_delta__from_one`): every file added since that tree would vanish. Its side reads the index unmarked.
+	fn diff_older_tree_to_index(&self, tree: Option<&Tree<'_>>, opts: &mut DiffOptions) -> Result<git2::Diff<'_>> {
+		let mut index = self.0.index()?;
+		index.read(false)?;
+		let copy = unmarked(&index)?;
+		Ok(self.0.diff_tree_to_index(tree, Some(copy.as_ref().unwrap_or(&index)), Some(opts))?)
+	}
+
+	/// What `diff_tree_to_workdir_with_index` does, with the tree side unmarked: the index side keeps the marks
+	/// that spare it reading every file of the working copy.
+	fn diff_older_tree_to_workdir(&self, tree: Option<&Tree<'_>>, opts: &mut DiffOptions) -> Result<git2::Diff<'_>> {
+		let mut index = self.0.index()?;
+		index.read(false)?;
+		let copy = unmarked(&index)?;
+		let mut diff = self.0.diff_tree_to_index(tree, Some(copy.as_ref().unwrap_or(&index)), Some(opts))?;
+		diff.merge(&self.0.diff_index_to_workdir(Some(&index), Some(opts))?)?;
 		Ok(diff)
 	}
 
@@ -384,6 +407,21 @@ impl<C: Creds> Repo<'_, C> {
 			merge_base: used_merge_base.as_ref().map(OidInfo::from),
 		})
 	}
+}
+
+/// An in-memory copy of the index without the assume-unchanged bit, or nothing where no entry carries it.
+fn unmarked(index: &Index) -> Result<Option<Index>> {
+	let valid = IndexEntryFlag::VALID.bits();
+	if index.iter().all(|entry| entry.flags & valid == 0) {
+		return Ok(None);
+	}
+
+	let mut copy = Index::new()?;
+	for mut entry in index.iter() {
+		entry.flags &= !valid;
+		copy.add(&entry)?;
+	}
+	Ok(Some(copy))
 }
 
 #[derive(Serialize, Debug)]

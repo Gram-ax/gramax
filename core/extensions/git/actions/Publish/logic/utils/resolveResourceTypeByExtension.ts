@@ -7,15 +7,17 @@ const resolveResourceTypeByExtension = (extension: string): ResourceType => {
 		return "text";
 	}
 
-	if (IMG_FILE_TYPES.includes(extension)) {
+	const lowerCase = extension.toLowerCase();
+
+	if (IMG_FILE_TYPES.includes(lowerCase)) {
 		return "image";
 	}
 
-	if (getDiagramTypeByExtension(extension)) {
+	if (getDiagramTypeByExtension(lowerCase)) {
 		return "diagram";
 	}
 
-	if (KNOWN_TEXT_EXTENSIONS.includes(extension)) {
+	if (KNOWN_TEXT_EXTENSIONS.includes(lowerCase)) {
 		return "text";
 	}
 

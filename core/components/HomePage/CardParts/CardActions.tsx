@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import Workspace from "@core-ui/ContextServices/Workspace";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import FavoriteService from "@ext/article/Favorite/components/FavoriteService";
@@ -9,6 +8,7 @@ import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { CardMenuTrigger } from "@ui-kit/Card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { useCallback } from "react";
 import CardDeleteActions from "./CardDeleteActions";
 
@@ -46,7 +46,7 @@ const CardActionsComponent = ({ catalogLink }: CardActionsProps) => {
 						toggleFavorite();
 					}}
 				>
-					<Icon code={isFavorite ? "star-off" : "star"} />
+					<Icon icon={isFavorite ? "star-off" : "star"} />
 					{isFavorite ? t("remove-favorite") : t("add-favorite")}
 				</DropdownMenuItem>
 				<CatalogMoveAction catalogName={catalogLink.name}>

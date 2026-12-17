@@ -22,6 +22,15 @@ describe("issueUrl", () => {
 		mockIsLogged = false;
 	});
 
+	it("keeps personal data out of the public form", () => {
+		const logs = params(issueUrl({ details: "Failed for reader@example.com at /Users/reader/catalog" })).get(
+			"logs",
+		);
+
+		expect(logs).not.toContain("reader@example.com");
+		expect(logs).not.toContain("/Users/reader");
+	});
+
 	it("opens the bug form with the stack fenced in the logs field", () => {
 		const query = params(issueUrl({ details: "Error: boom\n    at f (a.ts:1:1)" }));
 

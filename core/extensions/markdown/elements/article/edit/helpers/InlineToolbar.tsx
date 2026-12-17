@@ -184,7 +184,7 @@ export const InlineToolbar = memo((props: InlineToolbarProps) => {
 				{options && (
 					<InlineEditPanel
 						buttons={buttons}
-						className="shadow-glass-xl bg-alpha-20"
+						className="shadow-glass-xl"
 						closeHandler={closeHandler}
 						editor={editor}
 						{...options}

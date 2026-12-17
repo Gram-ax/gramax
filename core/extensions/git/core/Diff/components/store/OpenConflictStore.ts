@@ -8,7 +8,7 @@ interface OpenConflictState {
 const useOpenConflictStore = create<OpenConflictState>(() => ({ openAt: null }));
 
 /** Panels of the article as a whole, opened by these keys: no position in the document is theirs. */
-export const ARTICLE_PANELS = { placement: -1, settings: -2 } as const;
+export const ARTICLE_PANELS = { placement: -1, settings: -2, properties: -3 } as const;
 
 const mounted = new Map<number, number>();
 

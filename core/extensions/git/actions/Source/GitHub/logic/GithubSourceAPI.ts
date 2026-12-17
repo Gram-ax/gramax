@@ -23,11 +23,6 @@ export default class GithubSourceAPI extends GitSourceApi {
 		super(data, _onError);
 	}
 
-	async healthcheck(): Promise<boolean> {
-		const res = await this.getUser();
-		return !!res;
-	}
-
 	async isRepositoryExists(data: GitStorageData): Promise<boolean> {
 		try {
 			const res = await this._api(`repos/${data.group}/${data.name}`, { method: "GET" });

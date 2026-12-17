@@ -21,6 +21,7 @@ import FragmentUsages from "@ext/markdown/elements/fragment/edit/components/Tab/
 import type { FragmentReference, FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
 import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
 import { getEditorContext } from "@ext/markdown/elementsUtils/editorContext/EditorContext";
+import { useCloseCustomArticleView } from "@ext/materialUsages/logic/useCloseCustomArticleView";
 import { WorkspaceToolsManage, WorkspaceToolsPicker } from "@ext/workspaceTools/components"; // workspace-tools seam
 import type { Editor } from "@tiptap/core";
 import {
@@ -39,14 +40,16 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 interface FragmentsButtonProps {
 	editor: Editor;
+	onUsageSelect?: () => void;
 }
 
-const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
+const FragmentsButton = ({ editor, onUsageSelect }: FragmentsButtonProps) => {
 	const apiUrlCreator = useApiUrlCreator();
 	const getApiUrlCreator = useGetApiUrlCreator();
 	const [fragmentsList, setFragmentsList] = useState<ProviderItemProps[]>([]);
 	const reopenFragmentIdRef = useRef<string>(null);
 	const { selectedID } = FragmentService.value;
+	const closeCustomArticleView = useCloseCustomArticleView();
 	const panelTriggerRef = useRef<HTMLDivElement>(null);
 	const { toggle: toggleFragmentsPanel } = usePanelToggle(FRAGMENTS_PANEL_ID, panelTriggerRef);
 	const isMobile = useMediaQuery(cssMedia.JSnarrow);
@@ -211,6 +214,10 @@ const FragmentsButton = ({ editor }: FragmentsButtonProps) => {
 												<FragmentUsages
 													fragmentId={id}
 													isSubmenu
+													onSelect={() => {
+														closeCustomArticleView();
+														onUsageSelect?.();
+													}}
 													trigger={
 														<>
 															<Icon icon="file-symlink" />

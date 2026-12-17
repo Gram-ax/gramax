@@ -96,8 +96,9 @@ export const useRepoFormState = (args: UseRepoFormStateArgs) => {
 		[userRoleRules],
 	);
 
+	const getRepoId = useCallback(() => repoId, [repoId]);
 	const userAccess = useAccessDraft({
-		repoId,
+		getRepoId,
 		rowsMap: userRowsMap,
 		setRowsMap: setUserRowsMap,
 		roleRules: userRoleRules,
@@ -111,6 +112,7 @@ export const useRepoFormState = (args: UseRepoFormStateArgs) => {
 		() => [
 			userColumn({
 				getName: (row) => row.user.value,
+				getFullName: (row) => row.user.name ?? "",
 			}),
 			...userAccess.columns,
 		],

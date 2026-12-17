@@ -70,4 +70,17 @@ describe("parseGitConflict", () => {
 	test("rejects incomplete markers", () => {
 		expect(parseGitConflict("<<<<<<< HEAD\nmine")).toBeNull();
 	});
+
+	test("maps path-suffixed stash replay labels back to mine and incoming", () => {
+		const raw =
+			"<<<<<<< Updated upstream:nested/dir/article.md\nincoming\n=======\nmine\n>>>>>>> Stashed changes:dir/article.md";
+
+		expect(parseGitConflict(raw)).toEqual({
+			incoming: "incoming",
+			incomingLabel: "Updated upstream:nested/dir/article.md",
+			mine: "mine",
+			mineLabel: "Stashed changes:dir/article.md",
+			raw,
+		});
+	});
 });

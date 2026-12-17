@@ -61,7 +61,6 @@ const brokenLinkItem = {
 					}),
 					icons: [],
 				},
-				renderTree: null,
 			}),
 	},
 } as unknown as Article;

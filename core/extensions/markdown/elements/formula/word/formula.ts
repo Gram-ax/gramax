@@ -7,7 +7,7 @@ import { normalizeLatex } from "./logic/normalizeLatex";
 
 export const formulaWordBlockLayout: WordBlockChild = async ({ tag }) => {
 	const { Paragraph, TextRun } = await docx();
-	const latexRaw = tag?.attributes?.latex ?? tag?.attributes?.content;
+	const latexRaw = tag?.attrs?.latex ?? tag?.attrs?.content;
 	const { latex, display } = normalizeLatex(latexRaw);
 
 	try {
@@ -22,7 +22,7 @@ export const formulaWordBlockLayout: WordBlockChild = async ({ tag }) => {
 
 export const formulaWordInlineLayout: WordInlineChild = async ({ tag }) => {
 	const { TextRun, ImportedXmlComponent } = await docx();
-	const latexRaw = tag?.attributes?.latex ?? tag?.attributes?.content;
+	const latexRaw = tag?.attrs?.latex ?? tag?.attrs?.content;
 	const { latex } = normalizeLatex(latexRaw);
 
 	try {

@@ -21,29 +21,15 @@ class StaticRenderer {
 		this._articleDataService = new ArticleDataService(_app, options);
 	}
 
-	async render(catalog: Catalog, site: StaticSite): Promise<HtmlData[]> {
-		const languageGroupedArticles = await this._getData(catalog);
-		const htmlData = this._getArticlesHtmlData(languageGroupedArticles, site);
-		return htmlData;
-	}
+	async *render(catalog: Catalog, site: StaticSite): AsyncGenerator<HtmlData> {
+		for (const { articlePageDataContext, catalogProps, articlesPageData } of await this._getData(catalog)) {
+			const context = this._getStaticGenerationContext(articlePageDataContext);
 
-	private _getArticlesHtmlData(languageGroupedArticles: InitialArticleData[], site: StaticSite) {
-		const htmlData: HtmlData[] = [];
-
-		for (const group of languageGroupedArticles) {
-			const { articlePageDataContext } = group;
-			const { catalogProps, articlesPageData } = group;
-
-			const renderedHtmls = articlesPageData.map((articlePageData) => {
-				const articleData = {
-					...articlePageData,
-					catalogProps,
-					openGraphData: null,
-				};
+			for await (const articlePageData of articlesPageData) {
+				const articleData = { ...articlePageData, catalogProps, openGraphData: null };
+				const logicPath = articlePageData.articleProps.logicPath;
 
 				let htmlContent: ReturnType<typeof renderAppContent>;
-				const logicPath = articleData.articleProps.logicPath;
-
 				try {
 					htmlContent = renderAppContent(articleData, articlePageDataContext, site.prefix);
 				} catch (e) {
@@ -51,34 +37,26 @@ class StaticRenderer {
 					throw e;
 				}
 
-				return {
+				yield {
 					htmlContent,
-					articlePageData,
+					initialData: { data: { articlePageData, catalogProps }, context },
+					logicPath,
 				};
-			});
-
-			const context = this._modifyContextForStaticGeneration(articlePageDataContext);
-
-			renderedHtmls.map(({ htmlContent, articlePageData }) =>
-				htmlData.push({
-					htmlContent,
-					initialData: {
-						data: { articlePageData, catalogProps },
-						context,
-					},
-					logicPath: articlePageData.articleProps.logicPath,
-				}),
-			);
+			}
 		}
-		return htmlData;
 	}
 
-	private _modifyContextForStaticGeneration(pageDataContext: PageDataContext) {
+	// The page renders with the original context and hydrates with this one.
+	private _getStaticGenerationContext(pageDataContext: PageDataContext): PageDataContext {
 		const { workspace } = pageDataContext;
-		workspace.current = STATIC_WORKSPACE_PATH;
-		workspace.workspaces = [workspace.workspaces[0]];
-		workspace.workspaces[0].path = STATIC_WORKSPACE_PATH;
-		return pageDataContext;
+		return {
+			...pageDataContext,
+			workspace: {
+				...workspace,
+				current: STATIC_WORKSPACE_PATH,
+				workspaces: [{ ...workspace.workspaces[0], path: STATIC_WORKSPACE_PATH }],
+			},
+		};
 	}
 
 	private async _getData(catalog: Catalog): Promise<InitialArticleData[]> {

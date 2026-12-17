@@ -22,6 +22,10 @@ const mockApiUrlCreator = {
 	createCustomIcon: () => "create-icon-url",
 	getAttachmentsMigrationStats: () => "stats-url",
 	enableAutoLfsAttachments: () => "enable-url",
+	fromNewArticlePath: (_articlePath: string, catalogName: string) => ({
+		catalogName,
+		getCatalogSettingsChanges: () => `settings-url:${catalogName}`,
+	}),
 };
 jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
 	const getCreator = () => {
@@ -63,12 +67,14 @@ jest.mock("@core/RouterPath/RouterPathProvider", () => ({
 
 const mockAddModal = jest.fn((..._args: unknown[]) => "modal-id");
 const mockRemoveModal = jest.fn((..._args: unknown[]) => undefined);
+const mockSetModal = jest.fn((..._args: unknown[]) => undefined);
 jest.mock("@core-ui/ContextServices/ModalToOpenService/ModalToOpenService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
 	default: {
 		addModal: (...args: unknown[]) => mockAddModal(...args),
 		removeModal: (...args: unknown[]) => mockRemoveModal(...args),
+		setValue: (...args: unknown[]) => mockSetModal(...args),
 	},
 }));
 
@@ -97,6 +103,13 @@ jest.mock("@core/GitLfs/hooks/useEditLfsOptions", () => ({
 	}),
 }));
 
+let mockCanPublish = true;
+jest.mock("@ext/git/core/GitPublish/usePublishBlockedReason", () => ({
+	usePublishBlockedReason: () => (mockCanPublish ? undefined : "main-branch"),
+}));
+jest.mock("@ext/storage/logic/utils/useStorage", () => ({ useIsRepoOk: () => true }));
+
+import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import { useCatalogPropsEditorActions } from "./useCatalogPropsEditorActions";
 
 const clientProps = (lfs?: unknown, extra?: Record<string, unknown>): ClientCatalogProps =>
@@ -117,8 +130,8 @@ const formStub = (values: { exclude?: string[]; patterns?: string[] } = {}) =>
 
 // The form resolves its `defaultValues` through `getOriginalProps` before it renders anything,
 // so every state the hook derives from that read is already settled by the time a switch is clickable.
-const render = async () => {
-	const hook = renderHook(() => useCatalogPropsEditorActions(jest.fn()));
+const render = async (onClose: () => void = jest.fn()) => {
+	const hook = renderHook(() => useCatalogPropsEditorActions(onClose));
 	await waitFor(() => expect(mockFetch).toHaveBeenCalled());
 	await act(async () => {
 		await hook.result.current.getOriginalProps();
@@ -144,6 +157,7 @@ const fetchedUrls = () => mockFetch.mock.calls.map((call) => call[0] as string);
 beforeEach(() => {
 	jest.clearAllMocks();
 	mockLfsAllowed = true;
+	mockCanPublish = true;
 	mockCatalogData = clientProps();
 	mockGetLfsOptions.mockResolvedValue({ patterns: ["*.pdf"], lazy: true });
 	mockFetch.mockImplementation(async (url: string) => {
@@ -152,7 +166,7 @@ beforeEach(() => {
 		if (url === "stats-url") return { ok: true, json: async () => STATS };
 		if (url === "enable-url")
 			return { ok: true, json: async () => ({ migrated: true, mergeData: { ok: true }, patterns: [] }) };
-		return { ok: true, json: async () => ({ link: { pathname: "/catalog" } }) };
+		return { ok: true, json: async () => ({ name: "catalog", link: { pathname: "/catalog" } }) };
 	});
 });
 
@@ -444,5 +458,97 @@ describe("useCatalogPropsEditorActions: partial original props", () => {
 
 		expect(mockUpdateLfsOptions).toHaveBeenCalledWith({ patterns: [], lazy: false });
 		expect(sentProps().lfs).toEqual({ auto: false, exclude: [] });
+	});
+});
+
+describe("useCatalogPropsEditorActions: portal switches", () => {
+	const sentProps = () => JSON.parse(mockFetch.mock.calls.find((call) => call[0] === "props-url")[1] as string);
+
+	const submit = async (
+		result: { current: ReturnType<typeof useCatalogPropsEditorActions> },
+		portal?: { rating: boolean; comments: boolean; download: boolean },
+	) => {
+		const newProps = {
+			title: "Catalog",
+			icons: [],
+			lfs: { patterns: [], lazy: false, auto: false, exclude: [] },
+			...(portal && { portal }),
+		} as any;
+		await act(async () => {
+			await result.current.onSubmit(newProps, { ...newProps });
+		});
+	};
+
+	it("seeds the form from the stored group and stores only the switches that are off", async () => {
+		mockCatalogData = clientProps(undefined, { portal: { comments: false } });
+		const { result } = await render();
+
+		expect((await result.current.getOriginalProps()).portal).toEqual({
+			rating: true,
+			comments: false,
+			download: true,
+		});
+
+		await submit(result, { rating: false, comments: true, download: true });
+
+		expect(sentProps().portal).toEqual({ rating: false });
+	});
+});
+
+describe("useCatalogPropsEditorActions: publish reminder", () => {
+	const SETTINGS_FILES = ["docs/.doc-root.yaml"];
+	const respond = (props: object, settingsFiles: string[]) => {
+		const fetchDefault = mockFetch.getMockImplementation();
+		mockFetch.mockImplementation(async (url: string, ...rest: unknown[]) => {
+			if (url === "props-url") return { ok: true, json: async () => props };
+			if (url.startsWith("settings-url:")) return { ok: true, json: async () => settingsFiles };
+			return fetchDefault(url, ...rest);
+		});
+	};
+	const save = async () => {
+		const onClose = jest.fn();
+		const { result } = await render(onClose);
+		const props = { title: "Catalog", icons: [], portal: { rating: false, comments: true, download: true } } as any;
+		await act(async () => {
+			await result.current.onSubmit(props, { ...props });
+		});
+		return onClose;
+	};
+	const shownDialog = () =>
+		mockSetModal.mock.calls[0]?.[1] as { apiUrlCreator: { catalogName: string }; files: string[] };
+
+	it("puts the publish reminder in the settings window's place when the save left settings files to publish", async () => {
+		respond({ name: "catalog", link: { pathname: "/catalog" } }, SETTINGS_FILES);
+		const onClose = await save();
+
+		expect(mockSetModal.mock.calls[0][0]).toBe(ModalToOpen.PublishCatalogSettings);
+		expect(shownDialog().files).toEqual(SETTINGS_FILES);
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it("publishes under the name the save gave the catalog, not the one the window opened with", async () => {
+		respond({ name: "renamed", link: { pathname: "/renamed" } }, SETTINGS_FILES);
+		await save();
+
+		expect(fetchedUrls()).toContain("settings-url:renamed");
+		expect(shownDialog().apiUrlCreator.catalogName).toBe("renamed");
+	});
+
+	it("just closes when no settings file waits for a publish, whatever the form's dirty flag said", async () => {
+		respond({ name: "catalog", link: { pathname: "/catalog" } }, []);
+		const onClose = await save();
+
+		expect(mockSetModal).not.toHaveBeenCalled();
+		expect(onClose).toHaveBeenCalled();
+	});
+
+	it("just closes where the catalog cannot be published, without asking for the files", async () => {
+		mockCanPublish = false;
+		respond({ name: "catalog", link: { pathname: "/catalog" } }, SETTINGS_FILES);
+		const onClose = await save();
+
+		expect(fetchedUrls().some((url) => url.startsWith("settings-url:"))).toBe(false);
+		expect(mockSetModal).not.toHaveBeenCalled();
+		expect(onClose).toHaveBeenCalled();
 	});
 });

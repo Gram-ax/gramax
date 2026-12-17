@@ -11,10 +11,15 @@ export const isVideoSizeLimited = (): boolean => getExecutingEnvironment() === "
 function assertMaxFileSize(fileSize: number) {
 	if (fileSize > MAX_FILE_SIZE) {
 		const values = { maxSizeMb: String(MAX_FILE_SIZE_MB) };
-		throw new DefaultError(t("article.error.resource-too-large.desc", values), null, {
-			messageTemplate: { key: "article.error.resource-too-large.desc", values },
-			titleTemplate: { key: "article.error.resource-too-large.title", values: {} },
-		});
+		throw new DefaultError(
+			t("article.error.resource-too-large.desc", values),
+			null,
+			{
+				messageTemplate: { key: "article.error.resource-too-large.desc", values },
+				titleTemplate: { key: "article.error.resource-too-large.title", values: {} },
+			},
+			true,
+		);
 	}
 }
 

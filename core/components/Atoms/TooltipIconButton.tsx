@@ -36,7 +36,7 @@ export const TooltipIconButton = forwardRef<HTMLButtonElement, TooltipIconButton
 				{hotKey ? (
 					<div className="flex items-center gap-2">
 						{tooltip}
-						<TooltipShortcut className="p-0" inverse value={hotKey} />
+						<TooltipShortcut className="p-0" value={hotKey} />
 					</div>
 				) : (
 					tooltip

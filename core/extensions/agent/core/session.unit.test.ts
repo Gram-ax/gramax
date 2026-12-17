@@ -8,13 +8,26 @@ import { AgentError, AgentErrorType } from "./agentError";
 import { ContextCompactor } from "./compaction";
 import type { AgentEvent } from "./events";
 import { runAgentTurn } from "./loop";
-import { AgentSession } from "./session";
+import { AgentSession, type AgentUserMessageInput } from "./session";
 
 jest.mock("./loop", () => ({ runAgentTurn: jest.fn(async () => {}) }));
 jest.mock("../prompts", () => ({
 	...jest.requireActual("../prompts"),
 	getCurrentContextDescription: jest.fn().mockResolvedValue(""),
+	getCatalogSwitchDescription: jest.fn(async (_app, _ctx, _commands, catalogName?: string) =>
+		catalogName ? `switched to ${catalogName}` : "switched home",
+	),
 }));
+
+function userInput(text: string, llmClient: AgentLlmClient): AgentUserMessageInput {
+	return {
+		text,
+		attachments: [],
+		llmClient,
+		ctx: {} as Context,
+		commands: {} as CommandTree,
+	};
+}
 
 function createSession(events: AgentEvent[] = []): AgentSession {
 	const session = new AgentSession("session-1", "");
@@ -452,6 +465,37 @@ describe("AgentSession.retryLastTurn", () => {
 	});
 });
 
+describe("AgentSession title", () => {
+	test("uses attachment filenames when the first message has no text", async () => {
+		const session = createSession();
+		const buildSimpleRequestBody = jest.fn((_adapter: unknown, _systemPrompt: string, _content: string) => ({}));
+		const app = {
+			agentManager: {
+				sessions: { update: jest.fn(async () => {}), resolveBrowserAllowed: () => false },
+				browserHost: { getSessionMeta: async () => ({ active: false }) },
+			},
+		} as unknown as Application;
+		const llmClient = {
+			mapper: { buildSimpleRequestBody },
+			chat: { streamIteration: jest.fn().mockResolvedValue({ content: "" }) },
+		} as unknown as AgentLlmClient;
+		const attachment = {
+			originalFilename: "diagram.png",
+			storagePath: "sessions/session-1/files/diagram.png",
+			size: 1,
+			mime: "image/png",
+			handle: "a1",
+		};
+
+		await session.submitUserMessage({ ...userInput("", llmClient), attachments: [attachment] }, app);
+		await session.runChain;
+		await new Promise((resolve) => setTimeout(resolve));
+
+		expect(session.title).toBe("diagram.png");
+		expect(buildSimpleRequestBody.mock.calls[0][2]).toBe("diagram.png");
+	});
+});
+
 describe("AgentSession.errors", () => {
 	const runAgentTurnMock = runAgentTurn as jest.MockedFunction<typeof runAgentTurn>;
 	const app = {
@@ -464,7 +508,6 @@ describe("AgentSession.errors", () => {
 		mapper: { buildSimpleRequestBody: () => ({}) },
 		chat: { streamIteration: jest.fn().mockResolvedValue({ content: "title" }) },
 	} as unknown as AgentLlmClient;
-
 	const previousMessage: AgentEvent = { type: "user_message", turnId: "turn-0", ts: 0, content: "hi" };
 
 	const originalRandomUUID = Object.getOwnPropertyDescriptor(globalThis.crypto, "randomUUID");
@@ -479,7 +522,7 @@ describe("AgentSession.errors", () => {
 	});
 
 	async function sendMessage(session: AgentSession, client = llmClient) {
-		await session.enqueueUserMessage("hello", [], client, app, {} as Context, {} as CommandTree);
+		await session.submitUserMessage(userInput("hello", client), app);
 		await session.runChain;
 	}
 
@@ -593,5 +636,269 @@ describe("AgentSession.errors", () => {
 		await sendMessage(session);
 
 		expect(session.errors).toEqual([]);
+	});
+});
+
+describe("AgentSession message queue", () => {
+	const runAgentTurnMock = runAgentTurn as jest.MockedFunction<typeof runAgentTurn>;
+	const llmClient = {
+		mapper: { buildSimpleRequestBody: () => ({}) },
+		chat: { streamIteration: jest.fn().mockResolvedValue({ content: "title" }) },
+	} as unknown as AgentLlmClient;
+	const app = {
+		agentManager: {
+			sessions: { update: jest.fn(), resolveBrowserAllowed: () => false },
+			browserHost: { getSessionMeta: async () => ({ active: false }) },
+		},
+	} as unknown as Application;
+	const previousMessage: AgentEvent = { type: "user_message", turnId: "turn-0", ts: 0, content: "hi" };
+	const originalRandomUUID = Object.getOwnPropertyDescriptor(globalThis.crypto, "randomUUID");
+
+	beforeAll(() => {
+		Object.defineProperty(globalThis.crypto, "randomUUID", { value: randomUUID, configurable: true });
+	});
+
+	afterAll(() => {
+		if (originalRandomUUID) Object.defineProperty(globalThis.crypto, "randomUUID", originalRandomUUID);
+		else delete (globalThis.crypto as Partial<Crypto>).randomUUID;
+	});
+
+	afterEach(() => runAgentTurnMock.mockReset().mockResolvedValue(undefined));
+
+	function holdTurns() {
+		const releases: (() => void)[] = [];
+		runAgentTurnMock.mockImplementation(() => new Promise<void>((resolve) => releases.push(resolve)));
+		return {
+			releaseNext: async () => {
+				releases.shift()?.();
+				await flush();
+			},
+			started: () => releases.length,
+		};
+	}
+
+	const flush = () => new Promise((resolve) => setTimeout(resolve));
+
+	const userTexts = (session: AgentSession) =>
+		session.events.flatMap((event) => (event.type === "user_message" ? [event.content] : []));
+
+	test("a message sent during a turn waits in the queue instead of the timeline", async () => {
+		holdTurns();
+		const session = createSession([previousMessage]);
+
+		await expect(session.submitUserMessage(userInput("first", llmClient), app)).resolves.toEqual({ queued: false });
+		await expect(session.submitUserMessage(userInput("second", llmClient), app)).resolves.toEqual({ queued: true });
+
+		expect(userTexts(session)).toEqual(["hi", "first"]);
+		expect(session.queue.map((message) => message.text)).toEqual(["second"]);
+	});
+
+	test("queued messages start their own turns one by one in FIFO order", async () => {
+		const turns = holdTurns();
+		const session = createSession([previousMessage]);
+		await session.submitUserMessage(userInput("first", llmClient), app);
+		await session.submitUserMessage(userInput("second", llmClient), app);
+		await session.submitUserMessage(userInput("third", llmClient), app);
+		await flush();
+
+		await turns.releaseNext();
+		expect(userTexts(session)).toEqual(["hi", "first", "second"]);
+		expect(session.processing).toBe(true);
+
+		await turns.releaseNext();
+		await turns.releaseNext();
+		expect(userTexts(session)).toEqual(["hi", "first", "second", "third"]);
+		expect(session.queue).toEqual([]);
+		expect(session.processing).toBe(false);
+	});
+
+	test("keeps polling and accepts follow-ups in order while saving the previous turn", async () => {
+		const turns = holdTurns();
+		const session = createSession([previousMessage]);
+		let finishSaving!: () => void;
+		const saving = new Promise<void>((resolve) => {
+			finishSaving = resolve;
+		});
+		const update = jest
+			.fn()
+			.mockResolvedValue(undefined)
+			.mockResolvedValueOnce(undefined)
+			.mockReturnValueOnce(saving);
+		const savingApp = {
+			agentManager: { ...app.agentManager, sessions: { update, resolveBrowserAllowed: () => false } },
+		} as unknown as Application;
+		await session.submitUserMessage(userInput("first", llmClient), savingApp);
+		await session.submitUserMessage(userInput("second", llmClient), savingApp);
+
+		await turns.releaseNext();
+		expect(update).toHaveBeenCalledTimes(2);
+		expect(session.processing).toBe(true);
+		await expect(session.submitUserMessage(userInput("third", llmClient), savingApp)).resolves.toEqual({
+			queued: true,
+		});
+
+		finishSaving();
+		await flush();
+		await turns.releaseNext();
+		await turns.releaseNext();
+		expect(userTexts(session)).toEqual(["hi", "first", "second", "third"]);
+		expect(session.processing).toBe(false);
+	});
+
+	test("a cancelled turn with a taken queue starts nothing", async () => {
+		const turns = holdTurns();
+		const session = createSession([previousMessage]);
+		await session.submitUserMessage(userInput("first", llmClient), app);
+		await session.submitUserMessage(userInput("second", llmClient), app);
+		await flush();
+
+		expect(session.takeQueue().map((message) => message.text)).toEqual(["second"]);
+		session.activeRunController?.abort();
+		await turns.releaseNext();
+
+		expect(userTexts(session)).toEqual(["hi", "first"]);
+		expect(turns.started()).toBe(0);
+		expect(session.processing).toBe(false);
+	});
+
+	test("pushing a message moves it to the head of the queue", async () => {
+		holdTurns();
+		const session = createSession([previousMessage]);
+		await session.submitUserMessage(userInput("first", llmClient), app);
+		await session.submitUserMessage(userInput("second", llmClient), app);
+		await session.submitUserMessage(userInput("third", llmClient), app);
+		const third = session.queue[1];
+
+		expect(session.pushQueued(third.id)).toBe(true);
+
+		expect(session.queue.map((message) => [message.text, message.pushed])).toEqual([
+			["third", true],
+			["second", false],
+		]);
+	});
+
+	test("a removed message never reaches the model", async () => {
+		const turns = holdTurns();
+		const session = createSession([previousMessage]);
+		await session.submitUserMessage(userInput("first", llmClient), app);
+		await session.submitUserMessage(userInput("second", llmClient), app);
+		await flush();
+
+		const [second] = session.queue;
+		expect(session.removeQueued(second.id)).toBe(second);
+		await turns.releaseNext();
+
+		expect(userTexts(session)).toEqual(["hi", "first"]);
+		expect(session.processing).toBe(false);
+	});
+
+	test("the turn takes pushed messages under its own turn id", async () => {
+		const turns = holdTurns();
+		const session = createSession([previousMessage]);
+		await session.submitUserMessage(userInput("first", llmClient), app);
+		await session.submitUserMessage(userInput("steer", llmClient), app);
+		await session.submitUserMessage(userInput("later", llmClient), app);
+		await flush();
+		session.pushQueued(session.queue[0].id);
+
+		const { turnId, takePushedMessages } = runAgentTurnMock.mock.calls[0][0];
+		const taken = await takePushedMessages();
+
+		expect(taken).toEqual([expect.objectContaining({ type: "user_message", turnId, content: "steer" })]);
+		expect(session.queue.map((message) => message.text)).toEqual(["later"]);
+		await expect(takePushedMessages()).resolves.toEqual([]);
+		await turns.releaseNext();
+	});
+
+	test("takes direct and promoted steering messages in the order they were marked", async () => {
+		const turns = holdTurns();
+		const session = createSession([previousMessage]);
+		await session.submitUserMessage(userInput("first", llmClient), app);
+		await session.submitUserMessage(userInput("later", llmClient), app);
+		await session.submitUserMessage(userInput("promoted", llmClient), app);
+		const promoted = session.queue[1];
+		await session.submitUserMessage(
+			{ ...userInput("steer first", llmClient), openCatalogName: "first" },
+			app,
+			true,
+		);
+		session.pushQueued(promoted.id);
+		await session.submitUserMessage({ ...userInput("steer last", llmClient), openCatalogName: "last" }, app, true);
+		await flush();
+
+		const { turnId, takePushedMessages } = runAgentTurnMock.mock.calls[0][0];
+		await expect(takePushedMessages()).resolves.toEqual([
+			expect.objectContaining({ type: "user_message", turnId, content: "steer first" }),
+			expect.objectContaining({ type: "user_message", turnId, content: "promoted" }),
+			expect.objectContaining({ type: "user_message", turnId, content: "steer last" }),
+		]);
+		expect(session.openCatalogName).toBe("last");
+		expect(session.queue.map((message) => message.text)).toEqual(["later"]);
+		await turns.releaseNext();
+		await turns.releaseNext();
+	});
+
+	test("keeps the queue out of the saved snapshot", async () => {
+		holdTurns();
+		const session = createSession([previousMessage]);
+		await session.submitUserMessage(userInput("first", llmClient), app);
+		await session.submitUserMessage(userInput("second", llmClient), app);
+
+		expect(session.toSnapshot()).not.toHaveProperty("queue");
+		expect(AgentSession.fromSnapshot(session.toSnapshot()).queue).toEqual([]);
+	});
+});
+
+describe("AgentSession catalog switch", () => {
+	const app = {
+		agentManager: {
+			sessions: { update: jest.fn(), resolveBrowserAllowed: () => false },
+			browserHost: { getSessionMeta: async () => ({ active: false }) },
+		},
+	} as unknown as Application;
+	const llmClient = {
+		mapper: { buildSimpleRequestBody: () => ({}) },
+		chat: { streamIteration: jest.fn().mockResolvedValue({ content: "title" }) },
+	} as unknown as AgentLlmClient;
+	const startedInDocs: AgentEvent[] = [
+		{ type: "user_message", turnId: "turn-0", ts: 0, content: "hi", openCatalogName: "docs" },
+		{ type: "catalog_snapshot", turnId: "turn-0", ts: 0, catalogName: "docs", content: "docs snapshot" },
+	];
+
+	async function sendFrom(session: AgentSession, openCatalogName?: string) {
+		await session.submitUserMessage({ ...userInput("что в этом каталоге?", llmClient), openCatalogName }, app);
+		await session.runChain;
+		return session.events.findLast((event) => event.type === "user_message");
+	}
+
+	test("attaches the new catalog to a message sent from another catalog", async () => {
+		const session = createSession([...startedInDocs]);
+
+		expect(await sendFrom(session, "api")).toMatchObject({ catalogSwitchDescription: "switched to api" });
+	});
+
+	test("attaches the home page to a message sent after leaving the catalog", async () => {
+		const session = createSession([...startedInDocs]);
+
+		expect(await sendFrom(session, undefined)).toMatchObject({ catalogSwitchDescription: "switched home" });
+	});
+
+	test("attaches nothing while the user stays in the same catalog", async () => {
+		const session = createSession([...startedInDocs]);
+
+		expect(await sendFrom(session, "docs")).not.toHaveProperty("catalogSwitchDescription");
+	});
+
+	test("attaches a switch once: the next message from the same catalog carries nothing", async () => {
+		const session = createSession([...startedInDocs]);
+		await sendFrom(session, "api");
+
+		expect(await sendFrom(session, "api")).not.toHaveProperty("catalogSwitchDescription");
+	});
+
+	test("attaches nothing to the first message: the snapshot covers it", async () => {
+		const session = createSession();
+
+		expect(await sendFrom(session, "api")).not.toHaveProperty("catalogSwitchDescription");
 	});
 });

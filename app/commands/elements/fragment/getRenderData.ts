@@ -6,6 +6,7 @@ import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import type { FragmentRenderData } from "@ext/markdown/elements/fragment/edit/model/types";
 import { getFragmentRenderData, missingFragment } from "@ext/markdown/elements/fragment/logic/resolveFragment";
+import { getStoredQuestionsByContent } from "@ext/markdown/elements/question/render/logic/getStoredQuestionsByContent";
 import SecurityRules from "@ext/security/logic/SecurityRules";
 
 const getRenderData: Command<
@@ -19,7 +20,7 @@ const getRenderData: Command<
 	middlewares: [new ReloadConfirmMiddleware()],
 
 	async do({ ctx, fragmentId, catalogName, scope }) {
-		const { wm, parserContextFactory } = this._app;
+		const { wm, parserContextFactory, sitePresenterFactory } = this._app;
 		const workspace = wm.current();
 
 		const catalog = await workspace.getCatalog(catalogName, ctx);
@@ -36,8 +37,28 @@ const getRenderData: Command<
 			convertContentToUiLanguage(ctx.contentLanguage || catalog.props.language),
 		);
 
-		const data = await getFragmentRenderData(fragmentId, resolved.article, context);
-		return { ...data, owner: resolved.owner.name, foreign };
+		const data = await getFragmentRenderData(fragmentId, resolved.article, context, {
+			kind: "fragment",
+			id: fragmentId,
+			lookedUpIn: catalog.name,
+			scope,
+		});
+		const articleProps = await sitePresenterFactory
+			.fromContext(ctx)
+			.serializeArticleProps(
+				resolved.article,
+				await resolved.owner.getPathname(resolved.article),
+				resolved.owner,
+			);
+		return {
+			...data,
+			articleProps: {
+				...articleProps,
+				questions: getStoredQuestionsByContent({ type: "doc", content: data.content }),
+			},
+			owner: resolved.owner.name,
+			foreign,
+		};
 	},
 
 	params(ctx, q) {

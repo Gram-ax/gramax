@@ -33,7 +33,7 @@ import { runGitInspect } from "./tools/gitInspect";
 import { runGitRestore } from "./tools/gitRestore";
 import { HTTP_METHODS, runHttpRequest } from "./tools/httpRequest";
 import { runListCatalogs } from "./tools/listCatalogs";
-import { runMailRequest } from "./tools/mailRequest";
+import { MAIL_ATTACHMENT_ENCODINGS, runMailRequest } from "./tools/mailRequest";
 import { runMoveCatalogItem } from "./tools/moveCatalogItem";
 import { runReadCatalogItem } from "./tools/readCatalogItem";
 import { runReadDocument } from "./tools/readDocument";
@@ -76,12 +76,23 @@ export class AgentToolRegistry {
 		const tool = tools.find((tool) => tool.name === name);
 		if (!tool) return fail(`Unknown tool name: ${name}`);
 		let toolInput = input;
+		let containsResolvedSecrets = false;
 		if (this._toolsWithSecretResolving.has(tool.name)) {
-			const resolved = app.agentManager.secrets.resolve(JSON.stringify(input));
+			let secretInput = input;
+			let mailAttachment: unknown;
+			if (tool.name === "mail_request" && typeof input === "object" && input !== null && "attachment" in input) {
+				const { attachment, ...rest } = input;
+				mailAttachment = attachment;
+				secretInput = rest;
+			}
+			const serialized = JSON.stringify(secretInput);
+			const resolved = app.agentManager.secrets.resolve(serialized);
+			containsResolvedSecrets = resolved.text !== serialized;
 			if (resolved.missing.length) {
 				return fail(`Missing secret: ${resolved.missing.join(", ")}`, { secrets: resolved.missing });
 			}
-			toolInput = JSON.parse(resolved.text);
+			const parsed = JSON.parse(resolved.text);
+			toolInput = mailAttachment === undefined ? parsed : { ...parsed, attachment: mailAttachment };
 		}
 		const result = await this._executeToolWithAbort(
 			() =>
@@ -97,6 +108,7 @@ export class AgentToolRegistry {
 					tools,
 					onUsage,
 					signal,
+					containsResolvedSecrets,
 				}),
 			signal,
 		);
@@ -145,6 +157,7 @@ export class AgentToolRegistry {
 	}
 
 	private _createTools(docs: ReturnType<typeof getToolsDescriptions>): ToolDefinition[] {
+		const readOnly = getAgentMode() === "readOnly";
 		return [
 			{
 				name: "browser_navigate",
@@ -231,13 +244,16 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "read_document",
-				description: docs.readDocument.description,
+				readOnly: true,
+				description: readOnly ? docs.readDocument.readOnlyDescription : docs.readDocument.description,
 				inputSchema: {
 					type: "object",
 					properties: {
 						attachmentItemPath: {
 							type: "string",
-							description: docs.readDocument.input.attachmentItemPath,
+							description: readOnly
+								? docs.readDocument.input.attachmentItemPathReadOnly
+								: docs.readDocument.input.attachmentItemPath,
 						},
 						headingId: {
 							type: "string",
@@ -308,6 +324,9 @@ export class AgentToolRegistry {
 					type: "object",
 					properties: {
 						query: { type: "string", description: docs.searchCatalogs.input.query },
+						...(readOnly
+							? {}
+							: { fragment: { type: "string", description: docs.searchCatalogs.input.fragment } }),
 						catalogName: { type: "string", description: docs.searchCatalogs.input.catalogName },
 						itemPath: { type: "string", description: docs.searchCatalogs.input.itemPath },
 						recursive: { type: "boolean", description: docs.searchCatalogs.input.recursive },
@@ -315,7 +334,7 @@ export class AgentToolRegistry {
 						maxHits: { type: "number", description: docs.searchCatalogs.input.maxHits },
 						maxMatches: { type: "number", description: docs.searchCatalogs.input.maxMatches },
 					},
-					required: ["query"],
+					required: readOnly ? ["query"] : [],
 					additionalProperties: false,
 				},
 				async execute(context) {
@@ -625,6 +644,19 @@ export class AgentToolRegistry {
 						command: { type: "string", description: docs.mailRequest.input.command },
 						body: { type: "string", description: docs.mailRequest.input.body },
 						auth: { type: "object", description: docs.mailRequest.input.auth },
+						attachment: {
+							type: "object",
+							description: docs.mailRequest.input.attachment,
+							properties: {
+								uid: { type: "integer", minimum: 1 },
+								section: { type: "string", description: "Номер MIME-части, например 2 или 1.2." },
+								encoding: { type: "string", enum: MAIL_ATTACHMENT_ENCODINGS },
+								filename: { type: "string" },
+								mime: { type: "string" },
+							},
+							required: ["uid", "section", "encoding", "filename"],
+							additionalProperties: false,
+						},
 					},
 					required: ["url"],
 					additionalProperties: false,
@@ -660,21 +692,33 @@ export class AgentToolRegistry {
 			},
 			{
 				name: "recognize_image",
+				readOnly: true,
 				isAvailable: ({ endpoint }) => !!getImageRecognitionEndpoint(endpoint),
-				description: docs.recognizeImage.description,
+				description: readOnly ? docs.recognizeImage.readOnlyDescription : docs.recognizeImage.description,
 				inputSchema: {
 					type: "object",
 					properties: {
 						attachmentItemPaths: {
 							type: "array",
 							items: { type: "string" },
-							description: docs.recognizeImage.input.attachmentItemPaths,
+							description: readOnly
+								? docs.recognizeImage.input.attachmentItemPathsReadOnly
+								: docs.recognizeImage.input.attachmentItemPaths,
 						},
 						prompt: { type: "string", description: docs.recognizeImage.input.prompt },
-						pages: {
-							type: "array",
-							items: { type: "integer", minimum: 1 },
-							description: docs.recognizeImage.input.pages,
+						...(readOnly
+							? {}
+							: {
+									pages: {
+										type: "array",
+										items: { type: "integer", minimum: 1 },
+										description: docs.recognizeImage.input.pages,
+									},
+								}),
+						mode: {
+							type: "string",
+							enum: ["embedded-images", "visual-fallback"],
+							description: docs.recognizeImage.input.mode,
 						},
 					},
 					required: ["attachmentItemPaths", "prompt"],

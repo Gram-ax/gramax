@@ -39,7 +39,7 @@ export const ActionReveal = ({
 		>
 			<span
 				className={cn(
-					"flex translate-x-2 opacity-0 transition-[transform,opacity] duration-100 ease-out motion-reduce:transition-none",
+					"flex translate-x-2 opacity-0 transition-[translate,opacity] duration-100 ease-out motion-reduce:transition-none",
 					revealOnGroupInteraction &&
 						"group-hover:translate-x-0 group-hover:opacity-100 group-hover:delay-50 group-hover:duration-150 group-focus-within:translate-x-0 group-focus-within:opacity-100",
 					isVisible && revealContentClass,

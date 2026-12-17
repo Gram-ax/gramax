@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: expected */
+
 import docx from "@dynamicImports/docx";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { isTextNode, readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { aggregateTable, setCellAlignment } from "@ext/markdown/elements/table/edit/logic/exportUtils";
 import type { AlignEnumTypes } from "@ext/markdown/elements/table/edit/model/tableTypes";
 import type { AddOptionsWord } from "@ext/wordExport/options/WordTypes";
@@ -38,11 +39,11 @@ export class WordTableExport {
 		this._environment = environment;
 	}
 
-	async renderCellContent(tag: Tag | JSONContent, maxWidth: number, align?: AlignEnumTypes): Promise<FileChild[]> {
+	async renderCellContent(tag: JSONContent, maxWidth: number, align?: AlignEnumTypes): Promise<FileChild[]> {
 		const safeWidth = Math.max(maxWidth, 0);
 		const maxPictureWidth = WordTableExport._convertTwipsToPixels(safeWidth);
 		return this._wordSerializerState.renderBlock(tag, {
-			...tag.attributes,
+			...tag.attrs,
 			...(this._environment?.addOptions ?? {}),
 			removeWhiteSpace: true,
 			maxPictureWidth,
@@ -51,19 +52,19 @@ export class WordTableExport {
 		});
 	}
 
-	async renderCell(parent: Tag | JSONContent): Promise<TableCell> {
+	async renderCell(parent: JSONContent): Promise<TableCell> {
 		const env = this._requireEnvironment();
 		const { TableCell, WidthType } = await docx();
-		const parentAttributes = "attributes" in parent ? parent.attributes : parent.attrs;
+		const parentAttributes = parent.attrs;
 		const baseWidth = calculateCellBaseWidthTwips(parentAttributes, env.width);
 		const size = baseWidth * env.width.contractionCoefficient;
 
-		const parentChildren = "children" in parent ? parent.children : parent.content;
+		const parentChildren = readChildren(parent);
 		return new TableCell({
 			children: (
 				await Promise.all(
 					parentChildren.map(async (child) => {
-						if (!child || typeof child === "string") return;
+						if (!child || isTextNode(child)) return;
 						return await this.renderCellContent(
 							child,
 							size - WordTableExport.innerBlockWidthDifference,
@@ -80,12 +81,12 @@ export class WordTableExport {
 		});
 	}
 
-	async renderRowContent(parent: Tag | JSONContent): Promise<TableCell[]> {
-		const parentChildren = "children" in parent ? parent.children : parent.content;
+	async renderRowContent(parent: JSONContent): Promise<TableCell[]> {
+		const parentChildren = readChildren(parent);
 		return (
 			await Promise.all(
 				parentChildren.map(async (child) => {
-					if (!child || typeof child === "string") return;
+					if (!child || isTextNode(child)) return;
 
 					return await this._tableConfig[child.type]?.(
 						this._wordSerializerState,
@@ -94,10 +95,10 @@ export class WordTableExport {
 					);
 				}),
 			)
-		).filter((val) => val);
+		).filter((val) => val) as TableCell[];
 	}
 
-	async renderRow(block: Tag | JSONContent, addOptions?: TableAddOptionsWord): Promise<TableRow | undefined> {
+	async renderRow(block: JSONContent, addOptions?: TableAddOptionsWord): Promise<TableRow | undefined> {
 		const { TableRow } = await docx();
 		const children = await this.renderRowContent(block);
 
@@ -110,14 +111,14 @@ export class WordTableExport {
 		});
 	}
 
-	async renderRows(parent: Tag | JSONContent, addOptions?: TableAddOptionsWord): Promise<TableRow[]> {
-		const parentChildren = "children" in parent ? parent.children : parent.content;
+	async renderRows(parent: JSONContent, addOptions?: TableAddOptionsWord): Promise<TableRow[]> {
+		const parentChildren = readChildren(parent);
 		return (
 			await Promise.all(
 				parentChildren.map(async (child) => {
-					if (!child || typeof child === "string") return;
+					if (!child || isTextNode(child)) return;
 
-					return await this._tableConfig["name" in child ? child.name : child.type]?.(
+					return await this._tableConfig[child.type]?.(
 						this._wordSerializerState,
 						child,
 						this._createChildExport(),
@@ -127,10 +128,10 @@ export class WordTableExport {
 			)
 		)
 			.flat()
-			.filter((val) => val);
+			.filter((val) => val) as TableRow[];
 	}
 
-	async renderTable(_state: WordSerializerState, table: Tag | JSONContent, addOptions: AddOptionsWord) {
+	async renderTable(_state: WordSerializerState, table: JSONContent, addOptions: AddOptionsWord) {
 		const { Table, WidthType } = await docx();
 		const wordBordersType = await getWordBordersType();
 		const parent = JSON.parse(JSON.stringify(table));
@@ -139,17 +140,21 @@ export class WordTableExport {
 		this._environment = { addOptions, width: widthContext };
 
 		const columnWidths = getColumnWidthsTwips(widthContext);
-		const children = "children" in parent ? parent.children : parent.content;
-		const rows: (Tag | JSONContent)[] =
-			children?.[0] && ("name" in children[0] && children ? children[0].children : children);
+		const children = readChildren(parent);
+		const tbody = children[0]?.type === "tbody" ? children[0] : null;
+		const rows: JSONContent[] = tbody ? readChildren(tbody) : children;
 		const indent =
 			typeof addOptions?.indent === "number" ? { size: addOptions.indent, type: WidthType.DXA } : undefined;
 
 		aggregateTable(rows);
 		setCellAlignment(rows);
 
+		const withRows = tbody
+			? { ...parent, content: [{ ...tbody, content: rows }, ...children.slice(1)] }
+			: { ...parent, content: rows };
+
 		const t = new Table({
-			rows: (await this.renderRows(parent, { removeWhiteSpace: true, cantSplit: true }))
+			rows: (await this.renderRows(withRows, { removeWhiteSpace: true, cantSplit: true }))
 				.flat()
 				.filter((val) => val),
 			margins: wordMarginsType[WordBlockType.table],

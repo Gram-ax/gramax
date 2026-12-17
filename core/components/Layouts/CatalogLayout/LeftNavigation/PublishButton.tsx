@@ -9,6 +9,7 @@ import getMrStatus from "@ext/git/core/GitMergeRequest/logic/getMrStatus";
 import { useMergeRequestStore } from "@ext/git/core/GitMergeRequest/logic/store/MergeRequestStore";
 import { publishStageTooltip } from "@ext/git/core/GitPublish/logic/describePublishProgress";
 import { usePublishPanel } from "@ext/git/core/GitPublish/PublishPanel/usePublishPanel";
+import { usePublishChangesCount } from "@ext/git/core/GitPublish/usePublishChangesCount";
 import usePublishProgress from "@ext/git/core/GitPublish/usePublishProgress";
 import t from "@ext/localization/locale/translate";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
@@ -43,10 +44,9 @@ const PublishButton = ({ disable, disabledReason, iconOnly, onToggle }: PublishB
 	const mergeRequestStatus = useMemo(() => getMrStatus(mergeRequest, isDraft), [mergeRequest, isDraft]);
 
 	const isRevision = useIsRevision();
-	const overview = GitIndexService.getOverview();
 	const index = GitIndexService.getStatus();
 	const hasConflict = Array.from(index.values()).some((status) => status === FileStatus.conflict);
-	const total = overview.added + overview.deleted + overview.modified;
+	const total = usePublishChangesCount({ isPanelOpen: isShow, isRevision });
 	const conflictLabel = t("git.publish.catalog-has-conflicts");
 
 	const initiationChange = useRef(true);

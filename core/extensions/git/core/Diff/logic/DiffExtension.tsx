@@ -52,6 +52,7 @@ export interface DiffExtensionProps {
 	newScope: TreeReadScope;
 	pageDataContext: PageDataContext;
 	catalogProps: ClientCatalogProps;
+	collapseDeleted?: boolean;
 }
 
 export interface DiffExtensionStore {
@@ -133,6 +134,7 @@ class DiffLines implements PluginView {
 	private _resizeObserver: ResizeObserver | null = null;
 	private _frame: number | null = null;
 	private _cancelUpdate: () => void = () => {};
+	private _renderedDiffLines: ProseMirrorDiffLine[] | null = null;
 	private readonly _observedWrappers = new Set<Element>();
 
 	constructor(private _editor: Editor) {
@@ -162,6 +164,11 @@ class DiffLines implements PluginView {
 	}
 
 	update() {
+		if (this._extensionStore.diffLines !== this._renderedDiffLines) {
+			this._cancelUpdate();
+			this._scheduleFrame();
+			return;
+		}
 		this._cancelUpdate = debounceFunction(this._debounceSymbol, this._update.bind(this), DIFF_DEBOUNCE_DELAY);
 	}
 
@@ -189,6 +196,7 @@ class DiffLines implements PluginView {
 		if (!layer) return;
 
 		const diffLines = this._extensionStore.diffLines;
+		this._renderedDiffLines = diffLines;
 
 		let renderData = this._getRenderData();
 
@@ -406,10 +414,13 @@ class DiffLines implements PluginView {
 		return node instanceof HTMLElement ? node : node.parentElement;
 	}
 
-	// An inactive tab keeps its content's full height under `visibility: hidden`; the tab header marks the change instead.
 	private static _isInHiddenTab(element: HTMLElement | null): boolean {
-		const tab = element?.closest<HTMLElement>(".tab") ?? element?.querySelector<HTMLElement>(":scope > .tab");
-		return !!tab && getComputedStyle(tab).visibility === "hidden";
+		const tab =
+			element?.closest<HTMLElement>(".tab") ??
+			(element?.classList.contains("node-tab") ? element.querySelector<HTMLElement>(".tab") : null);
+		if (!tab) return false;
+		if (tab.closest('[data-component="tabs"][data-diff-deleted-tab-open="true"]')) return true;
+		return getComputedStyle(tab).visibility === "hidden";
 	}
 
 	// A wide table bleeds left past the text column (`WidthWrapper`), so the axis moves out with it.
@@ -570,10 +581,14 @@ const DiffExtension = Extension.create<DiffExtensionProps, DiffExtensionStore>({
 				key: new PluginKey("diff-lines"),
 				view: () => new DiffLines(this.editor),
 			}),
-			collapseDeleted(
-				() => this.editor.storage.diff?.changes,
-				() => getCachedSetting("contentCompare.collapseThreshold"),
-			),
+			...(this.options.collapseDeleted === false
+				? []
+				: [
+						collapseDeleted(
+							() => this.editor.storage.diff?.changes,
+							() => getCachedSetting("contentCompare.collapseThreshold"),
+						),
+					]),
 			deletedRestore(() => this.editor.storage.diff?.changes),
 			insertedText(() => this.editor.storage.diff?.changes),
 			// Canonical set: the library's set misses link href changes.

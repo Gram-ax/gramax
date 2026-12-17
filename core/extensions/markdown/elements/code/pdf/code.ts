@@ -1,9 +1,9 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { BASE_CONFIG, FONT_SIZE_COEFFICIENT } from "@ext/pdfExport/config";
 import { parseInlineContent } from "@ext/pdfExport/utils/parseInlineContent";
+import type { JSONContent } from "@tiptap/core";
 import type { ContentText } from "pdfmake/interfaces";
 
-export const codeHandler = async (node: Tag): Promise<ContentText[]> => {
+export const codeHandler = async (node: JSONContent): Promise<ContentText[]> => {
 	const contentPromises = parseInlineContent(node);
 
 	const resolvedContent = await Promise.all(contentPromises);

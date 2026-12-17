@@ -62,9 +62,13 @@ const EmbedFrame = ({ src, title }: { src: string; title: string }) => {
 
 const SandboxedHtmlFrame = ({ html, title }: { html: string; title: string }) => {
 	const { theme } = useResolveHtmlOptions();
-	const srcDoc = useMemo(() => sandboxedHtmlDocument(html, theme), [html, theme]);
+	const srcDoc = useMemo(
+		() => sandboxedHtmlDocument(html, theme, undefined, { allowExternalFrames: true }),
+		[html, theme],
+	);
 	return (
 		<iframe
+			{...CREDENTIALLESS_FRAME}
 			className="absolute inset-0 h-full w-full border-0"
 			referrerPolicy="no-referrer"
 			sandbox={HTML_SANDBOX}

@@ -91,6 +91,26 @@ describe("buildArticleOpenPayload", () => {
 	test("is empty for an article in the catalog root", () => {
 		expect(parentArticleOf([link("Section", false, [link("Child")]), link("Article", true)])).toBe("");
 	});
+
+	test("gives the catalog name and the path of the article inside the catalog", () => {
+		const { context } = buildArticleOpenPayload({
+			catalogProps: { title: "Вклады", name: "vklady" },
+			articleProps: { title: "Доходный", logicPath: "vklady/deposits/dokhodnyy" },
+			itemLinks: [],
+		} as unknown as ArticlePageData);
+
+		expect(context).toMatchObject({ catalogName: "Вклады", catalog: "vklady", articlePath: "deposits/dokhodnyy" });
+	});
+
+	test("has no article path for the catalog root", () => {
+		const { context } = buildArticleOpenPayload({
+			catalogProps: { title: "Вклады", name: "vklady" },
+			articleProps: { title: "Вклады", logicPath: "vklady" },
+			itemLinks: [],
+		} as unknown as ArticlePageData);
+
+		expect(context.articlePath).toBeUndefined();
+	});
 });
 
 describe("buildAppOpenPayload", () => {
@@ -102,6 +122,14 @@ describe("buildAppOpenPayload", () => {
 		expect(buildAppOpenPayload({ data, context: {}, path: "/a" } as unknown as GramaxData).parentArticle).toBe(
 			"Section",
 		);
+	});
+
+	test("gives the catalog name and the path of the opened article", () => {
+		const data = { catalogProps: { name: "vklady" }, articleProps: { logicPath: "vklady/deposits/dokhodnyy" } };
+		expect(buildAppOpenPayload({ data, context: {}, path: "/a" } as unknown as GramaxData)).toMatchObject({
+			catalog: "vklady",
+			articlePath: "deposits/dokhodnyy",
+		});
 	});
 
 	test("has no parent article off an article page", () => {

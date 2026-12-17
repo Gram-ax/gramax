@@ -1,6 +1,8 @@
+import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import type { NamedScopeTitle, ScopeNotReady } from "@ext/articleProvider/logic/ArticleScopes";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
-import type { RenderableTreeNode } from "@ext/markdown/core/render/logic/Markdoc";
+import type { MaterialIdentity, MaterialReference } from "@ext/serach/Searcher";
+import type { JSONContent } from "@tiptap/core";
 
 export interface FragmentItemProps extends ProviderItemProps {
 	description?: string;
@@ -23,8 +25,11 @@ export type FragmentError =
 	| { reason: "failed"; path: string };
 
 export interface FragmentRenderData extends FragmentEditorProps {
-	content: RenderableTreeNode[];
+	content: JSONContent[] | null;
 	path?: string;
+	material?: MaterialIdentity;
+	reference?: MaterialReference;
+	articleProps?: ClientArticleProps;
 	error?: FragmentError;
 	/** Name of the catalog that owns the fragment: fragments nested in it are looked up there. */
 	owner?: string;

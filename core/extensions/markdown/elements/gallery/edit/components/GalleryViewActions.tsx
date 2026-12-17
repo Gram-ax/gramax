@@ -34,7 +34,7 @@ const GalleryViewActions = ({ view, onChange }: GalleryViewActionsProps) => {
 						</GlassToolbarTriggerChevron>
 					</DropdownMenuTrigger>
 				</TooltipTrigger>
-				<TooltipContent sideOffset={2}>{tooltip}</TooltipContent>
+				<TooltipContent>{tooltip}</TooltipContent>
 			</Tooltip>
 			<DropdownMenuContent>
 				<DropdownMenuRadioGroup onValueChange={(value) => onChange(value as GalleryView)} value={view}>

@@ -1,10 +1,14 @@
+import type Context from "@core/Context/Context";
 import type { UnsubscribeToken } from "@core/Event/EventEmitter";
 import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
+import { pullGitLfsObjects } from "@core/GitLfs/logic/pullGitLfsObjects";
 import type ConflictManifestProvider from "@ext/git/core/GitConflict/ConflictManifestProvider";
-import { disputesOutsideText } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import { disputesOutsideText, isFileConflict } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import materializeIncomingResources from "@ext/git/core/GitConflict/logic/materializeIncomingResources";
 import type { ArticleConflictRecord } from "@ext/git/core/GitConflict/model/ArticleConflict";
+import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import {
@@ -17,7 +21,9 @@ import type { JSONContent } from "@tiptap/core";
 type RenderedUpdate = {
 	article: Article;
 	catalog: ReadonlyCatalog;
-	editTree: JSONContent;
+	ctx?: Context;
+	rp?: RepositoryProvider;
+	tree: JSONContent;
 	markdown: string;
 };
 
@@ -39,19 +45,21 @@ export default class ArticleConflictEvents implements EventHandlerCollection {
 
 	mount(): void {
 		this._refs.push(
-			this._formatter.events.on("render", ({ context, editTree, markdown }) => {
+			this._formatter.events.on("render", ({ context, tree, markdown }) => {
 				if (!context) return;
-				this._onRender(context, editTree, markdown);
+				this._onRender(context, tree, markdown);
 			}),
 		);
 	}
 
-	private _onRender(context: ParserContext, editTree: JSONContent, markdown: string): void {
+	private _onRender(context: ParserContext, tree: JSONContent, markdown: string): void {
 		const article = context.getArticle();
 		const catalog = context.getCatalog();
 		if (!article || !catalog?.repo?.conflictManifest) return;
 		this._observe(article);
-		this._rendered.set(article, { article, catalog, editTree, markdown });
+		const ctx = (catalog as { ctx?: Context }).ctx;
+		const rp = context.getRepositoryProvider?.();
+		this._rendered.set(article, { article, catalog, ctx, markdown, rp, tree });
 	}
 
 	private _observe(article: Article): void {
@@ -81,9 +89,36 @@ export default class ArticleConflictEvents implements EventHandlerCollection {
 			repositoryState.data.conflictFiles.some((file) => file.path === repoPath);
 		// A conflict decided outside the body — properties, a deletion — has nothing in the document to
 		// hold a node, so a document without one is not a document that lost one.
-		const expectsNode = conflict ? conflict.unresolvedCount > disputesOutsideText(conflict) : isActiveConflict;
-		if (expectsNode && !containsGitConflictNode(rendered.editTree)) {
+		const expectsNode =
+			conflict && !isFileConflict(conflict)
+				? conflict.unresolvedCount > disputesOutsideText(conflict)
+				: !conflict && isActiveConflict;
+		if (expectsNode && !containsGitConflictNode(rendered.tree)) {
 			throw new Error("An unresolved article conflict must be resolved before its node can be removed");
+		}
+
+		if (conflict) {
+			const materialized = await materializeIncomingResources({
+				fp: rendered.catalog.repo.fileProvider,
+				pullLfs:
+					rendered.ctx && rendered.rp
+						? async (sourceRepoPath, commitOid) => {
+								await pullGitLfsObjects({
+									catalog: rendered.catalog,
+									ctx: rendered.ctx,
+									paths: [sourceRepoPath],
+									rp: rendered.rp,
+									scope: { commit: commitOid },
+								});
+							}
+						: undefined,
+				record: conflict,
+				repo: rendered.catalog.repo,
+				tree: rendered.tree,
+			});
+			if (materialized.length) {
+				await manifest.apply({ materializedResources: [{ path: repoPath, resources: materialized }] });
+			}
 		}
 
 		this._prepared.set(article, { ...rendered, conflict, manifest, repoPath });
@@ -98,9 +133,9 @@ export default class ArticleConflictEvents implements EventHandlerCollection {
 			// count taken from the document alone would report the article as done with one open.
 			await prepared.manifest.setUnresolvedCount(
 				prepared.repoPath,
-				countUnresolvedGitConflicts(prepared.editTree) + disputesOutsideText(prepared.conflict),
+				countUnresolvedGitConflicts(prepared.tree) + disputesOutsideText(prepared.conflict),
 			);
-		} else if (!containsGitConflictNode(prepared.editTree)) {
+		} else if (!containsGitConflictNode(prepared.tree)) {
 			await prepared.manifest.removeConflict(prepared.repoPath);
 		}
 		this._saved.set(article, prepared);
@@ -112,7 +147,7 @@ export default class ArticleConflictEvents implements EventHandlerCollection {
 		this._saved.delete(article);
 		if (!saved.conflict) return;
 		await article.parsedContent.write((content) => {
-			if (content?.editTree) applyGitConflictMetadata(content.editTree, saved.conflict.incomingCommit);
+			if (content?.tree) applyGitConflictMetadata(content.tree, saved.conflict.incomingCommit);
 			return content;
 		});
 	}

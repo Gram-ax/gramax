@@ -21,6 +21,7 @@ function createContext(): ArticleAdapterContext {
 		copiedFiles: [],
 		unreferencedFiles: [],
 		propsChanged: false,
+		embeddingChain: [],
 	};
 }
 

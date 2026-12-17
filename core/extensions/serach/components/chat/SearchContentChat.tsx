@@ -3,13 +3,13 @@ import Url from "@core-ui/ApiServices/Types/Url";
 import t from "@ext/localization/locale/translate";
 import getComponents from "@ext/markdown/core/render/components/getComponents/getComponents";
 import Renderer from "@ext/markdown/core/render/components/Renderer";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 import type { OnLinkOpen } from "@ext/serach/components/hooks/useSearchResults";
+import type { JSONContent } from "@tiptap/core";
 import { Icon } from "@ui-kit/Icon";
 import { useMemo } from "react";
 
 export interface SearchContentChatProps {
-	nodes: RenderableTreeNodes | null;
+	nodes: JSONContent | null;
 	onLinkOpen: OnLinkOpen;
 }
 

@@ -148,4 +148,20 @@ describe("PropsAdapter", () => {
 		const { context } = createContext();
 		await expect(propsAdapter.applyAgentViewToStorage("---\n: invalid\n---\nbody", context)).rejects.toThrow();
 	});
+
+	test("copyWrite marks removed title and properties for deletion and sets propsChanged", async () => {
+		const { context } = createContext({
+			title: "Title",
+			order: 3,
+			properties: [{ id: "owner", value: ["Pyotr"] }],
+		});
+		const copyWrite: { copiedPaths: string[]; props?: Record<string, unknown> } = { copiedPaths: [] };
+		(context as { copyWrite?: typeof copyWrite }).copyWrite = copyWrite;
+
+		const body = await propsAdapter.applyAgentViewToStorage("Body", context);
+
+		expect(body).toBe("Body");
+		expect(copyWrite.props).toEqual({ title: undefined, properties: undefined });
+		expect((context as { propsChanged: boolean }).propsChanged).toBe(true);
+	});
 });

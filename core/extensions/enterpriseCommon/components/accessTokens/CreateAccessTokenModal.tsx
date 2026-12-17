@@ -1,13 +1,10 @@
-import DateUtils from "@core-ui/utils/dateUtils";
 import t from "@ext/localization/locale/translate";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button, LoadingButtonTemplate } from "@ui-kit/Button";
-import { Calendar } from "@ui-kit/Calendar";
+import { DatePicker } from "@ui-kit/DateTimePicker";
 import { Dialog, DialogBody, DialogContent } from "@ui-kit/Dialog";
 import { Form, FormField, FormFooter, FormHeader, FormStack } from "@ui-kit/Form";
-import { Icon } from "@ui-kit/Icon";
 import { Input } from "@ui-kit/Input";
-import { Popover, PopoverContent, PopoverTriggerButton } from "@ui-kit/Popover";
 import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -150,57 +147,15 @@ interface ExpiresAtPickerProps {
 	onChange: (value: string) => void;
 }
 
-const formatLocalDate = (date: Date): string => {
-	const year = date.getFullYear();
-	const month = String(date.getMonth() + 1).padStart(2, "0");
-	const day = String(date.getDate()).padStart(2, "0");
-	return `${year}-${month}-${day}`;
-};
-
-const parseLocalDate = (value: string): Date | undefined => {
-	const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-	if (!match) return undefined;
-	const [, year, month, day] = match;
-	return new Date(Number(year), Number(month) - 1, Number(day));
-};
-
 const ExpiresAtPicker = ({ value, onChange }: ExpiresAtPickerProps) => {
-	const [isOpen, setIsOpen] = useState(false);
-
-	const selectedDate = value ? parseLocalDate(value) : undefined;
-
-	const handleSelect = (date: Date | undefined) => {
-		if (!date) return;
-		onChange(formatLocalDate(date));
-		setIsOpen(false);
-	};
-
 	const tomorrow = new Date();
 	tomorrow.setDate(tomorrow.getDate() + 1);
-
 	return (
-		<Popover onOpenChange={setIsOpen} open={isOpen}>
-			<PopoverTriggerButton
-				className="w-full justify-start pr-2.5 pl-3 py-1.5 font-normal"
-				containerClassName="w-full justify-start"
-				variant="outline"
-			>
-				<Icon icon="calendar" />
-				{selectedDate
-					? DateUtils.formatDate(selectedDate)
-					: t("enterprise-cloud.org-settings.tokens.expires-at-placeholder")}
-				<Icon className="ml-auto text-muted" icon="chevron-down" />
-			</PopoverTriggerButton>
-			<PopoverContent className="p-0 w-auto">
-				<Calendar
-					className="border-0 shadow-none bg-transparent"
-					defaultMonth={selectedDate}
-					disabled={{ before: tomorrow }}
-					mode="single"
-					onSelect={handleSelect}
-					selected={selectedDate}
-				/>
-			</PopoverContent>
-		</Popover>
+		<DatePicker
+			fromDay={tomorrow}
+			onChange={onChange}
+			placeholder={t("enterprise-cloud.org-settings.tokens.expires-at-placeholder")}
+			value={value}
+		/>
 	);
 };

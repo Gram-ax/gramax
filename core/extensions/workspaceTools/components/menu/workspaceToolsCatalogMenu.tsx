@@ -16,13 +16,13 @@ import { useEnabledToolsState } from "../store/useWorkspaceToolsStore";
 export const workspaceToolsCatalogMenu = ({
 	catalogName,
 	limitedActions,
-	canEditContent,
+	canConfigureWorkspace,
 }: CatalogActionsContextValue): MenuItemDescriptorApp[] => [
 	{
 		id: "workspace-tools",
 		component: () => <WorkspaceToolsCatalogItems catalogName={catalogName} />,
 		// The tools catalog is the one with limited actions, and its only entry, Reload, goes where the command does.
-		visible: limitedActions && reloadsFor(PlatformServiceNew.isDocPortal, canEditContent),
+		visible: limitedActions && reloadsFor(PlatformServiceNew.isDocPortal, canConfigureWorkspace),
 	},
 ];
 

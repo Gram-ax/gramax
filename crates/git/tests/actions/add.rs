@@ -422,3 +422,57 @@ pub fn add_keeps_decomposed_names_without_precomposeunicode(sandbox: TempDir, #[
 
 	Ok(())
 }
+
+/// An open workbook keeps its Office owner file (`~$Book.xlsx`) beside it, and on Windows the file is locked: reading it
+/// fails. Staging the whole catalog used to read it and abort, so no change was staged and publishing failed (GitHub
+/// issue 1090). The owner file is never staged; the workbook and the article are.
+#[rstest]
+pub fn add_all_skips_office_owner_files(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	fs::write(sandbox.path().join("article.md"), "content")?;
+	repo.add_glob(vec!["."])?;
+	repo.commit_debug()?;
+
+	fs::write(sandbox.path().join("article.md"), "changed")?;
+	fs::write(sandbox.path().join("Book.xlsx"), "workbook")?;
+	let owner = sandbox.path().join("~$Book.xlsx");
+	fs::write(&owner, "owner")?;
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		// The lock Excel holds on Windows, as a read that fails.
+		fs::set_permissions(&owner, fs::Permissions::from_mode(0o000))?;
+	}
+
+	repo.add_glob(vec!["."])?;
+
+	let status = repo.status(true)?.short_info()?;
+	let mut staged = status.entries().iter().map(|entry| entry.path.clone()).collect::<Vec<_>>();
+	staged.sort();
+	assert_eq!(staged, vec![PathBuf::from("Book.xlsx"), PathBuf::from("article.md")]);
+
+	Ok(())
+}
+
+/// An owner file committed before it was skipped (one Office could read, as on a Mac) still leaves the index once
+/// Office removes it: only a file on disk is skipped, never its deletion.
+#[rstest]
+pub fn add_all_stages_the_deletion_of_a_committed_office_owner_file(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	fs::write(sandbox.path().join("~$Book.xlsx"), "owner")?;
+	let mut index = repo.repo().index()?;
+	index.add_path(Path::new("~$Book.xlsx"))?;
+	index.write()?;
+	repo.commit_debug()?;
+
+	fs::remove_file(sandbox.path().join("~$Book.xlsx"))?;
+	repo.add_glob(vec!["."])?;
+
+	let status = repo.status(true)?.short_info()?;
+	let staged = status
+		.entries()
+		.iter()
+		.map(|entry| (entry.path.clone(), entry.status.clone()))
+		.collect::<Vec<_>>();
+	assert_eq!(staged, vec![(PathBuf::from("~$Book.xlsx"), StatusEntry::Delete)]);
+
+	Ok(())
+}

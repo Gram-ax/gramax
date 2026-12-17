@@ -43,13 +43,13 @@ const StaticTopMenu = () => {
 };
 
 const TauriTopMenu = ({ section }: { section?: Section }) => {
+	const hasWorkspace = WorkspaceService.hasActive();
 	const hasEditCatalogPermission = PermissionService.useCheckPermission(
 		editCatalogPermission,
-		WorkspaceService.current().path,
+		WorkspaceService.current()?.path,
 	);
 	const isEnterprise = useIsEnterprise();
 	const canEditCatalogContent = !isEnterprise || hasEditCatalogPermission;
-	const hasWorkspace = WorkspaceService.hasActive();
 
 	return (
 		<TopMenuWrapper>
@@ -57,7 +57,7 @@ const TauriTopMenu = ({ section }: { section?: Section }) => {
 				<HomeLogo />
 				<TopMenuLeftSideActions>
 					{hasWorkspace && <SwitchWorkspace />}
-					{canEditCatalogContent && <AddCatalogMenu canCloneCatalog={!isEnterprise} />}
+					{hasWorkspace && canEditCatalogContent && <AddCatalogMenu canCloneCatalog={!isEnterprise} />}
 				</TopMenuLeftSideActions>
 			</TopMenuLeftSide>
 			<TopMenuRightSide>
@@ -98,7 +98,6 @@ const StaticHomePage = ({ data }: { data: HomePageData }) => {
 
 const TauriHomePage = ({ data }: { data: HomePageData }) => {
 	const isGesCloudMode = useIsGesCloudMode();
-
 	if (isGesCloudMode) return <GesCloudEditorHomePage data={data} />;
 
 	return (

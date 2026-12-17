@@ -85,13 +85,13 @@ test.describe("a conflicting sync is called off from its window", () => {
 
 		await catalogPage.git().abortConflict();
 
+		// The decline empties the manifest first and sweeps the frozen files after it: it is over when both are gone.
 		await expect(async () => {
 			expect((await readManifest(sharedPage)).files).toEqual({});
+			for (const oid of frozen) {
+				expect(await fileExists(sharedPage, `${catalogName}/.git/gramax/blobs/${oid}`)).toBe(false);
+			}
 		}).toPass({ timeout: GIT_CALL });
-
-		for (const oid of frozen) {
-			expect(await fileExists(sharedPage, `${catalogName}/.git/gramax/blobs/${oid}`)).toBe(false);
-		}
 
 		const saved = await readWorkdirFile(sharedPage, path());
 		expect(saved).not.toContain("<<<<<<<");

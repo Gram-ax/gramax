@@ -2,13 +2,14 @@ const SHOW_BACK_MARGIN = 4;
 
 interface HiddenHeaderActionsInput {
 	titleWidth: number;
-	titleTextWidth: number;
+	/** The room the title must keep; past it the title fades and the actions stay. */
+	titleMinWidth: number;
 	actionWidths: number[];
 	hiddenCount: number;
 }
 
 export const resolveHiddenHeaderActions = (input: HiddenHeaderActionsInput) => {
-	const { titleWidth, titleTextWidth, actionWidths, hiddenCount } = input;
+	const { titleWidth, titleMinWidth, actionWidths, hiddenCount } = input;
 	const total = actionWidths.length;
 
 	const freedBy = (count: number) => {
@@ -22,7 +23,7 @@ export const resolveHiddenHeaderActions = (input: HiddenHeaderActionsInput) => {
 
 	for (let count = 0; count < total; count++) {
 		const margin = count < current ? SHOW_BACK_MARGIN : 0;
-		if (titleWidthWithAllActions + freedBy(count) >= titleTextWidth + margin) return count;
+		if (titleWidthWithAllActions + freedBy(count) >= titleMinWidth + margin) return count;
 	}
 
 	return total;

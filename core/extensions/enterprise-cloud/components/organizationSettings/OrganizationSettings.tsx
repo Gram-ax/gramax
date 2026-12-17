@@ -115,6 +115,11 @@ function MainContent({ isOpen }: { isOpen: boolean }) {
 	}, [analytics, page]);
 
 	const headerRef = useRef<HTMLElement>();
+	const [headerReady, setHeaderReady] = useState(false);
+	const setHeaderRef = useCallback((element: HTMLDivElement | null) => {
+		headerRef.current = element;
+		setHeaderReady(Boolean(element));
+	}, []);
 
 	const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -148,10 +153,10 @@ function MainContent({ isOpen }: { isOpen: boolean }) {
 					</Sidebar>
 					<main className="flex flex-col w-full max-w-full overflow-y-auto" ref={scrollContainerRef}>
 						<OrgSettingsHeaderProvider value={{ headerRef }}>
-							<MainContentBodyHeader headerRef={headerRef} />
+							<MainContentBodyHeader headerRef={setHeaderRef} />
 							<div className="flex flex-1 flex-col">
 								<ScrollContainerProvider container={scrollContainerRef.current}>
-									{component ? component({ subscription, refreshSubscription }) : null}
+									{headerReady && component ? component({ subscription, refreshSubscription }) : null}
 								</ScrollContainerProvider>
 							</div>
 						</OrgSettingsHeaderProvider>
@@ -162,7 +167,13 @@ function MainContent({ isOpen }: { isOpen: boolean }) {
 	);
 }
 
-export const GesCloudOrganizationSettingsModal = ({ onClose }: { onClose: () => void }) => {
+export const GesCloudOrganizationSettingsModal = ({
+	initialPage,
+	onClose,
+}: {
+	initialPage?: GesCloudOrgSettingsPage;
+	onClose: () => void;
+}) => {
 	const [isOpen, setIsOpen] = useState(true);
 
 	const closeHandler = useCallback(() => {
@@ -171,7 +182,7 @@ export const GesCloudOrganizationSettingsModal = ({ onClose }: { onClose: () => 
 	}, [onClose]);
 
 	return (
-		<OrganizationSettingsNavigationProvider onClose={closeHandler}>
+		<OrganizationSettingsNavigationProvider initialPage={initialPage} onClose={closeHandler}>
 			<MainContent isOpen={isOpen} />
 		</OrganizationSettingsNavigationProvider>
 	);

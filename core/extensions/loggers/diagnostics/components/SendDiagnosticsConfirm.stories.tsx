@@ -11,8 +11,8 @@ const meta = {
 		docs: {
 			description: {
 				component:
-					"Единственное подтверждение на весь путь. Три исхода, потому что их ровно три: " +
-					"передумал, записал не то, готов отдать. «Удалить запись» стирает трассы, но **не логи**.",
+					"Единственное подтверждение на весь путь: передумал или готов отдать. " +
+					"Пока логи отправляются, отменить нельзя.",
 			},
 		},
 	},
@@ -21,5 +21,5 @@ const meta = {
 export default meta;
 
 export const Default: StoryObj<typeof meta> = {
-	args: { onCancel: noop, onDiscard: noop, onSend: noop },
+	args: { onCancel: noop, onSend: noop },
 };

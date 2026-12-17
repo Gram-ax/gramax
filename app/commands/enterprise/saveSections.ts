@@ -1,4 +1,5 @@
 import { ResponseKind } from "@app/types/ResponseKind";
+import { prepareBinaryHomeLayoutSave } from "@app/utils/prepareHomeLayoutSave";
 import type Context from "@core/Context/Context";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
@@ -9,7 +10,6 @@ import { layoutWidgets, validateHomeSections } from "@ext/workspace/layout/valid
 import { resolveWorkspaceLayout } from "@ext/workspace/layout/workspaceLayout";
 import assert from "assert";
 import { Command } from "../../types/Command";
-import { prepareHomeLayoutSave } from "../workspace/prepareHomeLayoutSave";
 
 const saveSections: Command<{ ctx: Context; sections: HomeSections }, void> = Command.create({
 	path: "enterprise/saveSections",
@@ -29,10 +29,21 @@ const saveSections: Command<{ ctx: Context; sections: HomeSections }, void> = Co
 		const broken = validateHomeSections(sections, layoutWidgets(previous));
 		if (broken) throw new DefaultError(t("home-layout-invalid"));
 
-		const { items, widgets } = await prepareHomeLayoutSave(this._app, ctx, sections, "global");
+		if (config.enterprise.widgetResourcesEnabled === undefined)
+			throw new DefaultError(t("home-layout-ges-update-required"));
+
 		const api = new EnterpriseApi(gesUrl);
-		await api.saveWorkspaceLayout(enterpriseSource.token, items, widgets);
+		const { items, widgetManifests, dropCommittedCopies } = await prepareBinaryHomeLayoutSave(
+			this._app,
+			ctx,
+			sections,
+			config.enterprise.widgetResourceVersions ?? {},
+			(id, name, data) => api.stageWidgetResource(enterpriseSource.token, id, name, data),
+		);
+		await api.saveWorkspaceLayout(enterpriseSource.token, items, widgetManifests);
 		await this._commands.workspace.saveSections.do({ ctx, sections, scope: "global" });
+		await dropCommittedCopies();
+		await workspace.config(true);
 	},
 
 	params(ctx, _q, body: HomeSections | { sections: HomeSections }) {

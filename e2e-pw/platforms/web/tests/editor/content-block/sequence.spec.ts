@@ -329,45 +329,47 @@ editorTest.describe("Sequence diagram", () => {
 		await expect(sequence(sharedPage, "Очередь")).toHaveCount(0);
 	});
 
-	editorTest("opens the diagram full screen on double click", async ({ editor, sharedPage }) => {
+	editorTest("opens the diagram full screen on double click", async ({ editor, basePage, sharedPage }) => {
 		await editor.setMarkdown(SAVE_FLOW);
 		await sequence(sharedPage).dblclick();
 
-		await expect(sequence(sharedPage)).toHaveCount(2);
-		await expect(sequence(sharedPage).last().getByText("GitLab", { exact: true })).toBeVisible();
+		await expect(sequence(basePage.modal).getByText("GitLab", { exact: true })).toBeVisible();
 	});
 
 	editorTest(
 		"previews a small diagram half as large again, not over the whole window",
-		async ({ editor, sharedPage }) => {
+		async ({ editor, basePage, sharedPage }) => {
 			await editor.setMarkdown(NESTED);
 			const inArticle = await sequence(sharedPage, NESTED_TITLE).boundingBox();
 
 			await sequence(sharedPage, NESTED_TITLE).dblclick();
-			await expect(sequence(sharedPage, NESTED_TITLE)).toHaveCount(2);
+			const inPreview = sequence(basePage.modal, NESTED_TITLE);
+			await expect(inPreview).toBeVisible();
 
-			const inPreview = sequence(sharedPage, NESTED_TITLE).last();
 			await expect.poll(async () => (await inPreview.boundingBox()).width).toBeCloseTo(inArticle.width * 1.5, 0);
 			await expect(inPreview).toBeInViewport({ ratio: 1 });
 		},
 	);
 
-	editorTest("closes the preview of a selected diagram on Escape", async ({ editor, sharedPage }) => {
+	editorTest("closes the preview of a selected diagram on Escape", async ({ editor, basePage, sharedPage }) => {
 		await editor.setMarkdown(NESTED);
 		await sequence(sharedPage, NESTED_TITLE).dblclick();
-		await expect(sequence(sharedPage, NESTED_TITLE)).toHaveCount(2);
+		await expect(sequence(basePage.modal, NESTED_TITLE)).toBeVisible();
 
 		await sharedPage.keyboard.press("Escape");
-		await expect(sequence(sharedPage, NESTED_TITLE)).toHaveCount(1);
+		await expect(basePage.modal).toHaveCount(0);
+		await expect(sequence(sharedPage, NESTED_TITLE)).toBeVisible();
 	});
 
-	editorTest("fits a diagram wider than the window in the preview whole", async ({ editor, sharedPage }) => {
-		await editor.setMarkdown(WIDE);
-		await sequence(sharedPage, WIDE_TITLE).dblclick();
-		await expect(sequence(sharedPage, WIDE_TITLE)).toHaveCount(2);
+	editorTest(
+		"fits a diagram wider than the window in the preview whole",
+		async ({ editor, basePage, sharedPage }) => {
+			await editor.setMarkdown(WIDE);
+			await sequence(sharedPage, WIDE_TITLE).dblclick();
 
-		await expect(sequence(sharedPage, WIDE_TITLE).last()).toBeInViewport({ ratio: 1 });
-	});
+			await expect(sequence(basePage.modal, WIDE_TITLE)).toBeInViewport({ ratio: 1 });
+		},
+	);
 
 	editorTest("keeps a nested activation apart from the one under it", async ({ editor, sharedPage }) => {
 		await editor.setMarkdown(NESTED);
@@ -417,8 +419,6 @@ editorTest.describe("Sequence diagram", () => {
 		await editor.setMarkdown(SAVE_FLOW);
 		await expect(sequence(sharedPage)).toBeVisible();
 
-		await sharedPage.getByTestId("article-actions").click();
-		await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
 		const docx = await exportArticleToDocx(sharedPage);
 		const [picture] = Object.keys(docx.files).filter((path) => /^word\/media\/.*\.png$/.test(path));
 		const png = await docx.file(picture).async("base64");

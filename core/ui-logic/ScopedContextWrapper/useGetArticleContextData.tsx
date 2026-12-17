@@ -36,8 +36,6 @@ const useGetArticleContextData = (props: UseGetArticleContextDataProps) => {
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: scope is read through the ref, by value
 	useEffect(() => {
-		if (!catalogName || !articlePath) return;
-
 		// Consumers read articleProps/apiUrlCreator to decide where a save goes, so serving the
 		// previous article's values while the new one loads would point a write at the wrong file.
 		// Drop them first: isLoading turns true and ArticleContextWrapper renders its loader.
@@ -45,6 +43,8 @@ const useGetArticleContextData = (props: UseGetArticleContextDataProps) => {
 		setCatalogProps(null);
 		setApiUrlCreator(null);
 		setLoadFailed(false);
+
+		if (!catalogName || !articlePath) return;
 
 		let cancelled = false;
 

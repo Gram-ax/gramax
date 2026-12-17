@@ -1,18 +1,18 @@
 import Path from "@core/FileProvider/Path/Path";
 import DbDiagram from "@core-ui/DbDiagram";
 import { resolveLanguage } from "@ext/localization/core/model/Language";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { PDFImageExporter } from "@ext/markdown/elements/image/pdf/PdfImageProcessor";
 import { BASE_CONFIG, FONT_SIZE_COEFFICIENT, MAX_WIDTH } from "@ext/pdfExport/config";
 import type { NodeOptions, pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
+import type { JSONContent } from "@tiptap/core";
 import type { ContentStack } from "pdfmake/interfaces";
 
 export async function diagramdbHandler(
-	node: Tag,
+	node: JSONContent,
 	context: pdfRenderContext,
 	options?: NodeOptions,
 ): Promise<ContentStack> {
-	let originalWidth = parseInt(node.attributes.width) || MAX_WIDTH;
+	let originalWidth = parseInt(node.attrs.width) || MAX_WIDTH;
 
 	if (options?.colWidth) {
 		originalWidth = Math.min(originalWidth, options.colWidth);
@@ -21,9 +21,9 @@ export async function diagramdbHandler(
 	originalWidth = Math.min(originalWidth, MAX_WIDTH);
 
 	const diagram = new DbDiagram(context.parserContext.getTablesManager(), context.parserContext.fp);
-	const path = context.resourceManager.getAbsolutePath(new Path(node.attributes.src));
+	const path = context.resourceManager.getAbsolutePath(new Path(node.attrs.src));
 	const diagramRef = context.parserContext.fp.getItemRef(path);
-	await diagram.addDiagram(diagramRef, node.attributes.tags, resolveLanguage(), context.resourceManager.rootPath);
+	await diagram.addDiagram(diagramRef, node.attrs.tags, resolveLanguage(), context.resourceManager.rootPath);
 
 	const { base64, size } = await PDFImageExporter.getImageFromDiagramString(diagram.draw(), false, originalWidth);
 
@@ -35,7 +35,7 @@ export async function diagramdbHandler(
 				margin: [0, 0, 0, BASE_CONFIG.FONT_SIZE * 0.5],
 			},
 			{
-				text: node.attributes.title || "",
+				text: node.attrs.title || "",
 				margin: [0, -BASE_CONFIG.FONT_SIZE * 0.25, 0, BASE_CONFIG.FONT_SIZE * 0.5],
 				fontSize: BASE_CONFIG.FONT_SIZE * FONT_SIZE_COEFFICIENT,
 				italics: true,

@@ -58,7 +58,6 @@ const updateNavigation: Command<
 		const catalog = await workspace.getContextlessCatalog(catalogName);
 		const fp = workspace.getFileProvider();
 		const sitePresenter = sitePresenterFactory.fromContext(ctx);
-		const parseAllItems = sitePresenter.parseAllItems.bind(sitePresenter);
 		const rootCategoryRef = resolveRootCategory(catalog, catalog.props, ctx.contentLanguage)?.ref;
 		const dragTree = new DragTree(fp, resourceUpdaterFactory.withContext(ctx), rootCategoryRef);
 		const ancestors = await dragTree.findOrderingAncestors(newLevNav, draggedItemPaths, catalog);
@@ -70,8 +69,7 @@ const updateNavigation: Command<
 		let newLogicPath: string;
 		if (parent.type !== ItemType.article) {
 			await orderAfter(parent, dragged, prev);
-			newLogicPath = (await dragTree.drag(oldLevNav, newLevNav, draggedItemPaths, catalog, parseAllItems))
-				.logicPath;
+			newLogicPath = (await dragTree.drag(oldLevNav, newLevNav, draggedItemPaths, catalog)).logicPath;
 			await parent.sortItems();
 		} else {
 			const dragResult = await dragTree.drag(
@@ -79,7 +77,6 @@ const updateNavigation: Command<
 				newLevNav,
 				draggedItemPaths,
 				catalog,
-				parseAllItems,
 				parent,
 				newCategoryPath,
 			);

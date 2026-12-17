@@ -46,6 +46,10 @@ jest.mock("@ui-kit/FloatingPanel", () => ({
 jest.mock("@ui-kit/ScrollShadowContainer", () => ({
 	ScrollShadowContainer: ({ children }: { children: unknown }) => children,
 }));
+jest.mock("@core-ui/ContextServices/views/articleView/ArticleViewService", () => ({
+	__esModule: true,
+	default: { setView: jest.fn() },
+}));
 const mockTree: { onOpen?: (entry: unknown) => void } = {};
 jest.mock("./MergeRequestTree", () => ({
 	MergeRequestTree: (props: { onOpen: (entry: unknown) => void }) => {
@@ -55,8 +59,10 @@ jest.mock("./MergeRequestTree", () => ({
 }));
 
 import FetchService from "@core-ui/ApiServices/FetchService";
+import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import useSetArticleDiffView from "@core-ui/hooks/diff/useSetArticleDiffView";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
+import { mergeRequestStore } from "@ext/git/core/GitMergeRequest/logic/store/MergeRequestStore";
 import { render, waitFor } from "@testing-library/react";
 import { MergeRequestChanges } from "./MergeRequestChanges";
 
@@ -84,10 +90,11 @@ describe("MergeRequestChanges", () => {
 	afterEach(() => {
 		jest.clearAllMocks();
 		delete mockTree.onOpen;
+		mergeRequestStore.getState().reset();
 	});
 
 	it("lists the changes between the merge base and the last commit of the source branch", async () => {
-		render(<MergeRequestChanges onPathnamesChange={jest.fn()} targetRef="master" />);
+		render(<MergeRequestChanges onPathnamesChange={jest.fn()} sourceBranch="feature" targetRef="master" />);
 
 		await waitFor(() => expect(mockGetDiffTreeUrl).toHaveBeenCalled());
 		expect(mockGetDiffTreeUrl).toHaveBeenLastCalledWith({ reference: "master" }, { commit: SOURCE_HEAD });
@@ -111,7 +118,7 @@ describe("MergeRequestChanges", () => {
 		});
 		const onPathnamesChange = jest.fn();
 
-		render(<MergeRequestChanges onPathnamesChange={onPathnamesChange} targetRef="master" />);
+		render(<MergeRequestChanges onPathnamesChange={onPathnamesChange} sourceBranch="feature" targetRef="master" />);
 
 		await waitFor(() => expect(onPathnamesChange).toHaveBeenLastCalledWith(["team/repo/feature/-/new"]));
 	});
@@ -124,13 +131,13 @@ describe("MergeRequestChanges", () => {
 		});
 		const onPathnamesChange = jest.fn();
 
-		render(<MergeRequestChanges onPathnamesChange={onPathnamesChange} targetRef="master" />);
+		render(<MergeRequestChanges onPathnamesChange={onPathnamesChange} sourceBranch="feature" targetRef="master" />);
 
 		await waitFor(() => expect(onPathnamesChange).toHaveBeenLastCalledWith([pathname]));
 	});
 
 	it("opens an article of the live catalog against the merge base, keeping the catalog on its branch", async () => {
-		render(<MergeRequestChanges onPathnamesChange={jest.fn()} targetRef="master" />);
+		render(<MergeRequestChanges onPathnamesChange={jest.fn()} sourceBranch="feature" targetRef="master" />);
 		await waitFor(() => expect(mockTree.onOpen).toBeDefined());
 		await waitFor(() => expect(mockUseSetArticleDiffView).toHaveBeenCalledWith(undefined, { commit: MERGE_BASE }));
 
@@ -145,7 +152,7 @@ describe("MergeRequestChanges", () => {
 	});
 
 	it("opens an article the merge request deletes against the merge base, keeping the catalog on its branch", async () => {
-		render(<MergeRequestChanges onPathnamesChange={jest.fn()} targetRef="master" />);
+		render(<MergeRequestChanges onPathnamesChange={jest.fn()} sourceBranch="feature" targetRef="master" />);
 		await waitFor(() => expect(mockTree.onOpen).toBeDefined());
 		const entry = {
 			type: "item",
@@ -160,7 +167,7 @@ describe("MergeRequestChanges", () => {
 	});
 
 	it("opens an article the live catalog does not have at the last commit of the source branch", async () => {
-		render(<MergeRequestChanges onPathnamesChange={jest.fn()} targetRef="master" />);
+		render(<MergeRequestChanges onPathnamesChange={jest.fn()} sourceBranch="feature" targetRef="master" />);
 		await waitFor(() => expect(mockTree.onOpen).toBeDefined());
 		await waitFor(() =>
 			expect(mockUseSetArticleDiffView).toHaveBeenCalledWith({ commit: SOURCE_HEAD }, { commit: MERGE_BASE }),
@@ -175,5 +182,31 @@ describe("MergeRequestChanges", () => {
 
 		expect(mockOpenAtCommit).toHaveBeenCalledWith(entry);
 		expect(mockOpenLive).not.toHaveBeenCalled();
+	});
+
+	it("opens a file that conflicts with another plan as the two branches' versions, not as the diff", async () => {
+		mergeRequestStore.setState({
+			mainBranch: "master",
+			planConflict: { plan: { sourceBranch: "tarify-2027" } as never, paths: ["tarify/debet.md"] },
+		});
+		render(<MergeRequestChanges onPathnamesChange={jest.fn()} sourceBranch="feature" targetRef="master" />);
+		await waitFor(() => expect(mockTree.onOpen).toBeDefined());
+
+		mockTree.onOpen({ type: "item", filepath: { new: "tarify/debet.md", old: "tarify/debet.md" } });
+
+		expect(mockOpenAtCommit).not.toHaveBeenCalled();
+		const view = (ArticleViewService.setView as jest.Mock).mock.calls[0][0]();
+		expect(view.props).toEqual({ branch: "tarify-2027", path: "tarify/debet.md", sourceBranch: "feature" });
+	});
+
+	it("compares a file that conflicts with the main branch against the main branch", async () => {
+		mergeRequestStore.setState({ mainBranch: "master", mainConflicts: ["tarify/debet.md"] });
+		render(<MergeRequestChanges onPathnamesChange={jest.fn()} sourceBranch="feature" targetRef="master" />);
+		await waitFor(() => expect(mockTree.onOpen).toBeDefined());
+
+		mockTree.onOpen({ type: "item", filepath: { new: "tarify/debet.md", old: "tarify/debet.md" } });
+
+		const view = (ArticleViewService.setView as jest.Mock).mock.calls[0][0]();
+		expect(view.props.branch).toBe("master");
 	});
 });

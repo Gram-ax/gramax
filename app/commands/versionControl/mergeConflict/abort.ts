@@ -40,9 +40,42 @@ const abort: Command<{ ctx: Context; catalogName: string }, MergeData> = Command
 		if (!storage) return;
 		const sourceData = rp.getSourceData(ctx, await storage.getSourceName());
 		const manifest = catalog.repo.conflictManifest;
-		const conflicted = Object.keys((await manifest?.read())?.files ?? {}).map((path) => new Path(path));
+		const manifestData = await manifest?.read();
+		const conflicted = Object.keys(manifestData?.files ?? {}).map((path) => new Path(path));
+		const relocatedResources = Object.values(manifestData?.files ?? {}).flatMap(
+			(record) => record.relocatedResources ?? [],
+		);
+		const materializedResources = [
+			...new Set(
+				Object.values(manifestData?.files ?? {}).flatMap((record) => record.materializedResources ?? []),
+			),
+		];
+		if (materializedResources.length && catalog.repo.fileProvider) {
+			const fp = catalog.repo.fileProvider;
+			for (const path of materializedResources) {
+				const diskPath = catalog.repo.path.join(new Path(path));
+				if (await fp.exists(diskPath)) await fp.delete(diskPath);
+			}
+		}
 		const state = await catalog.repo.getState();
 		const restored = await state.abortMerge(sourceData);
+
+		if (relocatedResources.length && catalog.repo.fileProvider) {
+			const fp = catalog.repo.fileProvider;
+			for (const { from, to } of relocatedResources) {
+				const fromDisk = catalog.repo.path.join(new Path(from));
+				const toDisk = catalog.repo.path.join(new Path(to));
+				if (!(await fp.exists(toDisk))) continue;
+				if (await fp.exists(fromDisk)) {
+					await fp.delete(toDisk);
+				} else {
+					if (typeof fp.mkdir === "function" && !fromDisk.parentDirectoryPath.compare(catalog.repo.path)) {
+						await fp.mkdir(fromDisk.parentDirectoryPath);
+					}
+					await fp.move(toDisk, fromDisk);
+				}
+			}
+		}
 
 		// Only when nothing could be put back: the articles then still hold their markers, and dropping
 		// the incoming side is the closest there is to the copy the sync started from. Over a restored

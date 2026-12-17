@@ -27,7 +27,7 @@ const makeApp = async () => {
 	});
 
 	const makeResourceUpdater = (catalog: Catalog) =>
-		new ResourceUpdater(ctx, catalog, app.parser, app.parserContextFactory, app.formatter);
+		new ResourceUpdater(ctx, catalog, app.parser, app.parserContextFactory, app.formatter, app.relations);
 
 	return { app, fp, wm, makeResourceUpdater };
 };
@@ -122,6 +122,19 @@ supportedLanguages:
 			expect(catalog.findArticle("catalog/en/article", [])).toBeNull();
 			expect(catalog.findArticle("catalog/article-moved", [])).not.toBeNull();
 			expect(catalog.findArticle("catalog/en/article-moved", [])).not.toBeNull();
+		});
+
+		test("переписывает ссылки без расширения на статью и ее перевод", async () => {
+			await dfp.write(p("catalog/linker.md"), "[ru](./article) и [en](./en/article)");
+			const { wm, fp, makeResourceUpdater } = await makeApp();
+			const catalog = await wm.getContextlessCatalog("catalog");
+			const item = catalog.findArticle("catalog/article", []);
+
+			await catalog.moveItem(item.ref, fp.getItemRef(p("catalog/category/article.md")), makeResourceUpdater);
+
+			const linker = await dfp.read(p("catalog/linker.md"));
+			expect(linker).toContain("[ru](./category/article.md)");
+			expect(linker).toContain("[en](./en/category/article.md)");
 		});
 
 		const doTest = async (useInner: boolean, from: string, to: string) => {
@@ -305,6 +318,25 @@ supportedLanguages:
 			const otherArticle = catalog.findArticle("catalog/en/article", []);
 			expect(otherArticle).not.toBeNull();
 			expect(await otherArticle.getContent()).toBe("en");
+		});
+
+		test("создает перевод под новым именем, когда статью переименовали", async () => {
+			const { wm, fp, makeResourceUpdater } = await makeApp();
+
+			await fp.delete(p("catalog/en/test.md"));
+
+			const catalog = await wm.getContextlessCatalog("catalog");
+
+			await catalog.updateItemProps(
+				catalog.findArticle("catalog/test", []),
+				{ fileName: "test-renamed" } as unknown as UpdateItemProps,
+				makeResourceUpdater,
+			);
+
+			expect(catalog.findArticle("catalog/test-renamed", [])).not.toBeNull();
+			expect(catalog.findArticle("catalog/en/test-renamed", [])).not.toBeNull();
+			expect(await fp.exists(p("catalog/en/test-renamed.md"))).toBeTruthy();
+			expect(await fp.exists(p("catalog/en/test.md"))).toBeFalsy();
 		});
 	});
 

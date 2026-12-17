@@ -1,6 +1,6 @@
 import type Path from "@core/FileProvider/Path/Path";
 import { findMergeConflict } from "@ext/git/actions/MergeConflictHandler/logic/MergeConflictFinder";
-import { hasDisputeOutsideText } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import { hasDisputeOutsideText, isFileConflict } from "@ext/git/core/GitConflict/logic/isOpenConflict";
 import type { ArticleConflictRecord, ConflictManifest } from "@ext/git/core/GitConflict/model/ArticleConflict";
 import type { GitStatus } from "@ext/git/core/GitWatcher/model/GitStatus";
 import type Repository from "@ext/git/core/Repository/Repository";
@@ -49,10 +49,13 @@ const resolveConflictStatus = async (
 	repo: Repository,
 	{ files: tracked, operations }: Pick<ConflictManifest, "files" | "operations">,
 	change: GitStatus,
+	stateConflicts?: ReadonlySet<string>,
 ): Promise<FileStatus> => {
 	const record = tracked[change.path.value];
 	if (change.status === FileStatus.conflict && isSettledByMove(tracked, change.path.value))
 		return (await repo.fileProvider.exists(repo.path.join(change.path))) ? FileStatus.new : FileStatus.delete;
+	if (!record?.deleteOnFinish && (isFileConflict(record) || stateConflicts?.has(change.path.value)))
+		return FileStatus.conflict;
 	if (!change.path.value.endsWith(".md")) return change.status;
 	if (record && !record.deleteOnFinish && hasDisputeOutsideText(record)) return FileStatus.conflict;
 	if (!record && change.status !== FileStatus.conflict) return change.status;

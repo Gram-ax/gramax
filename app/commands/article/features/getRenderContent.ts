@@ -7,9 +7,11 @@ import parseContent from "@core/FileStructue/Article/parseContent";
 import HiddenRules from "@core/FileStructue/Rules/HiddenRules/HiddenRule";
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import getArticleBreadcrumbs, { type ArticleBreadcrumbItem } from "@ext/article/utils/getArticleBreadcrumbs";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 import linkCreator from "@ext/markdown/elements/link/render/logic/linkCreator";
+import { getStoredQuestionsByContent } from "@ext/markdown/elements/question/render/logic/getStoredQuestionsByContent";
+import type { StoredQuestion } from "@ext/markdown/elements/question/render/logic/QuestionsStore";
 import SecurityRules from "@ext/security/logic/SecurityRules";
+import type { JSONContent } from "@tiptap/core";
 
 const getRenderContent: Command<
 	{ ctx: Context; articlePath: Path; catalogName: string; articleRelativePath: Path },
@@ -17,8 +19,9 @@ const getRenderContent: Command<
 		title: string;
 		path: string;
 		catalogName: string;
-		content: RenderableTreeNodes;
+		content: JSONContent;
 		articleProps: ClientArticleProps;
+		questions: Record<string, StoredQuestion>;
 		breadcrumbs: ArticleBreadcrumbItem[];
 	}
 > = Command.create({
@@ -73,8 +76,9 @@ const getRenderContent: Command<
 			path: path.value,
 			catalogName: catalog.name,
 			title: error ? errorArticleData.title : article.getTitle(),
-			content: error ? errorArticleData.content : parsed.renderTree,
+			content: error ? (errorArticleData.content as unknown as JSONContent) : parsed.tree,
 			articleProps: await sp.serializeArticleProps(article, await catalog?.getPathname(article), catalog),
+			questions: error ? {} : getStoredQuestionsByContent(parsed.tree),
 			breadcrumbs: await getArticleBreadcrumbs(catalog, article),
 			error,
 		};

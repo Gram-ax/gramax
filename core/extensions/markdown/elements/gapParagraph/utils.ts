@@ -100,7 +100,17 @@ const isCloserToCenter = (target: HTMLElement, clickY: number): boolean => {
 	return false;
 };
 
+const DIFF_DELETED_SELECTOR =
+	".diff-deleted-block, .diff-deleted-marker, .diff-deleted-hit, .diff-column-marker, .diff-deleted-restore, .diff-deleted-cell, .diff-column-restore, .diff-deleted-column-slot, .diff-deleted-tab";
+
+const isDiffDeletedTarget = (target: EventTarget | null): boolean => {
+	const element = target instanceof Element ? target : (target as Node | null)?.parentElement;
+	return Boolean(element?.closest?.(DIFF_DELETED_SELECTOR));
+};
+
 const nativeClick = (view: EditorView, event: MouseEvent) => {
+	if (!view?.editable) return false;
+	if (isDiffDeletedTarget(event.target)) return false;
 	const target = event.target as HTMLElement;
 	if (target === view.dom) return false;
 	if (!nodeHandlerNativeClick.includes(target.nodeName)) return false;
@@ -123,19 +133,23 @@ const nativeClick = (view: EditorView, event: MouseEvent) => {
 
 const handleClick = (view: EditorView, pos: number, event: MouseEvent) => {
 	if (!view?.editable) return false;
+	if (isDiffDeletedTarget(event.target)) return false;
 	const Pos = view.state.doc.resolve(pos);
 	const isValid = isValidPos(Pos, false);
 	if (!isValid) return false;
+	const paragraphType = view.state.schema.nodes.paragraph;
+	if (!paragraphType || !Pos.parent.canReplaceWith(Pos.index(), Pos.index(), paragraphType)) return false;
 
 	const clickPos = view.posAtCoords({ left: event.clientX, top: event.clientY });
-	if (clickPos && clickPos.inside > -1 && NodeSelection.isSelectable(view.state.doc.nodeAt(clickPos.inside)!))
-		return false;
+	if (!clickPos) return false;
+	const insideNode = clickPos.inside > -1 ? view.state.doc.nodeAt(clickPos.inside) : null;
+	if (insideNode?.isAtom && NodeSelection.isSelectable(insideNode)) return false;
 
 	const ClickPos = view.state.doc.resolve(clickPos.pos);
-	clickPos.pos =
-		ClickPos.node() === view.state.doc && ClickPos.nodeBefore ? ClickPos.after(ClickPos.depth + 1) : clickPos.pos;
+	const targetPos =
+		!ClickPos.nodeAfter && ClickPos.nodeBefore ? ClickPos.pos - ClickPos.nodeBefore.nodeSize : ClickPos.pos;
 
-	const target = view.nodeDOM(clickPos.pos) as HTMLElement;
+	const target = view.nodeDOM(targetPos) as HTMLElement;
 	if (!target || target === view.dom) return false;
 	if (isCloserToCenter(target, event.clientY)) return false;
 

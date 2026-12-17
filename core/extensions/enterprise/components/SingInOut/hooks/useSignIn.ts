@@ -83,8 +83,10 @@ export const useSignIn = ({ authUrl }: { authUrl: string }) => {
 				});
 
 				if (response.ok) {
-					const redirectUrl = await response.text();
-					window.location.href = redirectUrl;
+					const redirectUrl = new URL(await response.text(), window.location.href);
+					const { pathname, search, hash } = window.location;
+					redirectUrl.searchParams.set("from", pathname + search + hash);
+					window.location.href = redirectUrl.toString();
 					return;
 				}
 				if (response.status === 401) {

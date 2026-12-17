@@ -9,6 +9,7 @@ const SearchComponent = () => {
 
 	return (
 		<SettingsPageLayout
+			contentClassName="space-y-0"
 			isInitialLoading={form.isInitialLoading}
 			isRefreshing={form.isRefreshing}
 			isSaveDisabled={form.isSaveDisabled}

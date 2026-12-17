@@ -10,8 +10,11 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 /** The bottom of the chat panel whole: the input, the «+» menu, the tag of the attached skill, the model and Send. */
 /** The panel around the footer owns file drops; the stories attach nothing. */
 const NO_ATTACH: AttachFiles = {
-	attachFiles: () => {},
+	attachFiles: () => Promise.resolve([]),
 	detachFile: () => {},
+	dropAttachment: () => {},
+	restoreAttachment: () => {},
+	deleteAttachmentFile: () => {},
 	isAttaching: () => false,
 	fileError: null,
 	setFileError: () => {},

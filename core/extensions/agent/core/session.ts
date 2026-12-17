@@ -1,18 +1,20 @@
 import type { CommandTree } from "@app/commands";
 import type Application from "@app/types/Application";
 import type Context from "@core/Context/Context";
+import { span, traced } from "@ext/loggers/opentelemetry";
 import type { AgentBrowserSessionMeta } from "../browser/browserHost";
 import { agentLlmConfig } from "../llm";
 import type { AgentLlmClient } from "../llm/agentLlmClient";
 import type { SelectedModel } from "../llm/agentLlmModel";
 import { AgentFileHandler } from "../mcp/parser/agentFileHandler";
-import { getCurrentContextDescription } from "../prompts";
+import { DocumentRevisionStore } from "../mcp/utils/documentRevision";
+import { getCatalogSwitchDescription, getCurrentContextDescription } from "../prompts";
 import { AGENT_PROMPT_MAP } from "../prompts/agentPromptMap";
 import { agentConfig } from "./agentConfig";
 import { AgentErrorType, AgentWarningType, isAgentError } from "./agentError";
-import type { AgentAttachment } from "./attachmentStore";
+import type { AgentAttachment, StoredAttachment } from "./attachmentStore";
 import { ContextCompactor } from "./compaction";
-import type { AgentEvent, AgentQuote, AgentTurnStatus } from "./events";
+import { type AgentEvent, type AgentQuote, type AgentTurnStatus, findLastSeenCatalog } from "./events";
 import { runAgentTurn } from "./loop";
 
 export type AgentUsage = {
@@ -32,6 +34,34 @@ export type AgentSessionError = Pick<
 	status?: number;
 };
 
+export type AgentUserMessageInput = {
+	text: string;
+	attachments: AgentAttachment[];
+	quote?: AgentQuote;
+	useSkill?: string;
+	useSkillWorkspaceId?: string;
+	openCatalogName?: string;
+	openItemPath?: string;
+	llmClient: AgentLlmClient;
+	ctx: Context;
+	commands: CommandTree;
+};
+
+export type QueuedAgentMessage = AgentUserMessageInput & {
+	id: string;
+	pushed: boolean;
+	ts: number;
+};
+
+export type RestoredAgentMessage = Pick<QueuedAgentMessage, "text" | "quote" | "useSkill" | "useSkillWorkspaceId"> & {
+	attachments: StoredAttachment[];
+};
+
+export type QueuedAgentMessageView = Pick<
+	QueuedAgentMessage,
+	"id" | "text" | "attachments" | "quote" | "pushed" | "ts"
+>;
+
 export class AgentSession {
 	readonly id: string;
 	title: string;
@@ -49,11 +79,13 @@ export class AgentSession {
 	errors: AgentSessionError[] = [];
 	catalogMutated = false;
 	events: AgentEvent[] = [];
+	queue: QueuedAgentMessage[] = [];
 	browser: AgentBrowserSessionMeta = {
 		active: false,
 		visible: false,
 	};
 	private _fileHandles: AgentFileHandler | null = null;
+	private _documentRevisions: DocumentRevisionStore | null = null;
 	usage: AgentUsage = {
 		totalUsage: 0,
 		lastTurnUsage: 0,
@@ -70,13 +102,19 @@ export class AgentSession {
 	}
 
 	toSnapshot() {
-		const { runChain, activeRunController, browser, _fileHandles, errors, ...snapshot } = this;
+		const { runChain, activeRunController, browser, _fileHandles, _documentRevisions, errors, queue, ...snapshot } =
+			this;
 		return snapshot;
 	}
 
 	get fileHandles(): AgentFileHandler {
 		this._fileHandles ??= AgentFileHandler.fromEvents(this.events);
 		return this._fileHandles;
+	}
+
+	get documentRevisions(): DocumentRevisionStore {
+		this._documentRevisions ??= new DocumentRevisionStore();
+		return this._documentRevisions;
 	}
 
 	static fromSnapshot(snapshot: ReturnType<AgentSession["toSnapshot"]>): AgentSession {
@@ -161,52 +199,164 @@ export class AgentSession {
 		);
 	}
 
-	async enqueueUserMessage(
-		userText: string,
-		attachments: AgentAttachment[],
-		llmClient: AgentLlmClient,
+	async submitUserMessage(
+		input: AgentUserMessageInput,
 		app: Application,
-		ctx: Context,
-		commands: CommandTree,
-		openCatalogName?: string,
-		openItemPath?: string,
-		useSkill?: string,
-		quote?: AgentQuote,
-		useSkillWorkspaceId?: string,
-	): Promise<void> {
-		const content = userText.trim();
+		steer = false,
+	): Promise<{ queued: boolean }> {
+		if (!this.processing) {
+			await this._startTurn(input, AgentSession._newTurnId(), app);
+			return { queued: false };
+		}
+		const message: QueuedAgentMessage = {
+			...input,
+			id: `queued-${globalThis.crypto.randomUUID()}`,
+			pushed: steer,
+			ts: Date.now(),
+		};
+		this._logQueue("add", message.id, () => {
+			if (steer) this._insertPushedMessage(message);
+			else this.queue.push(message);
+		});
+		return { queued: true };
+	}
+
+	takeQueue(): QueuedAgentMessage[] {
+		const taken = this.queue;
+		this.queue = [];
+		return taken;
+	}
+
+	removeQueued(id: string): QueuedAgentMessage | undefined {
+		const message = this.queue.find((queued) => queued.id === id);
+		if (!message) return undefined;
+		this._logQueue("remove", id, () => {
+			this.queue = this.queue.filter((queued) => queued !== message);
+		});
+		return message;
+	}
+
+	async moveQueued<T>(
+		id: string,
+		app: Application,
+		submit: (message: QueuedAgentMessage) => Promise<T>,
+	): Promise<T | undefined> {
+		const index = this.queue.findIndex((message) => message.id === id);
+		const message = this.removeQueued(id);
+		if (!message) return undefined;
+
+		let submitted = false;
+		try {
+			const result = await submit(message);
+			submitted = true;
+			return result;
+		} finally {
+			if (!submitted) {
+				this._logQueue("add", id, () => {
+					const pushedCount = this.queue.filter((queued) => queued.pushed).length;
+					this.queue.splice(
+						message.pushed ? Math.min(index, pushedCount) : Math.max(index, pushedCount),
+						0,
+						message,
+					);
+				});
+				this._startNextQueued(app);
+			}
+		}
+	}
+
+	pushQueued(id: string): boolean {
+		const index = this.queue.findIndex((queued) => queued.id === id);
+		if (index === -1) return false;
+		const message = this.queue[index];
+		if (message.pushed) return true;
+		this._logQueue("push", id, () => {
+			this.queue.splice(index, 1);
+			message.pushed = true;
+			this._insertPushedMessage(message);
+		});
+		return true;
+	}
+
+	private _insertPushedMessage(message: QueuedAgentMessage): void {
+		const firstRegular = this.queue.findIndex((queued) => !queued.pushed);
+		this.queue.splice(firstRegular === -1 ? this.queue.length : firstRegular, 0, message);
+	}
+
+	private _logQueue(event: "add" | "push" | "remove" | "dequeue", messageId: string, mutate: () => void): void {
+		traced("agent-message-queue", () => {
+			mutate();
+			span()?.addEvent(event, { sessionId: this.id, messageId, queueLength: this.queue.length });
+		});
+	}
+
+	private static _newTurnId(): string {
+		return `turn-${globalThis.crypto.randomUUID()}`;
+	}
+
+	private async _startTurn(input: AgentUserMessageInput, turnId: string, app: Application): Promise<void> {
+		this.processing = true;
+		const runAbort = new AbortController();
+		this.activeRunController = runAbort;
+		const isFirstUserMessage = !this.events.some((event) => event.type === "user_message");
+		let userEvent: Extract<AgentEvent, { type: "user_message" }>;
+		try {
+			userEvent = await this._buildUserEvent(input, turnId, app);
+		} catch (err) {
+			this.processing = false;
+			this.activeRunController = null;
+			throw err;
+		}
+		const titleSource =
+			userEvent.content || input.attachments.map((attachment) => attachment.originalFilename).join(", ");
+		if (isFirstUserMessage) this.title = titleSource;
+		this.events.push(userEvent);
+		await this._enqueueTurn(turnId, input.llmClient, app, input.ctx, input.commands, runAbort);
+		if (isFirstUserMessage) {
+			void this._generateAutoTitle(turnId, titleSource, input.llmClient, app);
+		}
+	}
+
+	private async _buildUserEvent(
+		input: AgentUserMessageInput,
+		turnId: string,
+		app: Application,
+	): Promise<Extract<AgentEvent, { type: "user_message" }>> {
+		const {
+			text,
+			attachments,
+			quote,
+			useSkill,
+			useSkillWorkspaceId,
+			openCatalogName,
+			openItemPath,
+			ctx,
+			commands,
+		} = input;
 		const contextDescription = await getCurrentContextDescription(app, ctx, {
 			openCatalogName,
 			openItemPath,
 			quote,
 		});
-		const isFirstUserMessage = !this.events.some((event) => event.type === "user_message");
-		if (isFirstUserMessage) {
-			this.title = content;
-		}
-		const turnId = `turn-${globalThis.crypto.randomUUID()}`;
+		const catalogSwitchDescription = await this._describeCatalogSwitch(app, ctx, commands, openCatalogName);
 		this.openCatalogName = openCatalogName ?? null;
 		this.openItemPath = openItemPath ?? null;
 		this.browserAllowed = app.agentManager.sessions.resolveBrowserAllowed(this);
-		const userEvent: AgentEvent = {
+		return {
 			type: "user_message",
 			turnId,
 			ts: Date.now(),
-			content,
+			content: text.trim(),
 			browserAllowed: this.browserAllowed,
 			attachments,
-			quote: quote,
+			quote,
 			useSkill,
 			useSkillWorkspaceId,
 			openCatalogName,
 			openItemPath,
 			contextDescription,
+			...(catalogSwitchDescription ? { catalogSwitchDescription } : {}),
 		};
-		this.events.push(userEvent);
-		await this._enqueueTurn(turnId, llmClient, app, ctx, commands);
-		if (isFirstUserMessage) {
-			void this._generateAutoTitle(turnId, content, llmClient, app);
-		}
 	}
 
 	async retryLastTurn(
@@ -219,7 +369,7 @@ export class AgentSession {
 			(event): event is Extract<AgentEvent, { type: "turn_finished" }> => event.type === "turn_finished",
 		);
 		if (this.processing || lastTurn?.status !== "failed") return;
-		const turnId = `turn-${globalThis.crypto.randomUUID()}`;
+		const turnId = AgentSession._newTurnId();
 		this.events.push({ type: "turn_retried", turnId, ts: Date.now() });
 		await this._enqueueTurn(turnId, llmClient, app, ctx, commands);
 	}
@@ -230,16 +380,64 @@ export class AgentSession {
 		app: Application,
 		ctx: Context,
 		commands: CommandTree,
+		runAbort = new AbortController(),
 	): Promise<void> {
 		this.processing = true;
-		await app.agentManager.sessions.update(this.id);
+		this.activeRunController = runAbort;
+		try {
+			await app.agentManager.sessions.update(this.id);
+		} catch (error) {
+			this.processing = false;
+			this.activeRunController = null;
+			throw error;
+		}
 
 		this.runChain = this.runChain
-			.then(() => this._runOneTurn(turnId, llmClient, app, ctx, commands))
+			.then(() => this._runOneTurn(turnId, llmClient, app, ctx, commands, runAbort))
 			.catch((err) => {
-				this.processing = false;
+				if (this.activeRunController === runAbort) {
+					this.activeRunController = null;
+					this.processing = false;
+				}
 				this.lastError = this._recordError(turnId, err).message;
 			});
+	}
+
+	private async _takePushedMessages(turnId: string, app: Application): Promise<AgentEvent[]> {
+		const pushed = this.queue.filter((message) => message.pushed);
+		if (!pushed.length) return [];
+		this._logQueue("dequeue", pushed.map((message) => message.id).join(","), () => {
+			this.queue = this.queue.filter((message) => !message.pushed);
+		});
+		const events: AgentEvent[] = [];
+		for (const message of pushed) {
+			events.push(await this._buildUserEvent(message, turnId, app));
+		}
+		return events;
+	}
+
+	private _startNextQueued(app: Application): void {
+		const next = this.queue[0];
+		if (!next || this.processing) return;
+		this._logQueue("dequeue", next.id, () => this.queue.shift());
+		const turnId = AgentSession._newTurnId();
+		this._startTurn(next, turnId, app).catch((err) => {
+			this.processing = false;
+			this.activeRunController = null;
+			this.lastError = this._recordError(turnId, err).message;
+			this._startNextQueued(app);
+		});
+	}
+
+	private async _describeCatalogSwitch(
+		app: Application,
+		ctx: Context,
+		commands: CommandTree,
+		openCatalogName: string | undefined,
+	): Promise<string> {
+		const lastSeen = findLastSeenCatalog(this.events);
+		if (!lastSeen || lastSeen.catalogName === openCatalogName) return "";
+		return getCatalogSwitchDescription(app, ctx, commands, openCatalogName);
 	}
 
 	private async _generateAutoTitle(
@@ -294,12 +492,12 @@ export class AgentSession {
 		app: Application,
 		ctx: Context,
 		commands: CommandTree,
+		runAbort: AbortController,
 	): Promise<void> {
 		this.processing = true;
 		this.lastError = null;
 		this.usage.lastTurnUsage = 0;
 		const contextWindowTokens = agentLlmConfig.contextWindowTokens;
-		const runAbort = new AbortController();
 		this.activeRunController = runAbort;
 
 		try {
@@ -311,6 +509,7 @@ export class AgentSession {
 				commands,
 				llmClient,
 				events: this.events,
+				takePushedMessages: () => this._takePushedMessages(turnId, app),
 				callbacks: {
 					onEvent: (e) => {
 						this.events.push(e);
@@ -358,18 +557,23 @@ export class AgentSession {
 				status,
 			});
 			this.updateUsageAfterTurn(turnId, status);
-			if (this.activeRunController === runAbort) {
+			try {
+				const meta = await app.agentManager.browserHost.getSessionMeta(this.id);
+				if (meta.active) {
+					await app.agentManager.browserHost.teardown(this.id);
+					this.browser = { active: false, visible: false };
+				}
+
+				if (!runAbort.signal.aborted && this.queue.length) {
+					await app.agentManager.sessions.update(this.id);
+				}
+			} finally {
 				this.activeRunController = null;
-			}
-			this.processing = false;
-
-			const meta = await app.agentManager.browserHost.getSessionMeta(this.id);
-			if (meta.active) {
-				await app.agentManager.browserHost.teardown(this.id);
-				this.browser = { active: false, visible: false };
+				this.processing = false;
+				if (!runAbort.signal.aborted) this._startNextQueued(app);
 			}
 
-			await app.agentManager.sessions.update(this.id);
+			if (!this.processing) await app.agentManager.sessions.update(this.id);
 		}
 	}
 }

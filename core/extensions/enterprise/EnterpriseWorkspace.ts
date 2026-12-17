@@ -5,7 +5,7 @@ import { svgToBase64 } from "@core/utils/CustomLogoDriver";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
 import type { EnterpriseWorkspaceConfig } from "@ext/enterprise/types/UserSettings";
 import { calcTemplatesHash } from "@ext/enterprise/utils/calcTemplatesHash";
-import { Level, traced } from "@ext/loggers/opentelemetry";
+import { Level, logError, traced } from "@ext/loggers/opentelemetry";
 import Theme from "@ext/Theme/Theme";
 import type { TemplateAsset } from "@ext/workspace/assets/TemplateAsset";
 import {
@@ -13,8 +13,10 @@ import {
 	validWidgetDocuments,
 	widgetDocumentsHashInput,
 } from "@ext/workspace/layout/widgetDocuments";
+import { isWidgetResourceName } from "@ext/workspace/layout/widgetFiles";
 import { resolveWorkspaceLayout } from "@ext/workspace/layout/workspaceLayout";
 import { calcPluginsHash } from "@plugins/core/calcPluginsHash";
+import { PluginSyncError } from "@plugins/core/PluginsAsset";
 import { Workspace } from "../workspace/Workspace";
 import applyWorkspaceGit from "./utils/applyWorkspaceGit";
 import applyWorkspaceServiceSettings from "./utils/applyWorkspaceServiceSettings";
@@ -83,7 +85,7 @@ export class EnterpriseWorkspace extends Workspace {
 				bufferBase64: buffer?.toString("base64") ?? "",
 			});
 		}
-		const plugins = await this._assets.plugins.getAll();
+		const plugins = await this._assets.plugins.getAll().catch(() => undefined);
 		const baseHasher = XxHash.hasher();
 
 		baseHasher.hash({
@@ -101,9 +103,11 @@ export class EnterpriseWorkspace extends Workspace {
 			toolsRepository: this._config.get("toolsRepository"),
 			searchSynonyms: this._searchSynonyms.length ? JSON.stringify(this._searchSynonyms) : undefined,
 		});
+		const widgetResourcesEnabled = this._config.get("enterprise")?.widgetResourcesEnabled;
+		if (widgetResourcesEnabled !== undefined) baseHasher.hash({ widgetResourcesEnabled });
 		baseHasher.hash(calcTemplatesHash(wordTemplates));
 		baseHasher.hash(calcTemplatesHash(pdfTemplates));
-		baseHasher.hash(calcPluginsHash(plugins.plugins));
+		if (plugins) baseHasher.hash(calcPluginsHash(plugins.plugins));
 		const widgetsHash = this._config.get("enterprise")?.widgetsHash;
 		if (widgetsHash !== undefined) baseHasher.hash(widgetsHash);
 		const errorCheck = this._config.get("errorCheck");
@@ -111,7 +115,12 @@ export class EnterpriseWorkspace extends Workspace {
 
 		this._configHash = baseHasher.finalize().toString();
 
-		const getConfigPromise = new EnterpriseApi(gesUrl).getClientWorkspace(this._configHash, isServerMode());
+		// A failed plugin write can leave the same hash (for example, only its locale was missing).
+		const configHash =
+			!plugins || plugins.errors?.length || this._config.get("enterprise")?.pluginSyncFailures?.length
+				? undefined
+				: this._configHash;
+		const getConfigPromise = new EnterpriseApi(gesUrl).getClientWorkspace(configHash, isServerMode());
 		let config: EnterpriseWorkspaceConfig | undefined;
 		try {
 			config = await Promise.race([
@@ -121,7 +130,7 @@ export class EnterpriseWorkspace extends Workspace {
 				),
 			]);
 		} catch (err) {
-			console.error("Failed to get Enterprise workspace config in 10 seconds:", err);
+			logError("enterprise-workspace-config-timeout", err);
 			return;
 		}
 		if (!config) {
@@ -176,10 +185,22 @@ export class EnterpriseWorkspace extends Workspace {
 			? await this._assets.logo.set(Theme.dark, svgToBase64(config.style.logoDark))
 			: await this._assets.logo.delete(Theme.dark);
 
+		// A plugin or template that cannot be written must not fail every page load: the rest of the config still applies.
 		if (config?.plugins && Array.isArray(config.plugins)) {
-			await this._assets.plugins.sync(config.plugins);
+			const plugins = config.plugins;
+			let pluginSyncFailures: string[] | "all" | undefined;
+			try {
+				await traced("enterprise-plugins-sync", { level: Level.Important }, () =>
+					this._assets.plugins.sync(plugins),
+				);
+			} catch (error) {
+				pluginSyncFailures = error instanceof PluginSyncError ? error.pluginIds : "all";
+			}
+			const enterprise = this._config.get("enterprise");
+			if (enterprise && (pluginSyncFailures || enterprise.pluginSyncFailures)) {
+				this._config.set("enterprise", { ...enterprise, pluginSyncFailures });
+			}
 		}
-		// A template that cannot be written must not fail every page load: the rest of the config still applies.
 		await traced("enterprise-templates-sync", { level: Level.Important }, () =>
 			this._updateTemplates(config),
 		).catch(() => undefined);
@@ -189,23 +210,57 @@ export class EnterpriseWorkspace extends Workspace {
 	}
 
 	private async _updateWidgets(config: EnterpriseWorkspaceConfig) {
-		if (config.widgets === undefined) return;
+		const {
+			widgetsHash,
+			widgetResourcesEnabled: previousCapability,
+			widgetResourceVersions,
+			...enterprise
+		} = this._config.get("enterprise") ?? {};
+		const { widgets, widgetResourcesEnabled } = config;
+		if (widgets === undefined) {
+			if (widgetsHash !== undefined || previousCapability !== undefined || widgetResourceVersions !== undefined)
+				this._config.set("enterprise", enterprise);
+			return;
+		}
+
+		const binary = typeof widgetResourcesEnabled === "boolean";
 		const remote = resolveWorkspaceLayout(config);
-		if (!validWidgetDocuments(config.widgets, remote.items)) throw new Error("Invalid shared widget files");
+		const documents = widgets.map(({ id, markdown }) => ({ id, markdown, resources: {} }));
+		if (!validWidgetDocuments(documents, remote.items)) throw new Error("Invalid shared widget files");
+		if (
+			!widgets.every(
+				({ resources }) =>
+					resources &&
+					typeof resources === "object" &&
+					!Array.isArray(resources) &&
+					Object.entries(resources).every(
+						([name, version]) =>
+							typeof version === "string" &&
+							(!binary || (isWidgetResourceName(name) && /^version:[\w:-]{1,160}$/.test(version))),
+					),
+			)
+		)
+			throw new Error("Invalid shared widget resource versions");
 		const local = resolveWorkspaceLayout(this._config.inner());
 		const sharedIds = contentWidgetIds(local.items);
-		if (config.widgets.length || sharedIds.length)
-			await this._assets.widgets.sync(config.widgets, sharedIds, [
+		if (documents.length || sharedIds.length)
+			await this._assets.widgets.sync(documents, sharedIds, [
 				...contentWidgetIds(remote.items),
 				...contentWidgetIds(local.personal?.items ?? []),
 			]);
-		const { widgetsHash: _previous, ...enterprise } = this._config.get("enterprise") ?? {};
-		this._config.set(
-			"enterprise",
-			config.widgets.length
-				? { ...enterprise, widgetsHash: XxHash.single(widgetDocumentsHashInput(config.widgets)) }
-				: enterprise,
-		);
+		if (binary && previousCapability === undefined)
+			for (const { id, resources } of widgets)
+				await this._assets.widgets.deleteResources(id, Object.keys(resources));
+
+		this._config.set("enterprise", {
+			...enterprise,
+			...(binary && {
+				widgetResourcesEnabled,
+				widgetResourceVersions: Object.fromEntries(widgets.map(({ id, resources }) => [id, resources])),
+			}),
+			// Use the original response so hashes also match older GES servers that include attachment bytes.
+			...(widgets.length ? { widgetsHash: XxHash.single(widgetDocumentsHashInput(widgets)) } : {}),
+		});
 	}
 
 	private async _updateTemplates(config: EnterpriseWorkspaceConfig) {

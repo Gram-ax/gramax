@@ -20,7 +20,7 @@ export const Default: Story = {
 		error: new NetworkApiError(
 			"401 Unauthorized",
 			{
-				url: "https://gitlab.ics-it.ru/api/v4/user",
+				url: "https://gitlab.example.com/api/v4/user",
 				errorJson: { message: "401 Unauthorized" },
 				status: 401,
 			},

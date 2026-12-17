@@ -170,9 +170,9 @@ function StateWatcher(this: {
 			});
 		});
 
-		deletedComments.forEach((commentId) => {
-			onMarkDeleted?.(commentId, []);
-		});
+		// A document put in from outside (a page read after sync) drops marks the user never deleted.
+		const deletedByUser = !transactions.some((tr) => tr.getMeta("ignoreDeleteMark"));
+		if (deletedByUser) deletedComments.forEach((commentId) => onMarkDeleted?.(commentId, []));
 
 		addedComments.forEach((positions, commentId) => {
 			onMarkAdded?.(commentId, positions);

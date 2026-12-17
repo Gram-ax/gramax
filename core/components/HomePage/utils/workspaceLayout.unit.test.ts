@@ -1,8 +1,8 @@
 /**
  * @jest-environment node
  */
-import { WorkspaceView } from "@ext/workspace/WorkspaceConfig";
-import { resolveWorkspaceLayout, withWorkspaceLayoutItems } from "./workspaceLayout";
+import { type WorkspaceConfig, WorkspaceView } from "@ext/workspace/WorkspaceConfig";
+import { renameCatalogInWorkspaceLayout, resolveWorkspaceLayout, withWorkspaceLayoutItems } from "./workspaceLayout";
 
 describe("resolveWorkspaceLayout", () => {
 	test("prefers the canonical layout over legacy fields", () => {
@@ -155,5 +155,54 @@ describe("withWorkspaceLayoutItems", () => {
 		});
 		expect(next).not.toHaveProperty("sections");
 		expect(next).not.toHaveProperty("personalSections");
+	});
+});
+
+describe("renameCatalogInWorkspaceLayout", () => {
+	test("keeps the original position in nested folders and independently renames the personal reference", () => {
+		const old = { type: "catalog", name: "untitled-2" } as const;
+		const renamed = { type: "catalog", name: "guide" } as const;
+		const neighbor = { type: "catalog", name: "api" } as const;
+		const widget = { type: "shared-widget", id: "widget" } as const;
+		const folder = {
+			type: "section" as const,
+			view: WorkspaceView.folder,
+			id: "folder",
+			title: "Folder",
+			items: [neighbor, old, old],
+		};
+		const section = { type: "section" as const, id: "docs", title: "Docs", items: [folder] };
+		const config: WorkspaceConfig = {
+			name: "workspace",
+			layout: { items: [renamed, section], personal: { items: [old, widget] } },
+		};
+
+		expect(renameCatalogInWorkspaceLayout(config, old.name, renamed.name).layout).toEqual({
+			items: [{ ...section, items: [{ ...folder, items: [neighbor, renamed] }] }],
+			personal: { items: [renamed, widget] },
+		});
+		expect(folder.items).toEqual([neighbor, old, old]);
+	});
+
+	test("migrates a changed legacy personal layout and preserves the shared layout", () => {
+		const config: WorkspaceConfig = {
+			name: "workspace",
+			groups: { shared: { title: "Shared", catalogs: ["api"] } },
+			personalSections: { mine: { title: "Mine", catalogs: ["untitled"] } },
+		};
+		const next = renameCatalogInWorkspaceLayout(config, "untitled", "guide");
+		expect(next.layout).toEqual({
+			items: [{ type: "section", id: "shared", title: "Shared", items: [{ type: "catalog", name: "api" }] }],
+			personal: {
+				items: [{ type: "section", id: "mine", title: "Mine", items: [{ type: "catalog", name: "guide" }] }],
+			},
+		});
+		expect(next).not.toHaveProperty("personalSections");
+	});
+
+	test("leaves the config intact when the old name is absent or the name is unchanged", () => {
+		const config: WorkspaceConfig = { name: "workspace", layout: { items: [{ type: "catalog", name: "guide" }] } };
+		expect(renameCatalogInWorkspaceLayout(config, "untitled", "guide")).toBe(config);
+		expect(renameCatalogInWorkspaceLayout(config, "guide", "guide")).toBe(config);
 	});
 });

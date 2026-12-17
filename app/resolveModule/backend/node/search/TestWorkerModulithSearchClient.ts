@@ -24,7 +24,7 @@ export class TestWorkerModulithSearchClient extends WorkerModulithSearchClientBa
 
 	static async create(options: WorkerModulithSearchClientBaseOptions): Promise<TestWorkerModulithSearchClient> {
 		const client = new TestWorkerModulithSearchClient(options);
-		await client._init();
+		await client._ensureStarted();
 		return client;
 	}
 

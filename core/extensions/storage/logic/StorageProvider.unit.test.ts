@@ -13,6 +13,8 @@ import OperationMirror, { type MirrorChannel, type MirrorSilence } from "@core/O
 import OperationRegistry from "@core/Operations/OperationRegistry";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
+import { LibGit2Error } from "@ext/git/core/GitCommands/errors/LibGit2Error";
+import getGitError from "@ext/git/core/GitCommands/errors/logic/getGitError";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type { RemoteProgress } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import GitStorage from "@ext/git/core/GitStorage/GitStorage";
@@ -317,7 +319,7 @@ describe("StorageProvider runs a clone as an operation of the catalog", () => {
 	});
 
 	test("cancelling it stops the git call by its token, and it ends as cancelled with the folder left alone", async () => {
-		const onFinish = jest.fn(() => true);
+		const onFinish = jest.fn(() => false);
 		const { fs, fp } = makeFs();
 		const cloning = sp.clone(fs, gitClone({ onFinish }));
 		await flush();
@@ -348,12 +350,16 @@ describe("StorageProvider runs a clone as an operation of the catalog", () => {
 		expect(operation()).toMatchObject({ status: "cancelled", error: null });
 	});
 
-	test("it ends as cancelled when git says so though nobody here cancelled it", async () => {
-		const cloning = sp.clone(makeFs().fs, gitClone());
+	test("a clone nobody asked to stop is an error even when git calls its failure a cancel", async () => {
+		const onFinish = jest.fn(() => true);
+		const failure = cancelledByGit();
+		const cloning = sp.clone(makeFs().fs, gitClone({ onFinish }));
 		await flush();
-		git[0].end.reject(cancelledByGit());
+		git[0].end.reject(failure);
 
-		await expect(cloning).resolves.toEqual({ status: "cancelled" });
+		await expect(cloning).resolves.toEqual({ status: "error", error: failure });
+		expect(onFinish).not.toHaveBeenCalled();
+		expect(operation()).toMatchObject({ status: "error" });
 	});
 
 	test("it ends as cancelled when the caller's finish says the clone is not to be kept", async () => {
@@ -462,6 +468,87 @@ describe("StorageProvider runs a clone as an operation of the catalog", () => {
 		git[0].end.resolve();
 		await flush();
 		expect(sp.findGoing(subject)).toBeNull();
+	});
+
+	describe("a clone the network dropped", () => {
+		const RETRY = { retries: 3, delayMs: 30 };
+		const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+		const networkDrop = () =>
+			new GitError(GitErrorCode.NetworkConntectionError, null, { repositoryPath: "docs" }, "clone");
+
+		beforeEach(() => {
+			sp = new StorageProvider(operations, null, RETRY);
+		});
+
+		test("waits for the server, removes what the attempt left and runs the same clone again", async () => {
+			const folder = { exists: false, files: [] as string[] };
+			const { fs, fp } = makeFs(folder);
+			const onFinish = jest.fn(() => false);
+			const cloning = sp.clone(fs, gitClone({ onFinish }));
+			await flush();
+			folder.exists = true;
+			git[0].end.reject(networkDrop());
+			await flush();
+
+			expect(operation()).toMatchObject({
+				status: "running",
+				progress: { type: "waiting-server" },
+				cancellable: true,
+			});
+			expect(fp.delete.mock.calls.map(([path]) => path.value)).toEqual(["docs"]);
+			expect(git).toHaveLength(1);
+
+			await pause(RETRY.delayMs * 2);
+			expect(git).toHaveLength(2);
+			expect(git[1].opts).toEqual(git[0].opts);
+			git[1].end.resolve();
+
+			await expect(cloning).resolves.toEqual({ status: "done" });
+			expect(onFinish.mock.calls).toEqual([[new Path("docs"), false]]);
+		});
+
+		test("ends with the network's error once the last retry failed too", async () => {
+			const cloning = sp.clone(makeFs().fs, gitClone());
+			const failures = Array.from({ length: RETRY.retries + 1 }, networkDrop);
+			for (const [attempt, failure] of failures.entries()) {
+				while (git.length <= attempt) await pause(5);
+				git[attempt].end.reject(failure);
+			}
+
+			await expect(cloning).resolves.toEqual({ status: "error", error: failures.at(-1) });
+			expect(git).toHaveLength(RETRY.retries + 1);
+			expect(operation()).toMatchObject({
+				status: "error",
+				error: { props: { errorCode: GitErrorCode.NetworkConntectionError } },
+			});
+		});
+
+		test("does not retry what a retry would not fix", async () => {
+			const failure = new GitError(GitErrorCode.NotAuthorizedError, null, { repositoryPath: "docs" }, "clone");
+			const cloning = sp.clone(makeFs().fs, gitClone());
+			await flush();
+			git[0].end.reject(failure);
+
+			await expect(cloning).resolves.toEqual({ status: "error", error: failure });
+			await pause(RETRY.delayMs * 2);
+			expect(git).toHaveLength(1);
+		});
+
+		test("a cancel during the pause ends it as cancelled with no attempt after it", async () => {
+			const onFinish = jest.fn(() => false);
+			const cloning = sp.clone(makeFs().fs, gitClone({ onFinish }));
+			await flush();
+			git[0].end.reject(networkDrop());
+			await flush();
+
+			expect(operations.cancel(operation().id)).toBe(true);
+
+			await expect(cloning).resolves.toEqual({ status: "cancelled" });
+			expect(onFinish.mock.calls).toEqual([[new Path("docs"), true]]);
+			expect(cancel).not.toHaveBeenCalled();
+			await pause(RETRY.delayMs * 2);
+			expect(git).toHaveLength(1);
+		});
 	});
 
 	describe("a recovery", () => {
@@ -594,6 +681,31 @@ describe("StorageProvider runs a clone as an operation of the catalog", () => {
 			expect(docs.props).toEqual({});
 			expect(saved.ids()).toEqual([]);
 			expect(removeCatalogByPath).not.toHaveBeenCalled();
+		});
+
+		test("a native clone cancelled before a page reload is adopted and ends as cancelled", async () => {
+			const cloning = sp.clone(makeFs().fs, gitClone());
+			await flush();
+			operations.cancel(operation().id);
+			expect(cancel).toHaveBeenCalledTimes(1);
+
+			operations = new OperationRegistry();
+			sp = new StorageProvider(operations, null);
+			const docs = entry();
+			sp.reviveClone(workspace, docs, running("clone"));
+			expect(operation()).toMatchObject({ status: "running", cancellable: true });
+
+			const failure = getGitError(new LibGit2Error("clone", "clone aborted", 1, 26, 7, "clone"), {}, "clone");
+			follows[0].end.reject(failure);
+			git[0].end.reject(failure);
+			await flush();
+
+			await expect(cloning).resolves.toEqual({ status: "cancelled" });
+			expect(operation()).toMatchObject({ status: "cancelled", error: null });
+			expect(cancel).toHaveBeenCalledTimes(1);
+			expect(removeCatalogByPath.mock.calls).toEqual([[new Path("docs"), false]]);
+			expect(docs.props).toEqual({});
+			expect(saved.ids()).toEqual([]);
 		});
 
 		test("takes its catalog away when it ends: from disk too after a failure, the entry alone after a cancel", async () => {
@@ -855,8 +967,9 @@ describe("StorageProvider runs a clone as an operation of the catalog", () => {
 			await flush();
 			const docs = entry();
 			sp.reviveClone(workspace, docs, []);
+			expect(operations.cancel(operation().id)).toBe(true);
 			git[0].end.reject(cancelledByGit());
-			await cloning;
+			await expect(cloning).resolves.toEqual({ status: "cancelled" });
 			await flush();
 
 			expect(docs.props).toEqual({});

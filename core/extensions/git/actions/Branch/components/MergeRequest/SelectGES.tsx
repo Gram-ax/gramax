@@ -18,7 +18,7 @@ import {
 	useSearchableMenu,
 } from "@ui-kit/Dropdown";
 import { InputGroupButton } from "@ui-kit/Input";
-import { TextOverflowTooltip } from "@ui-kit/Tooltip";
+import { PersonLabel } from "@ui-kit/PersonLabel";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 interface SelectGESProps {
@@ -109,7 +109,7 @@ const SelectGES = ({ approvers, onChange, isEnabledGetUsers }: SelectGESProps) =
 											onCheckboxChange(author);
 										}}
 									>
-										<TextOverflowTooltip>{author.email}</TextOverflowTooltip>
+										<PersonLabel mail={author.email} name={author.name} />
 									</DropdownMenuCheckboxItem>
 								))}
 						{!filteredOptions.length && !isLoading && (

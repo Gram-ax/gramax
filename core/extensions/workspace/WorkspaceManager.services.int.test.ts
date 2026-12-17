@@ -17,7 +17,7 @@ const makeWm = () =>
 		(fs) => new FileStructureEventHandlers(fs).mount(),
 		() => [] as never,
 		new RepositoryProvider(null, new OperationRegistry(), new ApplicationCache()),
-		{} as AppConfig,
+		{ versioning: { enabled: false }, isReadOnly: true } as AppConfig,
 		YamlFileConfig.dummy(),
 	);
 
@@ -95,4 +95,25 @@ describe("WorkspaceManager.addWorkspace with init config", () => {
 		const rereadPath = await rereadWm.addWorkspace(root);
 		expect(rereadWm.getWorkspaceConfig(rereadPath).config.inner().errorCheck).toEqual({ title: "error" });
 	});
+});
+
+test("reopening the current workspace filters installed plugins using its reloaded config", async () => {
+	const wm = makeWm();
+	const path = await wm.addWorkspace(root, undefined, true);
+	await wm.setWorkspace(path);
+	const plugin = {
+		metadata: { id: "example", name: "Example", version: "1.0.0", entryPoint: "example.js", disabled: false },
+		script: "// example",
+	};
+	await wm.getWorkspaceAssets(path).plugins.addFromConfig(plugin);
+	await wm.addWorkspace(path);
+	await wm.setWorkspace(path);
+
+	const config = wm.getWorkspaceConfig(path).config;
+	const enterprise = config.get("enterprise");
+	config.set("enterprise", { ...enterprise, pluginSyncFailures: ["example"] });
+	const assets = wm.getWorkspaceAssets(undefined);
+	expect((await assets.getPlugins()).plugins).toEqual([]);
+	config.set("enterprise", enterprise);
+	expect((await assets.getPlugins()).plugins.map(({ metadata }) => metadata.id)).toEqual(["example"]);
 });

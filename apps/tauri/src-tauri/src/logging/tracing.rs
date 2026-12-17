@@ -1,4 +1,5 @@
 use std::io::BufWriter;
+use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -13,6 +14,8 @@ use tracing_subscriber::Registry;
 use tauri::*;
 
 const MAX_FILE_COUNT: usize = 10;
+/// With `MAX_FILE_COUNT`, the most the logs folder can take: a firehose session overwrites its own start, not the disk.
+const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 
 static FILTER_RELOAD_HANDLE: OnceLock<reload::Handle<EnvFilter, Registry>> = OnceLock::new();
 static CURRENT_LOG_FILE: OnceLock<PathBuf> = OnceLock::new();
@@ -50,17 +53,54 @@ pub fn init_tracing<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 	let _ = FILTER_RELOAD_HANDLE.set(reload_handle);
 
 	let logs_dir = app.path().app_data_dir()?.join("logs");
-	let log_file = create_log_file(&logs_dir)?;
+	let log_file = RotatingLogFile::open(logs_dir, MAX_FILE_BYTES)?;
 	let log_sender = crate::logging::opentelemetry::spawn_log_writer(log_file);
 
 	crate::logging::opentelemetry::register_js_listener(app, log_sender.clone());
 
 	tracing_subscriber::registry()
 		.with(filter)
-		.with(crate::logging::opentelemetry::open_telemetry(app.clone(), log_sender))
+		.with(crate::logging::opentelemetry::open_telemetry(log_sender))
 		.init();
 
 	Ok(())
+}
+
+pub struct RotatingLogFile {
+	dir: PathBuf,
+	file: BufWriter<std::fs::File>,
+	written: u64,
+	max_bytes: u64,
+}
+
+impl RotatingLogFile {
+	fn open(dir: PathBuf, max_bytes: u64) -> std::io::Result<Self> {
+		let file = create_log_file(&dir)?;
+		Ok(Self {
+			dir,
+			file,
+			written: 0,
+			max_bytes,
+		})
+	}
+
+	pub fn write_line(&mut self, line: &str) {
+		let _ = writeln!(self.file, "{line}");
+		self.written += line.len() as u64 + 1;
+		if self.written < self.max_bytes {
+			return;
+		}
+
+		self.flush();
+		if let Ok(file) = create_log_file(&self.dir) {
+			self.file = file;
+			self.written = 0;
+		}
+	}
+
+	pub fn flush(&mut self) {
+		let _ = self.file.flush();
+	}
 }
 
 fn create_log_file(dir: &PathBuf) -> std::io::Result<BufWriter<std::fs::File>> {
@@ -94,8 +134,13 @@ fn create_log_file(dir: &PathBuf) -> std::io::Result<BufWriter<std::fs::File>> {
 		}
 	}
 
-	let now = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S");
-	let log_path = dir.join(format!("gx-{now}.ndjson"));
+	// The name carries the start time to the second, and a rotation can come within one.
+	let mut started = chrono::Local::now();
+	let mut log_path = dir.join(format!("gx-{}.ndjson", started.format("%Y-%m-%d_%H-%M-%S")));
+	while log_path.exists() {
+		started += chrono::Duration::seconds(1);
+		log_path = dir.join(format!("gx-{}.ndjson", started.format("%Y-%m-%d_%H-%M-%S")));
+	}
 
 	let file = std::fs::File::options().append(true).create(true).open(&log_path)?;
 
@@ -103,4 +148,52 @@ fn create_log_file(dir: &PathBuf) -> std::io::Result<BufWriter<std::fs::File>> {
 	let _ = std::fs::hard_link(&log_path, &latest_path);
 
 	Ok(BufWriter::new(file))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn temp_dir(name: &str) -> PathBuf {
+		let dir = std::env::temp_dir().join(format!("gx-rotating-log-{name}-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&dir);
+		std::fs::create_dir_all(&dir).unwrap();
+		dir
+	}
+
+	fn log_files(dir: &Path) -> Vec<String> {
+		let mut names: Vec<String> = std::fs::read_dir(dir)
+			.unwrap()
+			.filter_map(|e| e.ok()?.file_name().into_string().ok())
+			.filter(|name| name != "gx-latest.ndjson")
+			.collect();
+		names.sort();
+		names
+	}
+
+	#[test]
+	fn a_line_is_on_disk_after_flush() {
+		let dir = temp_dir("flush");
+		let mut log = RotatingLogFile::open(dir.clone(), 1024).unwrap();
+
+		log.write_line("{\"a\":1}");
+		log.flush();
+
+		let content = std::fs::read_to_string(dir.join(&log_files(&dir)[0])).unwrap();
+		assert_eq!(content, "{\"a\":1}\n");
+	}
+
+	#[test]
+	fn a_full_file_stops_growing() {
+		let dir = temp_dir("rotate");
+		let mut log = RotatingLogFile::open(dir.clone(), 100).unwrap();
+
+		for _ in 0..50 {
+			log.write_line(&"x".repeat(9));
+		}
+		log.flush();
+
+		let file = dir.join(&log_files(&dir)[0]);
+		assert!(std::fs::metadata(file).unwrap().len() <= 100, "the file was cut at the limit");
+	}
 }

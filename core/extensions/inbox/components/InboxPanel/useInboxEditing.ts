@@ -11,7 +11,7 @@ export type InboxEditingSession = {
 	id: string | null;
 	draft: InboxDraft;
 	props?: InboxArticle["props"];
-	editTree: JSONContent | null;
+	tree: JSONContent | null;
 };
 
 type UseInboxEditingProps = {
@@ -59,7 +59,7 @@ export const useInboxEditing = ({ currentUser, currentUserName, loadNotes, selec
 
 		const response = await FetchService.fetch(
 			apiUrlCreator.updateFileInGramaxDir(id, "inbox"),
-			JSON.stringify({ editTree: editing.editTree, props: { ...props, title: editing.draft.title } }),
+			JSON.stringify({ tree: editing.tree, props: { ...props, title: editing.draft.title } }),
 		);
 		setIsSaving(false);
 		if (!response.ok) return false;
@@ -83,15 +83,15 @@ export const useInboxEditing = ({ currentUser, currentUserName, loadNotes, selec
 				setEditing({
 					id: null,
 					draft: EMPTY_DRAFT,
-					editTree: { type: "doc", content: [{ type: "paragraph" }] },
+					tree: { type: "doc", content: [{ type: "paragraph" }] },
 				});
 				return;
 			}
 
 			setEditing({
 				id: note.id,
-				draft: { title: note.title, content: getText(note.editTree) },
-				editTree: note.editTree,
+				draft: { title: note.title, content: getText(note.tree) },
+				tree: note.tree,
 				props: note.props,
 			});
 		},

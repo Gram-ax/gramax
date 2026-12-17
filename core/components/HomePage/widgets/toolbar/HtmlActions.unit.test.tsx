@@ -4,6 +4,9 @@ import { TooltipProvider } from "@ui-kit/Tooltip";
 import { createElement } from "react";
 import HtmlActions from "./HtmlActions";
 
+// jest.setup stubs the kit's dialog, and the editor opens in the glass window built on it.
+jest.unmock("ics-ui-kit/components/dialog");
+
 jest.mock("@components/Atoms/FileInput/FileInput", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest's ESM interop flag has this fixed name.
 	__esModule: true,

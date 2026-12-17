@@ -1,0 +1,16 @@
+{
+	"toc": [],
+	"questions": {},
+	"links": [],
+	"resources": [],
+	"dependencies": {
+		"list": [
+			{
+				"kind": "prop",
+				"key": "golden-testdata/term.md\nterms",
+				"fingerprint": "2e1472b57af294d1"
+			}
+		],
+		"complete": true
+	}
+}

@@ -14,6 +14,8 @@ export interface DiagramDescriptor {
 	template: string;
 	icon: IconCode;
 	label: () => string;
+	/** What the kind is, for the ⓘ in its full-screen window, with the help page about it. */
+	about?: () => { text: string; href: string };
 	lastUsed: LastUsedDiagramType;
 	editorModal: ModalToOpen;
 	/** Исходник можно держать код-блоком в статье. Для BPMN нельзя: файл должен открываться в Camunda. */
@@ -44,6 +46,7 @@ const DIAGRAM_DESCRIPTORS: Record<DiagramType, DiagramDescriptor> = {
 		template: startBpmn,
 		icon: "bpmn",
 		label: () => t("diagram.names.bpmn"),
+		about: () => ({ text: t("diagram.about.bpmn"), href: t("diagram.docs-url") }),
 		lastUsed: "bpmn",
 		editorModal: ModalToOpen.BpmnEditor,
 		inlineFence: false,

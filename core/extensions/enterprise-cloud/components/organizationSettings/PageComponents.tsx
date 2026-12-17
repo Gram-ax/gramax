@@ -15,7 +15,11 @@ import GesCloudReposComponent from "./settings/repos/GesCloudReposComponents";
 type PageRenderer = (props: unknown) => ReactNode;
 
 export const PageComponents: Record<GesCloudOrgSettingsPage, PageRenderer> = {
-	[GesCloudOrgSettingsPage.ORGANIZATION]: () => <GesCloudOrganizationComponent />,
+	[GesCloudOrgSettingsPage.ORGANIZATION]: () => (
+		<OrganizationSettingsTabWrapper>
+			<GesCloudOrganizationComponent />
+		</OrganizationSettingsTabWrapper>
+	),
 	[GesCloudOrgSettingsPage.MEMBERS]: ({ subscription, refreshSubscription }: GesCloudUsersComponentProps) => (
 		<OrganizationSettingsTabWrapper className="flex flex-1 flex-col">
 			<GesCloudUsersComponent refreshSubscription={refreshSubscription} subscription={subscription} />

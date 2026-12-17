@@ -63,7 +63,7 @@ export const CancelSubscriptionModal = ({
 
 	return (
 		<AlertDialog open>
-			<AlertDialogContent focus="low" overlayBlur overlayType="default" status="error">
+			<AlertDialogContent focus="low" status="error">
 				<AlertDialogHeader>
 					<AlertDialogIcon icon="alert-circle" />
 					<AlertDialogTitle>

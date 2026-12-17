@@ -391,6 +391,52 @@ describe("workspaceLfsMigration", () => {
 		expect(attrs).not.toContain("*.psd");
 	});
 
+	test("left to the caller, the migration commits nothing new and returns what the ordinary publish takes", async () => {
+		await dfp.write(repPath("img.psd"), "psd-content");
+		await repo.publish({ commitMessage: "add psd", data: mockUserData, filesToPublish: [path("img.psd")] });
+		await dfp.write(repPath("article.md"), "# edited, not published");
+		pushMock.mockClear();
+		const head = sh("git rev-parse HEAD");
+
+		const files = await applyWorkspaceLfsMigration(makeWorkspace(["*.psd"]), makeCatalog(), mockUserData, [], {
+			leavePublish: true,
+		});
+
+		expect(sh("git rev-parse HEAD")).toBe(head);
+		expect(pushMock).not.toHaveBeenCalled();
+		expect(files.map((file) => file.value).sort()).toEqual([".gitattributes", "img.psd"]);
+
+		await repo.publish({ commitMessage: "lfs", data: mockUserData, filesToPublish: files });
+
+		expect(isLfsPointer("img.psd")).toBe(true);
+		expect(blob("article.md")).toBe("# hi");
+		expect(pushMock).toHaveBeenCalledTimes(1);
+	});
+
+	test("left to the caller, a removed pattern still brings the file back as a plain blob", async () => {
+		await dfp.write(repPath("img.psd"), "psd-content");
+		await repo.publish({ commitMessage: "add psd", data: mockUserData, filesToPublish: [path("img.psd")] });
+		await applyWorkspaceLfsMigration(makeWorkspace(["*.psd"]), makeCatalog(), mockUserData);
+		await dfp.write(repPath("img.psd"), blob("img.psd"));
+		await repo.gvc.add([path("img.psd")]);
+		pushMock.mockClear();
+
+		const files = await applyWorkspaceLfsMigration(makeWorkspace(["*.docx"]), makeCatalog(), mockUserData, [], {
+			leavePublish: true,
+		});
+
+		// `.gitattributes` alone went into a local commit first, the file is the caller's
+		expect(pushMock).not.toHaveBeenCalled();
+		expect(files.map((file) => file.value)).toEqual(["img.psd"]);
+
+		await repo.publish({ commitMessage: "lfs", data: mockUserData, filesToPublish: files });
+
+		expect(blob("img.psd")).toBe("psd-content");
+		expect(blob(".gitattributes")).not.toContain("*.psd");
+		expect((await repo.gvc.getChanges("workdir")).map((c) => c.path.value)).toEqual([]);
+		expect(pushMock).toHaveBeenCalledTimes(1);
+	});
+
 	test("apply aborts before touching anything when the LFS object of a leaving file is unavailable", async () => {
 		await dfp.write(repPath("img.psd"), "psd-content");
 		await repo.publish({ commitMessage: "add psd", data: mockUserData, filesToPublish: [path("img.psd")] });

@@ -1,10 +1,11 @@
 /** biome-ignore-all lint/style/useNamingConvention: Jest ESM mock markers */
 import { ArticleMarkdownRenderer } from "@components/Article/ArticleMarkdownRenderer";
 import { parseBody } from "@core/Api/middleware/utils";
+import { ArticleSaveMode } from "@core/FileStructue/Article/ArticleSaveMode";
 import { awaitPendingArticleWrite } from "@core/FileStructue/Article/pendingArticleWrite";
 import type { MarkdownArticlePageData } from "@core/SitePresenter/types/ArticlePage";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 
 jest.mock("@ext/git/core/Diff/logic/live/useLiveDiffBinding", () => ({
@@ -20,7 +21,13 @@ jest.mock("@ext/git/core/Diff/components/ArticleDiffViewWrapper", () => {
 });
 
 const mockFetch = jest.fn();
-const mockSetArticleContent = jest.fn((path: string) => path);
+const mockClearDecorations = jest.fn();
+const mockRevealErrorLine = jest.fn();
+const mockSetPosition = jest.fn();
+const mockPushQuery = jest.fn();
+const mockToast = jest.fn();
+const mockCreateDecorations = jest.fn((_decorations: unknown) => ({ clear: mockClearDecorations }));
+const mockSetArticleContent = jest.fn((path: string, _mode?: ArticleSaveMode) => path);
 /** What the user types reaches the renderer through the editor's onChange; the mock keeps the latest one. */
 const mockEditor: { onChange?: (value: string) => void } = {};
 const typeInEditor = (value: string) => mockEditor.onChange?.(value);
@@ -32,14 +39,19 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 }));
 
 jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
-	const creator = { catalogName: "catalog", setArticleContent: (path: string) => mockSetArticleContent(path) };
+	const creator = {
+		catalogName: "catalog",
+		setArticleContent: (path: string, mode?: ArticleSaveMode) => mockSetArticleContent(path, mode),
+	};
 	const getCreator = () => creator;
 	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
 });
 
 jest.mock("@core/Api/useRouter", () => ({
-	useRouter: () => ({ query: {}, pushQuery: jest.fn() }),
+	useRouter: () => ({ query: {}, pushQuery: mockPushQuery }),
 }));
+
+jest.mock("@ui-kit/Toast", () => ({ toast: (...args: unknown[]) => mockToast(...args) }));
 
 jest.mock("@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider", () => ({
 	useArticlePropsStore: (selector: (state: unknown) => unknown) => selector({ data: { template: null } }),
@@ -79,7 +91,17 @@ jest.mock("@components/Atoms/FileInput/FileInput", () => {
 					},
 					updateOptions: () => undefined,
 					saveViewState: () => null,
-					getModel: () => ({ getValue: () => valueRef.current }),
+					getModel: () => ({
+						getValue: () => valueRef.current,
+						getLineCount: () => valueRef.current.split("\n").length,
+						getLineMaxColumn: (line: number) => valueRef.current.split("\n")[line - 1].length + 1,
+					}),
+					createDecorationsCollection: (decorations: unknown) => mockCreateDecorations(decorations),
+					setPosition: (position: unknown) => mockSetPosition(position),
+					revealLineInCenter: (line: number) => mockRevealErrorLine(line),
+					getTopForLineNumber: () => 0,
+					getScrollTop: () => 0,
+					focus: () => undefined,
 				}),
 				[],
 			);
@@ -106,6 +128,12 @@ describe("ArticleMarkdownRenderer", () => {
 		jest.useFakeTimers();
 		mockFetch.mockClear();
 		mockSetArticleContent.mockClear();
+		mockCreateDecorations.mockClear();
+		mockClearDecorations.mockClear();
+		mockRevealErrorLine.mockClear();
+		mockSetPosition.mockClear();
+		mockPushQuery.mockClear();
+		mockToast.mockClear();
 	});
 
 	afterEach(() => {
@@ -216,40 +244,99 @@ describe("ArticleMarkdownRenderer", () => {
 		expect(settled).toBe(true);
 	});
 
-	test("the whole-file view writes only when saved, and a read of the article waits for that write", async () => {
+	test("whole-file edits autosave and stay whole-file edits after the page refreshes", async () => {
 		let land!: (response: { ok: boolean }) => void;
-		mockFetch.mockReturnValue(new Promise((resolve) => (land = resolve)));
-		render(
+		mockFetch.mockReturnValueOnce(new Promise((resolve) => (land = resolve))).mockResolvedValue({ ok: true });
+		const view = render(
 			createElement(ArticleMarkdownRenderer, {
 				data: { ...createArticle("first.md", "---\ntitle: [\n---\n"), isWholeFile: true },
 				isReadOnly: false,
 			}),
 		);
 
+		expect(screen.queryByRole("button", { name: "Save the file" })).toBeNull();
 		act(() => typeInEditor("---\ntitle: Fixed\n---\n"));
-		act(() => jest.advanceTimersByTime(500));
-		const calledBeforeSaving = mockFetch.mock.calls.length;
+		expect(mockFetch).not.toHaveBeenCalled();
 
-		act(() => fireEvent.click(screen.getByRole("button", { name: "Save the file" })));
 		let settled = false;
 		void awaitPendingArticleWrite(CATALOG_NAME, "first.md").then(() => {
 			settled = true;
 		});
-		await act(async () => {
-			await Promise.resolve();
-			await Promise.resolve();
-		});
-		const settledWhileWriting = settled;
+		await act(async () => jest.advanceTimersByTime(500));
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+		expect(settled).toBe(false);
+
+		view.rerender(
+			createElement(ArticleMarkdownRenderer, {
+				data: createArticle("first.md", ""),
+				isReadOnly: false,
+			}),
+		);
+		act(() => typeInEditor("---\ntitle: Fixed\norder: 3\n---\nNew body"));
 
 		await act(async () => {
 			land({ ok: true });
 		});
-
-		expect(calledBeforeSaving).toBe(0);
-		expect(mockFetch).toHaveBeenCalledTimes(1);
+		expect(mockPushQuery).not.toHaveBeenCalled();
+		expect(mockToast).not.toHaveBeenCalled();
 		expect(writtenText(mockFetch.mock.calls[0])).toEqual(["first.md", "---\ntitle: Fixed\n---\n"]);
-		expect(settledWhileWriting).toBe(false);
+
+		await act(async () => jest.advanceTimersByTime(500));
+		expect(mockSetArticleContent.mock.calls).toEqual([
+			["first.md", ArticleSaveMode.StrictFile],
+			["first.md", ArticleSaveMode.StrictFile],
+		]);
+		expect(writtenText(mockFetch.mock.calls[1])).toEqual([
+			"first.md",
+			"---\ntitle: Fixed\norder: 3\n---\nNew body",
+		]);
+		expect(mockPushQuery).toHaveBeenCalledTimes(1);
+		expect(mockPushQuery).toHaveBeenCalledWith({ mode: undefined, line: undefined });
+		expect(mockToast).toHaveBeenCalledTimes(1);
 		expect(settled).toBe(true);
+	});
+
+	test("highlights the current frontmatter error and clears it as the user edits", async () => {
+		mockFetch
+			.mockResolvedValueOnce({
+				ok: false,
+				error: {
+					props: {
+						errorCode: "frontmatter-unreadable",
+						reason: "Invalid",
+						position: { line: 3, trustworthy: true },
+					},
+				},
+			})
+			.mockResolvedValue({ ok: true });
+		render(
+			createElement(ArticleMarkdownRenderer, {
+				data: {
+					...createArticle("first.md", "---\ntitle: bad: title\norder: 2\n---\n"),
+					isWholeFile: true,
+					frontmatterErrorLine: 2,
+				},
+				isReadOnly: false,
+			}),
+		);
+		expect(mockCreateDecorations).toHaveBeenLastCalledWith([
+			expect.objectContaining({ range: expect.objectContaining({ startLineNumber: 2 }) }),
+		]);
+		expect(mockSetPosition).toHaveBeenCalledWith({ lineNumber: 2, column: "title: bad: title".length + 1 });
+
+		act(() => typeInEditor("---\ntitle: Fixed\norder: bad: order\n---\n"));
+		expect(mockClearDecorations).toHaveBeenCalledTimes(1);
+		await act(async () => jest.advanceTimersByTime(500));
+		expect(mockCreateDecorations).toHaveBeenLastCalledWith([
+			expect.objectContaining({ range: expect.objectContaining({ startLineNumber: 3 }) }),
+		]);
+		expect(mockRevealErrorLine.mock.calls).toEqual([[2]]);
+		expect(mockPushQuery).not.toHaveBeenCalled();
+
+		act(() => typeInEditor("---\ntitle: Fixed\norder: 2\n---\n"));
+		await act(async () => jest.advanceTimersByTime(500));
+		expect(mockClearDecorations).toHaveBeenCalledTimes(2);
+		expect(mockPushQuery).toHaveBeenCalledTimes(1);
 	});
 
 	test.each(["123", "true", "null", '"quoted"', "[1, 2]"])(

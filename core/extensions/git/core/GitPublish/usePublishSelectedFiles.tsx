@@ -1,3 +1,4 @@
+import { conflictsWithPath } from "@ext/git/core/GitConflict/logic/conflictSiblingPath";
 import type { DiffTree } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import { isSelectableEntry } from "@ext/git/core/GitPublish/logic/isSelectableEntry";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -5,6 +6,7 @@ import { useCallback, useMemo, useState } from "react";
 
 export type UsePublishSelectedFilesProps = {
 	diffTree: DiffTree;
+	conflictPaths?: Iterable<string>;
 };
 
 export type UsePublishSelectedFiles = {
@@ -19,16 +21,26 @@ export type UsePublishSelectedFiles = {
 	resetSelection: () => void;
 };
 
+/** The files under a settings row: they are published with the row and only with it. */
+const ownedFiles = (data: DiffTree["data"], ownerPath: string) =>
+	data.flatMap((entry) => {
+		if (entry.type !== "resource" || entry.ownerPath !== ownerPath) return [];
+		return entry.overview.status === FileStatus.rename
+			? [entry.filepath.new, entry.filepath.old]
+			: [entry.filepath.new];
+	});
+
 const collectFilesFromTree = (diffTree: DiffTree): Map<string, string[]> => {
 	const paths = new Map<string, string[]>();
-	for (const item of diffTree?.data ?? []) {
+	const data = diffTree?.data ?? [];
+	for (const item of data) {
 		if (item.type === "node" || !isSelectableEntry(item)) continue;
 		const resources =
 			item.type === "item"
 				? item.resources.flatMap(({ filePath, status }) =>
 						status === FileStatus.rename ? [filePath.path, filePath.oldPath] : [filePath.path],
 					)
-				: [];
+				: ownedFiles(data, item.filepath.new);
 
 		paths.set(item.filepath.new, resources);
 		if (item.overview.status === FileStatus.rename) {
@@ -47,71 +59,81 @@ const conflictedFiles = (diffTree: DiffTree): Set<string> =>
 		),
 	);
 
-const usePublishSelectedFiles = ({ diffTree }: UsePublishSelectedFilesProps): UsePublishSelectedFiles => {
+const usePublishSelectedFiles = ({
+	diffTree,
+	conflictPaths,
+}: UsePublishSelectedFilesProps): UsePublishSelectedFiles => {
 	const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
+	const [selectionMode, setSelectionMode] = useState<"auto" | "custom">("auto");
 
-	const [isSelectedAll, setIsSelectedAll] = useState(true);
+	const files = useMemo(() => collectFilesFromTree(diffTree), [diffTree]);
 
-	const conflicted = useMemo(() => conflictedFiles(diffTree), [diffTree]);
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
-	const files = useMemo(() => {
-		const files = collectFilesFromTree(diffTree);
-		if (isSelectedAll || !selectedFiles?.length)
-			setSelectedFiles(Array.from(files.keys()).filter((path) => !conflicted.has(path)));
-		return files;
-	}, [diffTree]);
+	const conflictPathsKey = conflictPaths ? Array.from(conflictPaths).sort().join("\0") : "";
+	const conflicted = useMemo(() => {
+		const paths = conflictedFiles(diffTree);
+		if (conflictPathsKey) {
+			for (const path of conflictPathsKey.split("\0")) paths.add(path);
+		}
+		return paths;
+	}, [diffTree, conflictPathsKey]);
 
 	const selectable = useMemo(
-		() => Array.from(files.keys()).filter((path) => !conflicted.has(path)),
+		() => Array.from(files.keys()).filter((path) => !conflictsWithPath(path, conflicted)),
 		[files, conflicted],
 	);
+
+	const activeSelectedFiles = useMemo(
+		() => (selectionMode === "auto" ? selectable : selectedFiles.filter((path) => files.has(path))),
+		[selectionMode, selectable, selectedFiles, files],
+	);
+
+	const isSelectedAll = files.size > 0 && activeSelectedFiles.length === files.size;
 
 	const selectFile = useCallback(
 		(path: string, select: boolean, oldPath?: string) => {
 			if (!files.has(path)) return;
 
+			const next = [...activeSelectedFiles];
 			if (select) {
-				selectedFiles.push(path);
-				if (oldPath && path !== oldPath) selectedFiles.push(oldPath);
+				if (!next.includes(path)) next.push(path);
+				if (oldPath && path !== oldPath && !next.includes(oldPath)) next.push(oldPath);
 			} else {
-				selectedFiles.splice(selectedFiles.indexOf(path), 1);
-				if (oldPath && path !== oldPath) selectedFiles.splice(selectedFiles.indexOf(oldPath), 1);
+				const pathIndex = next.indexOf(path);
+				if (pathIndex !== -1) next.splice(pathIndex, 1);
+				if (oldPath && path !== oldPath) {
+					const oldIndex = next.indexOf(oldPath);
+					if (oldIndex !== -1) next.splice(oldIndex, 1);
+				}
 			}
 
-			setIsSelectedAll(
-				selectable.every((file) => selectedFiles.includes(file)) &&
-					!selectedFiles.some((file) => conflicted.has(file)),
-			);
-			setSelectedFiles([...selectedFiles]);
+			setSelectionMode("custom");
+			setSelectedFiles(next);
 		},
-		[selectedFiles, files, selectable, conflicted],
+		[activeSelectedFiles, files],
 	);
 
 	const resetSelection = useCallback(() => {
 		setSelectedFiles([]);
-		setIsSelectedAll(true);
+		setSelectionMode("auto");
 	}, []);
 
 	const selectAll = useCallback(
 		(select: boolean) => {
-			setIsSelectedAll(select);
-			setSelectedFiles(select ? selectable : []);
+			setSelectionMode("custom");
+			setSelectedFiles(select ? Array.from(files.keys()) : []);
 		},
-		[selectable],
+		[files],
 	);
 
 	const selectedFilesWithResources = useMemo(
-		() => new Set([...selectedFiles, ...selectedFiles.flatMap((path) => files.get(path) ?? [])]),
-		[selectedFiles, files],
+		() => new Set([...activeSelectedFiles, ...activeSelectedFiles.flatMap((path) => files.get(path) ?? [])]),
+		[activeSelectedFiles, files],
 	);
 
 	const isSelected = useCallback(
 		(pathNew: string, pathOld?: string) =>
-			isSelectedAll
-				? !conflicted.has(pathNew)
-				: selectedFilesWithResources.has(pathNew) || (!!pathOld && selectedFilesWithResources.has(pathOld)),
-		[selectedFilesWithResources, isSelectedAll, conflicted],
+			selectedFilesWithResources.has(pathNew) || (!!pathOld && selectedFilesWithResources.has(pathOld)),
+		[selectedFilesWithResources],
 	);
 
 	return {

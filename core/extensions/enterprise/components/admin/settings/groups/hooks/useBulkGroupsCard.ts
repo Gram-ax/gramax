@@ -1,7 +1,6 @@
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
 import { useOpenState } from "@ext/enterprise/components/admin/hooks/useOpenState";
 import { buildBulkGroupChanges } from "@ext/enterprise/components/admin/settings/groups/model/buildBulkGroupChanges";
-import { nameColumn } from "@ext/enterprise/components/admin/settings/members/config/nameColumn";
 import { userColumn, userColumnId } from "@ext/enterprise/components/admin/settings/members/config/userColumn";
 import {
 	type AccessRow,
@@ -215,17 +214,11 @@ export const useBulkGroupsCard = (args: UseBulkGroupsCardArgs) => {
 		() => [
 			userColumn({
 				getName: (row) => row.ent.value,
+				getFullName: (row) => row.ent.name ?? "",
 			}),
-			...(ssoUsersEnabled
-				? [
-						nameColumn<BulkLinkedRow<UserMember, GroupMember>>({
-							getName: (row) => row.ent.name,
-						}),
-					]
-				: []),
 			...userBaseColumns,
 		],
-		[userBaseColumns, ssoUsersEnabled],
+		[userBaseColumns],
 	);
 
 	const {

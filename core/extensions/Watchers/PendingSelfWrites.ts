@@ -6,10 +6,10 @@ const pendingMap = new Map<string, ReturnType<typeof setTimeout>>();
 
 const markWithTtl = (absPath: string, ttlMs: number): void => {
 	clearTimeout(pendingMap.get(absPath));
-	pendingMap.set(
-		absPath,
-		setTimeout(() => pendingMap.delete(absPath), ttlMs),
-	);
+	const timer = setTimeout(() => pendingMap.delete(absPath), ttlMs);
+	// It only forgets the mark, so a short-lived process such as the CLI must not wait 10 s for it to exit.
+	timer.unref?.();
+	pendingMap.set(absPath, timer);
 };
 
 export const PendingSelfWrites = {

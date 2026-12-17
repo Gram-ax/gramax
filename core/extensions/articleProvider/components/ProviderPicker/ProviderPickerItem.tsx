@@ -39,7 +39,7 @@ type ProviderPickerItemProps = ProviderPickerRowProps & ComponentProps<typeof Dr
 
 export const ProviderPickerItem = forwardRef<HTMLDivElement, ProviderPickerItemProps>(
 	({ title, depth, leading, note, rowTestId, children, ...itemProps }, ref) => (
-		<DropdownMenuItem ref={ref} textValue={title} {...itemProps}>
+		<DropdownMenuItem aria-label={title} ref={ref} textValue={title} {...itemProps}>
 			<ProviderPickerRow depth={depth} leading={leading} note={note} rowTestId={rowTestId} title={title} />
 			{children}
 		</DropdownMenuItem>

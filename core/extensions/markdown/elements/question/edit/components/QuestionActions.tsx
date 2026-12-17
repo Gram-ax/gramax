@@ -2,14 +2,6 @@ import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticleP
 import t from "@ext/localization/locale/translate";
 import { QuestionConditionButton } from "@ext/markdown/elements/question/edit/components/ConditionPopover";
 import { QuestionSettingsButton } from "@ext/markdown/elements/question/edit/components/settings/QuestionSettings";
-import {
-	canToggleMultiple,
-	isAnswerOptions,
-	isMultiple,
-	isSignedInOnly,
-	supportsRange,
-} from "@ext/markdown/elements/question/logic/questionTypeTraits";
-import type { QuestionType } from "@ext/markdown/elements/question/types";
 import type { Node } from "@tiptap/pm/model";
 import type { Editor } from "@tiptap/react";
 import {
@@ -22,9 +14,11 @@ import {
 	DropdownMenuTrigger,
 } from "@ui-kit/Dropdown";
 import { GlassToolbarButton, GlassToolbarIcon, GlassToolbarTriggerChevron } from "@ui-kit/GlassToolbar";
-import { Icon, type IconCode } from "@ui-kit/Icon";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
+import { getMultipleLabel, MENU_TYPES, type MenuType } from "../logic/questionTypeMenu";
+import { getQuestionTypeControls } from "./getQuestionTypeControls";
+import { QuestionTypeLabel } from "./QuestionTypeLabel";
 
 interface QuestionActionsProps {
 	node: Node;
@@ -32,57 +26,9 @@ interface QuestionActionsProps {
 	getPos: () => number;
 }
 
-type MenuType = "options" | Exclude<QuestionType, "one" | "many">;
-
-const MENU_TYPES: { value: MenuType; icon: IconCode; label: () => string }[] = [
-	{ value: "options", icon: "list-todo", label: () => t("editor.question.types.options") },
-	{ value: "select", icon: "square-chevron-down", label: () => t("editor.question.types.select") },
-	{ value: "text", icon: "text-cursor-input", label: () => t("editor.question.types.text") },
-	{ value: "number", icon: "hash", label: () => t("editor.question.types.number") },
-	{ value: "scale", icon: "ellipsis", label: () => t("editor.question.types.scale") },
-	{ value: "rating", icon: "star", label: () => t("editor.question.types.rating") },
-	{ value: "ranking", icon: "arrow-up-down", label: () => t("editor.question.types.ranking") },
-	{ value: "matrix", icon: "grid-3x3", label: () => t("editor.question.types.matrix") },
-	{ value: "slider", icon: "sliders-horizontal", label: () => t("editor.question.types.slider") },
-	{ value: "date", icon: "calendar-days", label: () => t("editor.question.types.date") },
-	{ value: "user", icon: "user-round", label: () => t("editor.question.types.user") },
-];
-
-const toMenuType = (type: QuestionType): MenuType => (isAnswerOptions(type) ? "options" : type);
-
-const toQuestionType = (value: MenuType): QuestionType => (value === "options" ? "one" : value);
-
-const SignedInOnlyHint = () => (
-	<Tooltip>
-		<TooltipTrigger asChild>
-			<span className="inline-flex text-muted">
-				<Icon icon="info" />
-			</span>
-		</TooltipTrigger>
-		<TooltipContent>{t("editor.question.types.user-signed-in-only")}</TooltipContent>
-	</Tooltip>
-);
-
-const QuestionTypeMenu = ({ node, getPos, editor }: QuestionActionsProps) => {
-	const type = node.attrs.type as QuestionType;
-	const multiple = isMultiple(type, node.attrs.multiple);
-	const range = !!node.attrs.range;
+const QuestionTypeMenu = (props: QuestionActionsProps) => {
+	const controls = getQuestionTypeControls({ ...props, focusOnSelect: true });
 	const typeTooltip = t("editor.question.types.name");
-
-	const run = (apply: (chain: ReturnType<Editor["chain"]>) => ReturnType<Editor["chain"]>) => {
-		if (!editor || editor.isDestroyed) return;
-		apply(editor.chain().focus(getPos() + 1)).run();
-	};
-
-	const toggle = (apply: (chain: ReturnType<Editor["chain"]>) => ReturnType<Editor["chain"]>) => {
-		if (!editor || editor.isDestroyed) return;
-		apply(editor.chain().setTextSelection(getPos() + 2)).run();
-	};
-
-	const selectType = (value: MenuType) => {
-		if (value === toMenuType(type)) return;
-		run((chain) => chain.setQuestionType(toQuestionType(value)));
-	};
 
 	return (
 		<DropdownMenu modal={false}>
@@ -94,45 +40,39 @@ const QuestionTypeMenu = ({ node, getPos, editor }: QuestionActionsProps) => {
 						</GlassToolbarTriggerChevron>
 					</DropdownMenuTrigger>
 				</TooltipTrigger>
-				<TooltipContent sideOffset={2}>{typeTooltip}</TooltipContent>
+				<TooltipContent>{typeTooltip}</TooltipContent>
 			</Tooltip>
 			<ComponentVariantProvider variant="glass">
 				<DropdownMenuContent>
 					<DropdownMenuRadioGroup
 						indicatorIconPosition="end"
-						onValueChange={(value) => selectType(value as MenuType)}
-						value={toMenuType(type)}
+						onValueChange={(value) => controls.selectType(value as MenuType)}
+						value={controls.menuType}
 					>
 						{MENU_TYPES.map((item) => (
 							<DropdownMenuRadioItem key={item.value} value={item.value}>
-								<Icon icon={item.icon} />
-								{item.label()}
-								{isSignedInOnly(toQuestionType(item.value)) && <SignedInOnlyHint />}
+								<QuestionTypeLabel item={item} />
 							</DropdownMenuRadioItem>
 						))}
 					</DropdownMenuRadioGroup>
-					{canToggleMultiple(type) && (
+					{controls.canToggleMultiple && (
 						<>
 							<DropdownMenuSeparator />
 							<DropdownMenuCheckboxItem
-								checked={multiple}
-								onCheckedChange={() => toggle((chain) => chain.setQuestionMultiple(!multiple))}
+								checked={controls.multiple}
+								onCheckedChange={() => controls.setMultiple(!controls.multiple)}
 								onSelect={(event) => event.preventDefault()}
 							>
-								{t(
-									type === "user"
-										? "editor.question.multiple.user"
-										: "editor.question.multiple.answers",
-								)}
+								{getMultipleLabel(controls.type)}
 							</DropdownMenuCheckboxItem>
 						</>
 					)}
-					{supportsRange(type) && (
+					{controls.canToggleRange && (
 						<>
 							<DropdownMenuSeparator />
 							<DropdownMenuCheckboxItem
-								checked={range}
-								onCheckedChange={() => toggle((chain) => chain.setQuestionRange(!range))}
+								checked={controls.range}
+								onCheckedChange={() => controls.setRange(!controls.range)}
 								onSelect={(event) => event.preventDefault()}
 							>
 								{t("editor.question.range")}
@@ -152,7 +92,7 @@ const PinnedButton = ({ node, getPos, editor }: QuestionActionsProps) => {
 	const pinned = !!node.attrs.pinned;
 	const tooltip = t("editor.question.pinned");
 	const toggle = () => {
-		if (!editor || editor.isDestroyed) return;
+		if (editor.isDestroyed) return;
 		editor
 			.chain()
 			.setQuestionSettings({ pinned: pinned ? null : true }, getPos())
@@ -176,7 +116,7 @@ const QuestionActions = ({ node, getPos, editor }: QuestionActionsProps) => {
 	const requiredTooltip = t("editor.question.required");
 
 	const setRequired = () => {
-		if (!editor || editor.isDestroyed) return;
+		if (editor.isDestroyed) return;
 		editor
 			.chain()
 			.focus(getPos() + 1)

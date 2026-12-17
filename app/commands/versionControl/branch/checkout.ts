@@ -4,6 +4,8 @@ import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddlewar
 import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
+import { getArticlePathWithoutCommitOid } from "@ext/git/actions/Revisions/logic/utils/getArticlePathWithoutCommitOid";
+import getCatalogNameWithoutCommitOid from "@ext/git/actions/Revisions/logic/utils/getCatalogNameWithoutCommitOid";
 import hasOpenConflicts from "@ext/git/core/GitConflict/logic/hasOpenConflicts";
 import t from "@ext/localization/locale/translate";
 import { Command } from "../../../types/Command";
@@ -22,7 +24,9 @@ const checkout: Command<
 		const { rp, logger, wm } = this._app;
 		const workspace = wm.current();
 
-		const catalog = await workspace.getContextlessCatalog(catalogName);
+		const catalogNameWithoutCommitOid = getCatalogNameWithoutCommitOid(catalogName);
+		const articlePathWithoutCommitOid = new Path(getArticlePathWithoutCommitOid(articlePath.value));
+		const catalog = await workspace.getContextlessCatalog(catalogNameWithoutCommitOid);
 		if (!catalog) return;
 		// The conflict belongs to an operation holding this branch's stash, frozen sides and index.
 		// Leaving for another branch takes all three somewhere they mean nothing, and stashing an
@@ -34,10 +38,10 @@ const checkout: Command<
 			branch,
 			transferChanges,
 			onCheckout: (branch) => logger.logInfo(`Checkout to "${branch}".`),
-			onPull: () => logger.logInfo(`Pulled in "${catalogName}", branch: ${branch}.`),
+			onPull: () => logger.logInfo(`Pulled in "${catalogNameWithoutCommitOid}", branch: ${branch}.`),
 		});
 
-		const currentArticle = catalog.findItemByItemPath<Article>(articlePath);
+		const currentArticle = catalog.findItemByItemPath<Article>(articlePathWithoutCommitOid);
 		if (currentArticle && (await workspace.getFileProvider().exists(currentArticle.ref.path)))
 			await currentArticle.reloadFromDisk(catalog);
 		return await catalog.getPathname(currentArticle);

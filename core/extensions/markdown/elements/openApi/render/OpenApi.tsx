@@ -6,6 +6,7 @@ import useIsClient from "@core-ui/hooks/useIsClient";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
 import buildNavigationFromSpec from "@ext/markdown/elements/openApi/edit/logic/buildNavigationFromSpec";
@@ -143,33 +144,35 @@ const OpenApi = (props: OpenApiProps) => {
 			{errorBlock ? (
 				errorBlock
 			) : (
-				<div className="openapi-block" data-focusable="true">
-					<BlockCommentView commentId={commentId}>
-						<Skeleton height="8em" isLoaded={isLoaded} width="100%">
-							<Suspense
-								fallback={
-									<div className={cn("flex", "place-content-center")}>
-										<SpinnerLoader height={75} width={75} />
-									</div>
-								}
-							>
-								<OpenApiRenderBoundary onError={reportRenderError} resetKey={spec}>
-									<LazyOpenApiViewer
-										hideInfo={!showInfo}
-										hideSchemas={!showSchemas}
-										isPrint={isPrint}
-										messages={buildOpenApiMessages()}
-										onError={reportRenderError}
-										onRendered={() => setRenderError(undefined)}
-										showDiagnostics={isEditing && !isPrint}
-										showErrorShell={false}
-										spec={spec ?? {}}
-									/>
-								</OpenApiRenderBoundary>
-							</Suspense>
-						</Skeleton>
-					</BlockCommentView>
-				</div>
+				<BlockFrame asChild>
+					<div className="openapi-block">
+						<BlockCommentView commentId={commentId}>
+							<Skeleton height="8em" isLoaded={isLoaded} width="100%">
+								<Suspense
+									fallback={
+										<div className={cn("flex", "place-content-center")}>
+											<SpinnerLoader height={75} width={75} />
+										</div>
+									}
+								>
+									<OpenApiRenderBoundary onError={reportRenderError} resetKey={spec}>
+										<LazyOpenApiViewer
+											hideInfo={!showInfo}
+											hideSchemas={!showSchemas}
+											isPrint={isPrint}
+											messages={buildOpenApiMessages()}
+											onError={reportRenderError}
+											onRendered={() => setRenderError(undefined)}
+											showDiagnostics={isEditing && !isPrint}
+											showErrorShell={false}
+											spec={spec ?? {}}
+										/>
+									</OpenApiRenderBoundary>
+								</Suspense>
+							</Skeleton>
+						</BlockCommentView>
+					</div>
+				</BlockFrame>
 			)}
 		</div>
 	);

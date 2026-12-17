@@ -19,7 +19,11 @@ const BootErrorPage = ({ error }: { error: BootError }) => (
 			<PageStateTitle>{t(`app.error.boot.${error.reason}.title`)}</PageStateTitle>
 			<PageStateDescription className="flex flex-col gap-2">
 				<p>{t(`app.error.boot.${error.reason}.desc`)}</p>
-				<p>{t(`app.error.boot.${error.reason}.action`)}</p>
+				<p>
+					{error.reason === "storage"
+						? t("app.error.boot.storage.action", { host: window.location.host })
+						: t(`app.error.boot.${error.reason}.action`)}
+				</p>
 			</PageStateDescription>
 			<div className="mt-4 w-full min-w-0 max-w-xl text-left">
 				<ErrorDetails

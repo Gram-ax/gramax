@@ -11,7 +11,7 @@ export interface SidebarMenuButtonVariants {
 
 const sidebarMenuButtonStyles = tv({
 	base: [
-		"peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-lg p-2 text-left text-sm text-secondary-fg outline-none transition-[width,height,padding]",
+		"peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-lg p-2 text-left text-sm text-secondary-fg outline-hidden transition-[width,height,padding]",
 		"hover:bg-secondary-bg-hover hover:text-primary-fg focus-visible:shadow-focus",
 		"disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
 		"data-[active=true]:bg-primary-bg-hover data-[active=true]:font-medium data-[active=true]:text-primary-accent",
@@ -20,7 +20,7 @@ const sidebarMenuButtonStyles = tv({
 		"data-[active=true]:data-[state=open]:hover:bg-primary-bg-hover data-[active=true]:data-[state=open]:hover:text-primary-accent",
 		"group-data-[collapsible=icon]:!size-8 group-data-[collapsible=icon]:!p-2 [&>span:last-child]:truncate",
 		"[&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted [&[data-active=true]>svg]:text-primary-accent",
-		"group-data-[collapsible=icon]:[&>svg]:text-secondary-fg group-data-[collapsible=icon]:[&>svg]:hover:text-primary-fg group-data-[collapsible=icon]:[&[data-active=true]>svg]:text-primary-accent",
+		"group-data-[collapsible=icon]:[&>svg]:text-secondary-fg group-data-[collapsible=icon]:hover:[&>svg]:text-primary-fg group-data-[collapsible=icon]:[&[data-active=true]>svg]:text-primary-accent",
 	],
 	variants: {
 		variant: {

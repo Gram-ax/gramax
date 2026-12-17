@@ -148,7 +148,7 @@ class ViewFilter extends ViewSorter {
 				);
 
 				const content = await this._parser.parse(prop.value?.[0], context);
-				newProps.push({ ...prop, value: [content.renderTree] });
+				newProps.push({ ...prop, value: [content.tree] });
 				continue;
 			}
 

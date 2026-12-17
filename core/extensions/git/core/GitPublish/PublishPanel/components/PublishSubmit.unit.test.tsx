@@ -164,9 +164,7 @@ describe("PublishSubmit", () => {
 
 		expect(screen.getByRole("button", { name: "Публикуем…" })).toHaveProperty("disabled", true);
 		expect(copies()[0].querySelector('[data-visible="true"]')?.textContent).toBe("Публикуем…");
-		expect(
-			screen.getByTestId("publish-action").querySelector('[role="progressbar"]')?.getAttribute("aria-hidden"),
-		).toBe("true");
+		expect(screen.queryByRole("progressbar")).toBeNull();
 		expect(screen.getByTestId("publish-context").getAttribute("aria-hidden")).toBe("true");
 
 		act(() => jest.advanceTimersByTime(PUBLISH_PROGRESS_DELAY_MS));
@@ -178,14 +176,52 @@ describe("PublishSubmit", () => {
 		expect(screen.getByTestId("publish-context").getAttribute("aria-hidden")).toBe("false");
 	});
 
-	it("goes from the loader straight to published when the publish ends within the first seconds", () => {
+	it("goes from the loader straight to centered published when the publish ends within the first seconds", () => {
 		mockPublishProgress.mockReturnValue(running);
 		const rendered = render(view({ isPublishing: true }, PUBLISH_PROGRESS_DELAY_MS));
 		mockPublishProgress.mockReturnValue(completed);
 		rendered.rerender(view({}, PUBLISH_PROGRESS_DELAY_MS));
 
+		const visibleLayer = copies()[0].querySelector('[data-visible="true"]');
 		expect(screen.getByTestId("publish-action").getAttribute("data-phase")).toBe("completed");
-		expect(copies()[0].querySelector('[data-visible="true"]')?.textContent).toContain("Опубликовано");
+		expect(visibleLayer?.textContent).toBe("Опубликовано");
+		expect(visibleLayer?.classList.contains("justify-center")).toBe(true);
+		expect(visibleLayer?.classList.contains("justify-start")).toBe(false);
+		expect(screen.getByTestId("publish-fill").style.transform).toBe("scaleX(1)");
+		expect(screen.getByTestId("publish-track").style.opacity).toBe("1");
+	});
+
+	it("keeps the left-aligned completed row when a long publish finishes after showing the bar", () => {
+		mockPublishProgress.mockReturnValue(running);
+		const rendered = render(view({ isPublishing: true }, PUBLISH_PROGRESS_DELAY_MS));
+		act(() => jest.advanceTimersByTime(PUBLISH_PROGRESS_DELAY_MS));
+		mockPublishProgress.mockReturnValue(completed);
+		rendered.rerender(view({}, PUBLISH_PROGRESS_DELAY_MS));
+
+		const visibleLayer = copies()[0].querySelector('[data-visible="true"]');
+		expect(screen.getByTestId("publish-action").getAttribute("data-phase")).toBe("completed");
+		expect(visibleLayer?.textContent).toBe("Опубликовано100%1.8 МБ/с");
+		expect(visibleLayer?.classList.contains("justify-start")).toBe(true);
+	});
+
+	it("centers published on a fast publish even after an earlier long publish", () => {
+		mockPublishProgress.mockReturnValue(running);
+		const rendered = render(view({ isPublishing: true }, PUBLISH_PROGRESS_DELAY_MS));
+		act(() => jest.advanceTimersByTime(PUBLISH_PROGRESS_DELAY_MS));
+		mockPublishProgress.mockReturnValue(completed);
+		rendered.rerender(view({}, PUBLISH_PROGRESS_DELAY_MS));
+		mockPublishProgress.mockReturnValue(idle);
+		rendered.rerender(view({}, PUBLISH_PROGRESS_DELAY_MS));
+		act(() => jest.advanceTimersByTime(PUBLISH_COMPLETED_HOLD_MS));
+
+		mockPublishProgress.mockReturnValue(running);
+		rendered.rerender(view({ isPublishing: true }, PUBLISH_PROGRESS_DELAY_MS));
+		mockPublishProgress.mockReturnValue(completed);
+		rendered.rerender(view({}, PUBLISH_PROGRESS_DELAY_MS));
+
+		const visibleLayer = copies()[0].querySelector('[data-visible="true"]');
+		expect(visibleLayer?.textContent).toBe("Опубликовано");
+		expect(visibleLayer?.classList.contains("justify-start")).toBe(false);
 	});
 
 	it("starts publication from the main button", () => {
@@ -201,13 +237,11 @@ describe("PublishSubmit", () => {
 		expect(screen.getByTestId("publish-main")).toHaveProperty("disabled", true);
 	});
 
-	it("keeps one row of the stage, the percent and the speed before stage metrics arrive", () => {
+	it("hides the speed before stage metrics arrive", () => {
 		render(view({ isDisabled: true, isPublishing: true }));
 
-		expect(screen.getAllByTestId("publish-copy-transfer").map((line) => line.textContent)).toEqual([
-			"0 Б/с",
-			"0 Б/с",
-		]);
+		expect(screen.getAllByTestId("publish-copy-transfer").map((line) => line.textContent)).toEqual(["", ""]);
+		expect(copies()[0].querySelector('[data-visible="true"]')?.textContent).toBe("Публикуем5%");
 	});
 
 	it("shows active transfer inside the button and reveals cancel", () => {
@@ -248,10 +282,20 @@ describe("PublishSubmit", () => {
 		expect(copies()[0].querySelector('[data-visible="true"]')?.textContent).toBe("Опубликовано100%1.8 МБ/с");
 	});
 
-	it("tells a zero speed while nothing is known about the transfer", () => {
+	it("hides the speed while nothing is known about the transfer", () => {
 		render(view({ isDisabled: true, isPublishing: true, totalBytes: 0 }));
 
-		expect(screen.getAllByTestId("publish-copy-transfer")[0].textContent).toBe("0 Б/с");
+		expect(screen.getAllByTestId("publish-copy-transfer")[0].textContent).toBe("");
+		expect(screen.getAllByTestId("publish-copy-transfer")[0].getAttribute("aria-hidden")).toBe("true");
+	});
+
+	it("omits speed in the completed bar row when speed was never calculated", () => {
+		mockPublishProgress.mockReturnValue({ ...running, progress: storageResponse });
+		const rendered = render(view({ isPublishing: true }));
+		mockPublishProgress.mockReturnValue(completed);
+		rendered.rerender(view());
+
+		expect(copies()[0].querySelector('[data-visible="true"]')?.textContent).toBe("Опубликовано100%");
 	});
 
 	it("keeps the last speed in the completed state", () => {
@@ -283,7 +327,7 @@ describe("PublishSubmit", () => {
 		mockPublishProgress.mockReturnValue({ ...running, progress: storageResponse });
 		rendered.rerender(view({ isPublishing: true }));
 
-		expect(screen.getAllByTestId("publish-copy-transfer")[0].textContent).toBe("0 Б/с");
+		expect(screen.getAllByTestId("publish-copy-transfer")[0].textContent).toBe("");
 	});
 
 	it("keeps stage-only states visible on the overall progress bar", () => {
@@ -502,6 +546,10 @@ describe("PublishSubmit", () => {
 		act(() => jest.advanceTimersByTime(PUBLISH_COMPLETED_HOLD_MS));
 
 		expect(screen.getByTestId("publish-action").getAttribute("data-phase")).toBe("idle");
-		expect(reportedPercent()).toBe("0");
+		expect(screen.queryByRole("progressbar")).toBeNull();
+
+		mockPublishProgress.mockReturnValue(running);
+		rendered.rerender(view({ isPublishing: true }));
+		expect(Number(reportedPercent())).toBeLessThan(100);
 	});
 });

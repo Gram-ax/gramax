@@ -39,7 +39,7 @@ jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => 
 jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => {
 	const { default: Url } = jest.requireActual("@core-ui/ApiServices/Types/Url");
 	const apiUrlCreator = {
-		isAnsweredTest: () => Url.fromBasePath("/api/quiz/getTestResult", "", { catalogName: "secret" }),
+		isAnsweredTest: () => Url.fromBasePath("/api/enterprise/quiz/getTestResult", "", { catalogName: "secret" }),
 	};
 	const getCreator = () => apiUrlCreator;
 	return { useApiUrlCreator: getCreator, useGetApiUrlCreator: () => getCreator };
@@ -82,7 +82,7 @@ describe("Quiz answers on a DocPortal article", () => {
 	test("are looked up for an article with questions, and a refusal shows no dialog", async () => {
 		await openArticle({ q1: question() });
 
-		expect(mockRequested).toEqual([expect.stringContaining("/api/quiz/getTestResult")]);
+		expect(mockRequested).toEqual([expect.stringContaining("/api/enterprise/quiz/getTestResult")]);
 		expect(ErrorConfirmService.notify).not.toHaveBeenCalled();
 	});
 

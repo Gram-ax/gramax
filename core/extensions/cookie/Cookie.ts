@@ -1,3 +1,4 @@
+import { logWarn } from "@ext/loggers/opentelemetry";
 import cryptoJS from "crypto-js";
 
 const NO_SECRET = ".";
@@ -29,7 +30,7 @@ export default abstract class Cookie {
 				lastError = e;
 			}
 		}
-		console.warn(new Error("Cookie decrypt error", { cause: lastError }));
+		logWarn("cookie-decrypt-failed", lastError);
 	}
 
 	// "." (no secret) and "" (an empty secret before it became ".") are public keys. A server reads cookies

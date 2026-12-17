@@ -1,3 +1,4 @@
+import { logError } from "@ext/loggers/opentelemetry";
 import { WordImageExporter } from "@ext/markdown/elements/image/word/WordImageProcessor";
 import type { WordInlineChild } from "@ext/wordExport/options/WordTypes";
 import { ICON_SIZE } from "@ext/wordExport/options/wordExportSettings";
@@ -6,11 +7,11 @@ import ReactDOMServer from "react-dom/server";
 import { type IconCode, LucideIcon } from "../../../../../../components/Atoms/Icon/LucideIcon";
 
 export const iconWordLayout: WordInlineChild = async ({ tag }) => {
-	const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+	const attrs = tag.attrs;
 	try {
 		return [attrs.svg ? await getHtmlIcon(attrs.svg) : await getIconFromString(attrs.code)];
 	} catch (error) {
-		console.error("Failed to render icon in Word export", { code: attrs.code, error });
+		logError("word-icon-render-failed", error, { code: attrs.code });
 		return [];
 	}
 };

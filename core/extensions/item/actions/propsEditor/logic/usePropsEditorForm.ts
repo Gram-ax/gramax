@@ -42,7 +42,7 @@ export const usePropsEditorForm = ({ item, itemLink, submit, onInvalid }: UsePro
 			title: item.title === t("article.no-name") ? "" : item.title,
 			description: item.description ?? "",
 			fileName: item.fileName,
-			quiz: item.quiz,
+			quiz: item.quiz ?? undefined,
 			expanded: item.expanded ?? true,
 			searchPhrases: item.searchPhrases ?? [],
 			aliases: (item.aliases ?? []).map(aliasPath),

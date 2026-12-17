@@ -7,7 +7,8 @@ import { canCopyImageToClipboard, tryCopyImageToClipboard } from "@core-ui/utils
 import { cn } from "@core-ui/utils/cn";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import t from "@ext/localization/locale/translate";
-import { IconButton } from "@ui-kit/Button";
+import { Button, IconButton } from "@ui-kit/Button";
+import { FloatingIconButton } from "@ui-kit/FloatingPanel/components/FloatingIconButton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@ui-kit/Tooltip";
 import type { ReactElement } from "react";
 
@@ -52,6 +53,21 @@ const CopyImageButton = ({ src, svg }: { src?: string; svg?: string }) => {
 	);
 };
 
+type DownloadProps = Pick<HeaderProps, "downloadSrc" | "resourceId" | "resourceProvider" | "onDownload">;
+
+const useDownload = ({ downloadSrc, resourceId, resourceProvider, onDownload }: DownloadProps) => {
+	const rs = ResourceService.value;
+	const apiUrlCreator = useApiUrlCreator();
+
+	const canDownloadResource = downloadSrc && (!rs.id || resourceId);
+	return (
+		onDownload ??
+		(canDownloadResource
+			? () => void downloadResource(apiUrlCreator, new Path(downloadSrc), resourceId, resourceProvider)
+			: undefined)
+	);
+};
+
 const Header = (props: HeaderProps): ReactElement => {
 	const {
 		zoomImage,
@@ -66,15 +82,7 @@ const Header = (props: HeaderProps): ReactElement => {
 		onDownload,
 		isClosing,
 	} = props;
-	const rs = ResourceService.value;
-	const apiUrlCreator = useApiUrlCreator();
-
-	const canDownloadResource = downloadSrc && (!rs.id || resourceId);
-	const download =
-		onDownload ??
-		(canDownloadResource
-			? () => void downloadResource(apiUrlCreator, new Path(downloadSrc), resourceId, resourceProvider)
-			: undefined);
+	const download = useDownload({ downloadSrc, resourceId, resourceProvider, onDownload });
 
 	return (
 		<div
@@ -133,6 +141,45 @@ const Header = (props: HeaderProps): ReactElement => {
 				</TooltipElement>
 			</TooltipProvider>
 		</div>
+	);
+};
+
+type GlassHeaderActionsProps = Pick<
+	HeaderProps,
+	"src" | "svg" | "downloadSrc" | "resourceId" | "resourceProvider" | "modalEdit" | "onDownload"
+>;
+
+/** Header actions in a glass window: the main one a worded button, rare ones icons; zoom is on the toolbar below. */
+export const GlassHeaderActions = (props: GlassHeaderActionsProps): ReactElement => {
+	const { src, svg, downloadSrc, resourceId, resourceProvider, modalEdit, onDownload } = props;
+	const download = useDownload({ downloadSrc, resourceId, resourceProvider, onDownload });
+
+	return (
+		<>
+			{canCopyImageToClipboard() && (
+				<FloatingIconButton
+					aria-label={t("copy-image")}
+					icon="copy"
+					onClick={() => tryCopyImageToClipboard(renderMediaToPng({ src, svg }))}
+					size="md"
+					tooltip={t("copy-image")}
+				/>
+			)}
+			{download && (
+				<FloatingIconButton
+					aria-label={t("download")}
+					icon="download"
+					onClick={download}
+					size="md"
+					tooltip={t("download")}
+				/>
+			)}
+			{modalEdit && (
+				<Button className="mx-1" onClick={() => modalEdit()} size="xs" startIcon="pen" variant="outline">
+					{t("edit2")}
+				</Button>
+			)}
+		</>
 	);
 };
 

@@ -12,6 +12,8 @@ export type ArticlePageDataParams = BaseParams & {
 	options?: ArticlePageOptions;
 	/** The address the reader asked for; `path` names the item and is a logic path in the editor. */
 	pathname?: string;
+	/** Open this address even when it is also the catalog's stale last-visited entry. */
+	exactArticle?: boolean;
 };
 
 export type PageDataParams = HomePageDataParams &

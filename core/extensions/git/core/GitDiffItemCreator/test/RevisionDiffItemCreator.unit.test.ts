@@ -1,6 +1,10 @@
 import Path from "@core/FileProvider/Path/Path";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
-import type { DiffTree2TreeFile } from "@ext/git/core/GitCommands/model/GitCommandsModel";
+import type {
+	DiffCompareOptions,
+	DiffTree2TreeFile,
+	DiffTree2TreeInfo,
+} from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import RevisionDiffItemCreator from "@ext/git/core/GitDiffItemCreator/RevisionDiffItemCreator";
 import type { DiffItem, DiffResource } from "@ext/VersionControl/model/Diff";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -8,6 +12,10 @@ import { FileStatus } from "@ext/Watchers/model/FileStatus";
 class TestRevisionDiffItemCreator extends RevisionDiffItemCreator {
 	assignResources(resources: DiffTree2TreeFile[], diffItems: DiffItem[]): Promise<DiffResource[]> {
 		return this._assignResourcesToItems(resources, diffItems);
+	}
+
+	getDiffFiles(): Promise<DiffTree2TreeInfo> {
+		return this._getDiffFiles();
 	}
 }
 
@@ -101,5 +109,91 @@ describe("RevisionDiffItemCreator", () => {
 
 		expect(unassigned).toEqual([]);
 		expect(article.resources.map((r) => r.filePath.path)).toEqual(["\u0439.docx"]);
+	});
+
+	describe("state.json conflicts in _getDiffFiles", () => {
+		const createDiffCreator = (
+			compareOptions: DiffCompareOptions,
+			diffFiles: DiffTree2TreeFile[],
+			stateConflictPaths: string[],
+			manifestFiles: Record<string, unknown> = {},
+		) => {
+			const getState = jest.fn(async () => ({
+				inner: {
+					value: "stashConflict",
+					data: { conflictFiles: stateConflictPaths.map((path) => ({ path, status: "bothModified" })) },
+				},
+			}));
+			const catalog = {
+				basePath: new Path(""),
+				customProviders: {},
+				repo: {
+					conflictManifest: { read: async () => ({ files: manifestFiles, operations: {} }) },
+					fileProvider: { read: async () => "plain\n" },
+					getState,
+					gvc: { diff: async () => ({ files: diffFiles, mergeBase: "head" }) },
+					path: new Path(""),
+				},
+			};
+			const creator = new TestRevisionDiffItemCreator(
+				catalog as never,
+				null,
+				{ fp: {} } as never,
+				{ parse: async () => {} } as never,
+				compareOptions,
+				catalog as never,
+				catalog as never,
+			);
+			return { creator, getState };
+		};
+
+		test("marks listed files and appends missing state conflicts for working-copy diffs", async () => {
+			const listed: DiffTree2TreeFile = {
+				added: 1,
+				deleted: 0,
+				isLfs: false,
+				oldPath: new Path("listed.md"),
+				path: new Path("listed.md"),
+				size: 10,
+				status: FileStatus.modified,
+			};
+			const { creator } = createDiffCreator(
+				{ type: "workdir" },
+				[listed],
+				["listed.md", "missing.md", "let-go.md"],
+				{ "let-go.md": { deleteOnFinish: true, path: "let-go.md", properties: [], unresolvedCount: 0 } },
+			);
+
+			const result = await creator.getDiffFiles();
+
+			expect(result.files.map((file) => ({ path: file.path.value, status: file.status }))).toEqual([
+				{ path: "listed.md", status: FileStatus.conflict },
+				{ path: "missing.md", status: FileStatus.conflict },
+			]);
+		});
+
+		test("never reads or injects state.json conflicts into tree diffs", async () => {
+			const listed: DiffTree2TreeFile = {
+				added: 1,
+				deleted: 0,
+				isLfs: false,
+				oldPath: new Path("listed.md"),
+				path: new Path("listed.md"),
+				size: 10,
+				status: FileStatus.modified,
+			};
+			const { creator, getState } = createDiffCreator(
+				{ new: "new-oid", old: "old-oid", type: "tree" },
+				[listed],
+				["listed.md", "missing.md"],
+			);
+
+			const result = await creator.getDiffFiles();
+
+			expect(getState).not.toHaveBeenCalled();
+			expect(result.files.map((file) => ({ path: file.path.value, status: file.status }))).toEqual([
+				{ path: "listed.md", status: FileStatus.modified },
+			]);
+		});
 	});
 });

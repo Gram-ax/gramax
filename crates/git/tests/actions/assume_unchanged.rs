@@ -538,3 +538,48 @@ fn a_checkout_takes_the_mark_off_what_it_rewrote(sandbox: TempDir, #[with(&sandb
 
 	Ok(())
 }
+
+/// A tree older than `HEAD` against the index still sees the files added since.
+///
+/// The marks sit on every entry `HEAD` agrees with, so a file added after that tree is one-sided and
+/// marked — the delta libgit2 drops outright. A merge request compares its branch with the merge base
+/// this way; without the file the article read as unchanged and its live diff asked for a side it has not.
+#[rstest]
+fn an_older_tree_still_sees_the_files_added_since(
+	sandbox: TempDir,
+	#[with(&sandbox)] repo: Repo<TestCreds>,
+	#[values(true, false)] index: bool,
+	#[values(true, false)] use_merge_base: bool,
+) -> Result {
+	let path = sandbox.path();
+
+	fs::write(path.join("old"), "published earlier")?;
+	repo.add_all()?;
+	repo.commit_debug()?;
+	let base = repo.repo().head()?.peel_to_commit()?.id();
+
+	fs::write(path.join("article"), "restored in the branch")?;
+	repo.add("article")?;
+	repo.commit_debug()?;
+
+	assert!(repo.assume_unchanged_all()? > 0);
+
+	let tree = Some(OidInfo(base.to_string()));
+	let diff = repo.diff(DiffConfig {
+		compare: if index {
+			DiffCompareOptions::Tree2Index { tree }
+		} else {
+			DiffCompareOptions::Tree2Workdir { tree }
+		},
+		use_merge_base,
+		renames: true,
+		pathspecs: None,
+	})?;
+
+	assert_eq!(
+		diff.files.iter().find(|f| f.path == Path::new("article")).map(|f| f.status),
+		Some(StatusEntry::New)
+	);
+
+	Ok(())
+}

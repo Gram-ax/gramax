@@ -16,14 +16,26 @@ const plainCommand = (path: string, result: unknown) =>
 		params: () => ({}),
 	});
 
-type RequestOptions = { user?: unknown; remoteAddress?: string | null; forwardedFor?: string };
+type RequestOptions = {
+	user?: unknown;
+	remoteAddress?: string | null;
+	forwardedFor?: string;
+	onFromNode?: (res: DocportalApiResponse) => void;
+};
 
 const request = async (
 	command: Command<unknown, unknown>,
-	{ user, remoteAddress, forwardedFor }: RequestOptions = {},
+	{ user, remoteAddress, forwardedFor, onFromNode }: RequestOptions = {},
 ) => {
 	const url = new URL(`https://portal.example/api/${command.path}`);
-	const app = { contextFactory: { fromNode: async () => ({ user }) } } as unknown as Application;
+	const app = {
+		contextFactory: {
+			fromNode: async ({ res }: { res: DocportalApiResponse }) => {
+				onFromNode?.(res);
+				return { user };
+			},
+		},
+	} as unknown as Application;
 	const commands = { command } as unknown as CommandTree;
 	const bunReq = new Request(url, { headers: forwardedFor ? { "x-forwarded-for": forwardedFor } : {} });
 	const context = new ServerContext(
@@ -127,9 +139,35 @@ describe("DocPortal api, the agent", () => {
 
 	afterEach(() => {
 		delete process.env.TRUSTED_PROXY_HOPS;
+		delete process.env.AGENT_ALLOW_ANONYMOUS;
+	});
+
+	test("blocks anonymous agent commands by default and preserves Set-Cookie", async () => {
+		const command = agentCommand("agent/message/send");
+		const run = jest.spyOn(command, "do");
+
+		const response = await request(command, {
+			user: { isLogged: false },
+			onFromNode: (res) => res.setHeader("Set-Cookie", "user=; Max-Age=0"),
+		});
+
+		expect(response.status).toBe(401);
+		expect(response.headers.get("Set-Cookie")).toBe("user=; Max-Age=0");
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	test("allows anonymous healthcheck request to reach its command by default", async () => {
+		const command = agentCommand("agent/docportal/healthcheck");
+		const run = jest.spyOn(command, "do");
+
+		const response = await request(command, { user: { isLogged: false } });
+
+		expect(response.status).toBe(200);
+		expect(run).toHaveBeenCalledTimes(1);
 	});
 
 	test("limits anonymous agent messages by the socket address when no proxy is trusted", async () => {
+		process.env.AGENT_ALLOW_ANONYMOUS = "true";
 		await exhaustLimit({ isLogged: false }, "10.0.0.1", "1.1.1.1");
 
 		expect(await sendMessage({ isLogged: false }, "10.0.0.1", "8.8.8.8")).toBe(429);
@@ -137,6 +175,7 @@ describe("DocPortal api, the agent", () => {
 	});
 
 	test("limits anonymous agent messages by the address the trusted proxy appended", async () => {
+		process.env.AGENT_ALLOW_ANONYMOUS = "true";
 		process.env.TRUSTED_PROXY_HOPS = "1";
 		await exhaustLimit({ isLogged: false }, "10.0.0.3", "1.1.1.1, 2.2.2.2");
 
@@ -145,6 +184,7 @@ describe("DocPortal api, the agent", () => {
 	});
 
 	test("skips the addresses appended by every trusted proxy", async () => {
+		process.env.AGENT_ALLOW_ANONYMOUS = "true";
 		process.env.TRUSTED_PROXY_HOPS = "2";
 		await exhaustLimit({ isLogged: false }, "10.0.0.5", "4.4.4.4, 5.5.5.5, 10.1.1.1");
 

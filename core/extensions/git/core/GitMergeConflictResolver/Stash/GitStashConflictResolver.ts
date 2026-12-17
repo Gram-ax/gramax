@@ -10,7 +10,7 @@ import type { RepositoryStashConflictState } from "@ext/git/core/Repository/stat
 import type SourceData from "@ext/storage/logic/SourceDataProvider/model/SourceData";
 import type FileProvider from "../../../../../logic/FileProvider/model/FileProvider";
 import type Path from "../../../../../logic/FileProvider/Path/Path";
-import GitBaseConflictResolver from "../Base/GitBaseConflictResolver";
+import GitBaseConflictResolver, { type ResolvedMergeFile } from "../Base/GitBaseConflictResolver";
 import replayStash from "./replayStash";
 
 export default class GitStashConflictResolver extends GitBaseConflictResolver {
@@ -91,7 +91,7 @@ export default class GitStashConflictResolver extends GitBaseConflictResolver {
 	}
 
 	async resolveConflictedFiles(
-		files: { path: string; content: string }[],
+		files: ResolvedMergeFile[],
 		state: RepositoryStashConflictState,
 		_data: SourceData,
 		deferred = false,

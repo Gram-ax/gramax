@@ -1,7 +1,9 @@
-import Icon from "@components/Atoms/Icon";
-import styled from "@emotion/styled";
+import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
+import { Icon } from "@ui-kit/Icon";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
+
+const BG = "bg-[rgb(0_134_255/15%)] pt-px pb-[3.2px]";
 
 interface CutProps {
 	text: string;
@@ -12,28 +14,33 @@ interface CutProps {
 	className?: string;
 }
 
-const Cut = styled(({ text, expanded, children, isInline, onUpdate, className }: CutProps): ReactElement => {
+const Cut = ({ text, expanded, children, isInline, onUpdate, className }: CutProps): ReactElement => {
 	const [isExpanded, setExpanded] = useState(expanded);
 	useEffect(() => {
 		setExpanded(expanded);
 	}, [expanded]);
 
 	return isInline ? (
-		<span className={className}>
+		<span className={className} data-collapsed={isExpanded ? undefined : "true"}>
 			<a
-				className={"noselect " + (isExpanded ? "bg in-mp" : "")}
+				className={cn(
+					"cursor-pointer select-none [&>span]:pl-0 [&>svg]:text-[13px]",
+					isExpanded && BG,
+					isExpanded && "in-mp",
+				)}
+				// biome-ignore lint/a11y/useValidAnchor: pre-existing inline cut toggle; this change only swaps its icon
 				onClick={() => {
 					setExpanded(!isExpanded);
 					onUpdate?.(!isExpanded);
 				}}
 			>
 				<span>{isExpanded ? t("hide") : text}</span>
-				<Icon code={isExpanded ? "chevron-left" : "chevron-right"} viewBox="3 3 18 18" />
+				<Icon icon={isExpanded ? "chevron-left" : "chevron-right"} size="em" />
 			</a>
-			{isExpanded && <span className="bg">{children}</span>}
+			{isExpanded && <span className={BG}>{children}</span>}
 		</span>
 	) : (
-		<div className={`admonition admonition-cut admonition-column`}>
+		<div className={`admonition admonition-cut admonition-column`} data-collapsed={isExpanded ? undefined : "true"}>
 			<div
 				className="admonition-heading"
 				contentEditable={false}
@@ -43,7 +50,7 @@ const Cut = styled(({ text, expanded, children, isInline, onUpdate, className }:
 				}}
 			>
 				<div className="admonition-icon">
-					<Icon code={isExpanded ? "chevron-down" : "chevron-right"} viewBox="3 3 18 18" />
+					<Icon icon={isExpanded ? "chevron-down" : "chevron-right"} size="em" />
 				</div>
 				<h5>{text}</h5>
 			</div>
@@ -54,25 +61,6 @@ const Cut = styled(({ text, expanded, children, isInline, onUpdate, className }:
 			)}
 		</div>
 	);
-})`
-	.noselect {
-		user-select: none;
-		cursor: pointer;
-
-		> span {
-			padding-left: 0px;
-		}
-
-		> i {
-			font-size: 13px;
-		}
-	}
-
-	.bg {
-		background: rgb(0 134 255 / 15%);
-		padding-top: 1px;
-		padding-bottom: 3.2px;
-	}
-`;
+};
 
 export default Cut;

@@ -7,6 +7,7 @@ import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog
 import toStoredView from "@ext/catalog/views/logic/utils/toStoredView";
 import type { AppliedCatalogsView, CatalogView } from "@ext/catalog/views/models/CatalogViews";
 import { CATALOG_TEMP_VIEW_ID, CATALOG_VIEWS_DIRECTORY } from "@ext/catalog/views/models/consts";
+import { logError } from "@ext/loggers/opentelemetry";
 import assert from "assert";
 import * as yaml from "js-yaml";
 
@@ -116,7 +117,7 @@ export class CatalogViewProvider {
 	// views stay unloaded, so a request that needs them reads again and reports the failure itself.
 	private _readViewsInBackground() {
 		this._readViewsIfNeeded({ isReadOnly: true }).catch((e) =>
-			console.error(`Failed to read views of catalog ${this._catalog.name}`, e),
+			logError("catalog-views-read-failed", e, { catalog: this._catalog.name }),
 		);
 	}
 
@@ -155,7 +156,7 @@ export class CatalogViewProvider {
 			props = yaml.load(await this._fp.read(path)) as CatalogView;
 			if (typeof props !== "object") throw "Wrong format";
 		} catch (e) {
-			console.error("yaml invalid", e);
+			logError("catalog-view-yaml-invalid", e);
 			props = null;
 		}
 		return props;

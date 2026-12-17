@@ -1,8 +1,9 @@
 import Button, { type ButtonProps, TextKeys, TextSize } from "@components/Atoms/Button/Button";
 import { ButtonStyle } from "@components/Atoms/Button/ButtonStyle";
-import Icon from "@components/Atoms/Icon";
-import { classNames } from "@components/libs/classNames";
-import styled from "@emotion/styled";
+import SpinnerLoader from "@components/Atoms/SpinnerLoader";
+import Tooltip from "@components/Atoms/Tooltip";
+import { cn } from "@core-ui/utils/cn";
+import { Icon, type IconCode } from "@ui-kit/Icon";
 import { type CSSProperties, forwardRef, type MutableRefObject, type ReactNode } from "react";
 import type { Placement } from "tippy.js";
 
@@ -11,7 +12,6 @@ export interface ButtonLinkProps extends Omit<ButtonProps, "children"> {
 	text?: ReactNode;
 	fullWidth?: boolean;
 	iconFw?: boolean;
-	iconViewBox?: string;
 	iconIsLoading?: boolean;
 	rightActions?: ReactNode[];
 	iconContent?: ReactNode;
@@ -28,7 +28,6 @@ const ButtonLink = forwardRef((props: ButtonLinkProps, ref?: MutableRefObject<HT
 		fullWidth = false,
 		onClick,
 		iconFw = true,
-		iconViewBox,
 		iconIsLoading,
 		text,
 		rightActions,
@@ -46,47 +45,53 @@ const ButtonLink = forwardRef((props: ButtonLinkProps, ref?: MutableRefObject<HT
 
 	return (
 		<div
-			className={classNames(className, { fullWidth }, ["buttonLink"])}
+			className={cn("buttonLink w-fit", fullWidth && "fullWidth w-full [&>div]:w-full", className)}
 			data-qa={dataQa}
 			onClick={disabled ? null : onClick}
 			onMouseEnter={onMouseEnter}
 			onMouseLeave={onMouseLeave}
 			ref={ref}
 		>
-			<Button buttonStyle={ButtonStyle.transparent} disabled={disabled} textSize={textSize} {...otherProps}>
+			<Button
+				buttonStyle={ButtonStyle.transparent}
+				disabled={disabled}
+				fullWidth={fullWidth}
+				textSize={textSize}
+				{...otherProps}
+			>
 				{iconCode && (
-					<Icon
-						code={iconCode}
-						fw={iconFw}
-						isLoading={iconIsLoading}
-						style={{ fontSize: unionFontSize ? TextKeys[textSize] + "rem" : undefined, ...iconStyle }}
-						tooltipContent={iconContent}
-						tooltipPlace={iconPlace}
-						viewBox={iconViewBox}
-					/>
+					<span
+						className="em-icon inline-flex"
+						style={{ fontSize: unionFontSize ? `${TextKeys[textSize]}rem` : undefined, ...iconStyle }}
+					>
+						{iconIsLoading ? (
+							<SpinnerLoader height={16} lineWidth={1.5} width={16} />
+						) : iconContent ? (
+							<Tooltip content={iconContent} place={iconPlace}>
+								<span className="inline-flex">
+									<Icon
+										className={iconFw ? "w-[1.25em]" : undefined}
+										icon={iconCode as IconCode}
+										size="em"
+									/>
+								</span>
+							</Tooltip>
+						) : (
+							<Icon className={iconFw ? "w-[1.25em]" : undefined} icon={iconCode as IconCode} size="em" />
+						)}
+					</span>
 				)}
 				{text && (
-					<span style={{ fontSize: unionFontSize ? TextKeys[textSize] + "rem" : undefined }}>{text}</span>
+					<span style={{ fontSize: unionFontSize ? `${TextKeys[textSize]}rem` : undefined }}>{text}</span>
 				)}
-				{rightActions && <div className="right-actions">{rightActions}</div>}
+				{rightActions && (
+					<div className="right-actions flex flex-1 justify-end pl-[var(--distance-i-span)]">
+						{rightActions}
+					</div>
+				)}
 			</Button>
 		</div>
 	);
 });
 
-export default styled(ButtonLink)`
-	width: fit-content;
-
-	&.fullWidth,
-	&.fullWidth > div,
-	&.fullWidth > div > div {
-		width: 100%;
-	}
-
-	.right-actions {
-		flex: 1;
-		display: flex;
-		justify-content: flex-end;
-		padding-left: var(--distance-i-span);
-	}
-`;
+export default ButtonLink;

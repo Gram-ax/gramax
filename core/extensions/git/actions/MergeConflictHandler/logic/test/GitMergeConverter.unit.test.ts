@@ -19,6 +19,24 @@ test.each([
 	[conflict({ base: null }), GitMergeStatus.BothAdded, "mine.md"],
 	[conflict({ base: null, mine: null }), GitMergeStatus.AddedByThem, "incoming.md"],
 	[conflict({ base: null, incoming: null }), GitMergeStatus.AddedByUs, "mine.md"],
+	[
+		conflict({
+			base: { oid: "b", path: "old.md" },
+			mine: { oid: "m", path: "old.md" },
+			incoming: { oid: "i", path: "moved/new.md" },
+		}),
+		GitMergeStatus.BothModified,
+		"moved/new.md",
+	],
+	[
+		conflict({
+			base: { oid: "b", path: "old.md" },
+			mine: { oid: "m", path: "moved/new.md" },
+			incoming: { oid: "i", path: "old.md" },
+		}),
+		GitMergeStatus.BothModified,
+		"moved/new.md",
+	],
 ])("preserves semantic sides while deriving legacy status", (input, status, path) => {
 	expect(gitMergeConverter([input])).toEqual([
 		{

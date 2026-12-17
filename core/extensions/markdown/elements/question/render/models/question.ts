@@ -1,4 +1,4 @@
-import { type Config, type Node, type Schema, SchemaType, Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { type Schema, SchemaType } from "@ext/markdown/core/render/logic/Markdoc";
 import { renderName } from "@ext/markdown/elements/question/consts";
 
 export function question(): Schema {
@@ -22,9 +22,5 @@ export function question(): Schema {
 			maxLabel: { type: String },
 		},
 		type: SchemaType.block,
-		transform: async (node: Node, config: Config) => {
-			const { correct: _correct, tolerance: _tolerance, ...attributes } = node.attributes;
-			return new Tag("Question", attributes, await node.transformChildren(config));
-		},
 	};
 }

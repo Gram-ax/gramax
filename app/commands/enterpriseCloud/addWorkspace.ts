@@ -69,10 +69,10 @@ const addWorkspace: Command<{ ctx: Context }, UserSettings> = Command.create({
 		};
 
 		if (!existWorkspace) await this._commands.workspace.create.do({ config: workspaceConfig });
-		else {
-			await this._commands.workspace.edit.do({ data: { ...workspaceConfig } });
-			await wm.setWorkspace(path);
-		}
+		// workspace.create merges an existing workspace.yaml on disk over the defaults, so edit always writes the
+		// current cloud config (e.g. enterpriseCloud.url after switching environments or organizations).
+		await this._commands.workspace.edit.do({ data: { ...workspaceConfig } });
+		if (existWorkspace) await wm.setWorkspace(path);
 		await applyCloudWorkspace(this._app, path, enterpriseWorkspace);
 
 		await this._app.settings.set(

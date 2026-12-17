@@ -3,13 +3,15 @@ import Path from "@core/FileProvider/Path/Path";
 import type PathnameData from "@core/RouterPath/model/PathnameData";
 import { ContentLanguage } from "@ext/localization/core/model/Language";
 
+export type UnresolvedPathMutable = { handled?: boolean; skipRedirect?: boolean };
+
 // biome-ignore lint/complexity/noStaticOnlyClass: it's ok
 class RouterPathProvider {
 	static readonly events = createEventEmitter<
 		Event<"parse-path", { segments: string[]; mutable: { data?: PathnameData } }> &
 			Event<"is-editor-path", { segments: string[]; mutable: { value: boolean } }> &
 			Event<"generate-path", { data: PathnameData; mutable: { path: Path } }> &
-			Event<"unresolved-path", { path: string; mutable: { handled?: boolean; skipRedirect?: boolean } }>
+			Event<"unresolved-path", { path: string; mutable: UnresolvedPathMutable }>
 	>();
 	private static readonly _separator = "-";
 	private static readonly _readonlyPathPrefix = "/";

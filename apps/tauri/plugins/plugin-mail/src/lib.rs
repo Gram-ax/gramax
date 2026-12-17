@@ -1,17 +1,25 @@
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use lettre::address::Envelope;
+use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::client::{Tls, TlsParameters};
+use lettre::{Address, SmtpTransport, Transport};
+use mailparse::{addrparse_header, parse_headers, MailAddr, MailHeader};
 use serde::Deserialize;
 use serde::Serialize;
 use tauri::Runtime;
 use url::Url;
 
+mod attachment;
+
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY_CHARS: usize = 256 * 1024;
+const MAX_RAW_IMAP_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct Auth {
@@ -26,6 +34,7 @@ struct Request {
 	command: Option<String>,
 	body: Option<String>,
 	auth: Option<Auth>,
+	attachment: Option<attachment::Part>,
 }
 
 #[derive(Serialize)]
@@ -36,11 +45,19 @@ struct Response {
 	ok: bool,
 	body: String,
 	truncated: bool,
+	#[serde(skip_serializing_if = "Option::is_none")]
+	attachment_base64: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 struct RequestError {
 	message: String,
+}
+
+impl From<&str> for RequestError {
+	fn from(message: &str) -> Self {
+		Self { message: message.into() }
+	}
 }
 
 impl From<std::io::Error> for RequestError {
@@ -61,8 +78,42 @@ impl From<url::ParseError> for RequestError {
 	}
 }
 
-struct Session {
-	reader: BufReader<native_tls::TlsStream<TcpStream>>,
+struct LimitedStream<S> {
+	inner: S,
+	remaining: usize,
+	limit_error: &'static str,
+}
+
+impl<S> LimitedStream<S> {
+	fn new(inner: S, limit: usize, limit_error: &'static str) -> Self {
+		Self {
+			inner,
+			remaining: limit,
+			limit_error,
+		}
+	}
+}
+
+impl<S: Read> Read for LimitedStream<S> {
+	fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+		if self.remaining == 0 {
+			return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, self.limit_error));
+		}
+		let max = buf.len().min(self.remaining);
+		let count = self.inner.read(&mut buf[..max])?;
+		self.remaining -= count;
+		Ok(count)
+	}
+}
+
+impl<S: Write> Write for LimitedStream<S> {
+	fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+		self.inner.write(buf)
+	}
+
+	fn flush(&mut self) -> std::io::Result<()> {
+		self.inner.flush()
+	}
 }
 
 fn send(req: Request) -> std::result::Result<Response, RequestError> {
@@ -90,15 +141,33 @@ fn send(req: Request) -> std::result::Result<Response, RequestError> {
 		})
 		.filter(|s| !s.is_empty());
 
-	let mut session = connect(host, port)?;
+	if let Some(part) = &req.attachment {
+		if !is_imap || mailbox.is_none() || req.command.is_some() || req.body.is_some() {
+			return Err("attachment requires an IMAPS mailbox without command or body".into());
+		}
+		if mailbox.as_deref().is_some_and(has_imap_line_break)
+			|| req
+				.auth
+				.as_ref()
+				.is_some_and(|auth| has_imap_line_break(&auth.username) || has_imap_line_break(&auth.password))
+		{
+			return Err("invalid IMAP mailbox or credentials".into());
+		}
+		part.validate()?;
+	}
+
+	if is_imap && req.command.as_deref().map(str::trim).is_some_and(has_imap_line_break) {
+		return Err("invalid IMAP command".into());
+	}
+
 	if is_imap {
-		imap(&mut session, mailbox, req)
+		imap_request(host, port, mailbox, req)
 	} else {
-		smtp(&mut session, req)
+		smtp_request(host, port, req)
 	}
 }
 
-fn connect(host: &str, port: u16) -> std::result::Result<Session, RequestError> {
+fn connect_tls(host: &str, port: u16) -> std::result::Result<native_tls::TlsStream<TcpStream>, RequestError> {
 	let mut last_error = None;
 	for addr in (host, port).to_socket_addrs()? {
 		match TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT) {
@@ -108,7 +177,7 @@ fn connect(host: &str, port: u16) -> std::result::Result<Session, RequestError> 
 				let tls = native_tls::TlsConnector::new()?
 					.connect(host, stream)
 					.map_err(|e| RequestError { message: e.to_string() })?;
-				return Ok(Session { reader: BufReader::new(tls) });
+				return Ok(tls);
 			}
 			Err(e) => last_error = Some(e),
 		}
@@ -121,199 +190,122 @@ fn connect(host: &str, port: u16) -> std::result::Result<Session, RequestError> 
 	}
 }
 
-fn imap(session: &mut Session, mailbox: Option<String>, req: Request) -> std::result::Result<Response, RequestError> {
-	let mut body = vec![session.read_line()?];
-	let mut n = 1;
+fn imap_error_response(err: imap::Error) -> std::result::Result<Response, RequestError> {
+	match err {
+		imap::Error::No(text) => Ok(response("NO", &text, &[], false, false)),
+		imap::Error::Bad(text) => Ok(response("BAD", &text, &[], false, false)),
+		other => Err(RequestError {
+			message: other.to_string(),
+		}),
+	}
+}
 
-	if let Some(auth) = &req.auth {
-		let (status, text, truncated) = tagged(
-			session,
-			&mut n,
-			&format!("LOGIN {} {}", quote(&auth.username), quote(&auth.password)),
-			&mut body,
-		)?;
-		if truncated || status != "OK" {
-			return Ok(response(&status, &text, &body, false, truncated));
+fn imap_request(host: &str, port: u16, mailbox: Option<String>, req: Request) -> std::result::Result<Response, RequestError> {
+	let tls = connect_tls(host, port)?;
+	let (limit, limit_error) = if req.attachment.is_some() {
+		(
+			attachment::MAX_ENCODED_ATTACHMENT_BYTES + MAX_BODY_CHARS,
+			"IMAP attachment exceeds the 32 MiB transfer limit",
+		)
+	} else {
+		(MAX_RAW_IMAP_BYTES, "IMAP response exceeds the transfer limit")
+	};
+	let stream = LimitedStream::new(tls, limit, limit_error);
+	let mut client = imap::Client::new(stream);
+	client.read_greeting().map_err(|e| RequestError {
+		message: e.to_string(),
+	})?;
+
+	let Some(auth) = &req.auth else {
+		if mailbox.is_none() && req.command.is_none() && req.attachment.is_none() {
+			return Ok(response("OK", "", &[], true, false));
+		}
+		return Err("IMAP authentication is required".into());
+	};
+
+	let mut session = match client.login(&auth.username, &auth.password) {
+		Ok(session) => session,
+		Err((err, _)) => return imap_error_response(err),
+	};
+
+	if let Some(mailbox) = &mailbox {
+		let res = if req.attachment.is_some() {
+			session.examine(mailbox)
+		} else {
+			session.select(mailbox)
+		};
+		if let Err(err) = res {
+			let _ = session.logout();
+			return imap_error_response(err);
 		}
 	}
 
-	if let Some(mailbox) = &mailbox {
-		let (status, text, truncated) = tagged(session, &mut n, &format!("SELECT {}", quote(mailbox)), &mut body)?;
-		if truncated || status != "OK" {
-			return Ok(response(&status, &text, &body, false, truncated));
-		}
+	if let Some(part) = &req.attachment {
+		let bytes = part.fetch(&mut session)?;
+		let _ = session.logout();
+		let mut result = response("OK", "", &[], true, false);
+		result.attachment_base64 = Some(STANDARD.encode(bytes));
+		return Ok(result);
 	}
 
 	if let Some(cmd) = req.command.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
-		let (status, text, truncated) = tagged(session, &mut n, cmd, &mut body)?;
-		if !truncated {
-			let _ = session.write_line(&format!("A{n} LOGOUT"));
-		}
-		return Ok(response(&status, &text, &body, status == "OK" && !truncated, truncated));
+		let res = session.run_command_and_read_response(cmd);
+		let _ = session.logout();
+		return match res {
+			Ok(raw) => {
+				let text = String::from_utf8_lossy(&raw).replace("\r\n", "\n");
+				let text = text.trim_end_matches('\n').to_string();
+				let lines = if text.is_empty() { Vec::new() } else { vec![text] };
+				Ok(response("OK", "", &lines, true, false))
+			}
+			Err(err) => imap_error_response(err),
+		};
 	}
 
-	let _ = session.write_line(&format!("A{n} LOGOUT"));
-	Ok(response("OK", "", &body, true, false))
+	let _ = session.logout();
+	Ok(response("OK", "", &[], true, false))
 }
 
-fn tagged(
-	session: &mut Session,
-	n: &mut u32,
-	cmd: &str,
-	body: &mut Vec<String>,
-) -> std::result::Result<(String, String, bool), RequestError> {
-	let tag = format!("A{n}");
-	*n += 1;
-	session.write_line(&format!("{tag} {cmd}"))?;
-	let mut used: usize = body.iter().map(|s| s.chars().count()).sum();
-	loop {
-		let remaining = MAX_BODY_CHARS.saturating_sub(used);
-		let (line, truncated) = session.read_imap_line(remaining)?;
-		if let Some(rest) = line.strip_prefix(&format!("{tag} ")) {
-			let (status, text) = rest.split_once(' ').unwrap_or((rest, ""));
-			return Ok((status.to_string(), text.to_string(), truncated));
-		}
-		used = used.saturating_add(line.chars().count());
-		body.push(line);
-		if truncated || used > MAX_BODY_CHARS {
-			return Ok((String::new(), String::new(), true));
-		}
-	}
-}
-
-fn smtp(session: &mut Session, req: Request) -> std::result::Result<Response, RequestError> {
+fn smtp_request(host: &str, port: u16, req: Request) -> std::result::Result<Response, RequestError> {
 	let raw = req.body.ok_or_else(|| RequestError {
 		message: "body is required for SMTP".into(),
 	})?;
-	let (mail_from, recipients, data) = parse_rfc822(&raw)?;
-	let mut out = Vec::new();
+	let (envelope, data) = parse_rfc822(&raw)?;
 
-	if smtp_read(session, &mut out)? / 100 != 2 {
-		return Ok(smtp_response(&out));
+	let tls = TlsParameters::new(host.to_string()).map_err(|e| RequestError {
+		message: e.to_string(),
+	})?;
+	let mut builder = SmtpTransport::builder_dangerous(host)
+		.port(port)
+		.tls(Tls::Wrapper(tls))
+		.timeout(Some(IO_TIMEOUT));
+	if let Some(auth) = req.auth {
+		builder = builder.credentials(Credentials::new(auth.username, auth.password));
 	}
-	if smtp_cmd(session, "EHLO gramax", &mut out)? / 100 != 2 {
-		return Ok(smtp_response(&out));
-	}
+	let mailer = builder.build();
 
-	if let Some(auth) = &req.auth {
-		let code = smtp_cmd(session, "AUTH LOGIN", &mut out)?;
-		if code == 334 {
-			let code = smtp_cmd(session, &STANDARD.encode(&auth.username), &mut out)?;
-			if code == 334 {
-				let code = smtp_cmd(session, &STANDARD.encode(&auth.password), &mut out)?;
-				if code / 100 != 2 {
-					return Ok(smtp_response(&out));
-				}
-			} else if code / 100 != 2 {
-				return Ok(smtp_response(&out));
+	match mailer.send_raw(&envelope, &data) {
+		Ok(resp) => {
+			let code = resp.code().to_string();
+			let lines: Vec<String> = resp.message().map(str::to_string).collect();
+			let status_text = lines.last().cloned().unwrap_or_default();
+			Ok(response(&code, &status_text, &lines, resp.is_positive(), false))
+		}
+		Err(err) => {
+			if let Some(code) = err.status() {
+				let msg = err.to_string();
+				Ok(response(&code.to_string(), &msg, std::slice::from_ref(&msg), false, false))
+			} else {
+				Err(RequestError {
+					message: err.to_string(),
+				})
 			}
-		} else if code / 100 != 2 {
-			return Ok(smtp_response(&out));
-		}
-	}
-
-	if smtp_cmd(session, &format!("MAIL FROM:<{mail_from}>"), &mut out)? / 100 != 2 {
-		return Ok(smtp_response(&out));
-	}
-	for rcpt in &recipients {
-		if smtp_cmd(session, &format!("RCPT TO:<{rcpt}>"), &mut out)? / 100 != 2 {
-			return Ok(smtp_response(&out));
-		}
-	}
-
-	if smtp_cmd(session, "DATA", &mut out)? != 354 {
-		return Ok(smtp_response(&out));
-	}
-	session.write_all(dot_stuff(&data).as_bytes())?;
-	session.write_all(b".\r\n")?;
-	let code = smtp_read(session, &mut out)?;
-	let status_text = out
-		.last()
-		.and_then(|s| s.lines().last())
-		.and_then(|s| s.get(4..))
-		.unwrap_or("")
-		.to_string();
-	let _ = smtp_cmd(session, "QUIT", &mut out);
-	Ok(response(&code.to_string(), &status_text, &out, code / 100 == 2, false))
-}
-
-fn smtp_cmd(session: &mut Session, cmd: &str, out: &mut Vec<String>) -> std::result::Result<u16, RequestError> {
-	session.write_line(cmd)?;
-	smtp_read(session, out)
-}
-
-fn smtp_read(session: &mut Session, out: &mut Vec<String>) -> std::result::Result<u16, RequestError> {
-	let mut lines = Vec::new();
-	loop {
-		let line = session.read_line()?;
-		let Some(code) = line.get(..3).and_then(|s| s.parse::<u16>().ok()) else {
-			return Err(RequestError {
-				message: format!("invalid SMTP reply: {line}"),
-			});
-		};
-		let cont = line.as_bytes().get(3) == Some(&b'-');
-		lines.push(line);
-		if !cont {
-			out.push(lines.join("\n"));
-			return Ok(code);
 		}
 	}
 }
 
-impl Session {
-	fn write_all(&mut self, data: &[u8]) -> std::result::Result<(), RequestError> {
-		self.reader.get_mut().write_all(data)?;
-		self.reader.get_mut().flush()?;
-		Ok(())
-	}
-
-	fn write_line(&mut self, line: &str) -> std::result::Result<(), RequestError> {
-		self.write_all(format!("{line}\r\n").as_bytes())
-	}
-
-	fn read_line(&mut self) -> std::result::Result<String, RequestError> {
-		let mut line = String::new();
-		if self.reader.read_line(&mut line)? == 0 {
-			return Err(RequestError {
-				message: "connection closed".into(),
-			});
-		}
-		Ok(line.trim_end_matches(['\r', '\n']).to_string())
-	}
-
-	fn read_imap_line(&mut self, remaining: usize) -> std::result::Result<(String, bool), RequestError> {
-		let mut line = String::new();
-		let mut rest = self.read_line()?;
-		loop {
-			let Some(start) = rest.rfind('{') else { break };
-			if !rest.ends_with('}') {
-				break;
-			}
-			let inner = rest[start + 1..rest.len() - 1]
-				.strip_suffix('+')
-				.unwrap_or(&rest[start + 1..rest.len() - 1]);
-			let Ok(size) = inner.parse::<usize>() else { break };
-			let used = line.chars().count().saturating_add(rest.chars().count());
-			if used >= remaining || size > remaining - used {
-				line.push_str(&rest);
-				return Ok((line, true));
-			}
-			line.push_str(&rest);
-			let mut buf = vec![0u8; size];
-			self.reader.read_exact(&mut buf)?;
-			line.push('\n');
-			line.push_str(&String::from_utf8_lossy(&buf));
-			rest = self.read_line()?;
-		}
-		if !rest.is_empty() {
-			line.push_str(&rest);
-		}
-		Ok((line, false))
-	}
-}
-
-fn quote(value: &str) -> String {
-	format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+fn has_imap_line_break(value: &str) -> bool {
+	value.contains(['\r', '\n', '\0'])
 }
 
 fn response(status: &str, status_text: &str, lines: &[String], ok: bool, truncated: bool) -> Response {
@@ -325,108 +317,85 @@ fn response(status: &str, status_text: &str, lines: &[String], ok: bool, truncat
 		ok,
 		body: if truncated { body.chars().take(MAX_BODY_CHARS).collect() } else { body },
 		truncated,
+		attachment_base64: None,
 	}
 }
 
-fn smtp_response(out: &[String]) -> Response {
-	let last = out.last().cloned().unwrap_or_default();
-	let code: u16 = last.get(..3).and_then(|s| s.parse().ok()).unwrap_or(0);
-	response(&code.to_string(), last.get(4..).unwrap_or(""), out, code / 100 == 2, false)
+fn extract_addresses(header: &MailHeader<'_>) -> std::result::Result<Vec<String>, RequestError> {
+	let parsed = addrparse_header(header).map_err(|e| RequestError {
+		message: format!("invalid email address in {} header: {e}", header.get_key_ref().trim()),
+	})?;
+	let mut out = Vec::new();
+	for addr in parsed.iter() {
+		match addr {
+			MailAddr::Single(single) => out.push(single.addr.clone()),
+			MailAddr::Group(group) => {
+				out.extend(group.addrs.iter().map(|s| s.addr.clone()));
+			}
+		}
+	}
+	Ok(out)
 }
 
-fn parse_rfc822(raw: &str) -> std::result::Result<(String, Vec<String>, String), RequestError> {
+fn parse_rfc822(raw: &str) -> std::result::Result<(Envelope, Vec<u8>), RequestError> {
 	let normalized = raw.replace("\r\n", "\n").replace('\r', "\n").replace('\n', "\r\n");
-	let (headers, rest) = normalized.split_once("\r\n\r\n").ok_or_else(|| RequestError {
-		message: "SMTP body must include a header/body separator".into(),
+	if !normalized.contains("\r\n\r\n") {
+		return Err("SMTP body must include a header/body separator".into());
+	}
+	let (headers, body_offset) = parse_headers(normalized.as_bytes()).map_err(|e| RequestError {
+		message: format!("invalid RFC 822 message: {e}"),
 	})?;
+
 	let mut from = None;
 	let mut recipients = Vec::new();
-	let mut keep = Vec::new();
-	let mut field: Option<String> = None;
-	let mut folded = String::new();
-	let mut drop_field = false;
-	let apply_field = |key: &str, folded: &str, from: &mut Option<String>, recipients: &mut Vec<String>| {
-		if key == "from" {
-			*from = emails(folded).into_iter().next();
+	let mut data = Vec::with_capacity(normalized.len());
+
+	for header in &headers {
+		let key = header.get_key_ref();
+		let key_name = key.trim();
+		if key_name.eq_ignore_ascii_case("from") && from.is_none() {
+			from = extract_addresses(header)?.into_iter().next();
 		}
-		if matches!(key, "to" | "cc" | "bcc") {
-			recipients.extend(emails(folded));
+		if key_name.eq_ignore_ascii_case("to") || key_name.eq_ignore_ascii_case("cc") || key_name.eq_ignore_ascii_case("bcc") {
+			recipients.extend(extract_addresses(header)?);
 		}
-	};
-	for line in headers.split("\r\n") {
-		if line.starts_with(' ') || line.starts_with('\t') {
-			if !drop_field {
-				keep.push(line);
-			}
-			folded.push_str(line);
-			continue;
-		}
-		if let Some(key) = field.take() {
-			apply_field(&key, &folded, &mut from, &mut recipients);
-		}
-		folded.clear();
-		let Some((name, value)) = line.split_once(':') else {
-			drop_field = false;
-			keep.push(line);
-			continue;
-		};
-		let key = name.trim().to_ascii_lowercase();
-		drop_field = key == "bcc";
-		field = Some(key);
-		folded.push_str(value);
-		if !drop_field {
-			keep.push(line);
+		if !key_name.eq_ignore_ascii_case("bcc") {
+			data.extend_from_slice(key_name.as_bytes());
+			data.extend_from_slice(b": ");
+			data.extend_from_slice(header.get_value_raw());
+			data.extend_from_slice(b"\r\n");
 		}
 	}
-	if let Some(key) = field {
-		apply_field(&key, &folded, &mut from, &mut recipients);
-	}
+
 	let from = from.ok_or_else(|| RequestError {
 		message: "SMTP body must include a From header".into(),
 	})?;
 	recipients.sort();
 	recipients.dedup();
 	if recipients.is_empty() {
-		return Err(RequestError {
-			message: "SMTP body must include To, Cc or Bcc recipients".into(),
-		});
+		return Err("SMTP body must include To, Cc or Bcc recipients".into());
 	}
-	Ok((
-		from,
-		recipients,
-		format!("{}\r\n\r\n{}", keep.join("\r\n"), rest.trim_start_matches("\r\n")),
-	))
-}
 
-fn emails(value: &str) -> Vec<String> {
-	let mut out = Vec::new();
-	for part in value.split(',') {
-		if let (Some(a), Some(b)) = (part.find('<'), part.find('>')) {
-			if a < b {
-				out.push(part[a + 1..b].trim().to_string());
-				continue;
-			}
-		}
-		let token = part.trim().trim_matches('"');
-		if token.contains('@') && !token.contains(' ') {
-			out.push(token.to_string());
-		}
-	}
-	out
-}
-
-fn dot_stuff(data: &str) -> String {
-	let data = data.replace("\r\n", "\n").replace('\r', "\n").replace('\n', "\r\n");
-	data
-		.split("\r\n")
-		.map(|line| {
-			if line.starts_with('.') {
-				format!(".{line}\r\n")
-			} else {
-				format!("{line}\r\n")
-			}
+	let from_addr: Address = from.parse().map_err(|e| RequestError {
+		message: format!("invalid From address '{from}': {e}"),
+	})?;
+	let to_addrs: Vec<Address> = recipients
+		.iter()
+		.map(|addr| {
+			addr.parse().map_err(|e| RequestError {
+				message: format!("invalid recipient address '{addr}': {e}"),
+			})
 		})
-		.collect()
+		.collect::<std::result::Result<_, _>>()?;
+	let envelope = Envelope::new(Some(from_addr), to_addrs).map_err(|e| RequestError {
+		message: format!("invalid SMTP envelope: {e}"),
+	})?;
+
+	let body = normalized.as_bytes()[body_offset..].strip_prefix(b"\r\n").unwrap_or(&normalized.as_bytes()[body_offset..]);
+	data.extend_from_slice(b"\r\n");
+	data.extend_from_slice(body);
+
+	Ok((envelope, data))
 }
 
 mod commands {
@@ -450,4 +419,70 @@ pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 	tauri::plugin::Builder::new("plugin-mail")
 		.invoke_handler(tauri::generate_handler![mail_request])
 		.build()
+}
+
+#[cfg(test)]
+mod tests {
+	use std::io::Cursor;
+
+	use super::*;
+
+	#[test]
+	fn parses_rfc822_envelope_and_strips_bcc() {
+		let raw = "From: Alice <alice@example.com>\nTo: Bob <bob@example.com>, carol@example.com\nCc: dave@example.com\nBcc: secret@example.com\nSubject: Hello\n\nBody line 1\nBody line 2";
+		let (envelope, data) = parse_rfc822(raw).unwrap();
+		assert_eq!(envelope.from().map(|a| a.to_string()), Some("alice@example.com".into()));
+		let to: Vec<String> = envelope.to().iter().map(|a| a.to_string()).collect();
+		assert_eq!(
+			to,
+			vec!["bob@example.com", "carol@example.com", "dave@example.com", "secret@example.com"]
+		);
+		let text = String::from_utf8(data).unwrap();
+		assert!(!text.contains("secret@example.com"));
+		assert!(!text.to_ascii_lowercase().contains("bcc:"));
+		assert!(text.contains("Subject: Hello\r\n\r\nBody line 1\r\nBody line 2"));
+
+		let obs_raw = "From : Alice <alice@example.com>\nTo : bob@example.com\nCc : dave@example.com\nBcc : secret@example.com\nSubject : Hello\n\nBody";
+		let (obs_envelope, obs_data) = parse_rfc822(obs_raw).unwrap();
+		assert_eq!(obs_envelope.from().map(|a| a.to_string()), Some("alice@example.com".into()));
+		let obs_to: Vec<String> = obs_envelope.to().iter().map(|a| a.to_string()).collect();
+		assert_eq!(obs_to, vec!["bob@example.com", "dave@example.com", "secret@example.com"]);
+		let obs_text = String::from_utf8(obs_data).unwrap();
+		assert!(!obs_text.contains("secret@example.com"));
+		assert!(!obs_text.to_ascii_lowercase().contains("bcc"));
+		assert!(obs_text.contains("Subject: Hello\r\n\r\nBody"));
+	}
+
+	#[test]
+	fn rejects_imap_command_with_line_break() {
+		for cmd in ["NOOP\r\nLOGOUT", "NOOP\nLOGOUT", "NOOP\0"] {
+			let err = send(Request {
+				url: "imaps://mail.example.com/INBOX".into(),
+				command: Some(cmd.into()),
+				body: None,
+				auth: None,
+				attachment: None,
+			})
+			.err()
+			.expect("expected invalid IMAP command error");
+			assert_eq!(err.message, "invalid IMAP command");
+		}
+	}
+
+	#[test]
+	fn rejects_rfc822_without_separator_from_or_recipients() {
+		assert!(parse_rfc822("From: a@example.com\nTo: b@example.com").is_err());
+		assert!(parse_rfc822("To: b@example.com\n\nhi").is_err());
+		assert!(parse_rfc822("From: a@example.com\n\nhi").is_err());
+	}
+
+	#[test]
+	fn limited_stream_rejects_oversized_reads() {
+		let mut stream = LimitedStream::new(Cursor::new(vec![b'x'; 10]), 5, "too large");
+		let mut buf = [0u8; 8];
+		assert_eq!(stream.read(&mut buf).unwrap(), 5);
+		let err = stream.read(&mut buf).unwrap_err();
+		assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+		assert!(err.to_string().contains("too large"));
+	}
 }

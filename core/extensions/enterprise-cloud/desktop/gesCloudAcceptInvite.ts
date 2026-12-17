@@ -1,3 +1,4 @@
+import { DESKTOP_CALLBACK_URL } from "@core/Api/desktopCallbackUrl";
 import { once } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { httpListenOnce } from "../../../../apps/tauri/src/window/commands";
@@ -27,7 +28,7 @@ const gesCloudAcceptInvite = async (inviteUrl: string): Promise<boolean> => {
 		timeout = setTimeout(() => resolveDone(false), CALLBACK_TIMEOUT);
 
 		const url = new URL(inviteUrl);
-		url.searchParams.set("redirectUrl", "http://localhost:52054");
+		url.searchParams.set("redirectUrl", DESKTOP_CALLBACK_URL);
 
 		await httpListenOnce({ url: url.toString(), action: { type: "tryClose" }, callbackName });
 

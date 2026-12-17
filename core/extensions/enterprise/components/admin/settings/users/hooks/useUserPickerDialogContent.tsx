@@ -1,5 +1,4 @@
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
-import { nameColumn } from "@ext/enterprise/components/admin/settings/members/config/nameColumn";
 import { userBadgesColumn } from "@ext/enterprise/components/admin/settings/members/config/userBadgesColumn";
 import { userColumn } from "@ext/enterprise/components/admin/settings/members/config/userColumn";
 import {
@@ -55,21 +54,15 @@ export const useUserPickerDialogContent = (args: UseUserPickerDialogContentArgs)
 		() => [
 			userColumn({
 				getName: (row) => row.value,
+				getFullName: (row) => row.name ?? "",
 			}),
-			...(ssoUsersEnabled
-				? [
-						nameColumn<UserMember>({
-							getName: (row) => row.name,
-						}),
-					]
-				: []),
 			userBadgesColumn({
 				isEditor: (row) => row.isEditor,
 				isWorkspaceOwner: (row) => row.isWorkspaceOwner,
 				isGuest: (row) => row.isGuest,
 			}),
 		],
-		[ssoUsersEnabled],
+		[],
 	);
 
 	const createNew = useCallback(

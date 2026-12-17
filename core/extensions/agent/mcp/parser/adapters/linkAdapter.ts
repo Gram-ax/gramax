@@ -1,4 +1,4 @@
-import { CATEGORY_ROOT_FILENAME, GRAMAX_DIRECTORY } from "@app/config/const";
+import { CATEGORY_ROOT_FILENAME, FRAGMENTS_DIRECTORY, GRAMAX_DIRECTORY } from "@app/config/const";
 import type ReadOnlyFileProvider from "@core/FileProvider/model/ReadOnlyFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
@@ -6,13 +6,16 @@ import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type { Item } from "@core/FileStructue/Item/Item";
 import { isLikelyLfsPointer } from "@core/GitLfs/logic/isLikelyLfsPointer";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
+import { openFragmentHref } from "@ext/markdown/elements/fragment/logic/openFragmentQuery";
 import linkCreator from "@ext/markdown/elements/link/render/logic/linkCreator";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
 import assert from "assert";
 import { agentConfig } from "../../../core/agentConfig";
+import { getAgentMode } from "../../../core/agentMode";
 import { MCP_PROMPT_MAP } from "../../../prompts/mcpPromptMap";
 import { type ResourceTools, saveArticleResource, saveAttachmentAsResource } from "../../utils/attachmentResource";
 import { AgentFileHandler, type AttachmentRef, type ResourceRef } from "../agentFileHandler";
+import { MarkdownDocumentParser } from "../markdownParser";
 import { type ArticleAdapter, type ArticleAdapterContext, replaceTags, type UnreferencedFile } from "./adapter";
 
 const MARKDOWN_LINK_RE = /(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*(<[^<>]*>|[^()\s]*)((?:\s+"[^"]*")?)\s*\)/g;
@@ -71,8 +74,10 @@ export class LinkAdapter implements ArticleAdapter {
 		const articleCatalog = context.catalog.deref;
 		const files = new FolderFiles(() => wm.current().getFileProvider());
 
-		return LinkAdapter._replaceArticleHrefs(storageMarkdown, (path) =>
-			LinkAdapter._toAgentHref(wm, articleCatalog, articlePath, path, files, context.fileHandles),
+		return LinkAdapter._replaceArticleHrefs(
+			storageMarkdown,
+			(path) => LinkAdapter._toAgentHref(wm, articleCatalog, articlePath, path, files, context.fileHandles),
+			"skipCode",
 		);
 	}
 
@@ -93,27 +98,49 @@ export class LinkAdapter implements ArticleAdapter {
 		const articleHref = (await LinkAdapter._agentPathOf(articleCatalog, articlePath)) ?? "";
 		const copier = LinkAdapter._fileCopier(context, articlePath, articleHref);
 
-		const storageMarkdown = await LinkAdapter._replaceArticleHrefs(agentMarkdown, async (path) => {
-			if (unresolved.has(path)) return null;
-			const storageHref = await LinkAdapter._toStorageHref(
-				wm,
-				articlePath,
-				articleHref,
-				path,
-				spelling,
-				copier,
-				files,
-				context.fileHandles,
-			);
-			if (storageHref === null && LinkAdapter._isAgentAlias(path)) {
-				throw new Error(`Link target not found: ${path}`);
-			}
-			return storageHref;
-		});
+		const storageMarkdown = await LinkAdapter._replaceArticleHrefs(
+			agentMarkdown,
+			async (path) => {
+				if (unresolved.has(path)) return null;
+				const storageHref = await LinkAdapter._toStorageHref(
+					wm,
+					articlePath,
+					articleHref,
+					path,
+					spelling,
+					copier,
+					files,
+					context.fileHandles,
+				);
+				if (storageHref === null && LinkAdapter._isAgentAlias(path)) {
+					throw new Error(`Link target not found: ${path}`);
+				}
+				return storageHref;
+			},
+			"skipCode",
+		);
 		context.unreferencedFiles.push(
 			...(await LinkAdapter._unreferencedFiles(spelling, storageMarkdown, articlePath)),
 		);
 		return storageMarkdown;
+	}
+
+	static async validateCopiedLinks(markdown: string, sameItem: boolean): Promise<void> {
+		await LinkAdapter._replaceArticleHrefs(
+			markdown,
+			async (path) => {
+				LinkAdapter._assertPortableCopyLink(path, sameItem);
+				return null;
+			},
+			"copy",
+		);
+	}
+
+	private static _assertPortableCopyLink(path: string, sameItem: boolean): void {
+		assert(
+			!/^[#?./\\]/.test(path) || (sameItem && !LinkAdapter.isFileAlias(path)),
+			`Ambiguous relative link in copy source: ${path}`,
+		);
 	}
 
 	static toAgentItemPath(itemPath: string): string {
@@ -143,7 +170,7 @@ export class LinkAdapter implements ArticleAdapter {
 
 	static async toChat(markdown: string, wm: WorkspaceManager, fileHandles?: AgentFileHandler): Promise<string> {
 		const withFiles = await LinkAdapter._resolveFileAddresses(markdown, fileHandles);
-		return LinkAdapter._replaceMarkdownLinks(withFiles, (path) => LinkAdapter._getPathname(wm, path), "chat");
+		return LinkAdapter._replaceMarkdownLinks(withFiles, (path) => LinkAdapter._getChatPathname(wm, path), "chat");
 	}
 
 	static async toAgentResource(
@@ -184,11 +211,15 @@ export class LinkAdapter implements ArticleAdapter {
 	): Promise<string[]> {
 		const files = new FolderFiles(() => wm.current().getFileProvider());
 		const addresses: string[] = [];
-		await LinkAdapter._replaceArticleHrefs(storageMarkdown, async (path) => {
-			const href = await LinkAdapter._toAgentHref(wm, catalog, articlePath, path, files, fileHandles);
-			if (href && AgentFileHandler.isAddress(href)) addresses.push(href);
-			return null;
-		});
+		await LinkAdapter._replaceArticleHrefs(
+			storageMarkdown,
+			async (path) => {
+				const href = await LinkAdapter._toAgentHref(wm, catalog, articlePath, path, files, fileHandles);
+				if (href && AgentFileHandler.isAddress(href)) addresses.push(href);
+				return null;
+			},
+			"skipCode",
+		);
 		return addresses;
 	}
 
@@ -214,6 +245,18 @@ export class LinkAdapter implements ArticleAdapter {
 		if (!resource) return null;
 		const resourceDir = LinkAdapter._resourceDirectory(resource.articleItemPath);
 		return new Path(resource.catalogName).join(resourceDir).join(new Path(resource.resourceName)).value;
+	}
+
+	static fromChatAttachmentHref(href: string): { storagePath: string; originalFilename: string } | null {
+		const prefix = `${agentConfig.attachmentPrefix}/`;
+		if (!href.startsWith(prefix)) return null;
+		try {
+			const storagePath = decodeURIComponent(href.slice(prefix.length));
+			if (!/^sessions\/[^/]+\/(files|attachments)\/[^/]+\/[^/]+$/.test(storagePath)) return null;
+			return { storagePath, originalFilename: new Path(storagePath).nameWithExtension };
+		} catch {
+			return null;
+		}
 	}
 
 	static parseSkillHref(href: string): { catalogName: string; skillName: string } | null {
@@ -376,6 +419,7 @@ export class LinkAdapter implements ArticleAdapter {
 			const known = copied.get(agentHref);
 			if (known) return known;
 			const storageHref = await save();
+			context.copyWrite?.copiedPaths.push(storageHref);
 			copied.set(agentHref, storageHref);
 			const copy = LinkAdapter.parseResourceHref(
 				`${articleHref}${LinkAdapter._resourceMarker()}${new Path(storageHref).nameWithExtension}`,
@@ -417,6 +461,13 @@ export class LinkAdapter implements ArticleAdapter {
 		catalog: Catalog,
 		articleItemPath: string,
 	): Promise<{ articlePath: string; providerType?: ArticleProviderType }> {
+		if (LinkAdapter.isFragmentItemPath(articleItemPath)) {
+			const fragment = await catalog.customProviders.fragmentProvider.getArticle(
+				LinkAdapter.fragmentIdOf(articleItemPath),
+			);
+			assert(fragment, "Resource not found");
+			return { articlePath: fragment.ref.path.name, providerType: "fragment" };
+		}
 		if (!LinkAdapter._isSkillItemPath(articleItemPath)) {
 			return {
 				articlePath: catalog.getItemRefPath(new Path(LinkAdapter.toGramaxItemPath(articleItemPath))).value,
@@ -425,6 +476,26 @@ export class LinkAdapter implements ArticleAdapter {
 		const skill = await catalog.customProviders.agentResourcesProvider.getSkillArticleByItemPath(articleItemPath);
 		assert(skill, "Resource not found");
 		return { articlePath: skill.ref.path.name, providerType: "agentSkill" };
+	}
+
+	private static async _getChatPathname(wm: WorkspaceManager, path: string): Promise<string | null> {
+		const fragment = LinkAdapter._parseCatalogFragmentHref(path);
+		if (!fragment) return LinkAdapter._getPathname(wm, path);
+		if (getAgentMode() === "readOnly") return null;
+		const catalog = await LinkAdapter._getCatalogNamed(wm, fragment.catalogName);
+		if (!catalog || !(await catalog.customProviders.fragmentProvider.getArticle(fragment.id))) return null;
+		return openFragmentHref(await catalog.getPathname(), fragment.id);
+	}
+
+	private static _parseCatalogFragmentHref(path: string): { catalogName: string; id: string } | null {
+		const normalized = LinkAdapter._normalize(path);
+		const marker = `/${agentConfig.fragmentPrefix}/`;
+		const markerIndex = normalized.indexOf(marker);
+		if (markerIndex <= 0) return null;
+		const catalogName = normalized.slice(0, markerIndex);
+		const id = normalized.slice(markerIndex + marker.length);
+		if (catalogName.includes("/") || !id || id.includes("/")) return null;
+		return { catalogName, id };
 	}
 
 	private static async _getPathname(wm: WorkspaceManager, path: string): Promise<string | null> {
@@ -440,6 +511,8 @@ export class LinkAdapter implements ArticleAdapter {
 	private static async _agentPathOf(catalog: CatalogFolder, articlePath: Path): Promise<string | null> {
 		const skill = await catalog.customProviders.agentResourcesProvider.getSkillArticleByPath(articlePath);
 		if (skill) return LinkAdapter._skillHref(catalog, skill);
+		const fragment = await catalog.customProviders.fragmentProvider.findArticleByPath(articlePath);
+		if (fragment) return `${catalog.name}/${agentConfig.fragmentPrefix}/${fragment.ref.path.name}`;
 
 		const inCatalog = catalog.toCatalogRelativePath(articlePath);
 		if (!inCatalog) return null;
@@ -483,12 +556,23 @@ export class LinkAdapter implements ArticleAdapter {
 	): Promise<StorageHrefs> {
 		const spelling = new Map<string, string>();
 		const unresolved = new Set<string>();
-		await LinkAdapter._replaceArticleHrefs(storageMarkdown, async (path) => {
-			const agentHref = await LinkAdapter._toAgentHref(wm, articleCatalog, articlePath, path, files, fileHandles);
-			if (!agentHref) unresolved.add(path);
-			else if (!spelling.has(agentHref)) spelling.set(agentHref, path);
-			return null;
-		});
+		await LinkAdapter._replaceArticleHrefs(
+			storageMarkdown,
+			async (path) => {
+				const agentHref = await LinkAdapter._toAgentHref(
+					wm,
+					articleCatalog,
+					articlePath,
+					path,
+					files,
+					fileHandles,
+				);
+				if (!agentHref) unresolved.add(path);
+				else if (!spelling.has(agentHref)) spelling.set(agentHref, path);
+				return null;
+			},
+			"skipCode",
+		);
 		return { spelling, unresolved };
 	}
 
@@ -498,10 +582,14 @@ export class LinkAdapter implements ArticleAdapter {
 		articlePath: Path,
 	): Promise<UnreferencedFile[]> {
 		const referenced = new Set<string>();
-		await LinkAdapter._replaceArticleHrefs(storageMarkdown, async (path) => {
-			referenced.add(LinkAdapter._fromArticle(articlePath, path).value);
-			return null;
-		});
+		await LinkAdapter._replaceArticleHrefs(
+			storageMarkdown,
+			async (path) => {
+				referenced.add(LinkAdapter._fromArticle(articlePath, path).value);
+				return null;
+			},
+			"skipCode",
+		);
 
 		return Array.from(spelling)
 			.filter(([agentHref]) => AgentFileHandler.isAddress(agentHref))
@@ -536,20 +624,32 @@ export class LinkAdapter implements ArticleAdapter {
 		}
 	}
 
-	private static async _replaceArticleHrefs(markdown: string, replace: HrefMapper): Promise<string> {
-		const withLinks = await LinkAdapter._replaceMarkdownLinks(markdown, replace);
-		return LinkAdapter._replaceTagPaths(withLinks, replace);
+	private static async _replaceArticleHrefs(
+		markdown: string,
+		replace: HrefMapper,
+		mode?: "copy" | "skipCode",
+	): Promise<string> {
+		const withLinks = await LinkAdapter._replaceMarkdownLinks(markdown, replace, "keep", mode);
+		return LinkAdapter._replaceTagPaths(withLinks, replace, mode !== undefined);
 	}
 
 	private static async _replaceMarkdownLinks(
 		markdown: string,
 		replace: HrefMapper,
 		mode: "keep" | "chat" = "keep",
+		codeMode?: "copy" | "skipCode",
 	): Promise<string> {
 		if (!markdown.includes(MARKDOWN_LINK_MARKER)) return markdown;
+		const code = codeMode ? MarkdownDocumentParser.getCodeRanges(markdown) : [];
 
-		return replaceTags(markdown, MARKDOWN_LINK_RE, async ([full, bang, title, rawHref, mdTitle = ""]) => {
+		return replaceTags(markdown, MARKDOWN_LINK_RE, async (match) => {
+			const [full, bang, title, rawHref, mdTitle = ""] = match;
+			if (code.some(({ start, end }) => start <= match.index && match.index < end)) return full;
 			const href = LinkAdapter._unwrapAngle(rawHref);
+			if (codeMode === "copy" && /^[#?]/.test(href)) {
+				await replace(href);
+				return full;
+			}
 			if (!LinkAdapter._isLocalHref(href)) return full;
 
 			const { path, hash } = LinkAdapter._splitHash(href);
@@ -562,7 +662,8 @@ export class LinkAdapter implements ArticleAdapter {
 	}
 
 	private static async _resolveFileAddresses(markdown: string, fileHandles?: AgentFileHandler): Promise<string> {
-		if (!markdown.includes(`${agentConfig.resourcePrefix}/`)) return markdown;
+		const hasResources = markdown.includes(`${agentConfig.resourcePrefix}/`);
+		if (!hasResources && !markdown.includes(`${agentConfig.attachmentPrefix}/`)) return markdown;
 
 		const withLinks = await replaceTags(
 			markdown,
@@ -570,6 +671,12 @@ export class LinkAdapter implements ArticleAdapter {
 			async ([full, bang, title, rawHref, mdTitle = ""]) => {
 				const { path, hash } = LinkAdapter._splitHash(LinkAdapter._unwrapAngle(rawHref));
 				if (!AgentFileHandler.isAddress(path)) return full;
+				const target = fileHandles?.find(path);
+				if (!bang && target?.kind === "attachment") {
+					const href = `${agentConfig.attachmentPrefix}/${encodeURIComponent(target.storagePath)}`;
+					return `[${title}](${LinkAdapter._wrapAngle(href)}${mdTitle})`;
+				}
+				if (!hasResources) return full;
 				const fileHref = LinkAdapter._chatFileHref(path, fileHandles);
 				if (!fileHref) return bang ? title || path : full;
 				return `${bang}[${title}](${LinkAdapter._wrapAngle(`${fileHref}${hash}`)}${mdTitle})`;
@@ -585,10 +692,13 @@ export class LinkAdapter implements ArticleAdapter {
 		return target?.kind === "resource" ? LinkAdapter.formatResourceHref(target) : null;
 	}
 
-	private static async _replaceTagPaths(markdown: string, replace: HrefMapper): Promise<string> {
+	private static async _replaceTagPaths(markdown: string, replace: HrefMapper, copy = false): Promise<string> {
 		if (!markdown.includes("<")) return markdown;
+		const code = copy ? MarkdownDocumentParser.getCodeRanges(markdown) : [];
 
-		return replaceTags(markdown, FILE_TAG_RE, async ([tag, tagName]) => {
+		return replaceTags(markdown, FILE_TAG_RE, async (match) => {
+			const [tag, tagName] = match;
+			if (code.some(({ start, end }) => start <= match.index && match.index < end)) return tag;
 			const attr = FILE_TAG_PATH_RE.exec(tag);
 			if (!attr) return tag;
 
@@ -621,9 +731,12 @@ export class LinkAdapter implements ArticleAdapter {
 		return (
 			LinkAdapter._isSystemHref(normalized) ||
 			LinkAdapter.isSecretsSettingsHref(normalized) ||
-			[agentConfig.resourcePrefix, agentConfig.skillPrefix, agentConfig.attachmentPrefix].some((prefix) =>
-				normalized.includes(`${prefix}/`),
-			)
+			[
+				agentConfig.resourcePrefix,
+				agentConfig.skillPrefix,
+				agentConfig.fragmentPrefix,
+				agentConfig.attachmentPrefix,
+			].some((prefix) => normalized.includes(`${prefix}/`))
 		);
 	}
 
@@ -635,7 +748,20 @@ export class LinkAdapter implements ArticleAdapter {
 		return LinkAdapter._normalize(itemPath).startsWith(`${agentConfig.skillPrefix}/`);
 	}
 
+	static isFragmentItemPath(itemPath: string): boolean {
+		return LinkAdapter._normalize(itemPath).startsWith(`${agentConfig.fragmentPrefix}/`);
+	}
+
+	static fragmentIdOf(itemPath: string): string {
+		return LinkAdapter._normalize(itemPath)
+			.slice(agentConfig.fragmentPrefix.length + 1)
+			.replace(/\/+$/, "");
+	}
+
 	private static _resourceDirectory(articleItemPath: string): Path {
+		if (LinkAdapter.isFragmentItemPath(articleItemPath)) {
+			return new Path([GRAMAX_DIRECTORY, FRAGMENTS_DIRECTORY]);
+		}
 		if (LinkAdapter._isSkillItemPath(articleItemPath)) {
 			return new Path([GRAMAX_DIRECTORY, agentConfig.skillsDirectory]);
 		}

@@ -28,6 +28,10 @@ jest.mock("@components/Layouts/CatalogLayout/RightNavigation/RightNavigationLayo
 			.createElement("div", { "data-testid": "right-navigation-middle" }, children),
 }));
 
+jest.mock("@ext/enterprise/feedback/components/ReaderCommentsLinkProvider", () => ({
+	ReaderCommentsLinkProvider: ({ children }: { children: ReactNode }) => children,
+}));
+
 describe("RightNavigationComponent", () => {
 	it("renders one CSS-responsive tree before the viewport is measured", () => {
 		render(createElement(RightNavigationComponent));

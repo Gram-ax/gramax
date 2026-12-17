@@ -1,8 +1,5 @@
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
-import {
-	type QuerySearchFn,
-	useQuerySearch,
-} from "@ext/enterprise/components/admin/settings/members/hooks/useQuerySearch";
+import { useQuerySearch } from "@ext/enterprise/components/admin/settings/members/hooks/useQuerySearch";
 import {
 	type GroupMember,
 	type MemberAggregate,
@@ -46,20 +43,13 @@ export const useGroupList = (args: UseGroupListArgs) => {
 		[query, typeFilter],
 	);
 
-	const fetchGroups: QuerySearchFn<GroupMember> = useCallback(
-		async (query: string) => {
-			const res = await searchGroups(query);
-			return res.map(mapSso);
-		},
-		[searchGroups, mapSso],
-	);
-
 	// Has sso, No type filter, has query - sso search
-	const { data: searchedSsoGroups, isLoading: searchLoading } = useQuerySearch({
+	const { data: foundGroups, isLoading: searchLoading } = useQuerySearch({
 		enabled: enabled && ssoEnabled && !isTypeFilter && Boolean(query),
-		searchFn: fetchGroups,
+		searchFn: searchGroups,
 		query,
 	});
+	const searchedSsoGroups = useMemo(() => foundGroups.map(mapSso), [foundGroups, mapSso]);
 
 	const localGroups = useMemo(() => {
 		if (!enabled) return [];

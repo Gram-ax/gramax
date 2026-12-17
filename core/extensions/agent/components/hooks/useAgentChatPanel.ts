@@ -4,8 +4,8 @@ import { useAgentChat } from "./useAgentChat";
 import { useAgentSessions } from "./useAgentSessions";
 
 export const useAgentChatPanel = (): void => {
-	const { activeSessionId, sessionError: sessionsError } = useAgentSessions();
-	const { sessionError: chatError } = useAgentChat(activeSessionId);
+	const { activeSessionId, openSession, sessionError: sessionsError, consumeDraftTransfer } = useAgentSessions();
+	const { sessionError: chatError } = useAgentChat(activeSessionId, openSession, consumeDraftTransfer);
 
 	useEffect(() => {
 		setChatState({ sessionError: sessionsError || chatError || null });

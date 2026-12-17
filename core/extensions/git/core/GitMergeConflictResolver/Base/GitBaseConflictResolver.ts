@@ -1,8 +1,12 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 
+import { isNotFound } from "@core/FileProvider/DiskFileProvider/DFPIOError";
 import haveConflictWithFileDelete from "@ext/git/actions/MergeConflictHandler/logic/haveConflictWithFileDelete";
 import { MergeConflictParser } from "@ext/git/actions/MergeConflictHandler/Monaco/logic/mergeConflictParser";
 import type GitMergeResult from "@ext/git/actions/MergeConflictHandler/model/GitMergeResult";
+import { applyFrozenConflictSide } from "@ext/git/core/GitConflict/logic/applyFrozenConflictSide";
+import { isBinaryBuffer } from "@ext/git/core/GitConflict/logic/isBinaryBuffer";
+import { getStateConflictFiles } from "@ext/git/core/GitConflict/logic/stateConflictFiles";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type Repository from "@ext/git/core/Repository/Repository";
 import type { RepositoryState } from "@ext/git/core/Repository/state/RepositoryState";
@@ -10,6 +14,13 @@ import type FileProvider from "../../../../../logic/FileProvider/model/FileProvi
 import Path from "../../../../../logic/FileProvider/Path/Path";
 import type FileStructure from "../../../../../logic/FileStructue/FileStructure";
 import type { GitMergeResultContent } from "../../../actions/MergeConflictHandler/model/GitMergeResultContent";
+
+export type ResolvedMergeFile = {
+	path: string;
+	content: string;
+	isBinary?: boolean;
+	resolvedSide?: "mine" | "incoming";
+};
 
 export default class GitBaseConflictResolver {
 	constructor(
@@ -29,9 +40,17 @@ export default class GitBaseConflictResolver {
 	): Promise<GitMergeResultContent[]> {
 		return Promise.all(
 			mergeResult.map(async (r): Promise<GitMergeResultContent> => {
-				let content = "";
-				if (await this._fp.exists(this._toRootPath(r.path)))
-					content = await this._fp.read(this._toRootPath(r.path));
+				const target = this._toRootPath(r.path);
+				const diskBytes = (await this._fp.exists(target)) ? await this._fp.readAsBinary(target) : undefined;
+				if (await this._isBinaryConflict(r, diskBytes)) {
+					return {
+						...r,
+						content: "",
+						title: "",
+						isBinary: true,
+					};
+				}
+				const content = diskBytes ? diskBytes.toString("utf8") : "";
 				return {
 					...r,
 					content,
@@ -42,14 +61,25 @@ export default class GitBaseConflictResolver {
 	}
 
 	async resolveConflictedFiles(
-		files: { path: string; content: string }[],
-		_state: RepositoryState,
+		files: ResolvedMergeFile[],
+		state: RepositoryState,
 		_sourceData?: GitSourceData,
 	): Promise<void> {
+		const conflictFiles = getStateConflictFiles(state);
 		await Promise.all(
 			files.map(async (file) => {
-				if (file.content) await this._fp.write(this._toRootPath(file.path), file.content);
-				else await this._fp.delete(this._toRootPath(file.path));
+				const target = this._toRootPath(file.path);
+				if (file.isBinary) {
+					const conflict = conflictFiles.find((item) => item.path === file.path);
+					const manifest = this._repo.conflictManifest;
+					if (!conflict || !manifest || !file.resolvedSide) {
+						throw new Error(`Cannot resolve binary conflict for ${file.path}`);
+					}
+					await applyFrozenConflictSide(this._fp, manifest, target, conflict, file.resolvedSide);
+					return;
+				}
+				if (file.content) await this._fp.write(target, file.content);
+				else await this._fp.delete(target);
 			}),
 		);
 	}
@@ -73,12 +103,31 @@ export default class GitBaseConflictResolver {
 			.map(({ path }) => new Path(path));
 	}
 
+	private async _isBinaryConflict(r: GitMergeResult, diskBytes?: Buffer): Promise<boolean> {
+		if (diskBytes && isBinaryBuffer(diskBytes)) return true;
+		const manifest = this._repo.conflictManifest;
+		if (!manifest) return false;
+		for (const side of [r.mineFallback, r.incoming]) {
+			if (!side) continue;
+			try {
+				const bytes = await manifest.readSnapshotAsBinary(side);
+				if (bytes && isBinaryBuffer(bytes)) return true;
+			} catch (error) {
+				if (!isNotFound(error)) throw error;
+			}
+		}
+		return false;
+	}
+
 	private async _contentsOnDisk(files: GitMergeResult[]): Promise<{ path: string; content: string }[]> {
 		const contents: { path: string; content: string }[] = [];
 		for (const file of files) {
 			if (haveConflictWithFileDelete(file.status)) continue;
-			if (!(await this._fp.exists(this._toRootPath(file.path)))) continue;
-			contents.push({ path: file.path, content: await this._fp.read(this._toRootPath(file.path)) });
+			const target = this._toRootPath(file.path);
+			if (!(await this._fp.exists(target))) continue;
+			const bytes = await this._fp.readAsBinary(target);
+			if (!bytes || (await this._isBinaryConflict(file, bytes))) continue;
+			contents.push({ path: file.path, content: bytes.toString("utf8") });
 		}
 		return contents;
 	}

@@ -1,8 +1,5 @@
 import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsContext";
-import {
-	type QuerySearchFn,
-	useQuerySearch,
-} from "@ext/enterprise/components/admin/settings/members/hooks/useQuerySearch";
+import { useQuerySearch } from "@ext/enterprise/components/admin/settings/members/hooks/useQuerySearch";
 import {
 	emailKey,
 	guestToUserMember,
@@ -49,23 +46,16 @@ export const useUserList = (args: UseUsersListArgs) => {
 		[aggregate.usersByValue, guestsByEmail],
 	);
 
-	const fetchUsers: QuerySearchFn<UserMember> = useCallback(
-		async (query: string) => {
-			const res = await searchUsers(query);
-			return res.map(mapSso);
-		},
-		[searchUsers, mapSso],
-	);
-
 	// Has sso, no type filter, and either eager list is on or there's a query - sso search
 	const isSsoSearch = enabled && ssoEnabled && !isTypeFilter && (ssoUsersEagerList || Boolean(query));
 
-	const { data: searchedUsers, isLoading: searchLoading } = useQuerySearch({
+	const { data: foundUsers, isLoading: searchLoading } = useQuerySearch({
 		enabled: isSsoSearch,
-		searchFn: fetchUsers,
-		onLoad: onUsersLoad,
+		searchFn: searchUsers,
+		onLoad: (found) => onUsersLoad?.(found.map(mapSso)),
 		query,
 	});
+	const searchedUsers = useMemo(() => foundUsers.map(mapSso), [foundUsers, mapSso]);
 
 	const filterPredicate = useCallback(
 		(x: UserMember) => {

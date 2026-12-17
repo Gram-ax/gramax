@@ -2,12 +2,14 @@ import type { CatalogErrorGroupKey } from "@core/FileStructue/Catalog/CatalogErr
 import { listRules } from "@ext/healthcheck/logic/ruleList";
 import t from "@ext/localization/locale/translate";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
-import AppSettingsEditorLayout from "@ext/settings/components/AppSettingsEditorLayout";
+import { SettingsSearchSection } from "@ext/settings/components/SettingsSearchSection";
+import { SettingsWindow } from "@ui-kit/SettingsWindow";
 import { useState } from "react";
 import HealthcheckFindings from "./HealthcheckFindings";
 import HealthcheckIntro from "./HealthcheckIntro";
 import HealthcheckRuleList from "./HealthcheckRuleList";
 import useHealthcheck from "./useHealthcheck";
+import { useHealthcheckRuleSearch } from "./useHealthcheckRuleSearch";
 
 interface HealthcheckProps {
 	itemLinks: ItemLink[];
@@ -25,6 +27,7 @@ const Healthcheck = ({ itemLinks, onClose }: HealthcheckProps) => {
 
 	const rules = listRules(result);
 	const selected = rules.find((rule) => rule.group === picked) ?? rules[0];
+	const search = useHealthcheckRuleSearch(rules, setPicked);
 
 	const onOpenChange = (open: boolean) => {
 		setIsOpen(open);
@@ -32,23 +35,33 @@ const Healthcheck = ({ itemLinks, onClose }: HealthcheckProps) => {
 	};
 
 	return (
-		<AppSettingsEditorLayout
+		<SettingsWindow
+			about={<HealthcheckIntro />}
 			confirmationDialog={null}
 			mainContent={
-				<HealthcheckFindings
-					failed={failed}
-					findings={(selected && result?.errors[selected.group]) ?? []}
-					itemLinks={itemLinks}
-					onGoToArticle={() => onOpenChange(false)}
-					rule={selected}
-				/>
+				search.isSearching ? (
+					<SettingsSearchSection search={search} />
+				) : (
+					<HealthcheckFindings
+						failed={failed}
+						findings={(selected && result?.errors[selected.group]) ?? []}
+						itemLinks={itemLinks}
+						onGoToArticle={() => onOpenChange(false)}
+						rule={selected}
+					/>
+				)
 			}
 			onClose={() => onOpenChange(false)}
 			onDialogOpenChange={onOpenChange}
 			open={isOpen}
-			sidebarHeader={<HealthcheckIntro />}
-			sidebarTabs={<HealthcheckRuleList onSelect={setPicked} rules={rules} selected={selected?.group} />}
-			size="L"
+			search={search}
+			sidebarTabs={
+				<HealthcheckRuleList
+					onSelect={setPicked}
+					rules={rules}
+					selected={search.isSearching ? undefined : selected?.group}
+				/>
+			}
 			title={t("healthcheck")}
 		/>
 	);

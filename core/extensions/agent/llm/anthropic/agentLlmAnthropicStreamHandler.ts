@@ -1,4 +1,4 @@
-import { buildLlmStreamError } from "../agentLlmChatError";
+import { buildLlmStreamError, isAnthropicBalanceExhausted } from "../agentLlmChatError";
 import type { ChatCompletionUsage, ChatIterationResult } from "../agentLlmContracts";
 import type { AgentStreamHandler } from "../streamHandler/agentLlmStreamHandler";
 import { type ToolCallAccumulator, toolCallAccsToCalls } from "../streamHandler/agentLlmToolCallAccumulator";
@@ -61,7 +61,7 @@ export class AnthropicAgentStreamHandler implements AgentStreamHandler {
 					}
 					break;
 				case "error":
-					throw buildLlmStreamError(event.error, "Anthropic stream error");
+					throw buildLlmStreamError(event.error, "Anthropic stream error", isAnthropicBalanceExhausted);
 				default:
 					break;
 			}

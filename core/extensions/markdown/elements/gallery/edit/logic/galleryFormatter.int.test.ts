@@ -22,17 +22,17 @@ const parse = async (markdown: string, syntax = Syntax.xml) => {
 	const fp = app.wm.current().getFileProvider();
 	const SyntaxContext = contextFor(syntax);
 	const context = new SyntaxContext(itemRef, catalog, fp, app.parser, app.formatter);
-	const { editTree, renderTree } = await app.parser.parse(markdown, context);
+	const { tree } = await app.parser.parse(markdown, context);
 	return {
-		editTree,
-		format: () => new MarkdownFormatter().render(editTree, context),
-		html: () => app.parser.getHtml(renderTree, context, "requestURL.com"),
+		tree,
+		format: () => new MarkdownFormatter().render(tree, context),
+		html: () => app.parser.getHtml(tree, context, "requestURL.com"),
 	};
 };
 
 const md = (...lines: string[]) => lines.join("\n");
 
-const gallery = (editTree: JSONContent) => editTree.content.find((node) => node.type === "gallery");
+const gallery = (tree: JSONContent) => tree.content.find((node) => node.type === "gallery");
 
 describe("gallery", () => {
 	const xml = md(
@@ -46,8 +46,8 @@ describe("gallery", () => {
 	);
 
 	test("reads media children and attributes", async () => {
-		const { editTree } = await parse(xml);
-		const node = gallery(editTree);
+		const { tree } = await parse(xml);
+		const node = gallery(tree);
 
 		expect(node.attrs).toMatchObject({ view: "carousel", title: "Настройка" });
 		expect(node.content.map((child) => child.type)).toEqual(["image", "image", "video"]);
@@ -70,9 +70,9 @@ describe("gallery", () => {
 
 	test("reads and writes legacy syntax", async () => {
 		const legacy = md("[gallery::Шаги]", "", "![](./a.png)", "", "![](./b.png)", "", "[/gallery]");
-		const { editTree, format } = await parse(legacy, Syntax.legacy);
+		const { tree, format } = await parse(legacy, Syntax.legacy);
 
-		expect(gallery(editTree).content).toHaveLength(2);
+		expect(gallery(tree).content).toHaveLength(2);
 		const written = await format();
 		expect(written).toContain("[gallery::Шаги]");
 		expect(await (await parse(written, Syntax.legacy)).format()).toEqual(written);
@@ -86,7 +86,7 @@ describe("gallery", () => {
 	});
 
 	test("keeps diagrams as gallery items", async () => {
-		const { editTree, format } = await parse(
+		const { tree, format } = await parse(
 			md(
 				"<gallery>",
 				'  <drawio path="./a.svg" title="Схема" />',
@@ -98,8 +98,8 @@ describe("gallery", () => {
 			),
 		);
 
-		expect(gallery(editTree).content.map((child) => child.type)).toEqual(["drawio", "diagrams", "image"]);
-		expect(gallery(editTree).content[1].attrs).toMatchObject({ diagramName: DiagramType.bpmn, src: "./c.bpmn" });
+		expect(gallery(tree).content.map((child) => child.type)).toEqual(["drawio", "diagrams", "image"]);
+		expect(gallery(tree).content[1].attrs).toMatchObject({ diagramName: DiagramType.bpmn, src: "./c.bpmn" });
 		const written = await format();
 		expect(written).toContain('<bpmn path="./c.bpmn" />');
 		expect(await (await parse(written)).format()).toEqual(written);
@@ -127,10 +127,10 @@ describe("gallery", () => {
 			"  ![](./a.png)",
 			"</gallery>",
 		);
-		const { editTree, format } = await parse(markdown);
+		const { tree, format } = await parse(markdown);
 
-		expect(gallery(editTree).content.map((child) => child.type)).toEqual(["diagrams", "image"]);
-		expect(gallery(editTree).content[0].attrs.content).toBe("graph TD; A-->B");
+		expect(gallery(tree).content.map((child) => child.type)).toEqual(["diagrams", "image"]);
+		expect(gallery(tree).content[0].attrs.content).toBe("graph TD; A-->B");
 		const written = await format();
 		expect(await (await parse(written)).format()).toEqual(written);
 	});
@@ -152,14 +152,14 @@ describe("gallery", () => {
 				"",
 				"После",
 			);
-			const { editTree, html } = await parse(markdown, syntax);
+			const { tree, html } = await parse(markdown, syntax);
 
-			expect(editTree.content.map((node) => node.attrs?.diagramName ?? node.type)).toEqual([
+			expect(tree.content.map((node) => node.attrs?.diagramName ?? node.type)).toEqual([
 				"gallery",
 				DiagramType.salt,
 				"paragraph",
 			]);
-			expect(gallery(editTree).content.map((child) => child.type)).toEqual(["image", "image"]);
+			expect(gallery(tree).content.map((child) => child.type)).toEqual(["image", "image"]);
 			const page = new DOMParser().parseFromString(await html(), "text/html");
 			expect(page.querySelector('[data-component="gallery"] salt')).toBeNull();
 			expect(page.querySelector("salt")).not.toBeNull();
@@ -167,9 +167,9 @@ describe("gallery", () => {
 
 		test("an empty gallery around a mockup is dropped", async () => {
 			const markdown = md("<gallery>", "  ```salt", "  [OK]", "  ```", "</gallery>");
-			const { editTree } = await parse(markdown, syntax);
+			const { tree } = await parse(markdown, syntax);
 
-			expect(editTree.content.map((node) => node.attrs?.diagramName ?? node.type)).toEqual([DiagramType.salt]);
+			expect(tree.content.map((node) => node.attrs?.diagramName ?? node.type)).toEqual([DiagramType.salt]);
 		});
 	});
 
@@ -187,19 +187,16 @@ describe("gallery", () => {
 			"",
 			"[/gallery]",
 		);
-		const { editTree } = await parse(legacy, Syntax.legacy);
+		const { tree } = await parse(legacy, Syntax.legacy);
 
-		expect(editTree.content.map((node) => node.attrs?.diagramName ?? node.type)).toEqual([
-			"gallery",
-			DiagramType.salt,
-		]);
-		expect(gallery(editTree).content.map((child) => child.type)).toEqual(["image", "image"]);
+		expect(tree.content.map((node) => node.attrs?.diagramName ?? node.type)).toEqual(["gallery", DiagramType.salt]);
+		expect(gallery(tree).content.map((child) => child.type)).toEqual(["image", "image"]);
 	});
 
 	test("keeps the gallery width", async () => {
-		const { editTree, format } = await parse(md('<gallery scale="480px">', "  ![](./a.png)", "</gallery>"));
+		const { tree, format } = await parse(md('<gallery scale="480px">', "  ![](./a.png)", "</gallery>"));
 
-		expect(gallery(editTree).attrs.scale).toBe("480px");
+		expect(gallery(tree).attrs.scale).toBe("480px");
 		expect(await format()).toContain('<gallery scale="480px">');
 	});
 });

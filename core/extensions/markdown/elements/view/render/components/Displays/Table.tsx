@@ -3,6 +3,7 @@ import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogP
 // biome-ignore lint/style/noRestrictedImports: maybe fix later
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import BlockCommentView from "@ext/markdown/elements/comment/edit/components/View/BlockCommentView";
 import ColGroup from "@ext/markdown/elements/table/edit/components/Helpers/ColGroup";
 import Group from "@ext/markdown/elements/view/render/components/Displays/Helpers/Table/Group";
@@ -35,42 +36,44 @@ const Table = ({ content, className, groupby, select, commentId }: TableProps) =
 		<div className={className}>
 			<WidthWrapper tableRef={ref}>
 				<BlockCommentView commentId={commentId}>
-					<table data-focusable="true" ref={ref}>
-						<ColGroup init={{ colCount }} />
-						<tbody>
-							<tr>
-								{groupby?.map((name) => (
-									<th data-colwidth="10em" key={`groupby-${name}`} scope="col">
-										{properties.get(name)?.name || name}
+					<BlockFrame asChild>
+						<table ref={ref}>
+							<ColGroup init={{ colCount }} />
+							<tbody>
+								<tr>
+									{groupby?.map((name) => (
+										<th data-colwidth="10em" key={`groupby-${name}`} scope="col">
+											{properties.get(name)?.name || name}
+										</th>
+									))}
+									<th data-colwidth="10em" scope="col">
+										{t("properties.article")}
 									</th>
+									{select?.map((name) => (
+										<th
+											data-colwidth={getWidth(properties.get(`select-${name}`))}
+											key={name}
+											scope="col"
+										>
+											{properties.get(name)?.name || name}
+										</th>
+									))}
+								</tr>
+								{content?.map((group) => (
+									<Group
+										Cell="td"
+										catalogName={catalogName}
+										catalogProperties={properties}
+										group={group}
+										groupCount={groupby.length}
+										key={group.group?.[0]}
+										Row="tr"
+										select={select}
+									/>
 								))}
-								<th data-colwidth="10em" scope="col">
-									{t("properties.article")}
-								</th>
-								{select?.map((name) => (
-									<th
-										data-colwidth={getWidth(properties.get(`select-${name}`))}
-										key={name}
-										scope="col"
-									>
-										{properties.get(name)?.name || name}
-									</th>
-								))}
-							</tr>
-							{content?.map((group) => (
-								<Group
-									Cell="td"
-									catalogName={catalogName}
-									catalogProperties={properties}
-									group={group}
-									groupCount={groupby.length}
-									key={group.group?.[0]}
-									Row="tr"
-									select={select}
-								/>
-							))}
-						</tbody>
-					</table>
+							</tbody>
+						</table>
+					</BlockFrame>
 				</BlockCommentView>
 			</WidthWrapper>
 		</div>

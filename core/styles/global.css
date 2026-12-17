@@ -11,8 +11,14 @@ body {
 }
 
 span + i,
-i + span {
+i + span,
+.em-icon + span {
 	padding-left: var(--distance-i-span);
+}
+
+/* An icon is an svg, and padding would shrink its drawing: the gap before it is a margin. */
+span + .em-icon {
+	margin-left: var(--distance-i-span);
 }
 
 span.min + i,
@@ -117,13 +123,15 @@ a:hover {
 	text-decoration: none;
 }
 
-a i.link-icon {
+a i.link-icon,
+a svg.link-icon {
 	margin-left: 0.4em;
 	font-size: 0.82em;
 	vertical-align: 1px;
 }
 
-span i.link-icon {
+span i.link-icon,
+span svg.link-icon {
 	vertical-align: baseline;
 }
 
@@ -238,16 +246,20 @@ span.pk .far {
 	outline: none;
 }
 
-.is-found-article-element {
+.is-found-article-element,
+[data-material-usage-highlight="true"] {
 	animation: BLINK_ANIMATION 1.5s forwards linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-material-usage-highlight="true"] {
+		background-color: var(--search-fragment-highlight-bg);
+		animation: none;
+	}
 }
 
 ::target-text {
 	background-color: transparent;
-}
-
-::highlight(gramax-text-fragment) {
-	background-color: #e9d2fd;
 }
 
 @keyframes BLINK_ANIMATION {

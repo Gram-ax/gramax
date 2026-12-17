@@ -47,10 +47,10 @@ export const GlassToolbarToggleItem = forwardRef<HTMLButtonElement, GlassToolbar
 	return (
 		<Tooltip>
 			{(hotKey || tooltipText) && (
-				<TooltipContent sideOffset={2}>
+				<TooltipContent>
 					<div className="flex items-center gap-2">
 						{tooltipText}
-						{hotKey && <TooltipShortcut className="p-0" inverse value={hotKey} />}
+						{hotKey && <TooltipShortcut className="p-0" value={hotKey} />}
 					</div>
 				</TooltipContent>
 			)}

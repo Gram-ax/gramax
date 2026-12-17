@@ -8,6 +8,7 @@ import {
 	frontmatterFailure,
 } from "@core/FileStructue/Article/ArticleError";
 import FrontmatterError from "@core/FileStructue/Article/FrontmatterError";
+import type { FileMark } from "@core/FileStructue/backend/FileStructureBackend";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import type { MarkdownProps } from "@core/FileStructue/FileStructure";
@@ -23,7 +24,6 @@ import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import type PrivateParserContext from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import type { JSONContent } from "@tiptap/core";
-import type { RenderableTreeNode } from "../../../extensions/markdown/core/render/logic/Markdoc";
 import type { Category } from "../Category/Category";
 import { Item, type ItemEvents, type ItemProps, NAV_STRUCTURAL_PROPS, type UpdateItemProps } from "../Item/Item";
 
@@ -42,6 +42,10 @@ export type ArticleInitProps<P extends ItemProps> = {
 	error?: ArticleError;
 	/** For an article handed its content already read, where `_loadContent` returns too early to say. */
 	bodyStartLine?: number;
+	/** The file's signature at the scan, taken before anything read the file. */
+	diskSignature?: string;
+	/** The comments file the scan's listing saw beside it: `null` for none, absent when the scan did not say. */
+	commentsFile?: FileMark | null;
 };
 
 export type ArticleProps =
@@ -72,6 +76,8 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 	private _error?: ArticleError;
 	private _staleMarks = 0;
 	private _parsedAtMark = 0;
+	private _diskSignature?: string;
+	private _commentsFile?: FileMark | null;
 
 	constructor({ ref, parent, props, logicPath, ...init }: ArticleInitProps<P>) {
 		super(ref, parent, props, logicPath);
@@ -80,7 +86,30 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 		this._fs = init.fs;
 		this._bodyStartLine = init.bodyStartLine;
 		this._titleInFrontmatter = Boolean(props.title);
+		this._diskSignature = init.diskSignature;
+		this._commentsFile = init.commentsFile;
 		this._setError(init.error);
+	}
+
+	/**
+	 * The signature the file had at the scan, while the article in memory is still that file: an edit, a save, a
+	 * reload or a rename forgets it. Unchanged on disk, the file reads as it did when it was cached.
+	 */
+	get diskSignature(): string | undefined {
+		return this._diskSignature;
+	}
+
+	/** The comments file as the scan saw it, forgotten with `diskSignature`: `undefined` when it can't be told. */
+	get commentsFile(): FileMark | null | undefined {
+		return this._commentsFile;
+	}
+
+	/**
+	 * The scan's signature when `text` is the file's own body. None for an article with a template: its text comes
+	 * from another file, even while it is empty because the template is not there yet.
+	 */
+	diskSignatureOf(text: string): string | undefined {
+		return !this.props.template && text === this._content ? this._diskSignature : undefined;
 	}
 
 	/**
@@ -136,6 +165,8 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 	}
 
 	async reloadFromDisk(catalog?: Catalog): Promise<void> {
+		this._diskSignature = undefined;
+		this._commentsFile = undefined;
 		this._content = null;
 		this._lastModified = Date.now();
 		await this._parsedContent.write(() => null);
@@ -201,9 +232,58 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 	}
 
 	async updateContent(content: string, dropParsedContent = true) {
-		this._content = content;
-		if (dropParsedContent) await this._parsedContent.write(() => null);
-		await this._save();
+		this._diskSignature = undefined;
+		this._commentsFile = undefined;
+		if (!dropParsedContent) {
+			this._content = content;
+			await this._save();
+			return;
+		}
+		await this._parsedContent.write(async () => {
+			this._content = content;
+			await this._save();
+			return null;
+		});
+	}
+
+	async updateContentIfUnchanged(
+		content: string,
+		parsed: Content,
+		expected: { body: string; file: string | null; path: string },
+		canWrite: () => boolean,
+		onSaved: () => void,
+		props?: Record<string, unknown>,
+	): Promise<boolean> {
+		let saved = false;
+		await this._parsedContent.write(async (cached) => {
+			const disk = expected.file === null ? null : this._fs.parseMarkdown(expected.file);
+			if (
+				(disk && (disk.error || disk.content !== expected.body.trim())) ||
+				(await this.getContent()) !== expected.body ||
+				(await this.readFile()) !== expected.file ||
+				this.ref.path.value !== expected.path ||
+				!canWrite()
+			)
+				return cached;
+			this._throwIfWriteRefused();
+			const previous = this._content;
+			try {
+				this._content = content;
+				await this._save(false, {
+					props,
+					onSaved: () => {
+						saved = true;
+						onSaved();
+					},
+					canWrite,
+				});
+				this._throwIfWriteRefused();
+				return saved ? parsed : cached;
+			} finally {
+				if (!saved) this._content = previous;
+			}
+		});
+		return saved;
 	}
 
 	/** The file as it lies on disk, or null when there is none yet. */
@@ -237,16 +317,27 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 	 * Writes the article from a whole file, frontmatter included — the one way to repair an article
 	 * whose frontmatter never parsed, so the frontmatter is judged again on every such edit.
 	 */
-	async rawUpdateContent(rawContent: string, dropParsedContent = true) {
+	async rawUpdateContent(rawContent: string, { dropParsedContent = true, strict = false } = {}) {
+		if (strict) {
+			const [opening, ...lines] = rawContent.replace(/^\uFEFF/, "").split("\n");
+			const closing = lines.find((line) => line.startsWith("---"));
+			if (opening.trimEnd() !== "---" || closing?.trimEnd() !== "---")
+				throw new FrontmatterError(this._ref.path, "", { repairIssue: "delimiters" });
+		}
 		const parsed = this._fs.parseMarkdown(rawContent);
-		const { content, props, error } = parsed;
+		const { content, props, error, errorLine } = parsed;
+		if (error) throw new FrontmatterError(this._ref.path, error.message, { line: errorLine });
+		if (strict && Object.getPrototypeOf(props) !== Object.prototype)
+			throw new FrontmatterError(this._ref.path, "", { repairIssue: "mapping" });
+
 		const wasUnreadable = Boolean(this._brokenFrontmatter);
 		this._syncFrontmatter(parsed);
 
-		// The edit is the only account of the props there is, so it replaces them whole: merging
-		// would keep only the keys `_updateProps` knows and drop the rest, `order` among them.
-		if (wasUnreadable && !error) this._props = props as P;
-		else this._updateProps(props);
+		// Each strict save carries all the properties, even after the first successful write.
+		if (strict || wasUnreadable) {
+			this._props = props as P;
+			this._titleInFrontmatter = Boolean(props.title);
+		} else this._updateProps(props);
 
 		await this.updateContent(content, dropParsedContent);
 		this._throwIfWriteRefused();
@@ -257,6 +348,8 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 	}
 
 	protected _updateProps(props: UpdateItemProps, additionalKeys: readonly string[] = []) {
+		this._diskSignature = undefined;
+		this._commentsFile = undefined;
 		const allProps = this._props as Record<string, unknown>;
 
 		for (const key of [...ArticlePropsKeys, ...additionalKeys]) {
@@ -288,12 +381,20 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 		addEvent("save-skipped", Level.Commands, { path: this._ref.path.value, error });
 	}
 
-	protected async _save(renamed?: boolean) {
+	protected async _save(
+		renamed?: boolean,
+		guard?: { onSaved: () => void; canWrite: () => boolean; props?: Record<string, unknown> },
+	) {
 		// `_props` no longer describes the file, so writing would replace real frontmatter with nothing.
 		if (this._brokenFrontmatter) return this._skipSave(this._brokenFrontmatter.message);
 
-		delete this._props.shouldBeCreated;
-		delete this._props.welcome;
+		const props = guard ? { ...this._props } : this._props;
+		for (const [key, value] of Object.entries(guard?.props ?? {})) {
+			if (value === undefined || (Array.isArray(value) && !value.length)) delete props[key];
+			else setItemProp(props, key, value);
+		}
+		delete props.shouldBeCreated;
+		delete props.welcome;
 		if (this._content === null) {
 			try {
 				await this._loadContent();
@@ -315,13 +416,23 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 
 		await this.events.emit("item-pre-save", {
 			item: this,
-			mutable: { content: this._content ?? "", props: this._props },
+			mutable: { content: this._content ?? "", props },
 		});
-		if (this._props.title?.toString()?.trim()) delete this._props.external;
+		if (guard && !guard.canWrite()) return;
+		if (props.title?.toString()?.trim()) delete props.external;
 
+		this._diskSignature = undefined;
+		this._commentsFile = undefined;
 		// A save can move where the body begins, and `_loadContent` returns too early to notice.
-		this._bodyStartLine = await this._fs.saveArticle(this._ref.path, this._content ?? "", this._props);
+		const bodyStartLine = await this._fs.saveArticle(this._ref.path, this._content ?? "", props, guard?.canWrite);
+		if (guard && bodyStartLine === undefined) return;
+		if (guard) {
+			this._props = props;
+			if (guard.props && Object.hasOwn(guard.props, "title")) this._titleInFrontmatter = Boolean(props.title);
+		}
+		this._bodyStartLine = bodyStartLine;
 		this._lastModified = Date.now();
+		guard?.onSaved();
 		await this.events.emit("item-changed", { item: this, status: renamed ? FileStatus.new : FileStatus.modified });
 	}
 
@@ -337,6 +448,8 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 			);
 		}
 		await this._fs.moveArticle(this, path);
+		this._diskSignature = undefined;
+		this._commentsFile = undefined;
 		this._lastModified = Date.now();
 		const newArticle = await this._getUpdateArticleByProps(path, catalog);
 		this._logicPath = newArticle.logicPath;
@@ -374,8 +487,7 @@ export class Article<P extends ArticleProps = ArticleProps> extends Item<P> {
 }
 
 export interface Content {
-	editTree: JSONContent;
-	renderTree: RenderableTreeNode;
+	tree: JSONContent;
 	parsedContext: PrivateParserContext;
 	dependencies: Dependencies;
 }

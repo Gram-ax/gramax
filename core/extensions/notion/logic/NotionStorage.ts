@@ -4,7 +4,7 @@ import Path from "@core/FileProvider/Path/Path";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import { uniqueName } from "@core/utils/uniqueName";
 import { transliterate } from "@core-ui/languageConverter/transliterate";
-import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import MarkdownFormatter from "@ext/markdown/core/edit/logic/Formatter/Formatter";
 import generateUnsupportedMd from "@ext/markdown/elements/unsupported/logic/generateUnsupportedMd";
 import { databaseView } from "@ext/markdown/elements/view/notion/databaseView";
@@ -135,13 +135,7 @@ export default class NotionStorage {
 			return await formatter.render(json);
 		} catch (error) {
 			const jsonString = json ? JSON.stringify(json, null, 2) : null;
-			console.error(t("import.error.page-conversion"), {
-				title: page.title,
-				id: page.id,
-				error: error.message,
-				stack: error.stack,
-				json: jsonString,
-			});
+			logError("notion-page-conversion-failed", error, { id: page.id });
 			return generateUnsupportedMd("Notion", page.url, "page", error.stack, jsonString);
 		}
 	}

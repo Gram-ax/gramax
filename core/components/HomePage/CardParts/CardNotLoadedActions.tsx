@@ -1,5 +1,4 @@
 import useCatalogDeleteOptions from "@components/Actions/useCatalogDeleteOptions";
-import Icon from "@components/Atoms/Icon";
 import { catalogDeleteConfirm } from "@ext/catalog/actions/propsEditor/components/catalogDeleteConfirm";
 import { useDeleteCatalogFromSpace } from "@ext/catalog/actions/propsEditor/components/useDeleteCatalog";
 import t from "@ext/localization/locale/translate";
@@ -7,6 +6,7 @@ import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { CardMenuTrigger } from "@ui-kit/Card";
 import { ConfirmMenuItem } from "@ui-kit/ConfirmPopover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 
 const CardNotLoadedActions = ({ catalogLink }: { catalogLink: CatalogLink }) => {
 	const { fromSpace } = useCatalogDeleteOptions(catalogLink.name, true);
@@ -26,7 +26,7 @@ const CardNotLoadedActions = ({ catalogLink }: { catalogLink: CatalogLink }) => 
 					onConfirm={deleteFromSpace}
 					type="danger"
 				>
-					<Icon code="trash" />
+					<Icon icon="trash" />
 					{t("catalog.delete.space.name")}
 				</ConfirmMenuItem>
 			</DropdownMenuContent>

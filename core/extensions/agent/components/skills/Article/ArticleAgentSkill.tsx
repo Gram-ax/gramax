@@ -1,5 +1,6 @@
 import ArticleLoadingView from "@core-ui/ContextServices/views/articleView/ArticleLoadingView";
 import AgentSkillService from "@ext/agent/components/skills/AgentSkillService";
+import { AGENT_SKILLS_PANEL_ID } from "@ext/agent/components/types/constants";
 import { useAgentSecretNames } from "@ext/agent/components/utils/secret/useAgentSecretNames";
 import BaseArticleView from "@ext/articleProvider/components/BaseArticleView";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
@@ -54,6 +55,7 @@ const ArticleAgentSkill = ({ item }: ArticleAgentSkillProps) => {
 
 	return (
 		<BaseArticleView
+			breadcrumb={{ panelId: AGENT_SKILLS_PANEL_ID, title: t("agent.skills.menu-name") }}
 			extensions={[AgentSkillPlaceholder, SecretNode.configure({ knownNames: knownSecretNames })]}
 			item={liveItem}
 			key={`${liveItem.id}:${remoteVersion}`}

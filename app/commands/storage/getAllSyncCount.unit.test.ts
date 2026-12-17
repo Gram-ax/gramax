@@ -105,18 +105,33 @@ describe("storage/getAllSyncCount error text", () => {
 });
 
 describe("storage/getAllSyncCount errors after the fetch", () => {
-	test("a local libgit2 failure of the count keeps the catalog out of the result, as before", async () => {
-		const count = rustError("cannot locate local branch 'HEAD'", 1, 4, 3, "count_changed_files");
+	const countGitError = (reason: string, subset: number, klass: number, code: number) =>
+		getGitError(rustError(reason, subset, klass, code, "count_changed_files"), { repositoryPath: "catalog" });
 
-		expect(await syncCountOf({ count })).toBeUndefined();
+	test("a local libgit2 failure of the count keeps the catalog out of the result, as before", async () => {
+		const rawCount = rustError("cannot locate local branch 'HEAD'", 1, 4, 3, "count_changed_files");
+		const wrappedCount = countGitError("cannot locate local branch 'HEAD'", 1, 4, 3);
+
+		expect(await syncCountOf({ count: rawCount })).toBeUndefined();
+		expect(await syncCountOf({ count: wrappedCount })).toBeUndefined();
 		// The real storage fetches and counts in one call, so the count's failure comes out of `fetch` too.
-		expect(await syncCountOf({ fetch: count })).toBeUndefined();
+		expect(await syncCountOf({ fetch: rawCount })).toBeUndefined();
+		expect(await syncCountOf({ fetch: wrappedCount })).toBeUndefined();
 	});
 
-	test("a failed healthcheck during the count shows the broken-repository title", async () => {
-		expect(
-			(await syncCountOf({ count: rustError("object not found", 3, 9, 3, "count_changed_files") })).errorMessage,
-		).toBe(t("git.error.broken.healthcheck.title"));
+	test.each([
+		["as thrown by the bridge", rustError("object not found", 3, 9, 3, "count_changed_files")],
+		["wrapped by the git layer", countGitError("object not found", 3, 9, 3)],
+	])("a failed healthcheck during the count %s shows the broken-repository title", async (_, count) => {
+		expect((await syncCountOf({ count })).errorMessage).toBe(t("git.error.broken.healthcheck.title"));
+	});
+
+	test.each([
+		["as thrown by the bridge", rustError("no merge base found", 1, 22, 3, "count_changed_files")],
+		["wrapped by the git layer", countGitError("no merge base found", 1, 22, 3)],
+	])("no merge base during the count %s shows the history-mismatch title", async (_, count) => {
+		expect((await syncCountOf({ count })).errorMessage).toBe(t("git.error.no-merge-base.title"));
+		expect((await syncCountOf({ fetch: count })).errorMessage).toBe(t("git.error.no-merge-base.title"));
 	});
 
 	test("any other failure of the count shows the generic text", async () => {

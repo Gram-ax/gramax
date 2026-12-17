@@ -37,6 +37,8 @@ const board = {
 // A catalog still being cloned is listed, but has no catalog to read yet.
 const cloning = { name: "cloning", props: {}, behavior: {}, perms: null };
 
+let searchedViews: Record<string, CatalogView>;
+
 const searchedPaths = async (viewId: Record<string, string>, catalogName?: string) => {
 	let searched: string[] = [];
 	Reflect.set(searchCommand, "_app", {
@@ -52,8 +54,15 @@ const searchedPaths = async (viewId: Record<string, string>, catalogName?: strin
 		},
 		searcherManager: {
 			getSearcher: () => ({
-				search: async ({ articleRefPaths }: { articleRefPaths: Set<string> }) => {
+				search: async ({
+					articleRefPaths,
+					catalogViews,
+				}: {
+					articleRefPaths: Set<string>;
+					catalogViews: Record<string, CatalogView>;
+				}) => {
 					searched = Array.from(articleRefPaths);
+					searchedViews = catalogViews;
 					return [];
 				},
 			}),
@@ -65,6 +74,13 @@ const searchedPaths = async (viewId: Record<string, string>, catalogName?: strin
 };
 
 describe("Search with a catalog view applied", () => {
+	test.each(["board", undefined])("passes the active view to text search for scope %s", async (catalogName) => {
+		jest.spyOn(SecurityRules, "canReadCatalog").mockReturnValue(true);
+		const viewIds = { board: "august" };
+		await searchedPaths(viewIds, catalogName);
+		expect(searchedViews).toEqual({ board: august });
+		expect(viewIds).toEqual({ board: "august" });
+	});
 	beforeEach(() => {
 		jest.spyOn(SecurityRules, "canReadCatalog").mockReturnValue(true);
 	});

@@ -164,7 +164,8 @@ samp {
 	font-size: 90%;
 }
 
-article a i.link-icon {
+article a i.link-icon,
+article a svg.link-icon {
 	display: inline-flex;
 	align-items: center;
 	vertical-align: middle;
@@ -175,6 +176,8 @@ article a.external-link {
 
 	>span.external-link-wrapper {
 		display: inline-flex;
+		/* The icon is an svg without a baseline: centred, as the old icon wrapper centred it. */
+		align-items: center;
 	}
 }
 
@@ -299,7 +302,8 @@ article a.external-link {
 	--fa-secondary-opacity: 0.4;
 }
 
-.article .attr i {
+.article .attr i,
+.article .attr svg.em-icon {
 	font-size: 15px;
 	--fa-secondary-color: #e8e8e8;
 }
@@ -595,9 +599,10 @@ article a.external-link {
 	color: var(--color-image-title);
 }
 
-/* The image block holds its caption inside, right under the image, so -4px would overlap it. */
-.article [data-component="image"]>em {
-	margin-top: 4px;
+/* The image and video blocks hold their captions inside, right under the media, so -4px would overlap them. */
+.article [data-component="image"]>em,
+.article .video-component+em {
+	margin-top: 0.25em;
 }
 
 .article .lightbox .__react_modal_image__large_img {
@@ -1043,6 +1048,10 @@ article a.external-link {
 
 .article .hover-right-button>i {
 	padding-left: 0 !important;
+}
+
+.article .hover-right-button>svg.em-icon {
+	margin-left: 0 !important;
 }
 
 .article .skeleton-pulse {

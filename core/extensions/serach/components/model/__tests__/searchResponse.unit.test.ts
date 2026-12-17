@@ -1,6 +1,6 @@
-import { Tag as MarkdocTag, type RenderableTreeNode } from "@ext/markdown/core/render/logic/Markdoc";
 import { getSearchStatus, parseChatResponse } from "@ext/serach/components/model/searchResponse";
 import { makeCitationPlaceholder } from "@ext/serach/types";
+import type { JSONContent } from "@tiptap/core";
 import { makeArticleResult, makeRows } from "./fixtures";
 
 describe("getSearchStatus", () => {
@@ -26,16 +26,14 @@ describe("getSearchStatus", () => {
 	});
 });
 
-const paragraphChildren = async (markdown: string): Promise<RenderableTreeNode[]> => {
-	const nodes = (await parseChatResponse(markdown)) as MarkdocTag;
-	return (nodes.children[0] as MarkdocTag).children;
-};
+const paragraphChildren = async (markdown: string): Promise<JSONContent[]> =>
+	(await parseChatResponse(markdown)).content[0].content;
 
 describe("parseChatResponse", () => {
 	it("renders markdown into a node tree", async () => {
 		expect(await paragraphChildren("hello **world**")).toEqual([
-			"hello ",
-			expect.objectContaining({ name: "strong", children: ["world"] }),
+			{ type: "text", text: "hello " },
+			expect.objectContaining({ type: "strong", content: [{ type: "text", text: "world" }] }),
 		]);
 	});
 
@@ -43,16 +41,15 @@ describe("parseChatResponse", () => {
 		const placeholder = makeCitationPlaceholder(1, "docs/intro", "./intro.md");
 		const children = await paragraphChildren(`see ${placeholder}`);
 
-		expect(children[1]).toBeInstanceOf(MarkdocTag);
 		expect(children[1]).toEqual(
 			expect.objectContaining({
-				name: "ChatLink",
-				attributes: expect.objectContaining({
+				type: "ChatLink",
+				attrs: expect.objectContaining({
 					index: 1,
 					href: "/docs/intro",
 					resourcePath: "./intro.md",
 				}),
-				children: ["¹↗"],
+				content: [{ type: "text", text: "¹↗" }],
 			}),
 		);
 	});
@@ -61,6 +58,6 @@ describe("parseChatResponse", () => {
 		const placeholder = makeCitationPlaceholder(1, "docs/intro", "./intro.md");
 		const children = await paragraphChildren(`see ${placeholder.slice(0, -2)}`);
 
-		expect(children).toEqual([expect.stringMatching(/^see /)]);
+		expect(children).toEqual([{ type: "text", text: expect.stringMatching(/^see /) }]);
 	});
 });

@@ -1,5 +1,8 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's ok */
+
+import { env } from "@app/resolveModule/env";
 import { type Dependency, type DependencySink, fileDependency } from "@core/ContentCache/Dependency";
+import { readParseCache, writeParseCache } from "@core/ContentCache/ParseCacheStorage";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import SilentError from "@ext/errorHandlers/silent/SilentError";
@@ -52,11 +55,20 @@ export interface Link {
 	path: string;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+	const proto = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+};
+
 export class TableDB {
 	private _wm: WorkspaceManager;
 	private _tables: Map<string, { tables: Table[]; source: Dependency }> = new Map();
 
-	constructor(private _parser: MarkdownParser) {}
+	constructor(
+		private _parser: MarkdownParser,
+		private readonly _persist = true,
+	) {}
 
 	// the manager reaches AppConfig through its fields — never serialize it into a span
 	@trace({ level: Level.Important, omitArgs: true })
@@ -67,7 +79,7 @@ export class TableDB {
 
 	/** The same reader with no memory of schemas: each one read again from its file. */
 	withoutMemory(): TableDB {
-		const reader = new TableDB(this._parser);
+		const reader = new TableDB(this._parser, false);
 		reader._wm = this._wm;
 		return reader;
 	}
@@ -100,6 +112,27 @@ export class TableDB {
 		}
 
 		const { content, source } = await this._read(ref, sink);
+		// `env` answers an unset variable with "", so `||` and not `??`: a release must not keep the last one's tables.
+		const recipe = env("CI_COMMIT_SHA") || env("BUILD_VERSION") || "";
+		const key = this._persist ? `tabledb-v1/${this._wm.current().path()}/${refUid}` : undefined;
+		if (key) {
+			const stored = await readParseCache(key);
+			if (stored) {
+				try {
+					const saved: { recipe: string; fingerprint: string; tables: Table[] } = JSON.parse(stored);
+					if (
+						saved?.recipe === recipe &&
+						saved.fingerprint === source.fingerprint &&
+						Array.isArray(saved.tables)
+					) {
+						this._tables.set(refUid, { tables: saved.tables, source });
+						return saved.tables;
+					}
+				} catch {
+					// A cache entry from an incompatible build can be recreated from the source.
+				}
+			}
+		}
 		const tables = this._parseSchema(ref, content);
 		for (const table of tables) {
 			await this._parseTableToMd(table);
@@ -110,6 +143,13 @@ export class TableDB {
 			});
 		}
 		this._tables.set(refUid, { tables, source });
+		if (key) {
+			try {
+				await writeParseCache(key, JSON.stringify({ recipe, fingerprint: source.fingerprint, tables }));
+			} catch {
+				// YAML aliases can produce cyclic data; the rendered tables are still usable.
+			}
+		}
 
 		return tables;
 	}
@@ -181,31 +221,73 @@ export class TableDB {
 	async readDiagram(ref: ItemRef, sink?: DependencySink): Promise<Diagram> {
 		const { content: file } = await this._read(ref, sink);
 		if (file == null) return null;
-		const diagram = yaml.load(file) as Diagram;
-		let positions: TablePosition[];
-		if (!Array.isArray(diagram.tables)) {
-			positions = [];
-			for (const key in diagram.tables as object) {
-				const p = (diagram.tables[key] as TablePosition) ?? { name: null };
-				p.name = key;
-				positions.push(p);
-			}
-		} else {
-			positions = diagram.tables;
+
+		let raw: unknown;
+		try {
+			raw = yaml.load(file);
+		} catch (e) {
+			if (e instanceof yaml.YAMLException) return null;
+			throw e;
 		}
-		for (const obj of positions) {
-			if (!Array.isArray(obj.links)) {
-				const links: Link[] = [];
-				for (const key in obj.links as object) {
-					const link: Link = obj.links[key];
-					link.field = key;
-					links.push(link);
-				}
-				obj.links = links;
-			}
-		}
+		if (!isRecord(raw) || typeof raw.schema !== "string" || !raw.schema.trim()) return null;
+
+		const positions = this._normalizeDiagramTables(raw.tables);
+		if (!positions) return null;
+
+		const diagram = raw as unknown as Diagram;
 		diagram.tables = positions;
 		return diagram;
+	}
+
+	private _normalizeDiagramTables(rawTables: unknown): TablePosition[] | null {
+		if (rawTables == null) return [];
+
+		if (Array.isArray(rawTables)) {
+			const positions: TablePosition[] = [];
+			for (const item of rawTables) {
+				if (!isRecord(item)) return null;
+				const links = this._normalizeTableLinks(item.links);
+				if (!links) return null;
+				const position = item as unknown as TablePosition;
+				position.links = links;
+				positions.push(position);
+			}
+			return positions;
+		}
+
+		if (!isRecord(rawTables)) return null;
+
+		const positions: TablePosition[] = [];
+		for (const [key, entry] of Object.entries(rawTables)) {
+			if (entry != null && !isRecord(entry)) return null;
+			const position = (entry ?? { name: null }) as unknown as TablePosition;
+			const links = this._normalizeTableLinks(position.links);
+			if (!links) return null;
+			position.name = key;
+			position.links = links;
+			positions.push(position);
+		}
+		return positions;
+	}
+
+	private _normalizeTableLinks(rawLinks: unknown): Link[] | null {
+		if (rawLinks == null) return [];
+
+		if (Array.isArray(rawLinks)) {
+			if (!rawLinks.every(isRecord)) return null;
+			return rawLinks as unknown as Link[];
+		}
+
+		if (!isRecord(rawLinks)) return null;
+
+		const links: Link[] = [];
+		for (const [key, entry] of Object.entries(rawLinks)) {
+			if (!isRecord(entry)) return null;
+			const link = entry as unknown as Link;
+			link.field = key;
+			links.push(link);
+		}
+		return links;
 	}
 
 	private _onChange(): void {
@@ -229,7 +311,7 @@ export class TableDB {
 	private async _parseToMd(str: string): Promise<string> {
 		if (!str) return str;
 		const content = await this._parser.parse(str);
-		return renderTableDBHtml(content.renderTree);
+		return renderTableDBHtml(content.tree);
 	}
 
 	private async _parseTableToMd(table: Table): Promise<void> {

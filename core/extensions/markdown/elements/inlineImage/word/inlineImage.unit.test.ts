@@ -1,11 +1,11 @@
 import UiLanguage from "@ext/localization/core/model/Language";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { renderInlineImageWordLayout } from "@ext/markdown/elements/inlineImage/word/inlineImage";
 import type { WordRenderContext } from "@ext/wordExport/options/WordTypes";
 import type { WordSerializerState } from "@ext/wordExport/WordExportState";
+import type { JSONContent } from "@tiptap/core";
 import { Paragraph, TextRun } from "docx";
 
-const brokenImage = { name: "inlineImage", attributes: { src: "./missing.png" }, children: [] } as unknown as Tag;
+const brokenImage: JSONContent = { type: "inlineImage", attrs: { src: "./missing.png" }, content: [] };
 
 const wordRenderContext = {
 	parserContext: { getLanguage: () => UiLanguage.ru },

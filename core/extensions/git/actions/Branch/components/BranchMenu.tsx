@@ -1,6 +1,5 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: apiUrlCreator */
 import ArticleUpdaterService from "@components/Article/ArticleUpdater/ArticleUpdaterService";
-import Icon from "@components/Atoms/Icon";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
@@ -17,6 +16,7 @@ import type { CreateMergeRequest } from "@ext/git/core/GitMergeRequest/model/Mer
 import DeleteItem from "@ext/item/actions/DeleteItem";
 import t from "@ext/localization/locale/translate";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { ComponentVariantProvider } from "@ui-kit/Providers";
 import { DisabledReason } from "@ui-kit/Tooltip";
 import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
@@ -121,13 +121,13 @@ const BranchMenu = (props: BranchMenuProps) => {
 						reason={t("git.merge.error.merge-request-instant-merge")}
 					>
 						<DropdownMenuItem onSelect={instantMerge}>
-							<Icon code="merge" />
+							<Icon icon="merge" />
 							{t("git.merge.instant-merge")}
 						</DropdownMenuItem>
 					</DisabledReason>
 					<DisabledReason disabled={hasMergeRequest} reason={t("git.merge.error.merge-request-exists")}>
 						<DropdownMenuItem onSelect={setCreateMergeRequestModal}>
-							<Icon code="git-pull-request-arrow" />
+							<Icon icon="git-pull-request-arrow" />
 							{t("git.merge-requests.create")}
 						</DropdownMenuItem>
 					</DisabledReason>

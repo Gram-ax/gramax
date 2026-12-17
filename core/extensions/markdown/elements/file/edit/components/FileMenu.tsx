@@ -11,6 +11,7 @@ import FileTranscription from "@ext/ai/components/Audio/FileTranscription";
 import { useLegacyAiAvailable } from "@ext/ai/components/useLegacyAiAvailable";
 import { ALLOWED_MEDIA_EXTENSIONS as ALLOWED_MEDIA_EXTENSIONS_AI } from "@ext/ai/models/consts";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import {
 	resolveToolbarContext,
 	type ToolbarContext,
@@ -80,10 +81,10 @@ const FileMenu = ({ editor, context }: FileMenuProps) => {
 
 		const absolutePath = await res.text();
 		try {
-			await resolveModule("openInExplorer")?.(new Path(workspace.path).join(new Path(absolutePath)).value);
+			await resolveModule("openInDefaultApp")?.(new Path(workspace.path).join(new Path(absolutePath)).value);
 		} catch (error) {
 			onError(error === "lfs-pointer" ? new LfsPointerError(path.value) : null);
-			console.error(error);
+			logError("file-open-failed", error);
 		}
 	};
 

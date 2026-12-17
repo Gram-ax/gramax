@@ -1,6 +1,7 @@
 import { LfsPointerError, type ResourceError } from "@core-ui/ContextServices/ResourceService/errors";
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import { Icon } from "@ui-kit/Icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 
@@ -34,16 +35,17 @@ const InlineImageError = ({ width, height, resourceError }: InlineImageErrorProp
 	return (
 		<Tooltip>
 			<TooltipTrigger>
-				<div
-					className={cn(
-						"flex cursor-default items-center justify-center rounded-[var(--radius-small)] border",
-						containerClassName,
-					)}
-					data-focusable="true"
-					style={{ width, height }}
-				>
-					<Icon className={cn("[stroke-width:1.25]", accentClassName)} icon={icon} size="lg" />
-				</div>
+				<BlockFrame asChild>
+					<div
+						className={cn(
+							"flex cursor-default items-center justify-center rounded-[var(--radius-small)] border",
+							containerClassName,
+						)}
+						style={{ width, height }}
+					>
+						<Icon className={cn("[stroke-width:1.25]", accentClassName)} icon={icon} size="lg" />
+					</div>
+				</BlockFrame>
 			</TooltipTrigger>
 			<TooltipContent>{tooltip}</TooltipContent>
 		</Tooltip>

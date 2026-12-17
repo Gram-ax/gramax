@@ -4,11 +4,14 @@ import type FileStructure from "@core/FileStructue/FileStructure";
 import MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
 import type MergeData from "@ext/git/actions/MergeConflictHandler/model/MergeData";
 import hasOpenConflicts from "@ext/git/core/GitConflict/logic/hasOpenConflicts";
-import isOpenConflict from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import isOpenConflict, { isFileConflict } from "@ext/git/core/GitConflict/logic/isOpenConflict";
 
 const holdsArticleConflicts = async (catalog: Catalog) => {
 	const manifest = catalog.repo.conflictManifest;
-	return !!manifest && Object.values((await manifest.read()).files).some(isOpenConflict);
+	return (
+		!!manifest &&
+		Object.values((await manifest.read()).files).some((record) => !isFileConflict(record) && isOpenConflict(record))
+	);
 };
 
 const getCatalogMergeData = async (catalog: Catalog, fs: FileStructure): Promise<MergeData> => {

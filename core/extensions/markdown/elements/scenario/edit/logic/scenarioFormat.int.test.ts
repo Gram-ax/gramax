@@ -22,13 +22,13 @@ const getTestData = async () => {
 
 const parse = async (markdown: string) => {
 	const { parser, context } = await getTestData();
-	return (await parser.parse(markdown, context)).editTree;
+	return (await parser.parse(markdown, context)).tree;
 };
 
 const format = async (markdown: string) => {
 	const { parser, context } = await getTestData();
-	const { editTree } = await parser.parse(markdown, context);
-	return new MarkdownFormatter().render(editTree, context);
+	const { tree } = await parser.parse(markdown, context);
+	return new MarkdownFormatter().render(tree, context);
 };
 
 const md = (...lines: string[]) => lines.join("\n");
@@ -39,8 +39,8 @@ const formatLegacy = async (markdown: string) => {
 	const catalog = await app.wm.current().getCatalog("MarkdownCatalog", new Context());
 	const itemRef = getItemRef(catalog, "category/emptyArticle.md");
 	const context = new TestContext(itemRef, catalog, app.wm.current().getFileProvider(), app.parser, app.formatter);
-	const { editTree } = await app.parser.parse(markdown, context);
-	return new MarkdownFormatter().render(editTree, context);
+	const { tree } = await app.parser.parse(markdown, context);
+	return new MarkdownFormatter().render(tree, context);
 };
 
 const scenario = md(
@@ -69,6 +69,13 @@ describe("Scenario markdown", () => {
 	test("A scenario keeps its steps, titles, list display and choices through a round trip", async () => {
 		expect(await format(scenario)).toEqual(scenario);
 		expect((await parse(scenario)).content.find((child) => child.type === "scenario").attrs.display).toBe("list");
+	});
+
+	test("The width the author gave the scenario is kept through a round trip, and a scenario without one gets none", async () => {
+		const wide = scenario.replace('<scenario display="list">', '<scenario display="list" scale="1100px">');
+		expect(await format(wide)).toEqual(wide);
+		expect((await parse(wide)).content.find((child) => child.type === "scenario").attrs.scale).toBe("1100px");
+		expect((await parse(scenario)).content.find((child) => child.type === "scenario").attrs.scale).toBeNull();
 	});
 
 	test("Answers as a list are set for the scenario; a step that still says so is written without it", async () => {
@@ -104,12 +111,8 @@ describe("Scenario markdown", () => {
 
 	test("The render tree carries the steps with their titles and choices to the portal and the export", async () => {
 		const { parser, context } = await getTestData();
-		const { renderTree } = await parser.parse(scenario, context);
-		// The render tree keeps elements it has no tag for as editor nodes: a type, attributes and content.
-		type EditorNode = { type?: string; name?: string; attrs?: Record<string, unknown>; content?: EditorNode[] };
-		const node = (renderTree as unknown as { children: EditorNode[] }).children.find(
-			(child) => child?.type === "scenario",
-		);
+		const { tree } = await parser.parse(scenario, context);
+		const node = tree.content.find((child) => child.type === "scenario");
 		expect(node.content.map((child) => child.type)).toEqual(["step", "step", "step"]);
 		expect(node.content[0].attrs).toEqual({
 			id: "tip-karty",
@@ -119,7 +122,7 @@ describe("Scenario markdown", () => {
 				{ to: "poisk-karty", text: "Не знает" },
 			],
 		});
-		expect(node.content[0].content.map((child) => child.name)).toEqual(["p"]);
+		expect(node.content[0].content.map((child) => child.type)).toEqual(["paragraph"]);
 	});
 
 	test("A choice without a target and a target without a step survive the round trip", async () => {
@@ -176,14 +179,11 @@ describe("Scenario markdown", () => {
 			"</scenario>",
 		);
 		const { parser, context } = await getTestData();
-		const { editTree, renderTree } = await parser.parse(written, context);
+		const { tree } = await parser.parse(written, context);
 		const ids = (node: { content?: { attrs?: Record<string, unknown> }[] }) =>
 			node.content.map((step) => step.attrs.id);
-		expect(ids(editTree.content[0])).toEqual(["тип-карты", "prichina", "причина", "причина-2"]);
-		type EditorNode = { type?: string; content?: { attrs: { id: string } }[] };
-		const rendered = (renderTree as unknown as { children: EditorNode[] }).children.find(
-			(child) => child?.type === "scenario",
-		);
+		expect(ids(tree.content[0])).toEqual(["тип-карты", "prichina", "причина", "причина-2"]);
+		const rendered = tree.content.find((child) => child.type === "scenario");
 		expect(ids(rendered as never)).toEqual(["тип-карты", "prichina", "причина", "причина-2"]);
 	});
 

@@ -51,7 +51,12 @@ const gone = (text: string) => `---\ntitle: Gone\n---\n\n${text}\n`;
 type Manifest = {
 	files: Record<
 		string,
-		{ deleteOnFinish?: boolean; properties: { key: string; decided?: string }[]; unresolvedCount: number }
+		{
+			deleteOnFinish?: boolean;
+			kind?: "article" | "file";
+			properties: { key: string; decided?: string }[];
+			unresolvedCount: number;
+		}
 	>;
 };
 
@@ -137,7 +142,7 @@ test.describe("the publish panel answers every kind of conflict at once", () => 
 				expect(manifest.files[BODY]?.unresolvedCount).toBe(1);
 				expect(manifest.files[PROPS]?.properties.map((entry) => entry.key)).toEqual(["description"]);
 				expect(manifest.files[GONE]).toBeTruthy();
-				expect(manifest.files[IGNORE_FILE]).toBeUndefined();
+				expect(manifest.files[IGNORE_FILE]?.kind).toBe("file");
 			}).toPass({ timeout: GIT_CALL });
 
 			const state = await readRepoState(sharedPage, catalogName);

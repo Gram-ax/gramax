@@ -1,9 +1,13 @@
-import resolveModule from "@app/resolveModule/frontend";
+import resolveBackendModule from "@app/resolveModule/backend";
 import Path from "@core/FileProvider/Path/Path";
+import { ImageDimensionsFinder } from "@ext/markdown/elements/image/word/ImageDimensionsFinder";
 import assert from "assert";
 import type { PDFPageProxy } from "pdfjs-dist";
 import { agentConfig } from "../../core/agentConfig";
 import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
+import { DrawioReader } from "./drawioReader";
+
+const SVG_ROOT_RE = /^\s*(<\?xml[^>]*\?>\s*)?(<!--(?:(?!-->)[\s\S])*-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s/>]/i;
 
 export class FileConverter {
 	private constructor() {}
@@ -20,7 +24,25 @@ export class FileConverter {
 		return this._hasExtension(fileName, agentConfig.imageAttachmentExtensions);
 	}
 
+	static async readDiagram(fileName: string, bytes: Uint8Array): Promise<string | null> {
+		const lower = fileName.toLowerCase();
+		const candidate =
+			lower.endsWith(".drawio") ||
+			lower.endsWith(".drawio.svg") ||
+			lower.endsWith(".svg") ||
+			lower.endsWith(".png") ||
+			[0x89, 0x50, 0x4e, 0x47].every((byte, index) => bytes[index] === byte);
+		if (!candidate) return null;
+		return DrawioReader.readFileText(fileName, bytes);
+	}
+
 	static async toAgentText(fileName: string, bytes: Uint8Array): Promise<string> {
+		const diagram = await this.readDiagram(fileName, bytes);
+		if (diagram !== null) return diagram;
+		assert(
+			!this._hasExtension(fileName, agentConfig.diagramAttachmentExtensions),
+			"File is not a readable draw.io diagram",
+		);
 		if (this._hasExtension(fileName, agentConfig.spreadsheetAttachmentExtensions))
 			return this._parseSpreadsheet(bytes);
 		const extension = this._getFileExtension(fileName);
@@ -77,6 +99,18 @@ export class FileConverter {
 		}
 	}
 
+	static isSvg(bytes: Uint8Array): boolean {
+		return SVG_ROOT_RE.test(new TextDecoder("utf-8").decode(bytes));
+	}
+
+	static async renderSvg(bytes: Uint8Array): Promise<Uint8Array> {
+		const svg = new TextDecoder("utf-8").decode(bytes);
+		const size = ImageDimensionsFinder.getSvgDimensions(svg);
+		assert(size.width > 0 && size.height > 0, "svg has no width, height or viewBox");
+		const scale = agentConfig.pdfPageImageMaxSidePx / Math.max(size.width, size.height);
+		return new Uint8Array(await resolveBackendModule("svgToPng")(svg, size, scale));
+	}
+
 	static canRenderPdfPages(): boolean {
 		return typeof OffscreenCanvas !== "undefined";
 	}
@@ -102,7 +136,7 @@ export class FileConverter {
 	}
 
 	private static async _openPdf(bytes: Uint8Array) {
-		const pdfjs = await resolveModule("getPdfjs")();
+		const pdfjs = await resolveBackendModule("getPdfjs")();
 		return pdfjs.getDocument({ data: Uint8Array.from(bytes), verbosity: 0 }).promise;
 	}
 

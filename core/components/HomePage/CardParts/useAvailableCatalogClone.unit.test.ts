@@ -2,7 +2,7 @@ import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import { toManagedStoragePathname } from "@ext/enterprise/pathname/toManagedStoragePathname";
 import type { UseCloneRepoProps } from "@ext/git/actions/Clone/logic/useCloneRepo";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import useAvailableCatalogClone from "./useAvailableCatalogClone";
 
 const mockUseCloneRepo = jest.fn<{ startClone: () => Promise<void> }, [UseCloneRepoProps]>();
@@ -68,6 +68,20 @@ describe("useAvailableCatalogClone resolves the path for an existing catalog", (
 		mockSourceDatas = gesSourceDatas;
 		mockWorkspace.enterprise.gesUrl = "https://demo-release-app.gram.ax";
 		mockWorkspace.enterpriseCloud = undefined;
+	});
+
+	test("reports starting a managed clone so its confirmation can be dismissed", () => {
+		const { result } = renderHook(() => useAvailableCatalogClone(link));
+		expect(result.current.start()).toBe(true);
+		expect(mockUseCloneRepo.mock.results[0].value.startClone).toHaveBeenCalledTimes(1);
+	});
+
+	test("keeps the manual clone form when the managed source is missing", () => {
+		mockSourceDatas = [];
+		const { result } = renderHook(() => useAvailableCatalogClone(link));
+		act(() => expect(result.current.start()).toBe(false));
+		expect(result.current.fallback).not.toBeNull();
+		expect(mockUseCloneRepo.mock.results[0].value.startClone).not.toHaveBeenCalled();
 	});
 
 	test("on the portal it resolves the catalog by its name, as the portal home page links it", () => {

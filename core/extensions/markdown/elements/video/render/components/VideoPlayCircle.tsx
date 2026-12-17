@@ -36,8 +36,8 @@ const VideoPlayCircle = ({ onPlay, preparing, overVideo = false }: VideoPlayCirc
 				aria-hidden
 				className={cn(
 					"pointer-events-none absolute top-full mt-3 whitespace-nowrap rounded-full px-3 py-1",
-					overVideo ? [PLAYER_MATERIAL, "text-xs"] : "bg-primary-bg text-sm text-secondary-fg shadow-sm",
-					"transition-[transform,opacity]",
+					overVideo ? [PLAYER_MATERIAL, "text-xs"] : "bg-primary-bg text-sm text-secondary-fg shadow-xs",
+					"transition-[translate,opacity]",
 					SETTLE_TRANSITION,
 					captionShown ? "translate-y-0 opacity-100" : "-translate-y-2 opacity-0",
 				)}

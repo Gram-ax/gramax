@@ -13,7 +13,7 @@ describe("InboxNoteItem", () => {
 					note: {
 						id: "empty-note",
 						title: "",
-						editTree: { type: "doc", content: [{ type: "paragraph" }] },
+						tree: { type: "doc", content: [{ type: "paragraph" }] },
 						props: { author: "author@example.com", date: "2026-08-10T00:00:00.000Z" },
 					},
 					onDelete: () => {},
@@ -34,7 +34,7 @@ describe("InboxNoteItem", () => {
 					note: {
 						id: "formatted-note",
 						title: "Formatted",
-						editTree: {
+						tree: {
 							type: "doc",
 							content: [
 								{

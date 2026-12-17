@@ -1,12 +1,20 @@
+import { SettingsFormField } from "@ext/settings/components/shared";
 import type { LevelName } from "@ext/settings/logic/settings";
-import { FormField } from "@ui-kit/Form";
-import type { ComponentProps } from "react";
-
+import type { ReactNode } from "react";
+import type { ControllerFieldState, ControllerRenderProps, FieldValues } from "react-hook-form";
 import SettingResetButton from "./SettingResetButton";
 
-type FormFieldProps = ComponentProps<typeof FormField>;
-
-interface SettingFieldProps extends Omit<FormFieldProps, "labelSuffix" | "controlSuffix"> {
+export interface SettingFieldProps {
+	name: string;
+	title: string;
+	description?: ReactNode;
+	required?: boolean;
+	layout?: "inline" | "stacked";
+	controlWidth?: "auto" | "field";
+	control: (props: {
+		field: ControllerRenderProps<FieldValues, string>;
+		fieldState: ControllerFieldState;
+	}) => ReactNode;
 	/** settings schema key used for reset; defaults to `name` (true at the app level) */
 	settingKey?: string;
 	resetLevel?: Extract<LevelName, "app" | "workspace">;
@@ -14,34 +22,28 @@ interface SettingFieldProps extends Omit<FormFieldProps, "labelSuffix" | "contro
 	withReset?: boolean;
 }
 
-/**
- * A `FormField` pre-wired with the per-field reset-to-default affordance. Sections
- * render this instead of `FormField` so adding a settings field needs no reset
- * boilerplate: the `rotate-ccw` button appears automatically when the value differs
- * from the schema default (and is hidden when readonly or `withReset={false}`).
- */
 const SettingField = ({
 	settingKey,
 	resetLevel = "app",
 	withReset = true,
 	name,
-	layout = "horizontal",
-	labelClassName = "w-[30%] shrink-0",
+	layout = "inline",
+	controlWidth = "field",
+	control,
 	...rest
-}: SettingFieldProps) => {
-	const key = settingKey ?? (name as string);
-
-	return (
-		<FormField
-			{...rest}
-			controlSuffix={
-				withReset ? <SettingResetButton level={resetLevel} name={name as string} settingKey={key} /> : undefined
-			}
-			labelClassName={labelClassName}
-			layout={layout}
-			name={name}
-		/>
-	);
-};
+}: SettingFieldProps) => (
+	<SettingsFormField<FieldValues, string>
+		{...rest}
+		controlWidth={controlWidth}
+		labelSuffix={
+			withReset ? (
+				<SettingResetButton level={resetLevel} name={name} settingKey={settingKey ?? name} />
+			) : undefined
+		}
+		layout={layout}
+		name={name}
+		render={(field, fieldState) => control({ field, fieldState })}
+	/>
+);
 
 export default SettingField;

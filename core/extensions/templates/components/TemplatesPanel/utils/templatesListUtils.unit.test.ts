@@ -1,4 +1,3 @@
-import { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import type { JSONContent } from "@tiptap/core";
 import { filterTemplates, getTemplateDescription } from "./templatesListUtils";
 
@@ -27,8 +26,17 @@ describe("filterTemplates", () => {
 });
 
 describe("getTemplateDescription", () => {
-	it("extracts strings from nested Tag children in order", () => {
-		const content = [new Tag("p", {}, ["First", new Tag("strong", {}, ["second"])]), "third"];
+	it("extracts text from nested reader nodes in order", () => {
+		const content: JSONContent[] = [
+			{
+				type: "p",
+				content: [
+					{ type: "text", text: "First" },
+					{ type: "strong", content: [{ type: "text", text: "second" }] },
+				],
+			},
+			{ type: "text", text: "third" },
+		];
 
 		expect(getTemplateDescription(content)).toBe("First second third");
 	});
@@ -45,15 +53,14 @@ describe("getTemplateDescription", () => {
 		expect(getTemplateDescription(content)).toBe("First JSON second JSON");
 	});
 
-	it("supports mixed arrays of Tag, JSONContent, strings and null", () => {
+	it("skips null among the nodes", () => {
 		const content = [
-			new Tag("p", {}, ["Tag text"]),
+			{ type: "p", content: [{ type: "text", text: "Reader text" }] },
 			{ type: "paragraph", content: [{ type: "text", text: "JSON text" }] },
 			null,
-			"string text",
 		];
 
-		expect(getTemplateDescription(content)).toBe("Tag text JSON text string text");
+		expect(getTemplateDescription(content)).toBe("Reader text JSON text");
 	});
 
 	it("returns an empty string for null and empty content", () => {
@@ -62,8 +69,11 @@ describe("getTemplateDescription", () => {
 	});
 
 	it("normalizes repeated whitespace and trims the preview", () => {
-		expect(getTemplateDescription(["  First\n\t", new Tag("span", {}, [" second   text "])])).toBe(
-			"First second text",
-		);
+		expect(
+			getTemplateDescription([
+				{ type: "text", text: "  First\n\t" },
+				{ type: "span", content: [{ type: "text", text: " second   text " }] },
+			]),
+		).toBe("First second text");
 	});
 });

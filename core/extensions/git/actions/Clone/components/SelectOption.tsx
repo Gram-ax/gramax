@@ -1,10 +1,10 @@
-import Icon from "@components/Atoms/Icon";
 import { classNames } from "@components/libs/classNames";
 // biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import { STORAGE_GET_ICON } from "@ext/storage/logic/SourceDataProvider/logic/getStorageIconByData";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
+import { StaticIcons } from "@ui-kit/AnimatedIcon";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -12,6 +12,7 @@ import {
 	DropdownMenuTrigger,
 	isInDropdown,
 } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import { Indicator } from "@ui-kit/Indicator";
 import { MenuItem, MenuItemIcon, MenuItemIconButton, MenuItemText } from "@ui-kit/MenuItem";
 import { SelectItemIndicator, SelectItemText, SelectOption } from "@ui-kit/Select";
@@ -74,9 +75,11 @@ const CustomSelectOption = (props: CustomSelectOptionProps) => {
 	return (
 		<SelectOption asChild onPointerDown={onInvalidHandler} value={value}>
 			<MenuItem className="pl-8 lg:pl-8">
-				<SelectItemIndicator asChild>
-					<Icon className="absolute left-2" code="check" />
-				</SelectItemIndicator>
+				<StaticIcons>
+					<SelectItemIndicator asChild>
+						<Icon className="absolute left-2" icon="check" />
+					</SelectItemIndicator>
+				</StaticIcons>
 				<SelectItemText asChild>
 					<IconWrapper className="flex flex-row items-center gap-2 p-0">
 						<span className={classNames("relative", {}, [icon])}>
@@ -117,13 +120,13 @@ const CustomSelectOption = (props: CustomSelectOptionProps) => {
 						<DropdownMenuContent align="start">
 							{onEdit && (
 								<DropdownMenuItem onPointerDown={onEditHandler}>
-									<Icon code="pencil" />
+									<Icon icon="pencil" />
 									{t("edit2")}
 								</DropdownMenuItem>
 							)}
 							{onDelete && (
 								<DropdownMenuItem onPointerDown={onDeleteHandler} type="danger">
-									<Icon code="trash" />
+									<Icon icon="trash" />
 									{t("delete")}
 								</DropdownMenuItem>
 							)}

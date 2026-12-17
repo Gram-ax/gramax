@@ -1,5 +1,7 @@
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import t from "@ext/localization/locale/translate";
+import CodeBlock from "@ext/markdown/elements/codeBlockLowlight/render/component/CodeBlock";
+import Note, { NoteType } from "@ext/markdown/elements/note/render/component/Note";
 import {
 	AlertDialog,
 	AlertDialogCancel,
@@ -54,6 +56,7 @@ export const WorkspaceToolsErrorModal = () => {
 			{t("workspace-tools.error.close")}
 		</AlertDialogCancel>
 	);
+	const { details } = shown.failure;
 
 	return (
 		<AlertDialog onOpenChange={(open) => !open && close()} open>
@@ -69,6 +72,13 @@ export const WorkspaceToolsErrorModal = () => {
 						</AlertDialogTitle>
 						<AlertDialogDescription>{explain(shown)}</AlertDialogDescription>
 					</AlertDialogHeader>
+					{details && (
+						<div className="article !bg-transparent min-w-0" data-testid="workspace-tools-error-details">
+							<Note collapsed title={t("technical-details")} type={NoteType.hotfixes}>
+								<CodeBlock>{details}</CodeBlock>
+							</Note>
+						</div>
+					)}
 					<AlertDialogFooter className="sm:flex-wrap sm:gap-y-2">
 						{reloadOffer === "primary" && closeButton}
 						{toolsLink && (

@@ -1,0 +1,33 @@
+[
+	{
+		"text": "CodeBlock",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "CodeBlock"
+	},
+	{
+		"table": {
+			"widths": [
+				475
+			],
+			"body": [
+				[
+					{
+						"text": "text",
+						"fontSize": 10,
+						"lineHeight": 1.2,
+						"font": "Menlo",
+						"color": "#111111",
+						"preserveLeadingSpaces": true
+					}
+				]
+			]
+		},
+		"layout": {}
+	}
+]

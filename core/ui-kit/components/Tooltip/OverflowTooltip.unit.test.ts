@@ -80,45 +80,38 @@ describe("OverflowTooltip", () => {
 		setEdges(200, 300);
 		renderInRow({ offsetBoundarySelector: "[data-row]", side: "right" });
 
-		expect(openedSideOffset()).toBe("108");
-	});
-
-	it("adds the boundary distance on top of an explicit side offset", () => {
-		setEdges(200, 300);
-		renderInRow({ offsetBoundarySelector: "[data-row]", side: "right", sideOffset: 4 });
-
 		expect(openedSideOffset()).toBe("104");
 	});
 
 	it("follows the trigger shrinking under an already-open tooltip", () => {
 		setEdges(280, 300);
 		renderInRow({ offsetBoundarySelector: "[data-row]", side: "right" });
-		expect(openedSideOffset()).toBe("28");
+		expect(openedSideOffset()).toBe("24");
 
 		setEdges(232, 300);
 		act(() => notifyResize());
 
-		expect(sideOffsetOf()).toBe("76");
+		expect(sideOffsetOf()).toBe("72");
 	});
 
-	it("leaves the side offset untouched without a boundary selector", () => {
+	it("keeps the plain gap without a boundary selector", () => {
 		setEdges(200, 300);
 		renderInRow({ side: "right" });
 
-		expect(openedSideOffset()).toBe("undefined");
+		expect(openedSideOffset()).toBe("4");
 	});
 
 	it("ignores the boundary on sides other than right", () => {
 		setEdges(200, 300);
 		renderInRow({ offsetBoundarySelector: "[data-row]", side: "top" });
 
-		expect(openedSideOffset()).toBe("undefined");
+		expect(openedSideOffset()).toBe("4");
 	});
 
 	it("ignores a boundary that ends left of the trigger", () => {
 		setEdges(300, 200);
 		renderInRow({ offsetBoundarySelector: "[data-row]", side: "right" });
 
-		expect(openedSideOffset()).toBe("undefined");
+		expect(openedSideOffset()).toBe("4");
 	});
 });

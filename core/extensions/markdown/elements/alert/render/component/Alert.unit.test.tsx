@@ -1,10 +1,9 @@
 import Alert from "@ext/markdown/elements/alert/render/component/Alert";
 import { render } from "@testing-library/react";
 
-jest.mock("@components/Atoms/Icon", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: () => null,
+jest.mock("@ui-kit/Icon", () => ({
+	...jest.requireActual("@ui-kit/Icon"),
+	Icon: () => null,
 }));
 
 const renderAlert = (type?: string) =>

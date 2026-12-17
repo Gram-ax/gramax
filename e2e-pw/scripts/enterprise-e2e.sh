@@ -16,7 +16,10 @@
 #   GX_E2E_WEB_PORT        port of the web app (default 6001).
 #   GX_E2E_DOCPORTAL_PORT  port the DocPortal specs start their server on (default web port + 1).
 #   GES_E2E_PROJECT        playwright project (default web-enterprise; docportal-enterprise for DocPortal).
-#   GES_E2E_ENV            optional file sourced last, to override stand variables for one run.
+#   GES_E2E_ENV            optional file sourced last, to override stand variables for one run. The
+#                          broadcast and share notification specs need GES on Postgres: ENTERPRISE_DB_* and GES_E2E_BUILD=1 there.
+#   GES_E2E_MAILPIT_URL    Mailpit HTTP API for share notification specs (e.g. http://127.0.0.1:8025).
+#   GES_E2E_SMTP_PORT      local Mailpit SMTP port used by GES (default 1025).
 #   GES_E2E_LOG            where the stand writes its output (default: a temp file, printed at the end).
 # Both ports join ALLOWED_GRAMAX_URLS, so GES lets them sign in.
 # 443, 3001 and GX_E2E_WEB_PORT must be free: a taken one fails the run before anything is tested.
@@ -38,15 +41,19 @@ if [ -z "${GES_STAND_LOCKED:-}" ]; then
 	exit 1
 fi
 
+docportal_service_url="${DOCPORTAL_SERVICE_URL:-}"
 set -a
 # shellcheck disable=SC1091
 source "$STAND/enterprise.env"
+DOCPORTAL_SERVICE_URL="$docportal_service_url"
 # shellcheck disable=SC1091
 [ -f "$STAND/.env.private" ] && source "$STAND/.env.private"
 ENTERPRISE_STORAGE_TYPE=local
 NODE_TLS_REJECT_UNAUTHORIZED=0
 GX_E2E_WEB_PORT="${GX_E2E_WEB_PORT:-6001}"
 GX_E2E_DOCPORTAL_PORT="${GX_E2E_DOCPORTAL_PORT:-$((GX_E2E_WEB_PORT + 1))}"
+WEB_EDITOR_URL="${WEB_EDITOR_URL:-http://localhost:$GX_E2E_WEB_PORT}"
+DOCPORTAL_SERVICE_URL="${DOCPORTAL_SERVICE_URL:-http://localhost:$GX_E2E_DOCPORTAL_PORT}"
 GES_E2E_PROJECT="${GES_E2E_PROJECT:-web-enterprise}"
 for port in "$GX_E2E_WEB_PORT" "$GX_E2E_DOCPORTAL_PORT"; do
 	ALLOWED_GRAMAX_URLS="$ALLOWED_GRAMAX_URLS,http://localhost:$port,http://127.0.0.1:$port"

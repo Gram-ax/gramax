@@ -12,11 +12,10 @@ fn main() {
 }
 
 // libgit2 uses vendored OpenSSL, which trusts only the stale /etc/ssl/cert.pem: newer public roots and CAs trusted
-// only in the Keychain fail. Must run before git2 initializes: it sets SSL_CERT_FILE, which rustls-native-certs prefers.
+// only in the Keychain fail.
 #[cfg(target_os = "macos")]
 fn add_keychain_roots_to_git() {
-	let roots = rustls_native_certs::load_native_certs().certs;
-	gramaxgit::tls::add_tls_roots(roots.iter().map(|cert| cert.as_ref()));
+	gramaxgit::tls::add_tls_roots_on_first_connection(gramaxgit::tls::keychain_roots);
 }
 
 // tauri-bundler 2.10 stopped exporting GDK_BACKEND=x11 in the AppImage GTK hook; as a native Wayland client the

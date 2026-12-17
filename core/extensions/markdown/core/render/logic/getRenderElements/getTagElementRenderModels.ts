@@ -56,31 +56,29 @@ import { propertyTag } from "@ext/properties/models/propertyTag";
 import type PrivateParserContext from "../../../Parser/ParserContext/PrivateParserContext";
 import type { Schema } from "../Markdoc";
 
-function getContextTagElementRenderModels(context: PrivateParserContext): Record<string, Schema> {
-	return {
-		"db-diagram": dbDiagram(context),
-		"plant-uml": plantUml(context),
-		"db-table": tabledb(context),
-		"img-h": imgs(context, "h"),
-		"img-v": imgs(context, "v"),
-		image: image(context),
-		openapi: OpenApi(context),
-		mermaid: mermaid(context),
-		bpmn: bpmn(context),
-		include: include(context),
-		fragment: fragment(context),
-		snippet: fragment(context),
-		formula: formula(context),
-		drawio: drawio(context),
-		term: term(context),
-		icon: icon(context),
-		"fragment-link": fragmentLink(context),
-		"snippet-link": fragmentLink(context),
-	};
-}
+const CONTEXT_TAGS: Record<string, Schema> = {
+	"db-diagram": dbDiagram,
+	"plant-uml": plantUml,
+	"db-table": tabledb,
+	"img-h": imgs("h"),
+	"img-v": imgs("v"),
+	image: image,
+	openapi: OpenApi,
+	mermaid: mermaid,
+	bpmn: bpmn,
+	include,
+	fragment: fragment,
+	snippet: fragment,
+	formula,
+	drawio: drawio,
+	term,
+	icon: icon,
+	"fragment-link": fragmentLink,
+	"snippet-link": fragmentLink,
+};
 
 export default function getTagElementRenderModels(context?: PrivateParserContext): Record<string, Schema> {
-	const contextElements = context ? getContextTagElementRenderModels(context) : {};
+	const contextElements = context ? CONTEXT_TAGS : {};
 
 	return {
 		inlineHtmlTagComponent,
@@ -95,7 +93,7 @@ export default function getTagElementRenderModels(context?: PrivateParserContext
 		issue,
 		color,
 		highlight,
-		video: video(context),
+		video: video,
 		note,
 		alert,
 		table,

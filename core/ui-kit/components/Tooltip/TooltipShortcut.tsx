@@ -7,14 +7,13 @@ type UiKitTooltipShortcutProps = ExtractComponentGeneric<typeof UiKitTooltipShor
 
 export interface TooltipShortcutProps extends Omit<UiKitTooltipShortcutProps, "children"> {
 	value: string;
-	inverse?: boolean;
 }
 
-export const TooltipShortcut = ({ value, inverse, className, ...otherProps }: TooltipShortcutProps) => {
+export const TooltipShortcut = ({ value, className, ...otherProps }: TooltipShortcutProps) => {
 	const keys = useResolveShortcut(value);
 
 	return (
-		<UiKitTooltipShortcut {...otherProps} className={cn(className, inverse && "text-inverse-secondary-fg")}>
+		<UiKitTooltipShortcut {...otherProps} className={cn("text-secondary-fg", className)}>
 			{keys}
 		</UiKitTooltipShortcut>
 	);

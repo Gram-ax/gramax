@@ -1,10 +1,12 @@
+import AboutPage from "@ext/enterprise/components/admin/settings/about/AboutPage";
 import GesAccessTokensComponent from "@ext/enterprise/components/admin/settings/accessTokens/GesAccessTokensComponent";
 import ErrorCheckComponent from "@ext/enterprise/components/admin/settings/errorCheck/ErrorCheckComponent";
+import FeedbackCommentsComponent from "@ext/enterprise/components/admin/settings/feedback/comments/FeedbackCommentsComponent";
+import FeedbackComponent from "@ext/enterprise/components/admin/settings/feedback/FeedbackComponent";
+import FeedbackRatingsComponent from "@ext/enterprise/components/admin/settings/feedback/ratings/FeedbackRatingsComponent";
 import GroupsComponent from "@ext/enterprise/components/admin/settings/groups/GroupsComponent";
 import GuestsComponent from "@ext/enterprise/components/admin/settings/guests/GuestsComponent";
-import LicenseComponent from "@ext/enterprise/components/admin/settings/license/LicenseComponent";
 import MailComponent from "@ext/enterprise/components/admin/settings/MailComponent";
-import MetricsPage from "@ext/enterprise/components/admin/settings/metrics/MetricsPage";
 import SearchMetricsComponent from "@ext/enterprise/components/admin/settings/metrics/search/SearchMetricsComponent";
 import ViewMetricsComponent from "@ext/enterprise/components/admin/settings/metrics/view/ViewMetricsComponent";
 import PluginDetailComponent from "@ext/enterprise/components/admin/settings/plugins/PluginDetail/PluginDetailComponent";
@@ -17,6 +19,7 @@ import UsersComponent from "@ext/enterprise/components/admin/settings/users/User
 import WorkspaceComponent from "@ext/enterprise/components/admin/settings/workspace/WorkspaceComponent";
 import type { LoadableTab } from "@ext/enterprise/types/EnterpriseAdmin";
 import { Page } from "@ext/enterprise/types/Page";
+import type { TranslationKey } from "@ext/localization/locale/translate";
 import type { ComponentType } from "react";
 
 export type PageLoaders = {
@@ -27,6 +30,10 @@ interface BaseAdminPageDescriptor {
 	page: Page;
 	icon: string;
 	fullscreen?: boolean;
+	/** A report: it reads in the window and opens in full from there. */
+	expandable?: boolean;
+	/** The documentation article the page header links to. */
+	docsUrl?: TranslationKey;
 	component: ComponentType;
 	loader: (loaders: PageLoaders) => Promise<void>;
 }
@@ -60,6 +67,7 @@ const viewMetricsDescriptor: AdminSinglePageDescriptor = {
 	type: "single",
 	page: Page.VIEW_METRICS,
 	icon: "eye",
+	expandable: true,
 	component: ViewMetricsComponent,
 	loader: async ({ ensureLoaded }) => {
 		await ensureLoaded("metrics");
@@ -70,22 +78,46 @@ const searchMetricsDescriptor: AdminSinglePageDescriptor = {
 	type: "single",
 	page: Page.SEARCH_METRICS,
 	icon: "search",
+	expandable: true,
 	component: SearchMetricsComponent,
 	loader: async ({ ensureLoaded }) => {
 		await Promise.all([ensureLoaded("metrics"), ensureLoaded("searchMetrics")]);
 	},
 };
 
-export const pluginsPageDescriptor: AdminGroupPageDescriptor = {
-	type: "group",
+const feedbackRatingsDescriptor: AdminSinglePageDescriptor = {
+	type: "single",
+	page: Page.FEEDBACK_RATINGS,
+	icon: "star",
+	component: FeedbackRatingsComponent,
+	loader: async ({ ensureLoaded }) => {
+		await ensureLoaded("feedback");
+	},
+};
+
+const feedbackCommentsDescriptor: AdminSinglePageDescriptor = {
+	type: "single",
+	page: Page.FEEDBACK_COMMENTS,
+	icon: "message-square",
+	component: FeedbackCommentsComponent,
+	loader: async ({ ensureLoaded }) => {
+		await ensureLoaded("feedback");
+	},
+};
+
+export const pluginsPageDescriptor: AdminSinglePageDescriptor = {
+	type: "single",
 	page: Page.PLUGINS,
 	icon: "package",
 	component: PluginsComponent,
 	loader: async ({ ensureLoaded }) => {
-		await Promise.all([ensureLoaded("plugins"), ensureLoaded("styleGuide"), ensureLoaded("quiz")]);
+		await Promise.all([
+			ensureLoaded("plugins"),
+			ensureLoaded("styleGuide"),
+			ensureLoaded("quiz"),
+			ensureLoaded("scheduledPublish"),
+		]);
 	},
-	// TODO: PLUGINS dynamically adding children
-	children: [],
 };
 
 export const adminPageDescriptors: Record<Page, AdminPageDescriptor> = {
@@ -143,7 +175,7 @@ export const adminPageDescriptors: Record<Page, AdminPageDescriptor> = {
 	[Page.GUESTS]: {
 		type: "single",
 		page: Page.GUESTS,
-		icon: "users",
+		icon: "book-user",
 		component: GuestsComponent,
 		loader: membersLoader,
 	},
@@ -170,19 +202,32 @@ export const adminPageDescriptors: Record<Page, AdminPageDescriptor> = {
 		page: Page.QUIZ,
 		icon: "help-circle",
 		fullscreen: true,
+		expandable: true,
 		component: QuizComponent,
 		loader: async ({ ensureLoaded }) => {
 			await ensureLoaded("quiz");
 		},
 	},
+	[Page.FEEDBACK]: {
+		type: "group",
+		page: Page.FEEDBACK,
+		icon: "message-square",
+		docsUrl: "enterprise.admin.feedback.docs-url",
+		component: FeedbackComponent,
+		loader: async ({ ensureLoaded }) => {
+			await ensureLoaded("feedback");
+		},
+		children: [feedbackRatingsDescriptor, feedbackCommentsDescriptor],
+	},
+	[Page.FEEDBACK_RATINGS]: feedbackRatingsDescriptor,
+	[Page.FEEDBACK_COMMENTS]: feedbackCommentsDescriptor,
 	[Page.METRICS]: {
 		type: "group",
 		page: Page.METRICS,
+		defaultChildPage: Page.VIEW_METRICS,
 		icon: "chart-bar",
-		component: MetricsPage,
-		loader: async ({ ensureLoaded }) => {
-			await ensureLoaded("metrics");
-		},
+		component: ViewMetricsComponent,
+		loader: viewMetricsDescriptor.loader,
 		children: [viewMetricsDescriptor, searchMetricsDescriptor],
 	},
 	[Page.VIEW_METRICS]: viewMetricsDescriptor,
@@ -204,25 +249,46 @@ export const adminPageDescriptors: Record<Page, AdminPageDescriptor> = {
 		component: GesAccessTokensComponent,
 		loader: async () => {},
 	},
-	[Page.LICENSE]: {
+	[Page.ABOUT]: {
 		type: "single",
-		page: Page.LICENSE,
-		icon: "badge-check",
-		component: LicenseComponent,
+		page: Page.ABOUT,
+		icon: "info",
+		component: AboutPage,
 		loader: async () => {},
 	},
 };
 
-export const sidebarPageDescriptors: AdminPageDescriptor[] = [
-	adminPageDescriptors[Page.WORKSPACE],
-	adminPageDescriptors[Page.RESOURCES],
-	adminPageDescriptors[Page.USERS],
-	adminPageDescriptors[Page.GROUPS],
-	adminPageDescriptors[Page.GUESTS],
-	adminPageDescriptors[Page.SEARCH],
-	adminPageDescriptors[Page.MAIL],
-	adminPageDescriptors[Page.ERROR_CHECK],
-	adminPageDescriptors[Page.METRICS],
-	adminPageDescriptors[Page.ACCESS_TOKENS],
-	adminPageDescriptors[Page.LICENSE],
+export type AdminSidebarSection =
+	| { kind: "pages"; label?: TranslationKey; items: AdminPageDescriptor[] }
+	| { kind: "plugin-pages"; label: TranslationKey };
+
+export const sidebarSections: AdminSidebarSection[] = [
+	{ kind: "pages", items: [adminPageDescriptors[Page.WORKSPACE]] },
+	{
+		kind: "pages",
+		label: "enterprise.admin.sidebar-groups.access",
+		items: [
+			adminPageDescriptors[Page.RESOURCES],
+			adminPageDescriptors[Page.USERS],
+			adminPageDescriptors[Page.GROUPS],
+			adminPageDescriptors[Page.GUESTS],
+			adminPageDescriptors[Page.ACCESS_TOKENS],
+		],
+	},
+	{
+		kind: "pages",
+		label: "enterprise.admin.sidebar-groups.content",
+		items: [
+			adminPageDescriptors[Page.ERROR_CHECK],
+			adminPageDescriptors[Page.SEARCH],
+			adminPageDescriptors[Page.METRICS],
+			adminPageDescriptors[Page.FEEDBACK],
+		],
+	},
+	{ kind: "plugin-pages", label: "enterprise.admin.sidebar-groups.modules" },
+	{
+		kind: "pages",
+		label: "enterprise.admin.sidebar-groups.system",
+		items: [adminPageDescriptors[Page.MAIL], pluginsPageDescriptor, adminPageDescriptors[Page.ABOUT]],
+	},
 ];

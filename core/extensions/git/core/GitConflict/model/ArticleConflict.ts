@@ -14,6 +14,8 @@ export type IncomingCommit = {
 
 export type ConflictSide = "mine" | "incoming";
 
+export type ConflictKind = "article" | "file";
+
 /** Both sides moved the article, each to a place of its own; the file stands at mine until decided. */
 export type ArticlePlacement = {
 	from: string;
@@ -26,14 +28,22 @@ export type ArticlePlacement = {
 	companions?: { from: string; mine: string; incoming: string }[];
 };
 
+export type RelocatedConflictResource = {
+	from: string;
+	to: string;
+};
+
 export type ArticleConflictRecord = {
 	path: string;
 	operationId: string;
+	kind?: ConflictKind;
 	unresolvedCount: number;
 	properties: PropertyDispute[];
 	/** The answer to a deletion: `true` lets the article go at the end, `false` keeps it, absent is open. */
 	deleteOnFinish?: boolean;
 	placement?: ArticlePlacement;
+	relocatedResources?: RelocatedConflictResource[];
+	materializedResources?: string[];
 	base: FrozenConflictSide | null;
 	mineFallback: FrozenConflictSide | null;
 	incoming: FrozenConflictSide | null;
@@ -69,6 +79,8 @@ export type ConflictManifestMutation = {
 	counts?: ArticleConflictCountUpdate[];
 	properties?: ArticlePropertyUpdate[];
 	placements?: { path: string; decided: ConflictSide }[];
+	relocatedResources?: { path: string; resources: RelocatedConflictResource[] }[];
+	materializedResources?: { path: string; resources: string[] }[];
 	/** Records whose article was moved on disk, by the path they are kept under. */
 	relocations?: { from: string; to: string }[];
 	remove?: string[];

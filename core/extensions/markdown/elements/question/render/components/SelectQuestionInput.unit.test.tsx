@@ -7,12 +7,6 @@ import {
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SelectQuestionInput } from "./SelectQuestionInput";
 
-const storage = (stored: SelectedAnswer) => ({
-	getQuestion: jest.fn(() => stored),
-	saveQuestion: jest.fn(),
-	clearQuestions: jest.fn(),
-});
-
 const question = (over: Partial<StoredQuestion>): StoredQuestion => ({
 	id: "q",
 	order: 1,
@@ -27,8 +21,8 @@ const question = (over: Partial<StoredQuestion>): StoredQuestion => ({
 });
 
 const renderInput = (over: Partial<StoredQuestion>, stored: SelectedAnswer = {}) => {
-	const store = createQuestionsStore({ q: question(over) }, storage(stored));
-	store.getState().setState({ type: "answering" });
+	const store = createQuestionsStore({ q: question(over) });
+	store.getState().restoreDraft({ q: stored }, false);
 	render(
 		<QuestionsContext.Provider value={store}>
 			<SelectQuestionInput questionId="q" />
@@ -78,15 +72,8 @@ describe("SelectQuestionInput", () => {
 				o3: { id: "o3", title: "Office 3", value: false, showIf: ["spb"] },
 			},
 		});
-		const store = createQuestionsStore(
-			{ city, office },
-			{
-				getQuestion: jest.fn((id: string) => (id === "city" ? { msk: true } : {})),
-				saveQuestion: jest.fn(),
-				clearQuestions: jest.fn(),
-			},
-		);
-		store.getState().setState({ type: "answering" });
+		const store = createQuestionsStore({ city, office });
+		store.getState().restoreDraft({ city: { msk: true } }, false);
 		render(
 			<QuestionsContext.Provider value={store}>
 				<SelectQuestionInput questionId="office" />

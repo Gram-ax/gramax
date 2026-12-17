@@ -6,6 +6,7 @@ import { getEditorStore } from "@core-ui/stores/EditorStore";
 import { revisionCatalogStore } from "@ext/git/actions/Revisions/logic/store/RevisionCatalogStore";
 import { disableLiveDiff, useLiveDiffAttached } from "@ext/git/core/Diff/logic/live/liveDiffStore";
 import { stopVideoUploadsForRevision } from "@ext/markdown/elements/video/edit/logic/videoUploads";
+import { GitTreeScopeParser } from "@ext/versioning/GitTreeScopeParser";
 import { useCallback, useEffect, useRef } from "react";
 
 const isRevisionCatalogPathname = (pathname: string) => pathname.includes("commit-") || pathname.includes("dif-");
@@ -22,6 +23,7 @@ export const useGotoRevision = () => {
 	const catalogName = useCatalogPropsStore((state) => state.data?.name);
 	const articlePath = useArticlePropsStore((state) => state.data?.ref?.path);
 	const openingRef = useRef<string>(null);
+	const parentOidRef = useRef<string>(null);
 
 	const finishOpening = useCallback(() => {
 		const opening = openingRef.current;
@@ -36,14 +38,18 @@ export const useGotoRevision = () => {
 	const { call: gotoRevision } = useDeferApi<string, string>({
 		onDone: (pathname) => {
 			const samePage = toPagePath(pathname) === toPagePath(router.path);
+			const turnOffLiveDiff = attached && !isRevisionCatalogPathname(router.path);
 			if (isRevisionCatalogPathname(pathname)) {
 				const editor = getEditorStore().editor;
 				if (!samePage && editor && !editor.isDestroyed) stopVideoUploadsForRevision(editor.view);
-				void router.pushPath(pathname, { diff: "1" });
-			} else if (attached) disableLiveDiff(router);
+				const oldScope = parentOidRef.current
+					? GitTreeScopeParser.toString({ commit: parentOidRef.current })
+					: undefined;
+				void router.pushPath(pathname, { diff: "1", ...(oldScope && { oldScope }) });
+			} else if (turnOffLiveDiff) disableLiveDiff(router);
 			else void router.pushPath(pathname);
 
-			if (samePage || (attached && !isRevisionCatalogPathname(pathname))) finishOpening();
+			if (samePage || (turnOffLiveDiff && !isRevisionCatalogPathname(pathname))) finishOpening();
 		},
 		onFinally: (pathname) => {
 			if (!pathname) finishOpening();
@@ -51,8 +57,9 @@ export const useGotoRevision = () => {
 	});
 
 	return useCallback(
-		(commitOid: string, oldCommitOid?: string) => {
+		(commitOid: string, oldCommitOid?: string, parentOid?: string) => {
 			openingRef.current = commitOid;
+			parentOidRef.current = parentOid ?? null;
 			revisionCatalogStore.getState().setOpeningRevision(commitOid);
 			return gotoRevision({ url: (api) => api.getPathnameToRevision(commitOid, oldCommitOid) });
 		},

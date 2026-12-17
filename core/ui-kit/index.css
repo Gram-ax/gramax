@@ -1,3 +1,70 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+/* Unlayered, as in Tailwind 3: a layered utility would lose to every unlayered app rule (base.css, main.css,
+   emotion) whatever its specificity. */
+@import "tailwindcss/utilities.css" source(none);
+@import "ics-ui-kit/tailwind.css";
+@import "./text-fade.css";
+
+@source "../../core/**/*.{ts,tsx}";
+@source "../../app/**/*.{ts,tsx}";
+@source "../../apps/**/*.{ts,tsx}";
+@source "../../storybook/**/*.{ts,tsx}";
+@source "../../node_modules/ics-ui-kit/dist";
+
+@theme {
+	/* Mirrors `breakpoints` in core/ui-logic/constants/breakpoints.ts — the JS side reads the same widths. */
+	--breakpoint-sm: 640px;
+	--breakpoint-md: 768px;
+	--breakpoint-lg: 1024px;
+	--breakpoint-xl: 1280px;
+	--breakpoint-2xl: 1536px;
+
+	--animate-sync-progress: sync-progress 1s linear infinite;
+	--animate-wifi-pulse: wifi-pulse 1.5s cubic-bezier(0.65, 0.815, 0.735, 0.395) infinite;
+
+	@keyframes sync-progress {
+		to {
+			stroke-dashoffset: -10;
+		}
+	}
+	@keyframes wifi-pulse {
+		0%,
+		33% {
+			opacity: 0.5;
+		}
+		66% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0.5;
+		}
+	}
+}
+
+@theme inline {
+	--color-status-purple: hsl(var(--status-purple));
+	--color-status-purple-primary-bg: hsl(var(--status-purple-primary-bg));
+}
+
+/* `--color-link` is already the article stylesheet's finished link colour; `text-link` reaches it from
+   outside `.article`. Kept off the theme: a theme variable of the same name would redefine it as itself. */
+@utility text-link {
+	color: var(--color-link);
+}
+
+@utility shadow-glass-xl {
+	box-shadow: var(--shadow-glass-xl);
+}
+
+@utility settings-content {
+	container-type: inline-size;
+	container-name: settings-content;
+}
+
+@custom-variant settings-wide (@container settings-content (min-width: 560px));
+
 :root {
 	/* Zinc palette */
 	--tailwind-colors-zinc-50: 0 0% 98%;
@@ -77,12 +144,12 @@
 	--primary-accent: 240 6% 10%;
 	--primary-accent-hover: 240 4% 16%;
 	--primary-fg: 240 6% 10%;
-	--primary-border: 240 5% 84%;
+	--primary-border: 0 0% 0% / 18%;
 	--primary-bg: 0 0% 97%;
 	--primary-bg-hover: 240 6% 90%;
 	--secondary-accent: 240 6% 10%;
 	--secondary-fg: 240 5% 26%;
-	--secondary-border: 240 6% 90%;
+	--secondary-border: 0 0% 0% / 12%;
 	--secondary-bg: 0 0% 100%;
 	--secondary-bg-hover: 240 5% 93%;
 	--tertiary-accent: 240 4% 46%;
@@ -153,7 +220,7 @@
 	--status-default-bg: var(--tailwind-colors-zinc-100);
 	--status-default-fg: var(--tailwind-colors-zinc-50);
 
-	/* Alpha (light) — base 240 5% 96% */
+	/* Alpha (light) — base 0 0% 100% */
 	--alpha-03: 240 5% 96% / 3%;
     --alpha-05: 240 5% 96% / 5%;
     --alpha-08: 240 5% 96% / 8%;
@@ -166,6 +233,9 @@
     --alpha-70: 240 5% 96% / 70%;
     --alpha-80: 240 5% 96% / 80%;
     --alpha-90: 240 5% 96% / 90%;
+
+    --glass-window: 0 0% 100% / 88%;
+    --glass-overlay: 240 10% 4% / 25%;
 
     --alpha-high-03: 240 10% 4% / 3%;
     --alpha-high-05: 240 10% 4% / 5%;
@@ -235,12 +305,12 @@
 		--primary-fg: var(--tailwind-colors-zinc-50);
 		--primary-bg: var(--tailwind-colors-zinc-900);
 		--primary-bg-hover: var(--tailwind-colors-zinc-700);
-		--primary-border: var(--tailwind-colors-zinc-600);
+		--primary-border: 0 0% 100% / 30%;
 		--secondary-accent: var(--tailwind-colors-zinc-50);
 		--secondary-fg: var(--tailwind-colors-zinc-200);
 		--secondary-bg: 0 0% 7%;
 		--secondary-bg-hover: var(--tailwind-colors-zinc-800);
-		--secondary-border: var(--tailwind-colors-zinc-700);
+		--secondary-border: 0 0% 100% / 22%;
 		--tertiary-accent: var(--tailwind-colors-zinc-400);
 		--muted: var(--tailwind-colors-zinc-400);
 		--sidebar-bg: var(--tailwind-colors-zinc-900);
@@ -311,6 +381,7 @@
 		--status-default-fg: var(--tailwind-colors-zinc-900);
 
 		/* Alpha (dark) — base 240 6% 10% */
+		--glass-window: 240 10% 4% / 88%;
 		--alpha-03: 240 10% 4% / 3%;
 		--alpha-05: 240 10% 4% / 5%;
 		--alpha-08: 240 10% 4% / 8%;
@@ -373,26 +444,16 @@
 		/* Secondary accent (dark) */
 		--colors-secondary-accent: 0 0% 98%;
 
-		--shadow-glass-sm: 0 1px 1px -.5px rgba(255, 255, 255, .4) inset, 0 -1px 1px -.5px rgba(255, 255, 255, .3) inset, 0 -40px 80px -40px rgba(255, 255, 255, .3) inset, 1.25px 0 0 -.75px rgba(0, 0, 0, .5), -1.25px 0 0 -.75px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(0, 0, 0, .5), 0 8px 16px 0 rgba(0, 0, 0, .04);
-		--shadow-glass-md: 0 1px 1px -.5px rgba(255, 255, 255, .4) inset, 0 -1px 1px -.5px rgba(255, 255, 255, .3) inset, 0 -20px 250px -100px rgba(255, 255, 255, .2) inset, 1.25px 0 0 -.75px rgba(0, 0, 0, .5), -1.25px 0 0 -.75px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(0, 0, 0, .5), 0 8px 48px 0 rgba(0, 0, 0, .48);
-		--shadow-glass-lg: 0 1px 1px -.5px rgba(255, 255, 255, .4) inset, 0 -1px 1px -.5px rgba(255, 255, 255, .3) inset, 0 -20px 250px -100px rgba(255, 255, 255, .2) inset, 1.25px 0 0 -.75px rgba(0, 0, 0, .5), -1.25px 0 0 -.75px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(0, 0, 0, .5), 0 8px 16px 0 rgba(0, 0, 0, .04);
+		--shadow-glass-sm: 0 1px 1px -.5px rgba(255, 255, 255, .4) inset, 0 -1px 1px -.5px rgba(255, 255, 255, .3) inset, 0 -40px 80px -40px rgba(255, 255, 255, .3) inset, 1.25px 0 0 -.75px rgba(255, 255, 255, .16), -1.25px 0 0 -.75px rgba(255, 255, 255, .16), 0 0 0 .5px rgba(255, 255, 255, .16), 0 8px 16px 0 rgba(0, 0, 0, .04);
+		--shadow-glass-md: 0 1px 1px -.5px rgba(255, 255, 255, .4) inset, 0 -1px 1px -.5px rgba(255, 255, 255, .3) inset, 0 -20px 250px -100px rgba(255, 255, 255, .2) inset, 1.25px 0 0 -.75px rgba(255, 255, 255, .16), -1.25px 0 0 -.75px rgba(255, 255, 255, .16), 0 0 0 .5px rgba(255, 255, 255, .16), 0 8px 48px 0 rgba(0, 0, 0, .48);
+		--shadow-glass-lg: 0 1px 1px -.5px rgba(255, 255, 255, .4) inset, 0 -1px 1px -.5px rgba(255, 255, 255, .3) inset, 0 -20px 250px -100px rgba(255, 255, 255, .2) inset, 1.25px 0 0 -.75px rgba(255, 255, 255, .16), -1.25px 0 0 -.75px rgba(255, 255, 255, .16), 0 0 0 .5px rgba(255, 255, 255, .16), 0 8px 16px 0 rgba(0, 0, 0, .04);
 		--shadow-glass-xl: 0 1px 1px -0.5px rgba(255, 255, 255, 0.40) inset, 0 40px 20px -40px rgba(255, 255, 255, 0.15) inset, 0 -1px 1px -0.5px rgba(255, 255, 255, 0.30) inset, 0 -40px 20px -40px rgba(255, 255, 255, 0.15) inset, 1.25px 0 0 -0.75px rgba(0, 0, 0, 0.50), -1.25px 0 0 -0.75px rgba(0, 0, 0, 0.50), 0 0 0 0.5px rgba(0, 0, 0, 0.50), 0 8px 48px 0 rgba(0, 0, 0, 0.48);
 	}
 }
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-@layer base {
-	* {
-		@apply border-border;
-	}
-	body {
-		@apply bg-background font-sans text-foreground;
-	}
-	* {
-		scrollbar-color: hsl(var(--secondary-border)) transparent;
-		scrollbar-width: thin;
-	}
+/* The kit's overlay takes no class, so this finds it by the background of its "dimmed" type. */
+.fixed.inset-0.bg-alpha-high-80 {
+	background-color: hsl(var(--glass-overlay));
+	animation-duration: 200ms;
+	animation-timing-function: ease-out;
 }

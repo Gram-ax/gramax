@@ -92,6 +92,7 @@ const readManifest = async (page: Page) => {
 			string,
 			{
 				base: { oid: string; path: string } | null;
+				kind?: "article" | "file";
 				properties: { key: string; decided?: string }[];
 				unresolvedCount: number;
 			}
@@ -696,9 +697,7 @@ test.describe("a conflicting sync is resolved in the article", () => {
 		const state = await readRepoState(sharedPage, catalogName);
 		expect(state.value).toBe("stashConflict");
 		expect(state.conflictPaths).toContainEqual(expect.stringContaining(BROKEN));
-		// Nothing for the article to decide: whatever the ingest froze before it gave up holds no
-		// dispute, and the file is the merge editor's.
-		expect((await readManifest(sharedPage)).files[BROKEN]?.unresolvedCount ?? 0).toBe(0);
+		expect((await readManifest(sharedPage)).files[BROKEN]?.kind).toBe("file");
 
 		await abortConflictAndWait(catalogPage, sharedPage);
 		await resolveConflict(sharedPage, catalogName, [
@@ -728,11 +727,9 @@ test.describe("a conflicting sync is resolved in the article", () => {
 		await catalogPage.git().sync();
 		await expect(catalogPage.git().syncConflictAlert).toBeVisible({ timeout: GIT_SYNC });
 
-		// The article is taken into the document; the file beside it keeps the repository's modal
-		// state, which is what keeps the merge editor as its way out.
 		const manifest = await readManifest(sharedPage);
 		expect(manifest.files[ARTICLE]?.unresolvedCount).toBe(1);
-		expect(manifest.files[IGNORE_FILE]).toBeUndefined();
+		expect(manifest.files[IGNORE_FILE]?.kind).toBe("file");
 
 		const state = await readRepoState(sharedPage, catalogName);
 		expect(state.value).toBe("stashConflict");
@@ -766,12 +763,10 @@ test.describe("a conflicting sync is resolved in the article", () => {
 		const git = catalogPage.git();
 		await expect(git.syncConflictAlert).toBeVisible({ timeout: GIT_SYNC });
 
-		// Never ingested: it stays a repository conflict, which is what keeps the merge editor as its
-		// way out.
 		const state = await readRepoState(sharedPage, catalogName);
 		expect.soft(state.value).toBe("stashConflict");
 		expect.soft(state.conflictPaths).toContainEqual(expect.stringContaining(IGNORE_FILE));
-		expect.soft((await readManifest(sharedPage)).files[IGNORE_FILE]).toBeUndefined();
+		expect.soft((await readManifest(sharedPage)).files[IGNORE_FILE]?.kind).toBe("file");
 
 		await git.openSyncConflictResolver();
 

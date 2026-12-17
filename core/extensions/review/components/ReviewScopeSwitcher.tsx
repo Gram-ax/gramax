@@ -1,6 +1,5 @@
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
 import t from "@ext/localization/locale/translate";
-import { ReviewListCounter } from "@ext/review/components/ReviewListCounter";
 import type { ScopedItemList } from "@ext/review/logic/hooks/useScopedItems";
 import {
 	DropdownMenu,
@@ -10,6 +9,7 @@ import {
 	DropdownMenuTriggerButton,
 } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
+import { ListCounter } from "@ui-kit/ListCounter";
 import type { ReviewScope } from "../models/ReviewList";
 
 interface ReviewScopeSwitcherProps {
@@ -37,7 +37,7 @@ export const ReviewScopeSwitcher = (props: ReviewScopeSwitcherProps) => {
 					<DropdownMenuRadioItem className="[&>span]:ml-0" value="catalog">
 						<Icon icon={ICON_BY_SCOPE.catalog} />
 						{t("editor.modes.tabs.catalog")}
-						<ReviewListCounter
+						<ListCounter
 							className="ml-auto text-primary-fg font-normal"
 							count={catalogScopeData.count}
 							indicator={false}
@@ -47,7 +47,7 @@ export const ReviewScopeSwitcher = (props: ReviewScopeSwitcherProps) => {
 					<DropdownMenuRadioItem className="[&>span]:ml-0" value="article">
 						<Icon icon={ICON_BY_SCOPE.article} />
 						{t("editor.modes.tabs.article")}
-						<ReviewListCounter
+						<ListCounter
 							className="ml-auto text-primary-fg font-normal"
 							count={articleScopeData.count}
 							indicator={false}

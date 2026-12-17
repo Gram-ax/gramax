@@ -185,7 +185,7 @@ pub fn getstat(path: PathBuf, follow_link: bool) -> Result<FileInfo> {
 	if meta.is_symlink() && follow_link {
 		return getstat(fs::read_link(path)?, follow_link);
 	}
-	FileInfo::new(meta)
+	FileInfo::new(meta, &path)
 }
 
 impl Fs for DiskFs {

@@ -64,12 +64,12 @@ const ProviderArticleDiffView = ({
 				articlePath={filePath.path}
 				changeType={status}
 				newContent={diff.newData?.content}
-				newEditTree={diff.newData?.editTree}
 				newScope={scope}
+				newTree={diff.newData?.tree}
 				oldArticlePath={filePath.oldPath}
 				oldContent={diff.oldData?.content}
-				oldEditTree={diff.oldData?.editTree}
 				oldScope={oldScope}
+				oldTree={diff.oldData?.tree}
 				readOnly
 				standalone
 			/>

@@ -55,18 +55,15 @@ const useRenameAwareWrites = ({
 	// editor unmounts, when the subscription above is gone. Creating an article waits on the same
 	// rename, so it is published for everyone rather than kept in this hook.
 	const trackRename = useCallback((rename: Promise<ItemRenamePatch | undefined>) => {
-		const from = articlePropsRef.current?.ref?.path;
+		const from = articlePropsRef.current.ref;
 		trackRenameInFlight(
-			rename.then(
-				(patch) => {
-					if (!patch) return undefined;
-					articlePropsRef.current = { ...articlePropsRef.current, ...patch };
-					ownPathRef.current = patch.ref.path;
-					return from ? { from, to: patch.ref.path } : undefined;
-				},
-				// A failed rename is the caller's problem; waiters only care that it is over.
-				() => undefined,
-			),
+			from,
+			rename.then((patch) => {
+				if (!patch) return undefined;
+				articlePropsRef.current = { ...articlePropsRef.current, ...patch };
+				ownPathRef.current = patch.ref.path;
+				return { from: from.path, to: patch.ref.path };
+			}),
 		);
 		return rename;
 	}, []);

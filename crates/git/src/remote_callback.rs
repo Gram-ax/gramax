@@ -51,6 +51,8 @@ pub trait CreateRemoteCallbacks<'c> {
 
 impl<'c, C: ActualCreds> CreateRemoteCallbacks<'c> for C {
 	fn create_remote_callbacks(&'c self) -> RemoteCallbacks<'c> {
+		#[cfg(target_os = "macos")]
+		crate::tls::ensure_tls_roots();
 		let mut cbs = RemoteCallbacks::new();
 		cbs.credentials(make_credentials_callback(self));
 		cbs.certificate_check(ssl_callback);

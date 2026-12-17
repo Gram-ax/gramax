@@ -106,7 +106,7 @@ export class AliasIndex {
 
 			if (candidate !== logicPath && this._live.has(candidate)) return candidate;
 			const exact = this._exact.get(candidate);
-			if (exact) return exact;
+			if (exact !== undefined) return exact;
 
 			const prefixed = this._longestPrefix(candidate);
 			if (!prefixed) continue;
@@ -114,7 +114,7 @@ export class AliasIndex {
 			const tail = candidate.slice(alias.length + 1);
 			const history = this._categoryHistory.get(category);
 			if (history) for (let i = history.length - 1; i >= 0; i--) stack.push(`${history[i]}/${tail}`);
-			stack.push(`${category}/${tail}`);
+			stack.push(category ? `${category}/${tail}` : tail);
 		}
 		return null;
 	}

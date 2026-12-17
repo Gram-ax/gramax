@@ -1,5 +1,3 @@
-import { getSchema } from "@ext/markdown/core/edit/logic/Prosemirror";
-import editTreeToRenderTree from "@ext/markdown/core/Parser/EditTreeToRenderTree";
 import Renderer from "@ext/markdown/core/render/components/Renderer";
 import Highlight from "@ext/markdown/elements/highlight/render/components/Highlight";
 import { render } from "@testing-library/react";
@@ -13,10 +11,12 @@ const highlighted = (text: string, color = "yellow", marks: JSONContent["marks"]
 });
 
 const renderContent = (content: JSONContent[]) => {
-	const tree = editTreeToRenderTree({ type: "doc", content: [{ type: "paragraph", content }] }, getSchema());
+	const tree: JSONContent = { type: "doc", content: [{ type: "paragraph", content }] };
 	return render(
 		Renderer(tree, {
 			components: {
+				paragraph: "p",
+				hard_break: "br",
 				highlight: Highlight,
 				comment: ({ id, children }: { id: string; children: ReactNode }) =>
 					createElement("span", { "data-comment": id }, children),

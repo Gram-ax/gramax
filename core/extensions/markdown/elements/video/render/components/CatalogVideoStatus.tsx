@@ -1,4 +1,5 @@
 import t from "@ext/localization/locale/translate";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import { type VideoSize, videoBoxAspectRatio } from "@ext/markdown/elements/video/logic/videoSize";
 import VideoDocsLink from "@ext/markdown/elements/video/render/components/VideoDocsLink";
 import VideoPlayCircle from "@ext/markdown/elements/video/render/components/VideoPlayCircle";
@@ -26,16 +27,17 @@ interface VideoStatusFrameProps {
 }
 
 export const VideoStatusFrame = ({ label, size, status, busy, cover, children }: VideoStatusFrameProps) => (
-	<figure
-		aria-busy={busy || undefined}
-		aria-label={label}
-		className="flex w-full flex-col items-center justify-center gap-3 rounded-sm border border-secondary-border bg-primary-bg bg-contain bg-center bg-no-repeat p-4"
-		data-focusable="true"
-		data-video-status={status}
-		style={{ aspectRatio: videoBoxAspectRatio(size), backgroundImage: cover ? `url("${cover}")` : undefined }}
-	>
-		{children}
-	</figure>
+	<BlockFrame asChild>
+		<figure
+			aria-busy={busy || undefined}
+			aria-label={label}
+			className="flex w-full flex-col items-center justify-center gap-3 rounded-sm border border-secondary-border bg-primary-bg bg-contain bg-center bg-no-repeat p-4"
+			data-video-status={status}
+			style={{ aspectRatio: videoBoxAspectRatio(size), backgroundImage: cover ? `url("${cover}")` : undefined }}
+		>
+			{children}
+		</figure>
+	</BlockFrame>
 );
 
 export const VideoFileName = ({ label }: { label: string }) => (
@@ -89,7 +91,11 @@ const statusContent = ({ state, label, onPlay, onRetry }: CatalogVideoStatusProp
 		case "missing":
 			return <VideoStatusError text={t("editor.video.not-found", { name: label })} />;
 		case "unavailable":
-			return <VideoStatusError onRetry={onRetry} text={t("editor.video.prepare-failed")} />;
+			return state.retryInHomeStatus ? (
+				<VideoStatusError text={t("widget-resource-unavailable")} />
+			) : (
+				<VideoStatusError onRetry={onRetry} text={t("editor.video.prepare-failed")} />
+			);
 		case "unsupported":
 			return <VideoStatusError docs onRetry={onRetry} text={t("editor.video.playback-unsupported")} />;
 		case "failed":

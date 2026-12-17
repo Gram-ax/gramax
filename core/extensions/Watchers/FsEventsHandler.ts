@@ -45,22 +45,43 @@ export const handleFsEvents = async (params: {
 	events: FsEventDto[];
 	catalogName: string;
 	currentPath?: string;
+	redirectOnly?: boolean;
 	workspace: Workspace | undefined;
 	sitePresenterFactory: SitePresenterFactory;
 	ctx: Context;
 }): Promise<FsHandleResult> => {
-	const { events, catalogName, workspace } = params;
-	if (!events.length) return EMPTY_FS_HANDLE_RESULT;
+	const { events, catalogName, workspace, currentPath, redirectOnly } = params;
+	if (!events.length && !redirectOnly) return EMPTY_FS_HANDLE_RESULT;
 	if (!workspace) {
 		addEvent("dropped", Level.Important, { reason: "no-workspace", events: events.length });
 		return EMPTY_FS_HANDLE_RESULT;
+	}
+
+	const openCatalog = catalogName ? await workspace.getContextlessCatalog(catalogName) : undefined;
+	if (redirectOnly) {
+		if (
+			!openCatalog ||
+			!currentPath ||
+			shouldSkipFsEventsForRepositoryState((await openCatalog.repo.peekState()).value)
+		)
+			return EMPTY_FS_HANDLE_RESULT;
+		const rename = events.find((event) => event.kind.type === "renamed" && event.kind.from === currentPath);
+		return {
+			...EMPTY_FS_HANDLE_RESULT,
+			currentArticleRedirectTo: await findRedirectTarget(
+				openCatalog,
+				workspace,
+				currentPath,
+				rename?.relPath ?? null,
+				events,
+			),
+		};
 	}
 
 	const uniqueEvents = dedupeEvents(events);
 	const { byCatalog, summary: grouping } = groupByCatalog(workspace, uniqueEvents);
 	addEvent("grouping", Level.Important, groupingAttributes({ ...grouping, received: events.length }));
 
-	const openCatalog = catalogName ? await workspace.getContextlessCatalog(catalogName) : undefined;
 	const { result, summary } = await applyToOpenCatalog({ ...params, catalog: openCatalog, events: uniqueEvents });
 	addEvent("open-catalog", Level.Important, {
 		catalogName,
@@ -207,7 +228,7 @@ const applyCatalogEvents = async (
 	}
 
 	if (navChanged) {
-		await catalog.update();
+		await catalog.update({ filesChanged: true });
 		summary.updated = true;
 	}
 

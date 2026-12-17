@@ -23,6 +23,14 @@ jest.mock("@ext/localization/locale/translate", () => ({ __esModule: true, defau
 
 import FetchService from "@core-ui/ApiServices/FetchService";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
+import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
+import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
+import {
+	getLiveDiffState,
+	getStoredMarkdownMode,
+	setLiveDiffState,
+	setStoredMarkdownMode,
+} from "@ext/git/core/Diff/components/store/DiffPreferenceStore";
 import {
 	disableLiveDiff,
 	enableLiveDiff,
@@ -45,7 +53,7 @@ const deferredFetch = () => {
 	return deferred;
 };
 
-const response = (status: FileStatus, editTree: unknown = { type: "doc" }, oldPath?: string) => ({
+const response = (status: FileStatus, tree: unknown = { type: "doc" }, oldPath?: string) => ({
 	sideBarData: {
 		pathname: "/cat/a",
 		isResource: false,
@@ -53,7 +61,7 @@ const response = (status: FileStatus, editTree: unknown = { type: "doc" }, oldPa
 	},
 	scope: null,
 	oldScope: "HEAD",
-	baseline: editTree ? { content: "", editTree } : null,
+	baseline: tree ? { content: "", tree } : null,
 });
 
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
@@ -93,13 +101,21 @@ describe("liveDiff session", () => {
 
 		const session = useLiveDiffStore.getState().session;
 		expect(session?.status).toBe("on");
-		expect(session?.baseline?.editTree).toEqual({ type: "doc" });
-		expect(r.setPreventNextPushRefresh).toHaveBeenCalledWith(true);
-		expect(r.pushQuery).toHaveBeenCalledWith({ diff: "1", oldScope: "HEAD" });
+		expect(session?.baseline?.tree).toEqual({ type: "doc" });
+		expect(getLiveDiffState()).toEqual({
+			liveDiffEnabled: true,
+			liveOldScope: "HEAD",
+			liveCatalogName: "cat",
+		});
+		expect(r.pushQuery).not.toHaveBeenCalled();
 
 		disableLiveDiff(r as never);
 		expect(useLiveDiffStore.getState().session).toBeNull();
-		expect(r.pushQuery).toHaveBeenLastCalledWith({ diff: undefined, oldScope: undefined });
+		expect(getLiveDiffState()).toEqual({
+			liveDiffEnabled: false,
+			liveOldScope: undefined,
+			liveCatalogName: undefined,
+		});
 
 		await enableLiveDiff(input(r));
 		expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -133,11 +149,11 @@ describe("liveDiff session", () => {
 		expect(useLiveDiffStore.getState().session?.status).toBe("on");
 	});
 
-	it("does not touch the address when it already carries the mode", async () => {
+	it("does not touch the address when it already carries the mode on a commit scope", async () => {
 		const r = router();
-		Object.assign(r.query, { diff: "1", oldScope: "HEAD" });
+		Object.assign(r.query, { diff: "1", oldScope: "HEAD", scope: "commit-abc" });
 		fetchMock.mockResolvedValueOnce(ok(response(FileStatus.modified)));
-		await enableLiveDiff(input(r));
+		await enableLiveDiff(input(r, { scope: "commit-abc" }));
 		expect(r.pushQuery).not.toHaveBeenCalled();
 		expect(r.setPreventNextPushRefresh).not.toHaveBeenCalled();
 	});
@@ -146,21 +162,34 @@ describe("liveDiff session", () => {
 		["a new file", response(FileStatus.new, null)],
 		["a deleted file", response(FileStatus.delete, null)],
 		["a missing article", { sideBarData: null, baseline: null }],
-	])("falls back to the old path with a reload for %s", async (_, body) => {
+	])("falls back to the store diff state for %s", async (_, body) => {
+		setLiveDiffState(false, undefined);
 		const r = router();
 		fetchMock.mockResolvedValueOnce(ok(body));
 		await enableLiveDiff(input(r));
 		expect(useLiveDiffStore.getState().session).toBeNull();
-		expect(r.setPreventNextPushRefresh).not.toHaveBeenCalled();
-		expect(r.pushQuery).toHaveBeenCalledWith({ diff: "1", oldScope: "HEAD" });
+		expect(r.pushQuery).not.toHaveBeenCalled();
+		expect(getLiveDiffState()).toEqual({
+			liveDiffEnabled: true,
+			liveOldScope: "HEAD",
+			liveCatalogName: "cat",
+		});
 	});
 
-	it("goes to markdown on the old path when the old side has no tree", async () => {
+	it("switches to stored markdown mode when the old side has no tree", async () => {
+		setStoredMarkdownMode(false);
+		setLiveDiffState(false, undefined);
 		const r = router();
 		fetchMock.mockResolvedValueOnce(ok(response(FileStatus.modified, null)));
 		await enableLiveDiff(input(r));
 		expect(useLiveDiffStore.getState().session).toBeNull();
-		expect(r.pushQuery).toHaveBeenCalledWith({ diff: "1", oldScope: "HEAD", mode: "markdown" });
+		expect(r.pushQuery).not.toHaveBeenCalled();
+		expect(getLiveDiffState()).toEqual({
+			liveDiffEnabled: true,
+			liveOldScope: "HEAD",
+			liveCatalogName: "cat",
+		});
+		expect(getStoredMarkdownMode()).toBe(true);
 	});
 
 	it("keeps the document and reports the error when the old side fails to load", async () => {
@@ -194,7 +223,7 @@ describe("liveDiff session", () => {
 			scope: null,
 			oldScope: "HEAD",
 		};
-		fetchMock.mockResolvedValueOnce(ok({ content: "", editTree: { type: "doc" } }));
+		fetchMock.mockResolvedValueOnce(ok({ content: "", tree: { type: "doc" } }));
 		await enableLiveDiff(input(r, { known }));
 		expect(apiUrlCreator.getVersionControlDiffItemContentUrl).toHaveBeenCalledWith("HEAD", "old.md", false);
 		expect(apiUrlCreator.getArticleDiffUrl).not.toHaveBeenCalled();
@@ -282,7 +311,7 @@ describe("liveDiff after publish, sync or discard", () => {
 		const session = useLiveDiffStore.getState().session;
 		expect(session?.id).toBe(before?.id);
 		expect(session?.status).toBe("on");
-		expect(session?.baseline?.editTree).toEqual({ type: "doc", content: [] });
+		expect(session?.baseline?.tree).toEqual({ type: "doc", content: [] });
 		expect(session?.data?.sideBarData.data.status).toBe(FileStatus.current);
 		expect(apiUrlCreator.getArticleDiffUrl).toHaveBeenLastCalledWith(undefined, "HEAD");
 	});
@@ -300,7 +329,7 @@ describe("liveDiff after publish, sync or discard", () => {
 		first.resolve(ok(response(FileStatus.modified, { type: "doc", content: ["first"] })));
 		await flush();
 
-		expect(useLiveDiffStore.getState().session?.baseline?.editTree).toEqual({ type: "doc", content: ["second"] });
+		expect(useLiveDiffStore.getState().session?.baseline?.tree).toEqual({ type: "doc", content: ["second"] });
 	});
 
 	it("turns the mode off when the article is gone after the update", async () => {
@@ -314,7 +343,11 @@ describe("liveDiff after publish, sync or discard", () => {
 		await flush();
 
 		expect(useLiveDiffStore.getState().session).toBeNull();
-		expect(r.pushQuery).toHaveBeenLastCalledWith({ diff: undefined, oldScope: undefined, scope: undefined });
+		expect(getLiveDiffState()).toEqual({
+			liveDiffEnabled: false,
+			liveOldScope: undefined,
+			liveCatalogName: undefined,
+		});
 		expect(ErrorConfirmService.notify).not.toHaveBeenCalled();
 	});
 
@@ -341,6 +374,31 @@ describe("liveDiff after publish, sync or discard", () => {
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(useLiveDiffStore.getState().session?.status).toBe("on");
+	});
+
+	it("closes a revision session on branch checkout while keeping it on publish", async () => {
+		const r = router();
+		fetchMock.mockResolvedValueOnce(ok(revisionResponse()));
+		await enableLiveDiff(input(r, { scope: "commit-x", oldScope: undefined }));
+
+		const branchListener = (BranchUpdaterService.addListener as jest.Mock).mock.calls[0]?.[0];
+		expect(branchListener).toBeDefined();
+
+		branchListener({}, OnBranchUpdateCaller.Publish);
+		await flush();
+		expect(useLiveDiffStore.getState().session?.status).toBe("on");
+
+		branchListener({}, OnBranchUpdateCaller.Checkout);
+		await flush();
+		expect(useLiveDiffStore.getState().session).toBeNull();
+
+		fetchMock.mockResolvedValueOnce(ok(revisionResponse()));
+		await enableLiveDiff(input(r, { scope: "commit-x", oldScope: undefined }));
+		expect(useLiveDiffStore.getState().session?.status).toBe("on");
+
+		branchListener({}, OnBranchUpdateCaller.CheckoutToNewCreatedBranch);
+		await flush();
+		expect(useLiveDiffStore.getState().session).toBeNull();
 	});
 });
 
@@ -386,7 +444,7 @@ const revisionResponse = (extra: Record<string, unknown> = {}) => ({
 	...response(FileStatus.modified),
 	scope: { commit: "x" },
 	oldScope: { commit: "p" },
-	revision: { content: "# Ревизия", editTree: { type: "doc" } },
+	revision: { content: "# Ревизия", tree: { type: "doc" } },
 	...extra,
 });
 
@@ -425,12 +483,12 @@ describe("liveDiff revision session", () => {
 		const session = useLiveDiffStore.getState().session;
 		expect(session?.status).toBe("on");
 		expect(session?.baseline).toBeNull();
-		expect(session?.revision?.editTree).toEqual({ type: "doc" });
+		expect(session?.revision?.tree).toEqual({ type: "doc" });
 	});
 
 	it("goes to markdown on the old path when the revision has no tree and the editor is wysiwyg", async () => {
 		const r = router();
-		fetchMock.mockResolvedValueOnce(ok(revisionResponse({ revision: { content: "x", editTree: null } })));
+		fetchMock.mockResolvedValueOnce(ok(revisionResponse({ revision: { content: "x", tree: null } })));
 		await enableLiveDiff(input(r, { scope: "commit-x", oldScope: undefined }));
 		expect(useLiveDiffStore.getState().session).toBeNull();
 		expect(r.pushQuery).toHaveBeenCalledWith({
@@ -446,8 +504,8 @@ describe("liveDiff revision session", () => {
 		fetchMock.mockResolvedValueOnce(
 			ok(
 				revisionResponse({
-					baseline: { content: "old", editTree: null },
-					revision: { content: "x", editTree: null },
+					baseline: { content: "old", tree: null },
+					revision: { content: "x", tree: null },
 				}),
 			),
 		);

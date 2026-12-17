@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use git2::*;
 
+use crate::actions::add::skip_unstageable;
 use crate::actions::add::stage_paths;
 use crate::creds::*;
 use crate::error::OrUtf8Err;
@@ -77,7 +78,8 @@ impl<C: Creds> Repo<'_, C> {
 
 		let Some(files) = files else {
 			info!(target: TAG, "using index that already present");
-			index.add_all(["."].iter(), IndexAddOption::DEFAULT, None)?;
+			let workdir = self.0.workdir().ok_or(crate::error::Error::NoWorkdir)?;
+			index.add_all(["."].iter(), IndexAddOption::DEFAULT, Some(&mut skip_unstageable(workdir)))?;
 			purge_trash_from_index(&mut index)?;
 			index.write()?;
 			return Ok(self.0.find_tree(index.write_tree()?)?);
@@ -86,7 +88,6 @@ impl<C: Creds> Repo<'_, C> {
 		match self.0.head()?.peel_to_tree() {
 			Ok(head_tree) => {
 				let statuses = self.status(true)?;
-				let is_whole_index = statuses.len() == files.len();
 
 				let paths = statuses
 					.iter()
@@ -95,6 +96,7 @@ impl<C: Creds> Repo<'_, C> {
 					.collect::<Vec<_>>();
 
 				let files = files.iter().filter(|path| !is_trash(path)).collect::<Vec<_>>();
+				let is_whole_index = paths.len() == files.len();
 				// The reset below drops what only the index knew. A merge that stopped on a conflict holds the
 				// other branch's files there, and an ignored one would read as untracked and be left out of the
 				// merge commit — deleting it for everyone. Its parents say it was committed.
@@ -106,7 +108,7 @@ impl<C: Creds> Repo<'_, C> {
 					.conflicts()?
 					.collect::<std::result::Result<Vec<_>, _>>()?
 					.into_iter()
-					.filter(|conflict| conflict_paths(conflict).is_some_and(|path| !files.iter().any(|file| file.as_path() == path)))
+					.filter(|conflict| conflict_paths(conflict).is_some_and(|path| !is_trash(&path) && !files.iter().any(|file| file.as_path() == path)))
 					.collect::<Vec<_>>();
 				let conflicted = conflicts.iter().flat_map(conflict_paths).collect::<Vec<_>>();
 
@@ -128,7 +130,6 @@ impl<C: Creds> Repo<'_, C> {
 						.filter(|path| !conflicted.iter().any(|conflict| conflict.as_path() == Path::new(path)))
 						.collect::<Vec<_>>();
 					stage_paths(self.repo(), &mut index, &rest, &parent_trees)?;
-					index.write()?;
 				}
 
 				if !conflicts.is_empty() {
@@ -142,14 +143,16 @@ impl<C: Creds> Repo<'_, C> {
 					{
 						index.add(entry)?;
 					}
-					index.write()?;
 				}
+
+				index.write()?;
 
 				Ok(tree)
 			}
 			Err(_) => {
 				warn!(target: TAG, "HEAD has no commit; cannot reset index, so using the index that already present");
 				purge_trash_from_index(&mut index)?;
+				index.write()?;
 				Ok(self.0.find_tree(index.write_tree_to(&self.0)?)?)
 			}
 		}

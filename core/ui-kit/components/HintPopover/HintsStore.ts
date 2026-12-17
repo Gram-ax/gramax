@@ -1,3 +1,4 @@
+import { getBrowserLocalStorage } from "@core/utils/getBrowserLocalStorage";
 import CatalogFetchTimersService from "@core-ui/ContextServices/CatalogFetchTimers";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -46,7 +47,8 @@ export const useHintsStore = create<HintsState>()(
 );
 
 export const seedHintsForExistingUsers = () => {
-	if (window.localStorage.getItem(STORAGE_KEY) !== null) return;
+	const storage = getBrowserLocalStorage();
+	if (!storage || storage.getItem(STORAGE_KEY) !== null) return;
 	const fetchedCatalogsBefore = CatalogFetchTimersService.hasTimers();
 	// persist does not save the hydrated state, so write the key now: otherwise a new user is judged again on the next launch
 	useHintsStore.setState({ dismissed: fetchedCatalogsBefore ? [HintId.SyncIncomingChanges] : [] });

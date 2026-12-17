@@ -1,16 +1,16 @@
 import Path from "@core/FileProvider/Path/Path";
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import { useEditorUrl } from "@core-ui/hooks/useEditorUrl";
+import { buildShareUrl } from "@core-ui/hooks/useShareUrl";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
-import { SectionContainer } from "@ext/catalog/actions/propsEditor/components/Sections/SectionContainer";
+import { ArticleSettingField, ArticleSettingRow } from "@ext/item/actions/propsEditor/components/ArticleSettingRow";
 import UrlInputControl from "@ext/item/actions/propsEditor/components/UrlInputControl";
 import type { PropsEditorFormValues } from "@ext/item/actions/propsEditor/logic/propsEditorFormSchema";
 import t from "@ext/localization/locale/translate";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
-import SectionHeader from "@ext/settings/components/SectionHeader";
-import { FormField } from "@ui-kit/Form";
 import { Input } from "@ui-kit/Input";
-import { SwitchField } from "@ui-kit/Switch";
+import { SettingsSection } from "@ui-kit/SettingsWindow";
+import { Switch } from "@ui-kit/Switch";
 import { renderTruncatedTag, TagInput } from "@ui-kit/TagInput";
 import { Textarea } from "@ui-kit/Textarea";
 import { useMemo } from "react";
@@ -30,7 +30,7 @@ const useItemUrlPrefix = (itemLink: ItemLink, isCategory: boolean) => {
 		const parentLinkPath = new Path(itemLink.ref.path).parentDirectoryPath;
 		const parentLinkPathValue = (isCategory ? parentLinkPath.parentDirectoryPath : parentLinkPath).value;
 
-		return `${domain}${parentLinkPathValue.startsWith("/") ? parentLinkPathValue : `/${parentLinkPathValue}`}`;
+		return buildShareUrl(domain, parentLinkPathValue);
 	}, [domain, isCategory, itemLink.ref.path]);
 };
 
@@ -47,9 +47,15 @@ export const GeneralPropsSection = ({ form, item, itemLink, isCategory }: Genera
 	const expanded = form.watch("expanded");
 
 	return (
-		<SectionContainer header={<SectionHeader title={t("forms.article-edit-props.tabs.general")} />}>
-			<FormField
-				control={({ field }) => (
+		<SettingsSection
+			description={t("forms.article-edit-props.tab-descriptions.general")}
+			title={t("forms.article-edit-props.tabs.general")}
+		>
+			<ArticleSettingField
+				controlWidth="field"
+				id="title"
+				layout="inline"
+				render={(field) => (
 					<Input
 						data-qa={t("title")}
 						placeholder={t("forms.article-edit-props.props.title.placeholder")}
@@ -57,15 +63,10 @@ export const GeneralPropsSection = ({ form, item, itemLink, isCategory }: Genera
 						autoFocus
 					/>
 				)}
-				description={t("forms.article-edit-props.props.title.description")}
-				labelClassName="w-44"
-				layout="vertical"
-				name="title"
-				title={t("forms.article-edit-props.props.title.name")}
 			/>
-
-			<FormField
-				control={({ field }) => (
+			<ArticleSettingField
+				id="description"
+				render={(field) => (
 					<Textarea
 						data-qa={t("forms.article-edit-props.props.description.name")}
 						placeholder={t("forms.article-edit-props.props.description.placeholder")}
@@ -73,15 +74,10 @@ export const GeneralPropsSection = ({ form, item, itemLink, isCategory }: Genera
 						{...field}
 					/>
 				)}
-				description={t("forms.article-edit-props.props.description.description")}
-				labelClassName="w-44"
-				layout="vertical"
-				name="description"
-				title={t("forms.article-edit-props.props.description.name")}
 			/>
-
-			<FormField
-				control={({ field, fieldState }) => (
+			<ArticleSettingField
+				id="fileName"
+				render={(field, fieldState) => (
 					<UrlInputControl
 						data-qa="URL"
 						disabled={isUrlLocked}
@@ -91,40 +87,31 @@ export const GeneralPropsSection = ({ form, item, itemLink, isCategory }: Genera
 						{...field}
 					/>
 				)}
-				description={t("forms.article-edit-props.props.url.description")}
-				labelClassName="w-44"
-				layout="vertical"
-				name="fileName"
-				title={t("forms.article-edit-props.props.url.name")}
 			/>
-
 			{isCategory && isFirstLevel && (
-				<SwitchField
-					alignment="right"
-					checked={expanded === false}
-					className="justify-between"
-					description={<span>{t("forms.article-edit-props.props.expanded.description")}</span>}
-					label={<span>{t("forms.article-edit-props.props.expanded.name")}</span>}
-					onCheckedChange={(collapse) => form.setValue("expanded", !collapse, { shouldDirty: true })}
-					size="sm"
+				<ArticleSettingRow
+					control={
+						<Switch
+							aria-label={t("forms.article-edit-props.props.expanded.name")}
+							checked={expanded === false}
+							onCheckedChange={(collapse) => form.setValue("expanded", !collapse, { shouldDirty: true })}
+							size="sm"
+						/>
+					}
+					id="expanded"
+					layout="inline"
 				/>
 			)}
-
-			<FormField
-				control={({ field }) => (
+			<ArticleSettingField
+				id="searchPhrases"
+				render={(field) => (
 					<TagInput
 						{...field}
-						onChange={(newValues) => field.onChange(newValues.length === 0 ? undefined : newValues)}
 						placeholder={t("forms.article-edit-props.props.searchPhrases.placeholder")}
 						renderOption={renderTruncatedTag}
 					/>
 				)}
-				description={t("forms.article-edit-props.props.searchPhrases.description")}
-				labelClassName="w-44"
-				layout="vertical"
-				name="searchPhrases"
-				title={t("forms.article-edit-props.props.searchPhrases.name")}
 			/>
-		</SectionContainer>
+		</SettingsSection>
 	);
 };

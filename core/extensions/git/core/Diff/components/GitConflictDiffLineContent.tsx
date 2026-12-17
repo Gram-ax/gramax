@@ -89,9 +89,10 @@ const GitConflictDiffLineContent = ({
 				versions={versions}
 				versionsLabel={t("diff.conflict.panel.versions")}
 			/>
-			<section className="article min-h-0 flex-1 overflow-auto border-t border-secondary-border p-[1em]">
+			<section className="article min-h-0 flex-1 overflow-auto border-t border-secondary-border p-2">
 				<GitConflictSidePreview
 					baseline={comparable ? mineDocument : undefined}
+					collapseDeleted={false}
 					mode="unified"
 					side={incoming.absent ? mine : incoming}
 					wholeArticle={!!deletion}

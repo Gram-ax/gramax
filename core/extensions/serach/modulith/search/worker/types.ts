@@ -1,3 +1,4 @@
+import type { CatalogsDbRequest, CatalogsDbResult } from "@core/CatalogsDb/CatalogsDb";
 import type { SearchArticleMetadata } from "@ext/serach/modulith/SearchArticle";
 import type {
 	GetArticlePayloadsArgs,
@@ -14,7 +15,11 @@ export type SearchWorkerInMessage =
 	| SearchWorkerCommitInMessage
 	| SearchWorkerSearchBatchInMessage
 	| SearchWorkerGetArticlePayloadsInMessage
-	| SearchWorkerFsInMessage;
+	| SearchWorkerGetItemsHashesInMessage
+	| SearchWorkerFsInMessage
+	| { type: "catalogsDb"; requestId: string; request: CatalogsDbRequest };
+
+export type SearchIndexEngine = "sqlite";
 
 export type SearchWorkerInitInMessage = {
 	type: "init";
@@ -22,6 +27,7 @@ export type SearchWorkerInitInMessage = {
 	tenant: string;
 	cacheRoot: string;
 	articleStorageRoot: string;
+	engine?: SearchIndexEngine;
 };
 
 export type SearchWorkerUpdateInMessage = {
@@ -47,6 +53,12 @@ export type SearchWorkerGetArticlePayloadsInMessage = {
 	args: GetArticlePayloadsArgs;
 };
 
+export type SearchWorkerGetItemsHashesInMessage = {
+	type: "getItemsHashes";
+	requestId: string;
+	articleIds: string[];
+};
+
 export type SearchWorkerFsInMessage = {
 	type: "fs";
 	requestId: string;
@@ -56,9 +68,12 @@ export type SearchWorkerOutMessage =
 	| SearchWorkerOkOutMessage
 	| SearchWorkerResultSearchBatchOutMessage
 	| SearchWorkerResultGetArticlePayloadsOutMessage
+	| SearchWorkerResultItemsHashesOutMessage
 	| SearchWorkerResultErrorOutMessage
 	| SearchWorkerResultProgressOutMessage
-	| SearchWorkerFsOutMessage;
+	| SearchWorkerIndexReopenedOutMessage
+	| SearchWorkerFsOutMessage
+	| { type: "catalogsDb"; requestId: string; result: CatalogsDbResult };
 
 export type SearchWorkerOkOutMessage = {
 	type: "ok";
@@ -77,6 +92,12 @@ export type SearchWorkerResultGetArticlePayloadsOutMessage = {
 	result: GetArticlePayloadsResult<SearchArticleMetadata>;
 };
 
+export type SearchWorkerResultItemsHashesOutMessage = {
+	type: "itemsHashes";
+	requestId: string;
+	result: (string | undefined)[];
+};
+
 export type SearchWorkerResultErrorOutMessage = {
 	type: "error";
 	requestId: string;
@@ -87,6 +108,11 @@ export type SearchWorkerResultProgressOutMessage = {
 	type: "progress";
 	requestId: string;
 	progress: number;
+};
+
+/** This window's worker took the index over from a closed one: what that one had not committed is not in it. */
+export type SearchWorkerIndexReopenedOutMessage = {
+	type: "indexReopened";
 };
 
 export type SearchWorkerFsOutMessage = {

@@ -75,6 +75,7 @@ const InlineEditPanel = memo((props: InlineEditPanelProps) => {
 					context.kind === "file" && !isMobile && "w-[18.75rem] max-w-[calc(100vw-1rem)]",
 				)}
 				data-qa="qa-inline-wysiwyg-menu"
+				data-testid="article-inline-toolbar"
 				role={isMobile ? "toolbar" : "article-inline-toolbar"}
 			>
 				{context.kind === "file" ? (

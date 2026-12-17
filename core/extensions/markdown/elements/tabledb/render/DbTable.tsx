@@ -1,7 +1,6 @@
 /** biome-ignore-all lint/style/noRestrictedImports: it's ok */
 /** biome-ignore-all lint/style/useNamingConvention: it's ok */
 
-import Icon from "@components/Atoms/Icon";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import { getLocalizedString } from "@components/libs/utils";
 import { useUiLanguage } from "@core-ui/ContextServices/Language";
@@ -9,7 +8,9 @@ import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import DiagramError from "@ext/markdown/elements/diagrams/component/DiagramError";
 import type { Table, TableWithRefs } from "@ext/tableDB/table";
+import { Icon } from "@ui-kit/Icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-kit/Popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { useState } from "react";
 
 interface TableDBProps {
@@ -20,29 +21,43 @@ interface TableDBProps {
 
 export const TableDB = ({ object, error, className }: TableDBProps) => {
 	const lang = useUiLanguage();
+	const [openRefKey, setOpenRefKey] = useState<string | null>(null);
 
 	if (error) return <DiagramError error={error} title={t("diagram.error.tabledb-render-failed")} />;
 
 	if (!object) return <SpinnerLoader height={75} width={75} />;
-	const [popup, setPopup] = useState(null);
 
-	const table = (t: string, refTable?: Table) => (
-		<Popover open={!!popup}>
-			<PopoverTrigger asChild>
-				<code className={refTable ? "refTable" : ""} onClick={refTable ? () => setPopup(refTable) : undefined}>
-					<Icon code="table" />
-					<span>{t}</span>
+	const table = (code: string, refTable?: Table, refKey?: string) => {
+		if (!refTable || !refKey) {
+			return (
+				<code>
+					<Icon icon="table" size="em" />
+					<span>{code}</span>
 				</code>
-			</PopoverTrigger>
-			<PopoverContent onInteractOutside={() => setPopup(null)}>
-				<div className={className}>
-					<div className="scroll article">
-						<TableDB object={popup} />
+			);
+		}
+
+		return (
+			<Popover
+				onOpenChange={(open) => setOpenRefKey((prev) => (open ? refKey : prev === refKey ? null : prev))}
+				open={openRefKey === refKey}
+			>
+				<PopoverTrigger asChild>
+					<code className="refTable">
+						<Icon icon="table" size="em" />
+						<span>{code}</span>
+					</code>
+				</PopoverTrigger>
+				<PopoverContent>
+					<div className={className}>
+						<div className="scroll article">
+							<TableDB object={refTable} />
+						</div>
 					</div>
-				</div>
-			</PopoverContent>
-		</Popover>
-	);
+				</PopoverContent>
+			</Popover>
+		);
+	};
 
 	return (
 		<div className={className} contentEditable={false} data-type="dbtable">
@@ -78,26 +93,37 @@ export const TableDB = ({ object, error, className }: TableDBProps) => {
 										<code>
 											{field.code}
 											{!field.nullable && (
-												<span className="required" title="NOT NULL">
-													*
-												</span>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<span className="required">*</span>
+													</TooltipTrigger>
+													<TooltipContent>NOT NULL</TooltipContent>
+												</Tooltip>
 											)}
 										</code>
 										{field.primary && (
 											<code>
-												<Icon code="key-round" />
+												<Icon icon="key-round" size="em" />
 												&nbsp;PK
 											</code>
 										)}
 										{field.refObject && (
-											<div className="fk" title={t("foreign-key")}>
-												<Icon code="arrow-right-to-line" />
+											<div className="fk">
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<span className="inline-flex">
+															<Icon icon="arrow-right-to-line" size="em" />
+														</span>
+													</TooltipTrigger>
+													<TooltipContent>{t("foreign-key")}</TooltipContent>
+												</Tooltip>
 												<span>
 													{table(
 														field.refObject,
 														(object as TableWithRefs).refs
 															? (object as TableWithRefs).refs[field.code]
 															: null,
+														field.code,
 													)}
 												</span>
 											</div>

@@ -1,6 +1,4 @@
 // Same sheets, same order as the app's `apps/*/src/index.tsx` and html plugin load them.
-// biome-ignore lint/style/noRestrictedImports: CSS-only import for theme variables
-import "ics-ui-kit/theme.css";
 import "../../core/styles/base.css";
 import "../../core/styles/vars.css";
 import "../../core/styles/themes.css";

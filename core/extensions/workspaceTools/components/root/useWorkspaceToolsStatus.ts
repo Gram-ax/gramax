@@ -1,5 +1,6 @@
 import type { HomeStatus } from "@components/HomePage/TopMenu/homeStatus";
 import { useAfterDelay } from "@core-ui/hooks/useAfterDelay";
+import { usePlatform } from "@core-ui/hooks/usePlatform";
 import t from "@ext/localization/locale/translate";
 import { useOnlyReloading, useToolsEnabled, useToolsLoading } from "../store/useWorkspaceToolsStore";
 import { useUpdateFailure } from "./useUnseenError";
@@ -8,6 +9,7 @@ import { useUpdateFailure } from "./useUnseenError";
 export const LOADING_STATUS_DELAY_MS = 1000;
 
 export const useWorkspaceToolsStatus = (): HomeStatus | null => {
+	const { isDocportal } = usePlatform();
 	const enabled = useToolsEnabled();
 	const loading = useToolsLoading();
 	// A reload is asked for by the user, who wants to see it run at once.
@@ -24,10 +26,12 @@ export const useWorkspaceToolsStatus = (): HomeStatus | null => {
 	if (!failure || loading) return null;
 
 	const code = failure.code ?? "other";
+	const reasonKey = isDocportal && code === "no-access" ? "server-no-access" : code;
+	const actionKey = isDocportal && code !== "network" ? (`server-${code}` as const) : code;
 	return {
 		kind: "warning",
 		title: t("workspace-tools.update-failed.title"),
-		text: `${t(`workspace-tools.update-failed.${code}`)} ${t("workspace-tools.update-failed.shown")}`,
-		hint: t(`workspace-tools.update-failed.action.${code}`),
+		text: `${t(`workspace-tools.update-failed.${reasonKey}`)} ${t("workspace-tools.update-failed.shown")}`,
+		hint: t(`workspace-tools.update-failed.action.${actionKey}`),
 	};
 };

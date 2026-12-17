@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import type Query from "@core/Api/Query";
 import { parserQuery } from "@core/Api/Query";
 import createChildWindow from "@core-ui/ChildWindow/createChildWindow";
@@ -9,7 +8,8 @@ import type NotionSourceData from "@ext/notion/model/NotionSourceData";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import { Button } from "@ui-kit/Button";
 import { Field } from "@ui-kit/Field";
-import { TextInput } from "@ui-kit/Input";
+import { Icon } from "@ui-kit/Icon";
+import { Input } from "@ui-kit/Input";
 import { useLayoutEffect, useState } from "react";
 
 const EditNotion = ({ onSubmit }: { onSubmit: (data: NotionSourceData) => void }) => {
@@ -67,10 +67,10 @@ const EditNotion = ({ onSubmit }: { onSubmit: (data: NotionSourceData) => void }
 			<Field
 				control={() =>
 					data ? (
-						<TextInput className="font-medium" readOnly value={data.user_name} />
+						<Input className="font-medium" readOnly value={data.user_name} />
 					) : (
 						<Button onClick={startAuth} type="button" variant="outline">
-							<Icon className="text-base" code="notion" />
+							<Icon icon="notion" />
 							{t("log-in")}
 							Notion
 						</Button>

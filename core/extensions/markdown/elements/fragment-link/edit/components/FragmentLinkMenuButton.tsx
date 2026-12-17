@@ -1,7 +1,13 @@
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
 import { RequestStatus, useApi } from "@core-ui/hooks/useApi";
+import {
+	ProviderPickerItem,
+	ProviderPickerLoading,
+} from "@ext/articleProvider/components/ProviderPicker/ProviderPickerItem";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import t from "@ext/localization/locale/translate";
+import type { FragmentReference } from "@ext/markdown/elements/fragment/edit/model/types";
+import { WorkspaceToolsPicker } from "@ext/workspaceTools/components"; // workspace-tools seam
 import type { Editor } from "@tiptap/core";
 import {
 	DropdownEmpty,
@@ -14,7 +20,6 @@ import {
 	useSearchableMenu,
 } from "@ui-kit/Dropdown";
 import { GlassToolbarIcon, GlassToolbarToggleButton } from "@ui-kit/GlassToolbar";
-import { Loader } from "@ui-kit/Loader";
 import { useCallback, useMemo, useState } from "react";
 
 interface FragmentLinkMenuButtonProps {
@@ -36,11 +41,13 @@ const FragmentLinkMenuButton = ({ editor }: FragmentLinkMenuButtonProps) => {
 		useSearchableMenu();
 
 	const onItemSelect = useCallback(
-		(fragment: ProviderItemProps) => {
-			editor.chain().focus().setFragmentLink({ id: fragment.id }).run();
+		(fragment: FragmentReference) => {
+			if (!editor || editor.isDestroyed) return;
+			editor.chain().focus().setFragmentLink(fragment).run();
+			setSearch("");
 			setIsOpen(false);
 		},
-		[editor],
+		[editor, setSearch],
 	);
 
 	const onOpenChange = useCallback(
@@ -52,6 +59,7 @@ const FragmentLinkMenuButton = ({ editor }: FragmentLinkMenuButtonProps) => {
 			}
 
 			if (isActive) {
+				if (!editor || editor.isDestroyed) return;
 				editor.chain().focus().unsetFragmentLink().run();
 				return;
 			}
@@ -71,6 +79,9 @@ const FragmentLinkMenuButton = ({ editor }: FragmentLinkMenuButtonProps) => {
 		[fragmentsList, filterItems],
 	);
 
+	const isReady = status === RequestStatus.Ready;
+	const hasFragments = fragmentsList.length > 0;
+
 	return (
 		<DropdownMenu modal={false} onOpenChange={onOpenChange} open={isOpen}>
 			<DropdownMenuTrigger asChild>
@@ -87,7 +98,7 @@ const FragmentLinkMenuButton = ({ editor }: FragmentLinkMenuButtonProps) => {
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
 				alignOffset={-18}
-				className="w-72 max-h-[min(18.75rem,60vh)]"
+				className="flex w-72 max-h-[min(22rem,60vh)] flex-col"
 				onCloseAutoFocus={onCloseAutoFocus}
 				onKeyDown={handleContentKeyDown}
 				ref={contentRef}
@@ -103,30 +114,31 @@ const FragmentLinkMenuButton = ({ editor }: FragmentLinkMenuButtonProps) => {
 					value={search}
 				/>
 				<DropdownMenuSeparator />
-				<div className="max-h-44 overflow-y-auto text-xs">
-					{status !== RequestStatus.Ready ? (
-						<DropdownMenuItem disabled>
-							<div className="flex items-center gap-2">
-								<Loader size="sm" />
-								<span className="text-xs">{t("loading")}</span>
-							</div>
-						</DropdownMenuItem>
-					) : filteredFragments.length === 0 ? (
-						<DropdownEmpty>{t("list.no-results-found")}</DropdownEmpty>
-					) : (
-						filteredFragments.map((fragment) => (
-							<DropdownMenuItem
-								key={fragment.id}
-								onSelect={() => onItemSelect(fragment)}
-								textValue={fragment.title}
-							>
-								<span className="text-xs truncate" data-fragment-id={fragment.id}>
-									{fragment.title}
-								</span>
-							</DropdownMenuItem>
-						))
-					)}
-				</div>
+				{/* workspace-tools seam */}
+				<WorkspaceToolsPicker
+					catalogEmpty={isReady && !hasFragments}
+					catalogItems={
+						!isReady ? (
+							<ProviderPickerLoading />
+						) : !hasFragments ? (
+							<DropdownMenuItem disabled>{t("workspace-tools.none.fragment")}</DropdownMenuItem>
+						) : filteredFragments.length === 0 ? (
+							<DropdownEmpty>{t("list.no-results-found")}</DropdownEmpty>
+						) : (
+							filteredFragments.map((fragment) => (
+								<ProviderPickerItem
+									key={fragment.id}
+									onSelect={() => onItemSelect({ id: fragment.id })}
+									title={fragment.title || t("fragments-panel-untitled")}
+								/>
+							))
+						)
+					}
+					catalogNotFound={isReady && hasFragments && filteredFragments.length === 0}
+					onSelect={(ref) => onItemSelect(ref)}
+					query={search}
+					type="fragment"
+				/>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

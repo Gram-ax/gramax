@@ -38,14 +38,15 @@ describe("BugsnagErrorBoundary", () => {
 	it("shows the error instead of rendering the crashed tree again", async () => {
 		render(renderBoundary(true, "/broken"));
 
-		expect(await screen.findByText("Cannot read properties of null (reading 'x')")).toBeTruthy();
+		expect(await screen.findByRole("alert")).toBeTruthy();
+		expect(screen.queryByText("Cannot read properties of null (reading 'x')")).toBeNull();
 		expect(screen.queryByText("article")).toBeNull();
 		expect(mounts).toBe(0);
 	});
 
 	it("renders the children again once the page changes", async () => {
 		const { rerender } = render(renderBoundary(true, "/broken"));
-		await screen.findByText("Cannot read properties of null (reading 'x')");
+		await screen.findByRole("alert");
 
 		rerender(renderBoundary(false, "/next"));
 

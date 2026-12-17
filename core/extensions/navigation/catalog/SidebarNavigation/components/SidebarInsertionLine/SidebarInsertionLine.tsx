@@ -33,7 +33,7 @@ const SidebarInsertionLineComponent = forwardRef<HTMLDivElement, SidebarInsertio
 			forceOpen: isDndActive,
 			isOpen: isHovered,
 		});
-		const { items, tailLeft, isTailSolid, clickableDepth, overhang, handleMouseMove, handleMouseLeave } =
+		const { items, tailLeft, isTailSolid, clickableDepth, overhang, hitbox, handleMouseMove, handleMouseLeave } =
 			useInsertionLine({
 				minDepth,
 				maxDepth,
@@ -53,7 +53,8 @@ const SidebarInsertionLineComponent = forwardRef<HTMLDivElement, SidebarInsertio
 					.map((element) => element.closest<HTMLElement>("a, button, [role='button']"))
 					.find((element) => element && !event.currentTarget.contains(element));
 
-				interactiveElementBehind?.click();
+				// The same click, keys included: Cmd and Shift select the row, a plain click opens it.
+				interactiveElementBehind?.dispatchEvent(new MouseEvent("click", event.nativeEvent));
 			},
 			[clickableDepth, onAdd],
 		);
@@ -79,7 +80,7 @@ const SidebarInsertionLineComponent = forwardRef<HTMLDivElement, SidebarInsertio
 		return (
 			<div
 				className={cn(
-					"group/insertion absolute inset-x-0 bottom-0 z-10 h-1 before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']",
+					"group/insertion pointer-events-none absolute inset-x-0 bottom-0 z-10 h-1",
 					clickableDepth && "cursor-pointer",
 					className,
 				)}
@@ -91,6 +92,11 @@ const SidebarInsertionLineComponent = forwardRef<HTMLDivElement, SidebarInsertio
 				ref={ref}
 				style={{ left: -overhang }}
 			>
+				<div
+					className="pointer-events-auto absolute inset-y-0 before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
+					data-sidebar="sidebar-insertion-line-hitbox"
+					style={hitbox}
+				/>
 				{areVisualsMounted && (
 					<div
 						className={cn(
@@ -117,9 +123,10 @@ const SidebarInsertionLineComponent = forwardRef<HTMLDivElement, SidebarInsertio
 
 						<InsertionTailLine
 							className={
+								// Fades out to the right of the «+», as the kit's ResizableHandle does along its length.
 								isTailSolid
-									? "bg-primary-fg"
-									: "[background:linear-gradient(90deg,hsl(var(--muted))_0%,rgba(113,113,122,0.00)_100%)]"
+									? "bg-linear-to-r from-primary-fg to-transparent to-60%"
+									: "bg-linear-to-r from-muted to-transparent to-60%"
 							}
 							style={{ left: tailLeft }}
 						/>

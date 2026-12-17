@@ -7,10 +7,21 @@ import { addEvent, Level } from "../../../extensions/loggers/opentelemetry";
 
 export type AvailableCatalogsStatus = "idle" | "loading" | "ok" | "error";
 
+interface LoadOptions {
+	refreshPage?: boolean;
+	background?: boolean;
+	contextKey?: string;
+}
+
 interface AvailableCatalogsStore {
 	status: AvailableCatalogsStatus;
-	/** `useApiUrlCreator()` is a React context read: take it during render and pass it in, it fails here. */
-	load: (apiUrlCreator: ApiUrlCreator) => Promise<void>;
+	isRequestPending: boolean;
+	contextKey: string | undefined;
+	/**
+	 * `useApiUrlCreator()` is a React context read: take it during render and pass it in, it fails here. Resolves
+	 * whether the page's catalog data may have changed; a caller that refreshes it itself passes `refreshPage: false`.
+	 */
+	load: (apiUrlCreator: ApiUrlCreator, options?: LoadOptions) => Promise<boolean>;
 }
 
 export const refreshAvailableCatalogs = async (
@@ -33,13 +44,46 @@ export const refreshAvailableCatalogs = async (
 	}
 };
 
+// A load asked for while one runs may come from a change GES made after that one started.
+let queuedLoad: { apiUrlCreator: ApiUrlCreator; options: LoadOptions | undefined } | undefined;
+
 export const useAvailableCatalogsStore = create<AvailableCatalogsStore>((set, get) => ({
 	status: "idle",
-	load: async (apiUrlCreator) => {
-		if (get().status === "loading") return;
-		set({ status: "loading" });
-		const { status, changed } = await refreshAvailableCatalogs(apiUrlCreator);
-		if (changed) await refreshPage();
-		set({ status });
+	isRequestPending: false,
+	contextKey: undefined,
+	load: async (apiUrlCreator, options) => {
+		const contextChanged = get().contextKey !== options?.contextKey;
+		const showLoading = contextChanged || !options?.background || get().status === "idle";
+		set({ contextKey: options?.contextKey, status: showLoading ? "loading" : get().status });
+		if (get().isRequestPending) {
+			queuedLoad = { apiUrlCreator, options };
+			return false;
+		}
+		set({ isRequestPending: true });
+		const shouldRefreshPage = options?.refreshPage !== false;
+		let changed = false;
+		let pendingPageRefresh = false;
+		let request = { apiUrlCreator, options };
+		try {
+			do {
+				queuedLoad = undefined;
+				const result = await refreshAvailableCatalogs(request.apiUrlCreator);
+				const isCurrentContext = get().contextKey === request.options?.contextKey;
+				const pageDataChanged = result.changed || !isCurrentContext;
+				changed ||= pageDataChanged;
+				pendingPageRefresh ||= pageDataChanged;
+				if (isCurrentContext) {
+					if (!queuedLoad) set({ status: result.status });
+					if (pendingPageRefresh && shouldRefreshPage) {
+						pendingPageRefresh = false;
+						await refreshPage();
+					}
+				}
+				if (queuedLoad) request = queuedLoad;
+			} while (queuedLoad);
+		} finally {
+			set({ isRequestPending: false });
+		}
+		return get().contextKey === request.options?.contextKey && changed;
 	},
 }));

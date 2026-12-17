@@ -1,6 +1,7 @@
 import getApp from "@app/node/app";
 import getCommands from "@app/node/commands";
 import { validateCookieSecret } from "@ext/cookie/validateCookieSecret";
+import subscribeServerToGesEvents from "@ext/enterprise/events/subscribeServerToGesEvents";
 import { MEDIA_IDLE_SECONDS } from "@ext/media/stream";
 import isProduction from "../../../scripts/isProduction.mjs";
 import api, { isVideoDownloadRequest, isVideoTicketRequest } from "./handlers/api";
@@ -27,7 +28,8 @@ const VIDEO_DOWNLOAD_IDLE_SECONDS = 255;
 const server = Bun.serve({
 	port: Number(process.env.PORT ?? 3000),
 	idleTimeout: 30,
-	development: isProduction() ? undefined : { hmr: true },
+	// Left undefined, Bun reads NODE_ENV of the process, empty in the image, and answers an error with its debug page.
+	development: isProduction() ? false : { hmr: true },
 	async fetch(req, server) {
 		const app = await getApp();
 		const url = new URL(req.url);
@@ -53,6 +55,8 @@ const server = Bun.serve({
 });
 
 // The app is built lazily by the first request; building it now lets `readiness` turn healthy without waiting for one.
-void getApp().catch((error) => console.error("Failed to start the application:", error));
+void getApp()
+	.then((app) => subscribeServerToGesEvents(app, process.env.GES_EVENTS_TOKEN))
+	.catch((error) => console.error("Failed to start the application:", error));
 
 console.log(`Server started at http://localhost:${server.port}`);

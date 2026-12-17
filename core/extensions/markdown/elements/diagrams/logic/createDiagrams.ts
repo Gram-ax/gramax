@@ -2,6 +2,7 @@ import type PageDataContext from "@core/Context/PageDataContext";
 import Diagrams from "@core/components/Diagram/Diagrams";
 import type DiagramType from "@core/components/Diagram/DiagramType";
 import type { ResourceServiceType } from "@core-ui/ContextServices/ResourceService/ResourceService";
+import { logError } from "@ext/loggers/opentelemetry";
 import isSaltSource from "@ext/markdown/elements/diagrams/diagrams/salt/isSaltSource";
 import { getDiagramDescriptor } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
 import getNaturalSize from "@ext/markdown/elements/diagrams/logic/getNaturalSize";
@@ -35,7 +36,7 @@ const createDiagramFile = async (
 				attributes.height = `${newSize.height}px`;
 			}
 		} catch (error) {
-			console.error("Error creating diagram:", error);
+			logError("diagram-create-failed", error);
 		}
 	}
 

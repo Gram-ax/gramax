@@ -94,6 +94,23 @@ describe("Cloud workspace initialization", () => {
 		expect(config.set).toHaveBeenCalledWith("layout", layout);
 		expect(config.save).toHaveBeenCalled();
 	});
+	it("overwrites stale workspace.yaml fields on disk when adding a workspace that is not in the list", async () => {
+		const { create, edit, setWorkspace } = setup(false, {
+			...settings,
+			toolsRepository: "org/ws/workspace-tools",
+		});
+		await addWorkspace.do({ ctx: {} as Context });
+		expect(create).toHaveBeenCalledTimes(1);
+		expect(edit).toHaveBeenCalledTimes(1);
+		expect(create.mock.invocationCallOrder[0]).toBeLessThan(edit.mock.invocationCallOrder[0]);
+		expect(edit.mock.calls[0][0].data).toMatchObject({
+			path: "/mnt/org",
+			toolsRepository: "org/ws/workspace-tools",
+			enterpriseCloud: { url: "https://cloud.test" },
+		});
+		expect(setWorkspace).not.toHaveBeenCalled();
+	});
+
 	it("keeps the local layout while updating an existing workspace, then prunes removed IDs", async () => {
 		const { sync, create, edit, oldLayout, config } = setup(true);
 		await addWorkspace.do({ ctx: {} as Context });

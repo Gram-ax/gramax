@@ -1,13 +1,22 @@
+ARG CI_REGISTRY_IMAGE
 ARG NEXUS_DOCKERHUB
+ARG NEXUS_REPOSITORY
 ARG USE_IMAGE_TAG="latest-dev"
 
-FROM --platform=$BUILDPLATFORM gitlab.ics-it.ru:4567/ics/doc-reader/base-image:${USE_IMAGE_TAG:-latest-dev} AS deps
+FROM --platform=$BUILDPLATFORM ${CI_REGISTRY_IMAGE}/base-image:${USE_IMAGE_TAG:-latest-dev} AS deps
+
+ARG NEXUS_REPOSITORY
 
 WORKDIR /app
 
 COPY . .
-# Prefers the ics/cargo-mirrors copies of the cargo git dependencies and falls back to GitHub.
-COPY --chmod=755 .ci/scripts/git-mirror-fallback.sh /usr/local/bin/git
+# Prefers the ics/cargo-mirrors copies of the cargo git dependencies when .ci/scripts is present, and prepares an apt-get wrapper for the runtime stage.
+RUN if [ -f .ci/scripts/git-mirror-fallback.sh ]; then install -m 755 .ci/scripts/git-mirror-fallback.sh /usr/local/bin/git; fi && \
+    if [ -f .ci/scripts/apt-get-mirror.sh ]; then \
+      install -m 755 .ci/scripts/apt-get-mirror.sh /tmp/apt-get-mirror.sh; \
+    else \
+      printf '#!/bin/sh\nexec /usr/bin/apt-get "$@"\n' > /tmp/apt-get-mirror.sh && chmod 755 /tmp/apt-get-mirror.sh; \
+    fi
 
 RUN rm -rf services
 
@@ -16,12 +25,14 @@ ARG UPLOAD_SOURCE_MAPS_TO_BUGSNAG=false
 ARG PRODUCTION
 ARG BRANCH
 ARG CI_COMMIT_BRANCH
+ARG ISSUE_TRACKER_URL
 
 ENV NODE_OPTIONS=--max_old_space_size=8192 \
     BUGSNAG_API_KEY=${BUGSNAG_API_KEY} \
     UPLOAD_SOURCE_MAPS_TO_BUGSNAG=${UPLOAD_SOURCE_MAPS_TO_BUGSNAG:-false} \
     BRANCH=${BRANCH} \
-    PRODUCTION=${PRODUCTION}
+    PRODUCTION=${PRODUCTION} \
+    ISSUE_TRACKER_URL=${ISSUE_TRACKER_URL}
 
 ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
 
@@ -33,16 +44,16 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
     --mount=type=secret,id=github-token \
     --mount=type=secret,id=ci-job-token \
     export CI_JOB_TOKEN="$(cat /run/secrets/ci-job-token 2>/dev/null || true)" && \
-    . ./.ci/scripts/cargo-nexus-crates.sh && \
+    if [ -f .ci/scripts/cargo-nexus-crates.sh ]; then . ./.ci/scripts/cargo-nexus-crates.sh; fi && \
     if [ -s /run/secrets/github-token ]; then git config --global credential."https://github.com".helper '!f() { echo username=x-access-token; echo "password=$(cat /run/secrets/github-token)"; }; f'; fi && \
     ./install-deps.sh --ci --node && \
     npm --prefix apps/docportal run build && \
     rm -rf .git target .npm ~/.gitconfig
 
-FROM --platform=$TARGETPLATFORM ${NEXUS_DOCKERHUB}/oven/bun:1.3 AS run
+FROM --platform=$TARGETPLATFORM ${NEXUS_DOCKERHUB}/oven/bun:1.4.4 AS run
 
 ARG NEXUS_APT_MIRROR
-COPY --chmod=755 .ci/scripts/apt-get-mirror.sh /usr/local/bin/apt-get
+COPY --from=deps /tmp/apt-get-mirror.sh /usr/local/bin/apt-get
 
 RUN apt-get update && apt-get upgrade -y && \
     apt-get install -y --no-install-recommends bash fontconfig ca-certificates && \
@@ -57,6 +68,7 @@ ARG BRANCH \
     BUGSNAG_API_KEY \
     SHARE_ACCESS_TOKEN
 
+# MALLOC_ARENA_MAX: native git code allocates from glibc on many pool threads, each with an arena of its own; with two, memory no longer grows on every auto-pull cycle.
 # BUN_GC_TIMER_DISABLE: Bun repeats a collection while the heap size keeps changing, and a full one changes it. JSC's own triggers stay.
 ENV PORT=80 \
     MALLOC_ARENA_MAX=2 \

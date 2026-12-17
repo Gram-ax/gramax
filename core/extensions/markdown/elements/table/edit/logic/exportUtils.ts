@@ -1,5 +1,5 @@
 import t from "@ext/localization/locale/translate";
-import { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { isTextNode } from "@ext/markdown/core/render/logic/readContent";
 import {
 	getAggregatedValue,
 	getFormattedValue,
@@ -9,20 +9,18 @@ import {
 import type { AggregationMethod, AlignEnumTypes } from "@ext/markdown/elements/table/edit/model/tableTypes";
 import type { JSONContent } from "@tiptap/core";
 
-const getColumn = (rows: (Tag | JSONContent)[], columnID: number) => {
-	const columnCells: (Tag | JSONContent)[] = [];
+const getColumn = (rows: JSONContent[], columnID: number) => {
+	const columnCells: JSONContent[] = [];
 
 	for (const row of rows) {
-		if (!row || typeof row === "string") continue;
+		if (!row || isTextNode(row)) continue;
 
-		const cells = "children" in row ? row.children : row.content;
 		let currentColumn = 0;
 
-		for (const cell of cells) {
-			if (!cell || typeof cell === "string") continue;
+		for (const cell of row.content ?? []) {
+			if (!cell || isTextNode(cell)) continue;
 
-			const cellAttributes = "attributes" in cell ? cell.attributes : cell.attrs;
-			const colspan = cellAttributes.colspan || 1;
+			const colspan = cell.attrs.colspan || 1;
 
 			if (currentColumn <= columnID && columnID < currentColumn + colspan) {
 				columnCells.push(cell);
@@ -36,90 +34,53 @@ const getColumn = (rows: (Tag | JSONContent)[], columnID: number) => {
 	return columnCells;
 };
 
-const createRow = (row: Tag | JSONContent, children: (Tag | JSONContent)[]): Tag | JSONContent => {
-	if ("children" in row)
-		return new Tag(
-			row.name,
-			{},
-			children.filter((child): child is Tag => child instanceof Tag),
-		);
-
-	return {
-		type: row.type,
-		attrs: {},
-		content: children as JSONContent[],
-	} as JSONContent;
-};
-
-const createCell = (cell: Tag | JSONContent, children: (Tag | string)[]): Tag | JSONContent => {
-	const attrs = "attributes" in cell ? { ...cell.attributes } : { ...cell.attrs };
+const createCell = (cell: JSONContent, content: JSONContent[]): JSONContent => {
+	const attrs = { ...cell.attrs };
 	delete attrs.aggregation;
-
-	if ("children" in cell) return new Tag(cell.name, attrs, children);
-
-	return {
-		type: cell.type,
-		attrs,
-		content: children as unknown as JSONContent[],
-	} as JSONContent;
+	return { type: cell.type, attrs, content };
 };
 
-export const aggregateTable = (rows: (Tag | JSONContent)[]) => {
-	const firstRow = rows[0];
-	const firstRowChildren = "children" in rows[0] ? rows[0].children : rows[0].content;
-	const columnsAggregation = firstRowChildren.map((cell) => {
-		const attrs = "attributes" in cell ? cell.attributes : cell.attrs;
+const paragraph = (text?: string): JSONContent => ({
+	type: "paragraph",
+	attrs: {},
+	content: text === undefined ? [] : [{ type: "text", text }],
+});
 
-		return attrs.aggregation;
-	});
+export const aggregateTable = (rows: JSONContent[]) => {
+	const firstRow = rows[0];
+	const firstRowChildren = firstRow.content ?? [];
+	const columnsAggregation = firstRowChildren.map((cell) => cell.attrs.aggregation);
 
 	if (!columnsAggregation.filter(Boolean).length) return;
-	const aggregateCells: (Tag | JSONContent)[] = [];
+	const aggregateCells: JSONContent[] = [];
 
 	const formatter = getFormatter();
 	columnsAggregation.forEach((type: AggregationMethod, index) => {
-		const templateCell = firstRowChildren[index] as Tag | JSONContent;
+		const templateCell = firstRowChildren[index];
 
-		if (!isAggregationMethod(type)) return aggregateCells.push(createCell(templateCell, [new Tag("p", {}, [])]));
+		if (!isAggregationMethod(type)) return aggregateCells.push(createCell(templateCell, [paragraph()]));
 
-		const cells = getColumn(rows, index);
-		const texts = cells
-			.map((cell) => {
-				const firstChild: Tag | JSONContent = "children" in cell ? cell.children[0] : cell.content[0];
-
-				return "children" in firstChild ? firstChild.children[0] : firstChild.content[0].text;
-			})
+		const texts = getColumn(rows, index)
+			.map((cell) => cell.content[0].content[0]?.text)
 			.filter(Boolean);
 
 		const aggregatedValue = getAggregatedValue(type, texts);
 		const formattedValue = getFormattedValue(formatter, aggregatedValue);
-		const cellChildren = [
-			new Tag("p", {}, [`${t(`editor.table.aggregation.methods.${type}.name`)}: ${formattedValue}`]),
-		];
+		const cellChildren = [paragraph(`${t(`editor.table.aggregation.methods.${type}.name`)}: ${formattedValue}`)];
 
 		aggregateCells.push(createCell(templateCell, cellChildren));
 	});
 
-	rows.push(createRow(firstRow, aggregateCells));
+	rows.push({ type: firstRow.type, attrs: {}, content: aggregateCells });
 };
 
-export const setCellAlignment = (rows: (Tag | JSONContent)[]) => {
-	const firstRowChildren = "children" in rows[0] ? rows[0].children : rows[0].content;
-	const columnsAlignment: string[] = firstRowChildren.map((cell) => {
-		const attrs = "attributes" in cell ? cell.attributes : cell.attrs;
-
-		return attrs.align;
-	});
+export const setCellAlignment = (rows: JSONContent[]) => {
+	const columnsAlignment: string[] = (rows[0].content ?? []).map((cell) => cell.attrs.align);
 
 	if (!columnsAlignment.filter(Boolean).length) return;
 
 	columnsAlignment.forEach((type: AlignEnumTypes, index) => {
 		if (!type) return;
-		const cells = getColumn(rows, index);
-
-		cells.forEach((cell) => {
-			const attrs = "attributes" in cell ? cell.attributes : cell.attrs;
-			attrs.align = type;
-		});
+		for (const cell of getColumn(rows, index)) cell.attrs.align = type;
 	});
 };

@@ -2,6 +2,7 @@ import { useSettingsWriteLock } from "@ext/enterprise/components/admin/contexts/
 import type { StyleGuideSettings } from "@ext/enterprise/components/admin/settings/styleGuide/StyleGuideComponent";
 import { generateGuid } from "@ext/enterprise/components/admin/settings/styleGuide/utils/generateGuid";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import { IconButton } from "@ui-kit/Button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { type Dispatch, type SetStateAction, useRef } from "react";
@@ -53,7 +54,7 @@ export const StyleGuideComponentImportButton = ({
 				});
 			}
 		} catch (error) {
-			console.error(error);
+			logError("style-guide-import-failed", error);
 		}
 	};
 

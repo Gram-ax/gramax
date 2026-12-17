@@ -10,7 +10,7 @@ export type LfsPullTarget = { path: Path; scope?: TreeReadScope };
 
 // Detect the providers structurally instead of with `instanceof`. A *value* import of
 // MountFileProvider or GitTreeFileProvider drags the whole Node backend (resolveModule/backend +
-// rustcall → better-sqlite3, sharp, pdf, native `.node`) into the client bundle, because this helper
+// rustcall → sharp, pdf, native `.node`) into the client bundle, because this helper
 // is reachable from the browser markdown parser (handlePasteMarkdown). `at` is unique to
 // MountFileProvider and `getNativeScope` is unique to GitTreeFileProvider, so type-only imports plus
 // a method check keep this module client-safe while staying type-checked.

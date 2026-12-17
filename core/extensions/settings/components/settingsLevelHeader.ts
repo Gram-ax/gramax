@@ -15,7 +15,7 @@ const settingsLevelHeader = (level: Level): SettingsHeader => {
 			title: t("forms.catalog-edit-props.name"),
 			description: t("forms.catalog-edit-props.description"),
 		};
-	return { title: t("app-settings.title"), description: t("app-settings.description") };
+	return { title: t("app-settings.window-title"), description: t("app-settings.description") };
 };
 
 export default settingsLevelHeader;

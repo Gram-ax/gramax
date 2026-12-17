@@ -26,6 +26,7 @@ export const ARTICLE_TOOLBAR_MENU_CLASS = "flex justify-center rounded-lg";
 
 const ArticleToolbar = () => {
 	const editor = useEditorStore((s) => s.editor);
+	const editableEditor = editor?.isEditable ? editor : null;
 	const isGramaxAiEnabled = useLegacyAiAvailable();
 	const isTemplate = useIsWorkspaceTemplate();
 
@@ -33,10 +34,14 @@ const ArticleToolbar = () => {
 
 	return (
 		<div className="w-full" data-toolbar="bottom">
-			{isActive(recorderState) && <ArticleAudioToolbar editor={editor} />}
+			{isActive(recorderState) && <ArticleAudioToolbar editor={editableEditor} />}
 			<div className={ARTICLE_TOOLBAR_MENU_CLASS}>
-				<ButtonStateService.Provider editor={editor}>
-					<ToolbarMenu editor={editor} isGramaxAiEnabled={isGramaxAiEnabled} isTemplate={isTemplate} />
+				<ButtonStateService.Provider editor={editableEditor}>
+					<ToolbarMenu
+						editor={editableEditor}
+						isGramaxAiEnabled={isGramaxAiEnabled}
+						isTemplate={isTemplate}
+					/>
 				</ButtonStateService.Provider>
 			</div>
 		</div>

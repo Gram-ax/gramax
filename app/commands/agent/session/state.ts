@@ -3,7 +3,7 @@ import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import type { AgentBrowserSessionMeta } from "@ext/agent/browser/browserHost";
 import type { AgentEvent } from "@ext/agent/core/events";
-import type { AgentUsage } from "@ext/agent/core/session";
+import type { AgentUsage, QueuedAgentMessageView } from "@ext/agent/core/session";
 import type { SelectedModel } from "@ext/agent/llm/agentLlmModel";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
@@ -22,6 +22,7 @@ const sessionState: Command<
 			lastUsedModel: SelectedModel | null;
 			browserAllowed: boolean;
 			events: AgentEvent[];
+			queue: QueuedAgentMessageView[];
 			usage: AgentUsage;
 			itemLinks: ItemLink[] | null;
 			skills: ProviderItemProps[] | null;
@@ -64,6 +65,14 @@ const sessionState: Command<
 			lastUsedModel: s.lastUsedModel,
 			browserAllowed: this._app.agentManager.sessions.resolveBrowserAllowed(s),
 			events: [...s.events],
+			queue: s.queue.map(({ id, text, attachments, quote, pushed, ts }) => ({
+				id,
+				text,
+				attachments,
+				quote,
+				pushed,
+				ts,
+			})),
 			usage: { ...s.usage },
 			itemLinks,
 			skills,

@@ -39,25 +39,29 @@ export const withVersion = (record: string): string => {
 /**
  * The stack, headed by `Fn:`/`Message:` only where it does not already carry them —
  * e.g. `httpCause` names the request while the stack starts with `Error: 403 Forbidden`.
+ * A cause without a stack (one that crossed the api without it) is the heading alone.
  */
 const format = (cause: Error) => {
-	const carriesMessage = cause.stack.includes(cause.message) || /^Message: /m.test(cause.stack);
+	const stack = hasStack(cause) ? cause.stack : "";
+	const carriesMessage = stack.includes(cause.message) || /^Message: /m.test(stack);
 	const head = [
 		cause.name && cause.name !== "Error" && `Fn: ${cause.name}`,
 		cause.message && !carriesMessage && `Message: ${cause.message}`,
 	]
 		.filter(Boolean)
 		.join("\n");
-	if (!head) return cause.stack;
+	if (!head || !stack) return head || stack;
 
 	// libgit2 appends the call arguments to its message, so only its first part tops the stack.
-	const repeatsStack = cause.name && cause.message && cause.stack.startsWith(`${cause.name}: ${cause.message}`);
-	return repeatsStack ? cause.stack : `${head}\n\n${cause.stack}`;
+	const repeatsStack = cause.name && cause.message && stack.startsWith(`${cause.name}: ${cause.message}`);
+	return repeatsStack ? stack : `${head}\n\n${stack}`;
 };
 
 /** The record the block shows and copies — also what a prefilled bug report carries. */
-export const detailsRecord = ({ cause, content }: Pick<ErrorDetailsProps, "cause" | "content">): string | undefined =>
-	content ?? (hasStack(cause) ? withVersion(format(cause)) : undefined);
+export const detailsRecord = ({ cause, content }: Pick<ErrorDetailsProps, "cause" | "content">): string | undefined => {
+	const record = cause && format(cause);
+	return content ?? (record ? withVersion(record) : undefined);
+};
 
 export const ErrorDetails = ({ cause, className = "my-2", content, triggerRowClassName }: ErrorDetailsProps) => {
 	const [open, setOpen] = useState(false);

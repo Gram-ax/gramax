@@ -9,19 +9,34 @@ import type { ContentNode, ContentWidgetLayoutItem, ContentWidgetProps } from "@
 import { useEditor } from "@tiptap/react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { WidgetEdit } from "../widgetEdit";
-import { contentExtensions, trailingParagraph } from "./contentExtensions";
+import { getContentExtensions, trailingParagraph } from "./contentExtensions";
 import { CONTENT_FILE_NAME, contentArticleProps } from "./contentFile";
 import { reportWidgetResourceError } from "./reportWidgetResourceError";
 import { useTextBlockEditor } from "./TextBlockEditorContext";
 import { useContentClick } from "./useContentClick";
 
+const withoutClipboardResources = (html: string) => {
+	const template = document.createElement("template");
+	template.innerHTML = html;
+	template.content
+		.querySelectorAll(
+			"img, picture, svg, video, image-react-component, inline-image-react-component, gallery-react-component, " +
+				"video-react-component, icon-react-component, diagrams-react-component, drawio-react-component, openapi-react-component",
+		)
+		.forEach((element) => element.remove());
+	template.content.querySelectorAll("gr-file").forEach((element) => element.replaceWith(...element.childNodes));
+	return template.innerHTML;
+};
+
 const contentContext = { noWrite: true, hasTitle: false, articleProps: contentArticleProps };
 export const useContentWidgetEditor = ({
 	widget,
 	edit,
+	allowResources,
 }: {
 	widget: ContentWidgetLayoutItem;
 	edit?: WidgetEdit<ContentWidgetProps>;
+	allowResources: boolean;
 }) => {
 	const articleRef = ArticleRefService.value;
 	const resourceService = ResourceService.value;
@@ -34,7 +49,7 @@ export const useContentWidgetEditor = ({
 		injectCSS: false,
 		enableContentCheck: true,
 		extensions: [
-			...contentExtensions,
+			...getContentExtensions(allowResources),
 			Placeholder.configure({ placeholder: t("widget-content-placeholder") }),
 			...(editable ? [trailingParagraph] : []),
 		],
@@ -48,21 +63,35 @@ export const useContentWidgetEditor = ({
 		},
 		editorProps: {
 			attributes: {
-				class: "min-h-20 min-w-0 max-w-full p-[10px] outline-none [overflow-wrap:anywhere] [&>*]:max-w-full [&_img]:max-w-full [&_video]:max-w-full [&_iframe]:max-w-full",
+				class: "min-h-20 min-w-0 max-w-full p-[10px] outline-hidden [overflow-wrap:anywhere] [&>*]:max-w-full [&_img]:max-w-full [&_video]:max-w-full [&_iframe]:max-w-full",
 				role: "textbox",
 				"aria-label": t("widget-content"),
 				"aria-multiline": "true",
 			},
-			handlePaste: (view, event) =>
-				imageHandlePaste(
+			transformPastedHTML: allowResources ? undefined : withoutClipboardResources,
+			handlePaste: (view, event, slice) => {
+				if (!allowResources)
+					return (
+						Boolean(event.clipboardData?.files.length) &&
+						!slice.content.textBetween(0, slice.content.size).trim()
+					);
+				return imageHandlePaste(
 					view,
 					event,
 					CONTENT_FILE_NAME,
 					resourceService,
 					reportWidgetResourceError,
 					createImages,
-				),
-			handleDOMEvents: { click: (_view, event) => onClick(event) },
+				);
+			},
+			handleDOMEvents: {
+				click: (_view, event) => onClick(event),
+				drop: (_view, event) => {
+					if (allowResources || !event.dataTransfer?.files.length) return false;
+					event.preventDefault();
+					return true;
+				},
+			},
 		},
 	});
 	useEditorContext(editor, contentContext);

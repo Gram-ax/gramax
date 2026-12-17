@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 
-const getArticleWithTitle = (title: string, editTree: JSONContent): JSONContent => {
+const getArticleWithTitle = (title: string, tree: JSONContent): JSONContent => {
 	return {
 		type: "doc",
 		content: [
@@ -8,7 +8,7 @@ const getArticleWithTitle = (title: string, editTree: JSONContent): JSONContent 
 				type: "paragraph",
 				content: title ? [{ type: "text", text: title }] : [],
 			},
-			...(editTree?.content || []),
+			...(tree?.content || []),
 		],
 	};
 };

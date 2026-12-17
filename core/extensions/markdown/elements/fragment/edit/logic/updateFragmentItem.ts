@@ -1,5 +1,5 @@
 import type { FragmentItemProps } from "@ext/markdown/elements/fragment/edit/model/types";
-import extractPreviewFromEditTree from "@ext/markdown/elementsUtils/extractPreviewFromEditTree";
+import extractPreviewFromTree from "@ext/markdown/elementsUtils/extractPreviewFromTree";
 import type { JSONContent } from "@tiptap/core";
 
 export const updateFragmentItem = (
@@ -10,7 +10,7 @@ export const updateFragmentItem = (
 	return {
 		...fragment,
 		title: title.trim(),
-		description: extractPreviewFromEditTree(content),
+		description: extractPreviewFromTree(content),
 		revision: (fragment.revision ?? 0) + 1,
 	};
 };

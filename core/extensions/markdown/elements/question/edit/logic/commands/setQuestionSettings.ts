@@ -1,7 +1,8 @@
 import t from "@ext/localization/locale/translate";
 import { editName } from "@ext/markdown/elements/question/consts";
 import { normalizeSettingValue } from "@ext/markdown/elements/question/logic/questionAttrs";
-import type { QuestionSettings } from "@ext/markdown/elements/question/types";
+import type { QuestionSettings, QuestionType } from "@ext/markdown/elements/question/types";
+import { clampCorrectToRange } from "@ext/quiz/logic/clampCorrectToRange";
 import { findParentNode, type RawCommands } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 
@@ -21,7 +22,7 @@ const withSideEffects = (question: Node, patch: QuestionSettingsPatch): Question
 		};
 	}
 	if ("multiple" in patch && !patch.multiple) return { ...patch, minPerRow: null, maxPerRow: null };
-	return patch;
+	return { ...patch, ...clampCorrectToRange(question.attrs.type as QuestionType, question.attrs, patch) };
 };
 
 export const setQuestionSettings: RawCommands["setQuestionSettings"] =

@@ -234,6 +234,22 @@ export const useSettingEffect = <K extends AppSettingsKey>(
 };
 
 export const useHydrateSettings = (pageProps?: PageProps): void => {
+	const context = pageProps?.context;
+	const workspacePath = context?.workspace?.current;
+	const webEditorEndpoint = context
+		? (context.settings?.services?.["web-editor"]?.endpoint ??
+			context.appSettings?.services?.["web-editor"]?.endpoint ??
+			AppSettings.services["web-editor"].endpoint.default)
+		: undefined;
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a workspace switch replaces local overrides even when both snapshots have the same endpoint
+	useLayoutEffect(() => {
+		if (!PlatformServiceNew.isDesktop || webEditorEndpoint === undefined) return;
+		const settings = cachedSettingsStore.getState();
+		if (settings.values.services?.["web-editor"]?.endpoint === webEditorEndpoint) return;
+		settings.set("services.web-editor.endpoint", webEditorEndpoint);
+	}, [workspacePath, webEditorEndpoint]);
+
 	const didHydrate = useRef(false);
 	useEffect(() => {
 		if (didHydrate.current) return;

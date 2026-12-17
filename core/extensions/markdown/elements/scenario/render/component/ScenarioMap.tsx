@@ -12,9 +12,11 @@ import scenarioFlowModel, {
 	type ScenarioFlowOptions,
 } from "@ext/markdown/elements/scenario/logic/scenarioFlowModel";
 import type { StepAttrs } from "@ext/markdown/elements/scenario/model/types";
+import { DEFAULT_MAP_ZOOM, scenarioMapZoom } from "@ext/markdown/elements/scenario/render/logic/scenarioMapViewStore";
 import { GlassModal } from "@ui-kit/GlassModal";
 import { GlassToolbar, GlassToolbarButton, GlassToolbarIcon, GlassToolbarSeparator } from "@ui-kit/GlassToolbar";
 import {
+	memo,
 	type ReactElement,
 	type PointerEvent as ReactPointerEvent,
 	useCallback,
@@ -39,11 +41,11 @@ interface View {
 	y: number;
 }
 
+// Panning re-renders the canvas on every frame; the drawing itself stays the same.
+const MapSvg = memo(FlowchartSvg);
 const MIN_ZOOM = 0.15;
 const MAX_ZOOM = 3;
 const ZOOM_STEP = 1.25;
-// The map in the article is drawn a little smaller than in its own window: the column is narrow.
-const COLUMN_ZOOM = 0.85;
 const fadeEdges = (edge: number) =>
 	[
 		`linear-gradient(to right, transparent 0, #000 ${edge}px, #000 calc(100% - ${edge}px), transparent 100%)`,
@@ -154,7 +156,7 @@ const Minimap = ({
 	return (
 		<div
 			aria-hidden
-			className="scenario-map-minimap absolute bottom-2 right-2 w-12 cursor-grab touch-none overflow-hidden rounded-md border border-secondary-border bg-primary-bg shadow-sm active:cursor-grabbing"
+			className="scenario-map-minimap absolute bottom-2 right-2 w-12 cursor-grab touch-none overflow-hidden rounded-md border border-secondary-border bg-primary-bg shadow-xs active:cursor-grabbing"
 			data-qa="qa-scenario-minimap"
 			onPointerCancel={() => {
 				pressed.current = false;
@@ -171,7 +173,7 @@ const Minimap = ({
 			}}
 		>
 			<div className="pointer-events-none">
-				<FlowchartSvg layout={layout} />
+				<MapSvg layout={layout} />
 			</div>
 			<div
 				className="pointer-events-none absolute rounded-sm border-2 border-[hsl(var(--primary-accent))] bg-[hsl(var(--primary-accent)/0.08)]"
@@ -193,19 +195,30 @@ interface MapCanvasProps {
 	onOpen: (id: string) => void;
 	/** In a window of its own the wheel zooms; in the article it scrolls the page unless Ctrl or ⌘ is held. */
 	wheelZooms?: boolean;
-	zoom: number;
+	/** The scale it opens at, asked once the map is on screen. */
+	zoom: () => number;
+	onZoomChange?: (zoom: number) => void;
 	onExpand?: () => void;
 	className?: string;
 }
 
 /** A map larger than its frame: drag it, zoom it, and it brings the current step into view. */
 const MapCanvas = (props: MapCanvasProps): ReactElement => {
-	const { layout, titles, current, onOpen, wheelZooms, zoom, onExpand, className } = props;
+	const { layout, titles, current, onOpen, wheelZooms, zoom, onZoomChange, onExpand, className } = props;
 	const frameRef = useRef<HTMLDivElement>(null);
 	const size = useFrameSize(frameRef);
-	const [view, setView] = useState<View>({ k: zoom, x: 0, y: 0 });
+	const [view, setView] = useState<View>({ k: DEFAULT_MAP_ZOOM, x: 0, y: 0 });
 	const [smooth, setSmooth] = useState(false);
-	const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean }>(null);
+	const drag = useRef<{
+		x: number;
+		y: number;
+		vx: number;
+		vy: number;
+		dx: number;
+		dy: number;
+		frame: number;
+		moved: boolean;
+	}>(null);
 	const dragged = useRef(false);
 
 	const fit = useCallback(() => {
@@ -235,10 +248,15 @@ const MapCanvas = (props: MapCanvasProps): ReactElement => {
 	};
 
 	const placed = useRef(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reports the scale only, not the callback's identity
+	useEffect(() => {
+		if (placed.current) onZoomChange?.(view.k);
+	}, [view.k]);
+
 	// biome-ignore lint/correctness/useExhaustiveDependencies: follows the current step and the size of the frame only
 	useEffect(() => {
 		if (!size.width) return;
-		centerOn(current, placed.current);
+		centerOn(current, placed.current, placed.current ? undefined : zoom());
 		placed.current = true;
 	}, [current, size.width, size.height]);
 
@@ -305,7 +323,16 @@ const MapCanvas = (props: MapCanvasProps): ReactElement => {
 				onPointerDown={(event) => {
 					if (event.button !== 0) return;
 					dragged.current = false;
-					drag.current = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y, moved: false };
+					drag.current = {
+						x: event.clientX,
+						y: event.clientY,
+						vx: view.x,
+						vy: view.y,
+						dx: 0,
+						dy: 0,
+						frame: 0,
+						moved: false,
+					};
 				}}
 				onPointerMove={(event) => {
 					const state = drag.current;
@@ -316,8 +343,14 @@ const MapCanvas = (props: MapCanvasProps): ReactElement => {
 					if (!state.moved) event.currentTarget.setPointerCapture(event.pointerId);
 					state.moved = true;
 					dragged.current = true;
-					setSmooth(false);
-					setView((old) => ({ ...old, x: state.vx + dx, y: state.vy + dy }));
+					state.dx = dx;
+					state.dy = dy;
+					if (state.frame) return;
+					state.frame = requestAnimationFrame(() => {
+						state.frame = 0;
+						setSmooth(false);
+						setView((old) => ({ ...old, x: state.vx + state.dx, y: state.vy + state.dy }));
+					});
 				}}
 				onPointerUp={() => {
 					drag.current = null;
@@ -333,7 +366,7 @@ const MapCanvas = (props: MapCanvasProps): ReactElement => {
 						transformOrigin: "0 0",
 					}}
 				>
-					<FlowchartSvg layout={layout} />
+					<MapSvg layout={layout} />
 				</div>
 			</div>
 			<GlassToolbar className="absolute bottom-2 left-1/2 h-8 -translate-x-1/2 p-0.5">
@@ -351,7 +384,7 @@ const MapCanvas = (props: MapCanvasProps): ReactElement => {
 					<GlassToolbarIcon icon="scan" />
 				</GlassToolbarButton>
 				<GlassToolbarButton
-					onClick={() => centerOn(current, true, Math.max(view.k, zoom))}
+					onClick={() => centerOn(current, true, Math.max(view.k, zoom()))}
 					tooltipText={t("editor.scenario.map-current")}
 				>
 					<GlassToolbarIcon icon="locate-fixed" />
@@ -372,13 +405,17 @@ const MapCanvas = (props: MapCanvasProps): ReactElement => {
 	);
 };
 
+const windowZoom = () => 1;
+const readerZoom = () => scenarioMapZoom.getState().zoom;
+const saveReaderZoom = (zoom: number) => scenarioMapZoom.setState({ zoom });
+
 /** The whole map in a window over the article: look around, open a step, and the window stays. */
 const MapWindow = ({ props, onClose }: { props: ScenarioMapProps; onClose: () => void }): ReactElement => {
 	const layout = useScenarioFlowLayout(props.steps, props);
 	const titles = useStepTitles(props.steps);
 	return (
 		<GlassModal
-			about={t("editor.scenario.about")}
+			about={{ text: t("editor.scenario.about") }}
 			icon="git-fork"
 			kind={t("editor.scenario.name")}
 			name={props.title}
@@ -392,7 +429,7 @@ const MapWindow = ({ props, onClose }: { props: ScenarioMapProps; onClose: () =>
 					onOpen={props.onOpen}
 					titles={titles}
 					wheelZooms
-					zoom={1}
+					zoom={windowZoom}
 				/>
 			)}
 		</GlassModal>
@@ -414,8 +451,9 @@ const ScenarioMap = (props: ScenarioMapProps): ReactElement => {
 					layout={layout}
 					onExpand={() => setExpanded(true)}
 					onOpen={props.onOpen}
+					onZoomChange={saveReaderZoom}
 					titles={titles}
-					zoom={COLUMN_ZOOM}
+					zoom={readerZoom}
 				/>
 			)}
 			{expanded && <MapWindow onClose={close} props={props} />}

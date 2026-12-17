@@ -1,14 +1,15 @@
 import type { AppConfig } from "@app/config/AppConfig";
 import resolveBackendModule from "@app/resolveModule/backend";
 import { getExecutingEnvironment } from "@app/resolveModule/env";
-import { span, traced } from "@ext/loggers/opentelemetry";
+import { mountCatalogsDb } from "@core/CatalogsDb/CatalogsDb";
+import { logWarn, span, traced } from "@ext/loggers/opentelemetry";
 import type { CreateSearcherManagerArgs } from "@ext/serach/createSearcherManager";
 import { SEARCH_DATA_BASE } from "@ext/serach/modulith/consts";
 import {
 	buildIdentity,
-	cacheVerifyShare,
 	createModulithFileProviders,
 	createModulithService,
+	parseCacheWatchdog,
 	removeOldSearchFolder,
 } from "@ext/serach/modulith/createModulithService";
 import ModulithChatBotSearcher from "@ext/serach/modulith/ModulithChatBotSearcher";
@@ -20,6 +21,7 @@ import SearcherManager from "@ext/serach/SearcherManager";
 import { UnavailableSearcher } from "@ext/serach/UnavailableSearcher";
 
 export const createSearcherManager = async ({
+	relations,
 	config,
 	wm,
 	parser,
@@ -30,8 +32,8 @@ export const createSearcherManager = async ({
 	const remote = await createRemoteClient(config);
 
 	if (remote && getExecutingEnvironment() === "docportal") {
-		if (!remote.serverAvailable) console.log("AI Server is not available");
-		if (remote.serverAvailable && !remote.authAvailable) console.log("AI Token is invalid");
+		if (!remote.serverAvailable) logWarn("ai-server-unavailable");
+		if (remote.serverAvailable && !remote.authAvailable) logWarn("ai-token-invalid");
 	}
 
 	const aiAvailable = Boolean(remote?.serverAvailable && remote?.authAvailable);
@@ -45,6 +47,7 @@ export const createSearcherManager = async ({
 			const fileProviders = createModulithFileProviders(config.paths.data, SEARCH_DATA_BASE);
 			await removeOldSearchFolder(config.paths.data);
 			const localClient = await resolveBackendModule("getModulithSearchClient")(fileProviders);
+			if (global.VITE_ENVIRONMENT !== "test" && localClient.catalogsDb) mountCatalogsDb(localClient.catalogsDb);
 			const resourceParseClient = await resolveBackendModule("getResourceParseClient")();
 			const modulithService = await createModulithService({
 				wm,
@@ -55,12 +58,13 @@ export const createSearcherManager = async ({
 				builtCatalogsStorage: fileProviders.articleStorageFileProvider,
 				parseCacheStorage: fileProviders.articleStorageFileProvider,
 				buildIdentity: buildIdentity(config),
-				cacheVerifyShare: cacheVerifyShare(),
+				parseCacheWatchdog: parseCacheWatchdog(),
 				remoteClient: aiAvailable ? remote.client : undefined,
 				immediateIndexing: true,
 				tablesManager,
 				resourceSearchEnabled: config.search.resourceSearchEnabled,
 			});
+			relations.cachedBy((catalog) => modulithService.cachedLinks(catalog));
 			healthcheckRegistry?.register(new SearchHealthchecker(() => modulithService.getSearchHealth()));
 
 			return {

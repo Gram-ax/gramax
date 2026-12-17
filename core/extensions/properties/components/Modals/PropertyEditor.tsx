@@ -331,7 +331,7 @@ const PropertyEditor = ({
 																</span>
 															</TooltipTrigger>
 														</Tooltip>
-														<span className="text-muted pl-2 shrink-0 aspect-square inline-flex items-center justify-center">
+														<span className="text-muted pl-[5px] shrink-0 inline-flex items-center justify-center">
 															<Icon icon="chevron-down" />
 														</span>
 													</div>

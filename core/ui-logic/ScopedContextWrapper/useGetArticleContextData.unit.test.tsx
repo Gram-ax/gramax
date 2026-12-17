@@ -47,3 +47,28 @@ it("hands an unexpected error to the standard error dialog instead of turning it
 	expect(mockNotify.mock.calls[0][0].cause).toBe(cause);
 	expect(result.current.loadFailed).toBe(false);
 });
+
+it("clears previously loaded context when inputs become empty", async () => {
+	mockFetch.mockResolvedValue({
+		ok: true,
+		json: async () => ({
+			articleProps: { ref: { path: "A:commit-1/article.md" } },
+			catalogProps: { name: "A:commit-1" },
+		}),
+	});
+
+	const { result, rerender } = renderHook(
+		({ articlePath, catalogName }: { articlePath: string; catalogName: string }) =>
+			useGetArticleContextData({ articlePath, catalogName }),
+		{ initialProps: { articlePath: "A/article.md", catalogName: "A" } },
+	);
+
+	await waitFor(() => expect(result.current.isLoading).toBe(false));
+	expect(result.current.apiUrlCreator).not.toBeNull();
+
+	rerender({ articlePath: null, catalogName: null });
+
+	await waitFor(() => expect(result.current.isLoading).toBe(true));
+	expect(result.current.apiUrlCreator).toBeNull();
+	expect(result.current.catalogProps).toBeNull();
+});

@@ -7,6 +7,7 @@ import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type FileStructure from "@core/FileStructue/FileStructure";
 import type { UpdateItemProps } from "@core/FileStructue/Item/Item";
+import { pullGitLfsObjects } from "@core/GitLfs/logic/pullGitLfsObjects";
 import asyncUtils from "@core/utils/asyncUtils";
 import itemAtItemPath from "@ext/articleProvider/logic/itemAtItemPath";
 import { findMergeConflict } from "@ext/git/actions/MergeConflictHandler/logic/MergeConflictFinder";
@@ -18,16 +19,23 @@ import type ConflictManifestProvider from "@ext/git/core/GitConflict/ConflictMan
 import articleEditParse from "@ext/git/core/GitConflict/logic/articleEditParse";
 import finalizeConflictOperation from "@ext/git/core/GitConflict/logic/finalizeConflictOperation";
 import isIncomingDeletion from "@ext/git/core/GitConflict/logic/incomingDeletion";
-import ingestArticleConflict from "@ext/git/core/GitConflict/logic/ingestArticleConflict";
-import { isPlacementOpen } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import ingestArticleConflict, { type IngestedConflict } from "@ext/git/core/GitConflict/logic/ingestArticleConflict";
+import { isFileConflict, isPlacementOpen } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import materializeIncomingResources from "@ext/git/core/GitConflict/logic/materializeIncomingResources";
 import { catalogKnowsProperty } from "@ext/git/core/GitConflict/logic/mergeProperties";
 import isMineDeletion from "@ext/git/core/GitConflict/logic/mineDeletion";
 import pairBothMoved, { attachCompanions } from "@ext/git/core/GitConflict/logic/pairBothMoved";
 import partitionArticleConflicts from "@ext/git/core/GitConflict/logic/partitionArticleConflicts";
 import persistArticleConflicts from "@ext/git/core/GitConflict/logic/persistArticleConflicts";
 import pruneResolvedArticleConflicts from "@ext/git/core/GitConflict/logic/pruneResolvedArticleConflicts";
-import type { ArticleConflictRecord } from "@ext/git/core/GitConflict/model/ArticleConflict";
+import relocateMovedArticleResources from "@ext/git/core/GitConflict/logic/relocateMovedArticleResources";
+import type {
+	ArticleConflictRecord,
+	ArticlePropertyUpdate,
+	ConflictManifestMutation,
+} from "@ext/git/core/GitConflict/model/ArticleConflict";
 import type { RepositoryEvents } from "@ext/git/core/Repository/Repository";
+import type RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type RepositoryStateProvider from "@ext/git/core/Repository/state/RepositoryState";
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import { addEvent, Level, traced } from "@ext/loggers/opentelemetry";
@@ -42,16 +50,49 @@ import resolveUnresolvedGitConflicts, {
 import { hasScopeSeparator } from "@ext/versioning/addScopeToPath";
 
 type RepositorySubscription = {
+	catalog: Catalog;
 	gvc: Catalog["repo"]["gvc"];
 	gvcTokens: UnsubscribeToken[];
-	repo: Catalog["repo"];
 	repoTokens: UnsubscribeToken[];
+};
+
+const hasFrozenConflictData = (files: GitMergeResultArticleConflict[]): boolean =>
+	files.every(
+		(file) => Boolean(file.incomingCommit) && "base" in file && "mineFallback" in file && "incoming" in file,
+	);
+
+const buildConflictRecord = (
+	file: GitMergeResultArticleConflict,
+	existing?: ArticleConflictRecord,
+): ArticleConflictRecord => {
+	const incoming: ArticleConflictRecord = {
+		base: file.base ?? null,
+		incoming: file.incoming ?? null,
+		incomingChange: file.incomingChange,
+		incomingCommit: file.incomingCommit!,
+		mineFallback: file.mineFallback ?? null,
+		operationId: `${file.incomingCommit!.oid}:${file.path}`,
+		path: file.path,
+		properties: [],
+		...(file.placement ? { placement: file.placement } : {}),
+		unresolvedCount: file.unresolvedCount,
+	};
+	if (!existing) return incoming;
+	return {
+		...incoming,
+		base: existing.base,
+		materializedResources: existing.materializedResources ?? incoming.materializedResources,
+		placement: existing.placement ?? incoming.placement,
+		properties: existing.properties,
+		relocatedResources: existing.relocatedResources ?? incoming.relocatedResources,
+	};
 };
 
 /** What the ingest did with the files it was handed: what stays open, what the merge editor keeps, and
  * every path the article took over — the ones it settled outright included, because git lists those as
  * conflicted until the repository state is told otherwise. */
 type IngestResult = {
+	catalog: Catalog;
 	inline: GitMergeResultArticleConflict[];
 	fallback: GitMergeResultContent[];
 	taken: string[];
@@ -59,7 +100,8 @@ type IngestResult = {
 
 export default class GitConflictRepositoryEvents implements EventHandlerCollection {
 	private _refs: UnsubscribeToken[] = [];
-	private _subscriptions = new WeakMap<Catalog, RepositorySubscription>();
+	private _repoSubscriptions = new WeakMap<Catalog["repo"], RepositorySubscription>();
+	private _catalogRepo = new WeakMap<Catalog, Catalog["repo"]>();
 	private _persistedResolutions = new WeakSet<RepositoryStateProvider>();
 
 	constructor(
@@ -67,6 +109,7 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 		private _parser: MarkdownParser,
 		private _formatter: MarkdownFormatter,
 		private _parserContextFactory: ParserContextFactory,
+		private _rp?: RepositoryProvider,
 	) {}
 
 	mount(): void {
@@ -78,40 +121,72 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 		);
 	}
 
-	private _attach(catalog: Catalog): void {
-		const repo = catalog.repo;
-		const gvc = repo?.gvc;
-		if (!repo || !gvc || this._subscriptions.get(catalog)?.repo === repo) return;
-		// A scoped catalog is a read-only view of a revision over this same repository — the publish
-		// panel builds one for every diff. Attaching to it would answer each repository event twice and
-		// reconcile the manifest against the committed text, which never had the markers in it.
-		if (hasScopeSeparator(catalog.basePath.value)) return;
-
-		const previous = this._subscriptions.get(catalog);
-		if (previous) {
-			previous.repoTokens.forEach((token) => previous.repo.events.off(token));
-			previous.gvcTokens.forEach((token) => previous.gvc.events.off(token));
-		}
-
-		const repoTokens = [
-			repo.events.on("conflicts-detected", (args) => this._onConflictsDetected(catalog, args)),
-			repo.events.on("merge-resolved", (args) => this._onMergeResolved(catalog, args)),
-			repo.events.on("resolve-git-conflicts", (args) => this._resolveAllConflicts(args.catalog, args.resolution)),
-			repo.events.on("before-publish", (args) => finalizeConflictOperation(args.repo, args.sourceData)),
-			// A sync's decisions stay open to change until something else moves the repository; a merge
-			// still waits for its own commit at publish.
-			repo.events.on("before-git-change", (args) =>
-				finalizeConflictOperation(args.repo, args.sourceData, { only: "stash" }),
-			),
-		];
-		const gvcTokens = [
+	private _subscribeGvc(repo: Catalog["repo"], gvc: Catalog["repo"]["gvc"]): UnsubscribeToken[] {
+		return [
 			gvc.events.on("reset", async (args) => {
 				if (args.reason !== "discard" || args.paths.length === 0) return;
+				const state = await repo.getState?.();
+				if (state?.discardConflicts) {
+					await state.discardConflicts(args.paths);
+					return;
+				}
 				await repo.conflictManifest?.apply({ remove: args.paths.map((path) => path.value) });
 				await finalizeConflictOperation(repo, null);
 			}),
 		];
-		this._subscriptions.set(catalog, { gvc, gvcTokens, repo, repoTokens });
+	}
+
+	private _attach(catalog: Catalog): void {
+		const repo = catalog.repo;
+		const gvc = repo?.gvc;
+		if (hasScopeSeparator(catalog.basePath.value)) return;
+
+		const previousRepo = this._catalogRepo.get(catalog);
+		if (previousRepo && (previousRepo !== repo || !gvc)) {
+			const previous = this._repoSubscriptions.get(previousRepo);
+			if (previous?.catalog === catalog) {
+				previous.repoTokens.forEach((token) => previousRepo.events.off(token));
+				previous.gvcTokens.forEach((token) => previous.gvc.events.off(token));
+				this._repoSubscriptions.delete(previousRepo);
+			}
+		}
+
+		if (!repo || !gvc) {
+			this._catalogRepo.delete(catalog);
+			return;
+		}
+
+		const existing = this._repoSubscriptions.get(repo);
+		if (existing) {
+			if (existing.gvc !== gvc) {
+				existing.gvcTokens.forEach((token) => existing.gvc.events.off(token));
+				existing.gvc = gvc;
+				existing.gvcTokens = this._subscribeGvc(repo, gvc);
+			}
+			if (existing.catalog === catalog) return;
+			existing.catalog = catalog;
+			this._catalogRepo.set(catalog, repo);
+			void this._reconcileOpenConflicts(catalog);
+			return;
+		}
+
+		const subscription: RepositorySubscription = {
+			catalog,
+			gvc,
+			gvcTokens: this._subscribeGvc(repo, gvc),
+			repoTokens: [],
+		};
+		subscription.repoTokens = [
+			repo.events.on("conflicts-detected", (args) => this._onConflictsDetected(subscription.catalog, args)),
+			repo.events.on("merge-resolved", (args) => this._onMergeResolved(subscription.catalog, args)),
+			repo.events.on("resolve-git-conflicts", (args) => this._resolveAllConflicts(args.catalog, args.resolution)),
+			repo.events.on("before-publish", (args) => finalizeConflictOperation(args.repo, args.sourceData)),
+			repo.events.on("before-git-change", (args) =>
+				finalizeConflictOperation(args.repo, args.sourceData, { only: "stash" }),
+			),
+		];
+		this._repoSubscriptions.set(repo, subscription);
+		this._catalogRepo.set(catalog, repo);
 
 		void this._reconcileOpenConflicts(catalog);
 	}
@@ -137,23 +212,27 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 		const { articles: paired, loose } = attachCompanions(moves.paired);
 		// A path the stash or the pull brought in, not the catalog: one both sides added, or moved.
 		const files = [...moves.rest, ...paired];
-		const unknown = files.some(
-			(file) =>
-				file.path.endsWith(".md") && !itemAtItemPath(catalog, catalog.getItemRefPath(new Path(file.path))),
+		const known = await files.mapAsync(
+			async (file) =>
+				!file.path.endsWith(".md") ||
+				Boolean(await itemAtItemPath(catalog, catalog.getItemRefPath(new Path(file.path)))),
 		);
-		if (unknown) await catalog.update();
+		const currentCatalog = known.includes(false) ? await catalog.update() : catalog;
 		const { fallback, inline } = await partitionArticleConflicts(
 			[...moves.rest, ...loose.flatMap(moves.sourcesOf), ...paired],
-			catalog,
-			this._parseArticles(catalog),
+			currentCatalog,
+			this._parseArticles(currentCatalog),
 		);
-		const persisted = await persistArticleConflicts(inline, args.repo.conflictManifest);
-		if (!persisted) return;
+		const manifest = args.repo.conflictManifest;
+		if (inline.length > 0 && (!manifest || !hasFrozenConflictData(inline))) return;
 
-		const merged = await this._mergeInlineConflicts(catalog, inline, args.repo.conflictManifest);
+		const merged =
+			inline.length > 0
+				? await this._mergeInlineConflicts(currentCatalog, inline, manifest!)
+				: { catalog: currentCatalog, fallback: [], inline: [], taken: [] };
 		inline.length = 0;
 		inline.push(...merged.inline);
-		const placed = await this._standAtMinePlace(catalog, paired, merged.taken);
+		const placed = await this._standAtMinePlace(merged.catalog, paired, merged.taken);
 		// A move the article gave up goes back to the merge editor as the paths git reported, its files with it.
 		args.mutable.mergeData = [...fallback, ...merged.fallback].flatMap((file) =>
 			file.placement
@@ -165,7 +244,7 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 		await this._forgetIngestedFiles(args.repo, [...merged.taken, ...placed]);
 		// `mergeData`, not the partition before the ingest: a file the ingest itself gave up is in there
 		// too, and the merge state is the only way the merge editor can still be opened on it.
-		if (inline.length === 0 || args.mutable.mergeData.length > 0) return;
+		if (merged.taken.length === 0 || args.mutable.mergeData.length > 0) return;
 
 		const state = await args.repo.getState();
 		this._persistedResolutions.add(state);
@@ -184,7 +263,7 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 	 * reload: an article left in it would be offered to the merge editor a second time, with its
 	 * conflict already in the document.
 	 */
-	private async _restoreDeletedByMe(
+	private async _writeDeletedByMe(
 		catalog: Catalog,
 		manifest: ConflictManifestProvider,
 		record: ArticleConflictRecord,
@@ -195,8 +274,7 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 
 		const repo = catalog.repo;
 		await repo.fileProvider.write(repo.path.join(new Path(record.path)), snapshot.content);
-		await catalog.update();
-		return !!itemAtItemPath(catalog, catalog.getItemRefPath(new Path(record.path)));
+		return true;
 	}
 
 	/**
@@ -250,50 +328,72 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 	}
 
 	private async _mergeFiles(
-		catalog: Catalog,
+		initialCatalog: Catalog,
 		files: GitMergeResultArticleConflict[],
 		manifest: ConflictManifestProvider,
 	): Promise<IngestResult> {
+		let catalog = initialCatalog;
 		const inline: GitMergeResultArticleConflict[] = [];
 		const fallback: GitMergeResultContent[] = [];
-		/** Everything the article took over, the ones it settled outright included. */
 		const taken: string[] = [];
-		/**
-		 * Articles the merge editor owns from here; a record left behind would mark them conflicted twice.
-		 * Given up conditionally: a property still in dispute is a decision nobody has made.
-		 */
-		const surrendered: string[] = [];
-		const records = (await manifest.read()).files;
+		const upserts: ArticleConflictRecord[] = [];
+		const propertyUpdates: ArticlePropertyUpdate[] = [];
+		const relocatedResourceUpdates: NonNullable<ConflictManifestMutation["relocatedResources"]> = [];
+		const preExistingSurrendered: string[] = [];
+		const pendingWrites: {
+			article: Article;
+			context: Awaited<ReturnType<ParserContextFactory["fromArticle"]>>;
+			file: GitMergeResultArticleConflict;
+			ingested: IngestedConflict;
+			markdown: string;
+			unresolved: number;
+		}[] = [];
+		const existingRecords = (await manifest.read()).files;
+		const existingArticleRecord = (path: string) => {
+			const record = existingRecords[path];
+			return record && !isFileConflict(record) ? record : undefined;
+		};
+		const recordsByPath = new Map(
+			files.map((file) => [file.path, buildConflictRecord(file, existingArticleRecord(file.path))]),
+		);
+
+		let restoredAny = false;
+		for (const file of files) {
+			const record = recordsByPath.get(file.path)!;
+			if (!isMineDeletion(record)) continue;
+			if (await itemAtItemPath(catalog, catalog.getItemRefPath(new Path(file.path)))) continue;
+			if (await this._writeDeletedByMe(catalog, manifest, record)) restoredAny = true;
+		}
+		if (restoredAny) catalog = await catalog.update();
+
+		const surrender = (file: GitMergeResultArticleConflict) => {
+			fallback.push(file);
+			if (existingArticleRecord(file.path)) preExistingSurrendered.push(file.path);
+		};
 
 		for (const file of files) {
-			let article = itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(file.path)));
-			const record = records[file.path];
-			// Already in the catalog when the merge wrote the incoming side back and a watcher saw it.
-			if (record && isMineDeletion(record)) {
-				const restored = !!article || (await this._restoreDeletedByMe(catalog, manifest, record));
-				if (restored) {
-					await manifest.apply({ counts: [{ path: file.path, unresolvedCount: 1 }] });
+			const article = await itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(file.path)));
+			const record = recordsByPath.get(file.path)!;
+			if (isMineDeletion(record)) {
+				if (article) {
+					upserts.push({ ...record, unresolvedCount: 1 });
 					addEvent("deleted-by-me", Level.Important, { path: file.path });
 					taken.push(file.path);
 					inline.push({ ...file, unresolvedCount: 1 });
 					continue;
 				}
-				article = itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(file.path)));
 			}
-			if (!article || !record) {
+			if (!article) {
 				addEvent("fallback", Level.Important, {
 					path: file.path,
-					reason: article ? "no frozen record" : "no article",
+					reason: "no article",
 				});
-				fallback.push(file);
-				surrendered.push(file.path);
+				surrender(file);
 				continue;
 			}
 
-			// Nothing to merge: the other side has no version of this article at all. The record is what
-			// keeps the decision open, and the file stays as the reader left it.
 			if (isIncomingDeletion(record)) {
-				await manifest.apply({ counts: [{ path: file.path, unresolvedCount: 1 }] });
+				upserts.push({ ...record, unresolvedCount: 1 });
 				addEvent("deleted-by-incoming", Level.Important, { path: file.path });
 				taken.push(file.path);
 				inline.push({ ...file, unresolvedCount: 1 });
@@ -306,19 +406,31 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 					catalog,
 					convertContentToUiLanguage(catalog.props.language),
 				);
-				const privateContext = createPrivateParserContext(context);
+				const relocated = await relocateMovedArticleResources({
+					collectResources: async (markdown) => {
+						const sideContext = createPrivateParserContext(context);
+						await this._parser.editParse(markdown, sideContext);
+						return sideContext?.getResourceManager?.()?.resources ?? [];
+					},
+					fp: catalog.repo.fileProvider,
+					manifest,
+					record,
+					repoPath: catalog.repo.path,
+				});
+				if (relocated.length) {
+					relocatedResourceUpdates.push({ path: record.path, resources: relocated });
+				}
 				const ingested = await ingestArticleConflict(
 					file.content,
 					record,
 					manifest,
-					(markdown) => this._parser.editParse(markdown, privateContext),
+					(markdown) => this._parser.editParse(markdown, createPrivateParserContext(context)),
 					getSchema(),
 					catalogKnowsProperty(catalog.props.properties),
 				);
 				if (!ingested) {
 					addEvent("fallback", Level.Important, { path: file.path, reason: "a side is missing" });
-					fallback.push(file);
-					surrendered.push(file.path);
+					surrender(file);
 					continue;
 				}
 
@@ -330,23 +442,46 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 						path: file.path,
 						reason: "the rendered markdown lost a marker",
 					});
-					fallback.push(file);
-					surrendered.push(file.path);
+					surrender(file);
 					continue;
 				}
 
 				const unresolved = ingested.conflicts + ingested.properties.length + (isPlacementOpen(record) ? 1 : 0);
-				// Settled, not forgotten: dropping the record here would take the three frozen sides with
-				// it, and the merged article has not been written yet. The record goes when the merge is
-				// published, which is also where the reader's undo stops being possible.
-				if (unresolved === 0) await manifest.apply({ resolved: [file.path] });
-				else {
-					await manifest.apply({
-						counts: [{ path: file.path, unresolvedCount: unresolved }],
-						properties: [{ path: file.path, properties: ingested.properties }],
-					});
-				}
+				upserts.push({ ...record, properties: ingested.properties, unresolvedCount: unresolved });
+				propertyUpdates.push({ path: file.path, properties: ingested.properties });
+				pendingWrites.push({ article, context, file, ingested, markdown, unresolved });
+				taken.push(file.path);
+				if (unresolved > 0) inline.push({ ...file, unresolvedCount: unresolved });
+			} catch (error) {
+				addEvent("fallback", Level.Important, {
+					error: String((error as Error)?.message ?? error),
+					path: file.path,
+					reason: "merge failed",
+				});
+				surrender(file);
+			}
+		}
 
+		const mutation: ConflictManifestMutation = {};
+		if (upserts.length) mutation.upsert = upserts;
+		if (propertyUpdates.length) mutation.properties = propertyUpdates;
+		if (relocatedResourceUpdates.length) mutation.relocatedResources = relocatedResourceUpdates;
+		if (preExistingSurrendered.length) mutation.resolved = preExistingSurrendered;
+		if (
+			upserts.length ||
+			propertyUpdates.length ||
+			relocatedResourceUpdates.length ||
+			preExistingSurrendered.length
+		) {
+			await manifest.apply(mutation);
+		}
+
+		const writeFailedExisting: string[] = [];
+		const writeFailedExistingProperties: ArticlePropertyUpdate[] = [];
+		const writeFailedFresh: string[] = [];
+		const writeFailedRestoreFile: ArticleConflictRecord[] = [];
+		for (const { article, context, file, ingested, markdown, unresolved } of pendingWrites) {
+			try {
 				article.setMergedProps(ingested.props as UpdateItemProps);
 				await article.updateContent(markdown);
 				await article.parsedContent.write(async () => this._parser.parse(await article.getContent(), context));
@@ -359,8 +494,6 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 					properties: ingested.properties.map((dispute) => dispute.key),
 					unioned: ingested.unionedProperties,
 				});
-				taken.push(file.path);
-				if (unresolved > 0) inline.push({ ...file, unresolvedCount: unresolved });
 			} catch (error) {
 				addEvent("fallback", Level.Important, {
 					error: String((error as Error)?.message ?? error),
@@ -368,12 +501,34 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 					reason: "merge failed",
 				});
 				fallback.push(file);
-				surrendered.push(file.path);
+				const takenIndex = taken.indexOf(file.path);
+				if (takenIndex !== -1) taken.splice(takenIndex, 1);
+				if (unresolved > 0) {
+					const inlineIndex = inline.findIndex((item) => item.path === file.path);
+					if (inlineIndex !== -1) inline.splice(inlineIndex, 1);
+				}
+				const existing = existingRecords[file.path];
+				if (existing && !isFileConflict(existing)) {
+					writeFailedExisting.push(file.path);
+					writeFailedExistingProperties.push({ path: file.path, properties: existing.properties });
+				} else if (existing && isFileConflict(existing)) {
+					writeFailedRestoreFile.push(existing);
+				} else {
+					writeFailedFresh.push(file.path);
+				}
 			}
 		}
 
-		if (surrendered.length) await manifest.apply({ resolved: surrendered });
-		return { fallback, inline, taken };
+		if (writeFailedExisting.length || writeFailedFresh.length || writeFailedRestoreFile.length) {
+			const rollback: ConflictManifestMutation = {};
+			if (writeFailedRestoreFile.length) rollback.upsert = writeFailedRestoreFile;
+			if (writeFailedExistingProperties.length) rollback.properties = writeFailedExistingProperties;
+			if (writeFailedExisting.length) rollback.resolved = writeFailedExisting;
+			if (writeFailedFresh.length) rollback.remove = writeFailedFresh;
+			await manifest.apply(rollback);
+		}
+
+		return { catalog, fallback, inline, taken };
 	}
 
 	private async _onMergeResolved(
@@ -403,21 +558,46 @@ export default class GitConflictRepositoryEvents implements EventHandlerCollecti
 
 		const parse = this._parseArticles(catalog);
 		const resolved = await asyncUtils.mapAsync(conflicts, async (conflict) => {
-			const article = itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(conflict.path)));
+			const article = await itemAtItemPath<Article>(catalog, catalog.getItemRefPath(new Path(conflict.path)));
 			if (!article) return null;
 			const editTree = await parse(article, await article.getContent());
 			const changed = resolveUnresolvedGitConflicts(editTree, resolution);
-			return { article, changed, editTree };
+			return { article, changed, conflict, editTree };
 		});
 
 		for (const item of resolved) {
 			if (!item || item.changed === 0) continue;
-			const { article, editTree } = item;
+			const { article, conflict, editTree } = item;
 			const context = await this._parserContextFactory.fromArticle(
 				article,
 				catalog,
 				convertContentToUiLanguage(catalog.ctx.contentLanguage || catalog.props.language),
 			);
+			if (resolution === "incoming" && catalog.repo.fileProvider) {
+				const materialized = await materializeIncomingResources({
+					fp: catalog.repo.fileProvider,
+					pullLfs:
+						this._rp && catalog.ctx
+							? async (sourceRepoPath, commitOid) => {
+									await pullGitLfsObjects({
+										catalog,
+										ctx: catalog.ctx,
+										paths: [sourceRepoPath],
+										rp: this._rp,
+										scope: { commit: commitOid },
+									});
+								}
+							: undefined,
+					record: conflict,
+					repo: catalog.repo,
+					tree: editTree,
+				});
+				if (materialized.length) {
+					await catalog.repo.conflictManifest?.apply({
+						materializedResources: [{ path: conflict.path, resources: materialized }],
+					});
+				}
+			}
 			const markdown = await this._formatter.render(editTree, context);
 			await article.updateContent(markdown);
 			await article.parsedContent.write(async () => this._parser.parse(await article.getContent(), context));

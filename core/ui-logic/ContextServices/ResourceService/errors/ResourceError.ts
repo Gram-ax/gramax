@@ -39,4 +39,11 @@ export class ResourceNotFoundError extends ResourceError {
 	}
 }
 
+export class WidgetResourceUnavailableError extends ResourceError {
+	constructor(src: string) {
+		super(`Widget resource "${src}" is temporarily unavailable`, src);
+		this.name = "WidgetResourceUnavailableError";
+	}
+}
+
 export type ResourceResult<T> = { ok: true; data: T } | { ok: false; error: ResourceError };

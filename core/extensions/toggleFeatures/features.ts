@@ -1,4 +1,5 @@
 import { env, getExecutingEnvironment } from "@app/resolveModule/env";
+import { getBrowserLocalStorage } from "@core/utils/getBrowserLocalStorage";
 import assert from "assert";
 import getStaticFeatures from "../../../apps/cli/src/logic/initialDataUtils/getStaticFeatures";
 
@@ -44,7 +45,7 @@ export const getRawEnabledFeatures = (): string | null => {
 	if (getExecutingEnvironment() === "docportal" || getExecutingEnvironment() === "cli")
 		return env("DOCPORTAL_FEATURES") || env("FEATURES") || null;
 	if (getExecutingEnvironment() === "static") return getStaticFeatures();
-	return typeof window !== "undefined" ? window.localStorage?.getItem(FEATURES_KEY) : null;
+	return getBrowserLocalStorage()?.getItem(FEATURES_KEY) ?? null;
 };
 
 const loadFeatures = (list?: (keyof typeof features)[]) => {
@@ -59,10 +60,12 @@ const loadFeatures = (list?: (keyof typeof features)[]) => {
 	const invalidFeatures = enabledFeatures.filter((feature) => !availableFeatures.includes(feature));
 
 	if (invalidFeatures.length > 0) {
+		// biome-ignore lint/suspicious/noConsole: runs from the developer console
 		console.warn(`invalid features provided: ${invalidFeatures.join(", ")}`);
 	}
 
 	if (availableFeatures.length > 0) {
+		// biome-ignore lint/suspicious/noConsole: runs from the developer console
 		console.log(`enabled features: ${availableFeatures.join(", ")}`);
 	}
 
@@ -145,20 +148,6 @@ export const features = {
 		targets: FeatureTarget.web | FeatureTarget.desktop,
 		default: false,
 	},
-	"session-diagnostics": {
-		status: "in-dev",
-		title: {
-			ru: "Трассировка из окна ошибки",
-			en: "Tracing from the error dialog",
-		},
-		desc: {
-			ru: "Кнопка в окне ошибки включает подробную запись логов и сохраняет ее в файл",
-			en: "A button in the error dialog turns detailed logging on and saves the recording to a file",
-		},
-		icon: "activity",
-		targets: FeatureTarget.web | FeatureTarget.desktop,
-		default: false,
-	},
 	"native-diagrams": {
 		title: {
 			ru: "Диаграммы Mermaid в стиле Gramax",
@@ -171,20 +160,6 @@ export const features = {
 		icon: "chart-gantt",
 		targets: FeatureTarget.all,
 		default: true,
-	},
-	notifications: {
-		status: "in-dev",
-		title: {
-			ru: "Центр уведомлений",
-			en: "Notification center",
-		},
-		desc: {
-			ru: "Уведомления в меню аватара в приложении и на портале вместо ленты на главной",
-			en: "Notifications in the avatar menu of the app and the docportal instead of the home page feed",
-		},
-		icon: "bell",
-		targets: FeatureTarget.web | FeatureTarget.desktop | FeatureTarget.docportal,
-		default: false,
 	},
 } as const satisfies FeatureList;
 

@@ -6,6 +6,8 @@ import { LinksSection } from "@components/Layouts/CatalogLayout/RightNavigation/
 import IconLink from "@components/Molecules/IconLink";
 import { usePlatform } from "@core-ui/hooks/usePlatform";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
+import { useAgentChatVisibility } from "@ext/agent/components/hooks/useAgentChatVisibility";
+import { useAgentChatIsOpen } from "@ext/agent/components/store/AgentChatIsOpenStore";
 import t from "@ext/localization/locale/translate";
 import TableOfContents from "@ext/navigation/article/render/TableOfContents";
 import { useRef } from "react";
@@ -36,6 +38,9 @@ const RightNavigation = (): JSX.Element => {
 	const showArticleActions = errorCode !== 500;
 	const { isDocportal } = usePlatform();
 	const canSeeNavigationBottom = useCanSeeNavigationBottom();
+	const isAgentChatOpen = useAgentChatIsOpen();
+	const { showToggle: isAgentVisible } = useAgentChatVisibility(isAgentChatOpen);
+	const hasBottomControls = canSeeNavigationBottom || (isDocportal && isAgentVisible);
 
 	return (
 		<div
@@ -43,7 +48,7 @@ const RightNavigation = (): JSX.Element => {
 			ref={ref}
 			style={{
 				paddingTop: `calc(var(--catalog-titlebar-offset-right,0rem) + ${RIGHT_NAVIGATION_PANEL_INSET}px)`,
-				paddingBottom: canSeeNavigationBottom ? RIGHT_NAVIGATION_PANEL_INSET : VIEWPORT_PADDING,
+				paddingBottom: hasBottomControls ? RIGHT_NAVIGATION_PANEL_INSET : VIEWPORT_PADDING,
 				paddingLeft: VIEWPORT_PADDING,
 				marginRight: VIEWPORT_PADDING,
 				width: RIGHT_NAVIGATION_WIDTH + VIEWPORT_PADDING,

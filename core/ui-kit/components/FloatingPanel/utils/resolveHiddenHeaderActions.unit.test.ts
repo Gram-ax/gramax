@@ -3,10 +3,10 @@ import { resolveHiddenHeaderActions } from "./resolveHiddenHeaderActions";
 const ICONS = [30, 30, 30, 30, 30];
 
 const resolve = (titleWidth: number, hiddenCount: number, actionWidths = ICONS) =>
-	resolveHiddenHeaderActions({ titleWidth, titleTextWidth: 80, actionWidths, hiddenCount });
+	resolveHiddenHeaderActions({ titleWidth, titleMinWidth: 80, actionWidths, hiddenCount });
 
 describe("resolveHiddenHeaderActions", () => {
-	it("keeps every action while the whole title fits", () => {
+	it("keeps every action while the room the title needs fits", () => {
 		expect(resolve(80, 0)).toBe(0);
 	});
 

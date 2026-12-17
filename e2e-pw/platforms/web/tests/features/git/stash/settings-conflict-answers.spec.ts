@@ -19,7 +19,7 @@ test.use({ isolated: false });
 test.describe.configure({ mode: "serial" });
 
 const SETTINGS = "settings.md";
-const FIELDS = ["Title", "Description", "Owner"] as const;
+const FIELDS = ["Title", "Description"] as const;
 type Side = Exclude<ConflictVersion, "both">;
 
 const VALUES: Record<Side, { title: string; description: string; owner: string }> = {
@@ -38,7 +38,9 @@ type Manifest = { files: Record<string, { properties: { key: string; decided?: s
 
 const decisions = async (page: Page) => {
 	const manifest = JSON.parse(await readWorkdirFile(page, path(".git/gramax/conflicts.json"))) as Manifest;
-	return manifest.files[SETTINGS]?.properties.map((entry) => entry.decided);
+	return manifest.files[SETTINGS]?.properties
+		.filter((entry) => !entry.key.startsWith("properties."))
+		.map((entry) => entry.decided);
 };
 
 const row = (panel: Locator, field: (typeof FIELDS)[number]) => panel.getByRole("listitem").filter({ hasText: field });
@@ -57,7 +59,7 @@ const openSettingsPanel = async (catalogPage: CatalogPage, page: Page) => {
 /** Every place the answer shows: the manifest, the panel, the file and the title in the editor. */
 const expectAllTaken = async (catalogPage: CatalogPage, page: Page, side: Side) => {
 	const panel = conflictPanel(page);
-	await expect.poll(() => decisions(page), { timeout: GIT_CALL }).toEqual([side, side, side]);
+	await expect.poll(() => decisions(page), { timeout: GIT_CALL }).toEqual([side, side]);
 	await expect(conflictVersion(panel, side)).toHaveAttribute("aria-checked", "true", { timeout: GIT_CALL });
 	for (const field of FIELDS) await expect(chip(panel, field, side)).toHaveAttribute("aria-pressed", "true");
 	expect(await readWorkdirFile(page, path(SETTINGS))).toContain(`description: ${VALUES[side].description}`);

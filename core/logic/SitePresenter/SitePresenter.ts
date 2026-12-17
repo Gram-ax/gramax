@@ -1,12 +1,14 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
 import { resolvePersonalLayout } from "@components/HomePage/utils/sharedWidgets";
 import { createEventEmitter } from "@core/Event/EventEmitter";
+import { basePortalProps } from "@core/FileStructue/Catalog/basePortalProps";
 import {
 	type ClientCatalogBehavior,
 	isReadOnlyItem,
 	toClientCatalogBehavior,
 } from "@core/FileStructue/Catalog/CatalogBehavior";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
+import type { PortalProps } from "@core/FileStructue/Catalog/portalProps";
 import type { Category } from "@core/FileStructue/Category/Category";
 import { ItemType } from "@core/FileStructue/Item/ItemType";
 import HiddenRules from "@core/FileStructue/Rules/HiddenRules/HiddenRule";
@@ -34,7 +36,7 @@ import { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeF
 import getArticleWithTitle from "@ext/markdown/elements/article/edit/logic/getArticleWithTitle";
 import { getStoredQuestionsByContent } from "@ext/markdown/elements/question/render/logic/getStoredQuestionsByContent";
 import type { StoredQuestion } from "@ext/markdown/elements/question/render/logic/QuestionsStore";
-import extractDescriptionFromEditTree from "@ext/markdown/elementsUtils/extractDescriptionFromEditTree";
+import extractDescriptionFromTree from "@ext/markdown/elementsUtils/extractDescriptionFromTree";
 import sortCatalogLinks from "@ext/navigation/catalog/main/logic/sortCatalogLinks";
 import NavigationEventHandlers from "@ext/navigation/events/NavigationEventHandlers";
 import getAllCatalogProperties from "@ext/properties/logic/getAllCatalogProps";
@@ -104,12 +106,15 @@ export type ClientCatalogProps = {
 	logo?: string;
 	logo_dark?: string;
 	lfs?: AutoLfsProps;
+	portal?: PortalProps;
 	hasViews?: boolean;
 };
 
 export type ClientArticleProps = {
 	logicPath: string;
 	pathname: string;
+	/** The portal can serve its first article at the catalog root without changing the browser URL. */
+	requestedPath?: string;
 	fileName: string;
 	ref: ClientItemRef;
 	title: string;
@@ -346,7 +351,7 @@ export default class SitePresenter {
 		return {
 			pathname,
 			title: article.props.title ?? "",
-			description: article.props.description || extractDescriptionFromEditTree(parsed?.editTree),
+			description: article.props.description || extractDescriptionFromTree(parsed?.tree),
 			alternates: catalog ? await this._getLanguageAlternates(article, catalog) : [],
 		};
 	}
@@ -368,14 +373,17 @@ export default class SitePresenter {
 	}
 
 	async parseAllItems(catalog: ReadonlyCatalog): Promise<ReadonlyCatalog> {
-		for (const article of catalog.getContentItems()) {
-			try {
-				await parseContent(article, catalog, this._context, this._parser, this._parserContextFactory);
-			} catch {
-				// logger.logError(e);
-			}
-		}
+		for (const article of catalog.getContentItems()) await this.parseIfParsable(catalog, article);
 		return catalog;
+	}
+
+	/** An article the parser refuses is left without a parse, as a reader would find it. */
+	async parseIfParsable(catalog: ReadonlyCatalog, article: Article): Promise<void> {
+		try {
+			await parseContent(article, catalog, this._context, this._parser, this._parserContextFactory);
+		} catch {
+			// logger.logError(e);
+		}
 	}
 
 	async serializeArticleProps(
@@ -385,8 +393,8 @@ export default class SitePresenter {
 	): Promise<ClientArticleProps> {
 		let storedQuestions: Record<string, StoredQuestion> = null;
 		if (this._isReadOnly) {
-			const renderTree = await article.parsedContent.read((p) => p?.renderTree);
-			storedQuestions = getStoredQuestionsByContent(renderTree);
+			const tree = await article.parsedContent.read((p) => p?.tree);
+			storedQuestions = getStoredQuestionsByContent(tree);
 		}
 
 		return {
@@ -480,8 +488,14 @@ export default class SitePresenter {
 			logo: catalog.props.logo ?? null,
 			logo_dark: catalog.props.logo_dark ?? null,
 			lfs: catalog.props.lfs ?? null,
+			portal: this._portalPropsOf(catalog) ?? null,
 			hasViews,
 		};
+	}
+
+	private _portalPropsOf(catalog: ReadonlyCatalog) {
+		if (!catalog.props.resolvedVersion) return catalog.props.portal;
+		return basePortalProps(this._workspace.getAllCatalogs(), catalog.name);
 	}
 
 	async getArticleByPathOfCatalog(
@@ -571,7 +585,7 @@ export default class SitePresenter {
 		if (!sideBarData) return;
 
 		const scope: TreeReadScope = GitTreeScopeParser.parse(options?.scope) ?? null;
-		const oldScope: TreeReadScope = GitTreeScopeParser.parse(options?.oldScope) ?? "HEAD";
+		const oldScope: TreeReadScope = GitTreeScopeParser.parse(options?.oldScope) ?? (scope ? null : "HEAD");
 
 		return { sideBarData, scope, oldScope };
 	}
@@ -620,7 +634,8 @@ export default class SitePresenter {
 		catalog: ReadonlyCatalog,
 		parsed: Content | undefined,
 	): Promise<ReadonlyArticlePageData> {
-		const content = (parsed ?? (await article.parsedContent.read()))?.renderTree;
+		const tree = (parsed ?? (await article.parsedContent.read()))?.tree;
+		const content = tree ? tree : null;
 		const data = (await this._getArticleData(article, catalog, "read", content)) as ReadonlyArticlePageData;
 		const articleProps = data.articleProps.questions
 			? { ...data.articleProps, questions: getStoredQuestionsByContent(data.content) }
@@ -639,7 +654,8 @@ export default class SitePresenter {
 	): Promise<MarkdownArticlePageData> {
 		// Read first: a file broken after the scan is known to be unreadable only once it is read.
 		const body = await article.getContent();
-		const isWholeFile = article.error?.type === "frontmatter";
+		const error = article.error;
+		const isWholeFile = error?.type === "frontmatter";
 		const content = isWholeFile
 			? (await this._workspace.getFileProvider().read(article.ref.path)).toString()
 			: body;
@@ -648,7 +664,7 @@ export default class SitePresenter {
 		// Showing the whole file the gutter already agrees; showing the body it needs the offset.
 		const bodyStartLine = isWholeFile ? 1 : article.bodyStartLine;
 
-		return { ...data, ...(isWholeFile && { isWholeFile }), bodyStartLine };
+		return { ...data, ...(isWholeFile && { isWholeFile, frontmatterErrorLine: error.line }), bodyStartLine };
 	}
 
 	private async _getEditArticlePage(
@@ -656,8 +672,8 @@ export default class SitePresenter {
 		catalog: ReadonlyCatalog,
 		parsed: Content | undefined,
 	): Promise<EditArticlePageData> {
-		const editTree = (parsed ?? (await article.parsedContent.read()))?.editTree;
-		const content = JSON.stringify(getArticleWithTitle(article.props.title, editTree));
+		const tree = (parsed ?? (await article.parsedContent.read()))?.tree;
+		const content = JSON.stringify(getArticleWithTitle(article.props.title, tree));
 
 		return (await this._getArticleData(article, catalog, "edit", content)) as EditArticlePageData;
 	}

@@ -52,6 +52,10 @@ describe("gitConflict document projection", () => {
 
 	test("does not expose git marker labels as author names", () => {
 		expect(getIncomingConflictAuthor({ author: null, label: "Updated upstream" }, "Incoming")).toBe("Incoming");
+		expect(
+			getIncomingConflictAuthor({ author: null, label: "Updated upstream:nested/dir/article.md" }, "Incoming"),
+		).toBe("Incoming");
+		expect(getIncomingConflictAuthor({ author: null, label: "topic:dir/article.md" }, "Incoming")).toBe("topic");
 		expect(getIncomingConflictAuthor({ author: "Ekaterina Pavlova", label: "Updated upstream" }, "Incoming")).toBe(
 			"Ekaterina Pavlova",
 		);

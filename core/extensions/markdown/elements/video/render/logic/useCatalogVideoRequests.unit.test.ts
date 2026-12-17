@@ -56,6 +56,27 @@ describe("useCatalogVideoRequests", () => {
 			delete resources.getResource;
 		}
 	});
+	test("uses an explicitly streamable widget video as a native media source", async () => {
+		mockApiUrlCreator = new ApiUrlCreator("", "", "");
+		const resources = ResourceService.value;
+		const stream = { url: "https://ges.example/widget-video", check: jest.fn(), setRetry: jest.fn() };
+		const getResource = jest.fn();
+		Object.assign(resources, { isEmbedded: true, videoStream: () => stream, getResource });
+		try {
+			const { result } = renderHook(() => useCatalogVideoRequests("./clip.webm"));
+			await expect(result.current.getUrl(new AbortController().signal)).resolves.toEqual({
+				source: { kind: "file", url: stream.url },
+				fromCache: false,
+				stream,
+			});
+			expect(getResource).not.toHaveBeenCalled();
+		} finally {
+			delete resources.isEmbedded;
+			delete resources.videoStream;
+			delete resources.getResource;
+		}
+	});
+
 	test.each([
 		[
 			"a file behind an API address is downloaded: no server answers it for the player in the web editor",

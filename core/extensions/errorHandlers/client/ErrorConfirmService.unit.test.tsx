@@ -51,6 +51,14 @@ describe("ErrorConfirmService", () => {
 		expect(mockShownError.props).toMatchObject({ showCause: true, version: "2026.10.1", html: true });
 	});
 
+	test("keeps the technical details of an empty error with no cause: nothing else is known about it", () => {
+		renderProvider();
+
+		act(() => ErrorConfirmService.notify({ message: "", props: { errorCode: "default" } } as DefaultError));
+
+		expect(mockShownError.props.showCause).toBe(true);
+	});
+
 	test("shows an error with text as it is", () => {
 		renderProvider();
 		const error = { message: "Catalog not found" } as DefaultError;

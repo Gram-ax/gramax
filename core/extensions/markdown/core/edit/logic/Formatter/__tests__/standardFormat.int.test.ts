@@ -30,8 +30,8 @@ const getXmlSyntaxTestData = async () => {
 /** Parse markdown, then write it back out the way a catalog on XML syntax stores it. */
 const format = async (markdown: string) => {
 	const { parser, context } = await getXmlSyntaxTestData();
-	const { editTree } = await parser.parse(markdown, context);
-	return new MarkdownFormatter().render(editTree, context);
+	const { tree } = await parser.parse(markdown, context);
+	return new MarkdownFormatter().render(tree, context);
 };
 
 const md = (...lines: string[]) => lines.join("\n");
@@ -523,8 +523,8 @@ describe("A tab bound to a catalog property", () => {
 
 	test("the tab read back from the standard form carries its property", async () => {
 		const { parser, context } = await getXmlSyntaxTestData();
-		const { editTree } = await parser.parse(standard, context);
-		expect(editTree.content[0].content[0].attrs.property).toEqual([{ id: "assignee", value: ["Richard Roe"] }]);
+		const { tree } = await parser.parse(standard, context);
+		expect(tree.content[0].content[0].attrs.property).toEqual([{ id: "assignee", value: ["Richard Roe"] }]);
 	});
 });
 
@@ -780,6 +780,49 @@ describe("Standard Markdown tables", () => {
 		await expectStandard(
 			md("| Элемент {width=180px} | Значение {width=220px} |", "|:---|---:|", "| Ссылка | Да |"),
 			md("| Элемент {width=180px} | Значение {width=220px} |", "|:---|---:|", "| Ссылка | Да |"),
+		);
+	});
+
+	test("a fractional column width reads back as a width, not as text of the cell", async () => {
+		// A table pasted from Word or Excel carries widths like 140.053: written as they are, they
+		// were not read back, and the next save escaped them into the text of the header.
+		await expectStandard(
+			md(
+				'<table header="row"><colgroup><col width="140.053" /><col width="153" /></colgroup>',
+				"<tr>",
+				"<td>",
+				"",
+				"**Направление**",
+				"",
+				"</td>",
+				"<td>",
+				"",
+				"**Бренд**",
+				"",
+				"</td>",
+				"</tr>",
+				"<tr>",
+				"<td>",
+				"",
+				"Поиск",
+				"",
+				"</td>",
+				"<td>",
+				"",
+				"Да",
+				"",
+				"</td>",
+				"</tr>",
+				"</table>",
+			),
+			md("| **Направление** {width=140px} | **Бренд** {width=153px} |", "|---|---|", "| Поиск | Да |"),
+		);
+	});
+
+	test("a fractional width already escaped into the header is read back as the width", async () => {
+		await expectStandard(
+			md("| **Дата** \\{width=114.882px} | Показы |", "|---|---|", "| Поиск | 12 |"),
+			md("| **Дата** {width=115px} | Показы |", "|---|---|", "| Поиск | 12 |"),
 		);
 	});
 

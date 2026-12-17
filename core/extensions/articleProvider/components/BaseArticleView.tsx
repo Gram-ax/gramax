@@ -3,7 +3,9 @@ import SpinnerLoader from "@components/Atoms/SpinnerLoader";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import useWatch from "@core-ui/hooks/useWatch";
 import { useGetApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
-import BaseArticleBreadcrumb from "@ext/articleProvider/components/BaseArticleBreadcrumb";
+import BaseArticleBreadcrumb, {
+	type BaseArticleBreadcrumbConfig,
+} from "@ext/articleProvider/components/BaseArticleBreadcrumb";
 import CustomArticleEditor from "@ext/articleProvider/components/CustomArticleEditor";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import type { ProviderItemProps } from "@ext/articleProvider/models/types";
@@ -16,6 +18,7 @@ import { useCallback, useState } from "react";
 interface BaseArticleViewProps {
 	providerType: ArticleProviderType;
 	item: ProviderItemProps;
+	breadcrumb: BaseArticleBreadcrumbConfig;
 	onUpdate: (id: string, content: JSONContent, title: string) => void;
 	onCloseClick: () => void;
 	extensions?: Extensions;
@@ -24,7 +27,16 @@ interface BaseArticleViewProps {
 }
 
 const ProviderArticleView = (props: BaseArticleViewProps) => {
-	const { providerType, item, onUpdate, onCloseClick, extensions = [], extensionsOptions, menuOptions } = props;
+	const {
+		providerType,
+		item,
+		breadcrumb,
+		onUpdate,
+		onCloseClick,
+		extensions = [],
+		extensionsOptions,
+		menuOptions,
+	} = props;
 	const [content, setContent] = useState<JSONContent>(null);
 	const [isLoading, setIsLoading] = useState(true);
 	const getApiUrlCreator = useGetApiUrlCreator();
@@ -32,7 +44,7 @@ const ProviderArticleView = (props: BaseArticleViewProps) => {
 	const fetchContent = useCallback(async () => {
 		const apiUrlCreator = getApiUrlCreator();
 		setIsLoading(true);
-		const res = await FetchService.fetch(apiUrlCreator.getEditTreeInGramaxDir(item.id, providerType));
+		const res = await FetchService.fetch(apiUrlCreator.getTreeInGramaxDir(item.id, providerType));
 		if (!res.ok) return setIsLoading(false);
 
 		const json = await res.json();
@@ -53,7 +65,7 @@ const ProviderArticleView = (props: BaseArticleViewProps) => {
 						<SpinnerLoader />
 					) : (
 						<>
-							<BaseArticleBreadcrumb onCloseClick={onCloseClick} />
+							<BaseArticleBreadcrumb breadcrumb={breadcrumb} onCloseClick={onCloseClick} />
 							<CustomArticleEditor
 								content={content}
 								diffPath={item.hasConflict ? undefined : item.path}

@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use git2::build::CheckoutBuilder;
 use git2::{AttrCheckFlags, CheckoutNotificationType, Error, ErrorClass, ErrorCode, ObjectType, Oid, Repository, Tree};
 
-use crate::Result;
 use crate::ext::lfs::pointer_of_blob;
+use crate::Result;
 
 pub(super) fn checkout(repo: &Repository, before: &Tree, after: &Tree, paths: &[PathBuf]) -> Result<()> {
 	let mut legacy = Vec::new();

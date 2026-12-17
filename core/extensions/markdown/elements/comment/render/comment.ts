@@ -6,7 +6,4 @@ export const comment: Schema = {
 	attributes: {
 		id: { type: String },
 	},
-	transform: (node, config) => {
-		return node.transformChildren(config);
-	},
 };

@@ -1,31 +1,30 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { isTextNode, readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { listItemHandler } from "@ext/markdown/elements/list/pdf/listItem";
 import { BASE_CONFIG, ICON_SIZE } from "@ext/pdfExport/config";
 import type { NodeOptions, pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
 import { getSvgIconFromString } from "@ext/pdfExport/utils/getIcon";
-import { isTag } from "@ext/pdfExport/utils/isTag";
 import type { JSONContent } from "@tiptap/core";
 import type { Content } from "pdfmake/interfaces";
 
 export const bulletListHandler = async (
-	node: Tag | JSONContent,
+	node: JSONContent,
 	context: pdfRenderContext,
 	options: NodeOptions,
 ): Promise<Content> => {
-	const children = "children" in node ? node.children || [] : node.content || [];
+	const children = readChildren(node);
 	const level = options?.level || 0;
 
 	const listItems = await Promise.all(
 		children.map(async (taskItem, index) => {
-			if (!isTag(taskItem) && !("type" in taskItem)) return null;
-			const isTaskItem = "attributes" in taskItem ? taskItem.attributes?.isTaskItem : taskItem.attrs?.isTaskItem;
+			if (!taskItem?.type || isTextNode(taskItem)) return null;
+			const isTaskItem = taskItem.attrs?.isTaskItem;
 			const itemContent = await listItemHandler(taskItem, context, { ...options, level: level + 1 }, index === 0);
 
 			if (!isTaskItem) {
 				return itemContent;
 			}
 
-			const isChecked = "attributes" in taskItem ? taskItem.attributes?.checked : taskItem.attrs?.checked;
+			const isChecked = taskItem.attrs?.checked;
 			const iconPath = await getSvgIconFromString(isChecked ? "square-check-big" : "square");
 
 			return {
@@ -47,7 +46,7 @@ export const bulletListHandler = async (
 
 	const marginTop = level ? -4 : 0;
 
-	const isTaskList = children.some((item) => isTag(item) && item.attributes?.isTaskItem);
+	const isTaskList = children.some((item) => item.type === "Li" && item.attrs?.isTaskItem);
 	return isTaskList
 		? ({ stack: listItems.filter(Boolean), margin: [0, marginTop, 0, 0] } as Content)
 		: ({ ul: listItems.filter(Boolean), margin: [1, marginTop, 0, 0] } as Content);

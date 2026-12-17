@@ -37,7 +37,7 @@ export const QuestionConditionButton = ({ editor, getPos, showIf }: NodeConditio
 					</GlassToolbarButton>
 				</TooltipTrigger>
 			</ConditionPopover>
-			<TooltipContent sideOffset={2}>{label}</TooltipContent>
+			<TooltipContent>{label}</TooltipContent>
 		</Tooltip>
 	);
 };

@@ -11,10 +11,8 @@ import { TextFieldsInput } from "./TextFieldsInput";
 
 jest.mock("@ext/localization/locale/translate", () => ({ __esModule: true, default: (key: string) => key }));
 
-const storage = { getQuestion: jest.fn(() => ({})), saveQuestion: jest.fn(), clearQuestions: jest.fn() };
-
 const renderWith = (question: StoredQuestion, input: ReactNode) => {
-	const store = createQuestionsStore({ [question.id]: question }, storage);
+	const store = createQuestionsStore({ [question.id]: question });
 	store.getState().setState({ type: "answering" });
 	render(<QuestionsContext.Provider value={store}>{input}</QuestionsContext.Provider>);
 	return () => store.getState().questions[question.id].selectedAnswers;
@@ -128,33 +126,30 @@ describe("TextFieldsInput", () => {
 
 describe("ranking with a condition on an option", () => {
 	test("a newly shown option joins the end of the reader's order", () => {
-		const store = createQuestionsStore(
-			{
-				city: {
-					...base,
-					id: "city",
-					title: "City",
-					type: "one",
-					answers: {
-						msk: { id: "msk", title: "Msk", value: false },
-						spb: { id: "spb", title: "Spb", value: false },
-					},
-				},
-				rank: {
-					...base,
-					order: 1,
-					id: "rank",
-					title: "Rank",
-					type: "ranking",
-					answers: {
-						metro: { id: "metro", title: "Metro", value: false, showIf: ["msk"] },
-						bus: { id: "bus", title: "Bus", value: false },
-						car: { id: "car", title: "Car", value: false },
-					},
+		const store = createQuestionsStore({
+			city: {
+				...base,
+				id: "city",
+				title: "City",
+				type: "one",
+				answers: {
+					msk: { id: "msk", title: "Msk", value: false },
+					spb: { id: "spb", title: "Spb", value: false },
 				},
 			},
-			storage,
-		);
+			rank: {
+				...base,
+				order: 1,
+				id: "rank",
+				title: "Rank",
+				type: "ranking",
+				answers: {
+					metro: { id: "metro", title: "Metro", value: false, showIf: ["msk"] },
+					bus: { id: "bus", title: "Bus", value: false },
+					car: { id: "car", title: "Car", value: false },
+				},
+			},
+		});
 		store.getState().setState({ type: "answering" });
 		store.getState().replaceSelectedAnswers("rank", { car: 1, bus: 2 });
 		store.getState().selectAnswer("city", "msk", true);
@@ -235,19 +230,16 @@ test("a rating fills its icons", () => {
 		const { container, unmount } = render(
 			<QuestionsContext.Provider
 				value={(() => {
-					const store = createQuestionsStore(
-						{
-							r: {
-								...base,
-								id: "r",
-								title: "R",
-								type: "rating",
-								icon,
-								answers: { v: { id: "v", value: false } },
-							},
+					const store = createQuestionsStore({
+						r: {
+							...base,
+							id: "r",
+							title: "R",
+							type: "rating",
+							icon,
+							answers: { v: { id: "v", value: false } },
 						},
-						storage,
-					);
+					});
 					store.getState().setState({ type: "answering" });
 					store.getState().replaceSelectedAnswers("r", { v: 1 });
 					return store;

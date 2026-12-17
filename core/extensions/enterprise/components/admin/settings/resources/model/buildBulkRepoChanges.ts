@@ -8,6 +8,7 @@ import type {
 	UserMember,
 } from "@ext/enterprise/components/admin/settings/members/model/Member";
 import {
+	buildCatalogGroupCreations,
 	diffGroupAccess,
 	diffRepoGuestAccess,
 	diffRepoUserAccess,
@@ -24,7 +25,9 @@ export interface BuildBulkRepoChangesInput {
 
 export const buildBulkRepoChanges = (input: BuildBulkRepoChangesInput): AccessChange[] => {
 	const { repos, origAccesses, draftGroups, draftUsers, draftGuests } = input;
-	const changes: AccessChange[] = [];
+	const changes = buildCatalogGroupCreations(
+		draftGroups.filter(({ containers }) => containers.size > 0).map(({ ent }) => ent),
+	);
 
 	const draftGroupsByRepo = collectBy(draftGroups, (row) =>
 		[...row.containers].map(([repoId, c]) => [repoId, { group: row.ent, role: c.role }]),

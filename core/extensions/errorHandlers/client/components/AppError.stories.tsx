@@ -1,6 +1,7 @@
 import AppError from "@ext/errorHandlers/client/components/AppError";
 import BootError from "@ext/errorHandlers/logic/BootError";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
+import ErrorCode from "@ext/errorHandlers/model/ErrorCode";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 const meta = {
@@ -51,4 +52,17 @@ export const BootFailure: Story = {
 /** Unknown code: generic title, the error's own message as the body. */
 export const Generic: Story = {
 	args: { error: new DefaultError("Failed to fetch page data: 502") },
+};
+
+/** A failure the app did not recognise, as `MainMiddleware` wraps it: words in the body, the raw error under the details. */
+export const UnrecognisedFailure: Story = {
+	args: {
+		error: new DefaultError(
+			null,
+			new Error(
+				'PermissionDenied: Отказано в доступе. (os error 5);\nargs: { "path": "plugins/SearchMetricsPlugin/manifest.json" }',
+			),
+			{ errorCode: ErrorCode.CommandFailed },
+		),
+	},
 };

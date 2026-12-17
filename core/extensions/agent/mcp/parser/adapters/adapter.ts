@@ -4,6 +4,7 @@ import type Context from "@core/Context/Context";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import type { Category } from "@core/FileStructue/Category/Category";
+import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import type { AgentFileHandler } from "../agentFileHandler";
 
 export type CopiedFile = { from: string; to: string };
@@ -19,14 +20,36 @@ export type ArticleAdapterContext = {
 	sessionId?: string;
 	fileHandles?: AgentFileHandler;
 	copiedFiles: CopiedFile[];
+	copyWrite?: { copiedPaths: string[]; props?: Record<string, unknown>; postSave?: (() => Promise<void>)[] };
 	unreferencedFiles: UnreferencedFile[];
 	propsChanged: boolean;
+	embeddingChain: string[];
 };
 
 export interface ArticleAdapter {
 	expandToAgentView(storageMarkdown: string, context: ArticleAdapterContext): Promise<string>;
 	applyAgentViewToStorage(agentMarkdown: string, context: ArticleAdapterContext): Promise<string>;
 }
+
+export const readLinkedText = async (
+	context: ArticleAdapterContext,
+	articlePath: string,
+	src: string,
+): Promise<string | null> => {
+	const getCmd = context.commands.article.resource.get;
+	const args = getCmd.params(
+		context.ctx,
+		{ src, articlePath, catalogName: context.catalog.name, mimeType: MimeTypes.text },
+		undefined,
+	);
+	const res = (await getCmd.do(args)) as { hashItem?: { getContent: () => Promise<string> } } | undefined;
+	return res?.hashItem ? ((await res.hashItem.getContent()) ?? "") : null;
+};
+
+export const formatTagAttrs = (attrs: Record<string, string>): string =>
+	Object.entries(attrs)
+		.map(([key, value]) => ` ${key}="${value}"`)
+		.join("");
 
 export const replaceTags = async (
 	source: string,
@@ -65,7 +88,7 @@ const removeIndent = (block: string, indent: string): string => {
 	return [first, ...rest.map((line) => (line.trim() ? line.slice(indent.length) : line))].join("\n");
 };
 
-const addIndent = (block: string, indent: string): string => {
+export const addIndent = (block: string, indent: string): string => {
 	const [first, ...rest] = block.split("\n");
 	return [first, ...rest.map((line) => (line.trim() ? indent + line : line))].join("\n");
 };

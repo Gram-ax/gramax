@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useFloatingPanelStore } from "../../store/useFloatingPanelStore";
 import type { PanelId } from "../../types/FloatingPanelTypes";
 import { resolveHiddenHeaderActions } from "../../utils/resolveHiddenHeaderActions";
+import { titleFirstWordWidth } from "../../utils/titleFirstWordWidth";
 
 interface HeaderOverflow {
 	hiddenCount: number;
@@ -29,7 +30,7 @@ export const useHeaderOverflow = (id: PanelId) => {
 			const actionWidths = actionWidthsRef.current;
 			const hiddenCount = resolveHiddenHeaderActions({
 				titleWidth: entry.contentRect.width,
-				titleTextWidth: titleBox.firstElementChild?.scrollWidth ?? 0,
+				titleMinWidth: titleFirstWordWidth(titleBox.firstElementChild),
 				actionWidths,
 				hiddenCount: overflowRef.current.hiddenCount,
 			});

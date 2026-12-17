@@ -14,7 +14,7 @@ import assert from "assert";
 import { Command } from "../../types/Command";
 
 const initNewCatalog: Command<
-	{ ctx: Context; repositoryName: string; data: PreparedGitStorageData },
+	{ ctx: Context; oldCatalogName: string; data: PreparedGitStorageData },
 	InitNewCatalogResult
 > = Command.create({
 	path: "enterpriseCloud/initNewCatalog",
@@ -23,7 +23,7 @@ const initNewCatalog: Command<
 
 	kind: ResponseKind.json,
 
-	async do({ ctx, repositoryName, data }) {
+	async do({ ctx, oldCatalogName, data }) {
 		const { wm, rp } = this._app;
 
 		const sourceDatas = rp.getSourceDatas(ctx, wm.current().path());
@@ -34,7 +34,7 @@ const initNewCatalog: Command<
 			app: this._app,
 			commands: this._commands,
 			ctx,
-			repositoryName,
+			oldCatalogName,
 			data,
 			source: source as GitSourceData,
 		});
@@ -43,10 +43,11 @@ const initNewCatalog: Command<
 	params(ctx, q, body) {
 		assert(typeof body?.name === "string" && body.name, "name is required");
 		assert(typeof body?.group === "string" && body.group, "group is required");
+		assert(body.title === undefined || typeof body.title === "string", "title must be a string");
 
 		return {
 			ctx,
-			repositoryName: decodeURIComponent(q.repositoryName ?? "").trim(),
+			oldCatalogName: decodeURIComponent(q.repositoryName ?? "").trim(),
 			data: body as PreparedGitStorageData,
 		};
 	},

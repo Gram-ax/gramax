@@ -50,6 +50,7 @@ const LinkMenuContent = memo(({ mark, mode, setMode, onDelete, onUpdate }: LinkM
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
 		if (!mark?.attrs?.href) return;
+		if (href.startsWith("#")) return setItemName(safeDecode(href));
 		if (isExternal) return setItemName(href);
 		void (async () => {
 			const item = await getLinkItemByPath();

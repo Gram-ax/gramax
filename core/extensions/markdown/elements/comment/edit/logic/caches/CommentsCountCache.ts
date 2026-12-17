@@ -1,12 +1,15 @@
+import type { UnsubscribeToken } from "@core/Event/EventEmitter";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import type { Article } from "@core/FileStructue/Article/Article";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
-import type FileStructure from "@core/FileStructue/FileStructure";
-import { XxHash } from "@core/Hash/Hasher";
+import { logError } from "@ext/loggers/opentelemetry";
 import type CommentProvider from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
 import type { CommentData, PushArticleCommentFn } from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
-import articleContentIfPresent from "@ext/markdown/elements/comment/edit/logic/caches/articleContentIfPresent";
+import {
+	CommentsCacheSources,
+	type CommentsEntry,
+} from "@ext/markdown/elements/comment/edit/logic/caches/commentsCacheDependencies";
 import { CommentCacheFile } from "./CommentCacheFile";
 
 type Author = string;
@@ -14,30 +17,29 @@ type CommentHash = string;
 type ArticlePath = string;
 type AuthoredComments = Map<CommentHash, Author>;
 
-interface ArticleCache<T> {
-	hash: number;
-	comments: T;
-}
-
-type ArticleCacheData = ArticleCache<[string, string][]>;
-type ArticleCacheEntry = ArticleCache<AuthoredComments>;
+type ArticleCacheData = CommentsEntry<[string, string][]>;
+type ArticleCacheEntry = CommentsEntry<AuthoredComments>;
 
 type CatalogCache = Map<ArticlePath, ArticleCacheEntry>;
 type CacheData = Record<string, ArticleCacheData>;
 
 class CommentsCountCache {
 	private _cache: CommentCacheFile;
+	private readonly _sources: CommentsCacheSources;
 	private _load: Promise<void>;
+	// The emitter holds tokens weakly: a dropped one stops its listener after the next GC.
+	private readonly _subscriptions: UnsubscribeToken[] = [];
+	private readonly _articleSubscriptions = new WeakMap<Article, UnsubscribeToken>();
 	private _commentsCache: CatalogCache = new Map();
 
 	constructor(
 		private _fp: FileProvider,
-		private _fs: FileStructure,
 		private _catalog: Catalog,
 		private _commentProvider: CommentProvider,
 	) {
 		this._initCatalogEvents();
 		this._cache = new CommentCacheFile(this._fp, _catalog.name, "comments-count.json");
+		this._sources = new CommentsCacheSources(this._fp, _catalog, _commentProvider);
 	}
 
 	async getCommentsCache() {
@@ -45,7 +47,7 @@ class CommentsCountCache {
 		return this._commentsCache;
 	}
 
-	async updateArticle(articlePath: Path, allComments: CommentData, content: string) {
+	async updateArticle(articlePath: Path, allComments: CommentData) {
 		const articleCache = new Map();
 
 		if (Object.keys(allComments).length) {
@@ -62,7 +64,7 @@ class CommentsCountCache {
 
 		this._commentsCache.set(articlePath.value, {
 			comments: articleCache,
-			hash: await this._hashCommentContentByPath(articlePath, content),
+			dependencies: await this._sources.dependenciesOf(articlePath),
 		});
 
 		await this._saveCaches();
@@ -70,12 +72,10 @@ class CommentsCountCache {
 
 	async updateCatalog(newCommentCache: Record<ArticlePath, AuthoredComments>) {
 		for (const [articlePath, authoredComments] of Object.entries(newCommentCache)) {
-			const path = new Path(articlePath);
-			const hash = await this._hashCommentContentByPath(path);
-
+			if (this._commentsCache.has(articlePath)) continue;
 			this._commentsCache.set(articlePath, {
 				comments: authoredComments,
-				hash,
+				dependencies: await this._sources.dependenciesOf(new Path(articlePath)),
 			});
 		}
 		await this._saveCaches();
@@ -84,13 +84,8 @@ class CommentsCountCache {
 	private async _saveCaches() {
 		const data: CacheData = {};
 		for (const [k, set] of this._commentsCache.entries()) {
-			const comments = Array.from(set.comments || []);
-			if (set.hash === null) continue;
-
-			data[k] = {
-				comments,
-				hash: set.hash,
-			};
+			if (!set.dependencies) continue;
+			data[k] = { comments: Array.from(set.comments || []), dependencies: set.dependencies };
 		}
 		await this._cache.write(JSON.stringify(data));
 	}
@@ -109,50 +104,18 @@ class CommentsCountCache {
 
 			for (const [k, data] of Object.entries(parsed)) {
 				const comments = new Map<Author, CommentHash>(data.comments);
-				commentsCache.set(k, {
-					comments,
-					hash: data.hash,
-				});
+				commentsCache.set(k, { comments, dependencies: data.dependencies });
 			}
 
 			await this._validateCache(commentsCache);
 		} catch (e) {
-			console.error("Error loading catalog comments cache:", e);
+			logError("comments-count-cache-load-failed", e);
 		}
 	}
 
 	private async _validateCache(commentsCache: CatalogCache) {
-		const entries = [...commentsCache];
-		let needSave = false;
-
-		await entries.forEachAsync(async ([articlePath, cache]) => {
-			const path = new Path(articlePath);
-			const currentHash = await this._hashCommentContentByPath(path);
-
-			if (currentHash !== cache.hash && commentsCache.get(articlePath) === cache) {
-				commentsCache.delete(articlePath);
-				needSave = true;
-			}
-		});
-		if (needSave && commentsCache === this._commentsCache) await this._saveCaches();
-	}
-
-	private async _hashCommentContentByPath(path: Path, commentContent?: string): Promise<number> {
-		const article = this._catalog.findItemByItemPath<Article>(path);
-
-		if (!article) return null;
-		const articleContent = await articleContentIfPresent(article);
-		if (articleContent === null) return null;
-		if (!articleContent) return 0;
-		const commentFileExist = await this._fp.exists(this._commentProvider.getFilePath(article.ref.path));
-
-		if (!commentFileExist) return 0;
-		const data = commentContent || (await this._fp.read(this._commentProvider.getFilePath(article.ref.path)));
-
-		const hasher = XxHash.xxhash.create32(0);
-		hasher.update(articleContent);
-		hasher.update(data);
-		return hasher.digest();
+		if ((await this._sources.refresh(commentsCache)) && commentsCache === this._commentsCache)
+			await this._saveCaches();
 	}
 
 	async invalidate() {
@@ -185,15 +148,16 @@ class CommentsCountCache {
 		};
 
 		await article.parsedContent.read(async (p) => {
-			await this._commentProvider.countCommentsRecursively(p.editTree, articlePath, pushArticleComment);
+			await this._commentProvider.countCommentsRecursively(p.tree, articlePath, pushArticleComment);
 		});
 
 		const comments = newCommentCache.size ? await this._commentProvider.getComments(articlePath) : {};
-		await this.updateArticle(articlePath, comments, await article.getContent());
+		await this.updateArticle(articlePath, comments);
 	}
 
 	private _initArticleEvents(article: Article) {
-		article.events.on("item-update-content", async (props) => {
+		if (this._articleSubscriptions.has(article)) return;
+		const token = article.events.on("item-update-content", async (props) => {
 			await this._loadCaches();
 			const item = props.item as Article;
 
@@ -202,27 +166,24 @@ class CommentsCountCache {
 
 			await this._parseArticleForComments(item);
 		});
+		this._articleSubscriptions.set(article, token);
 	}
 
 	private _initCatalogEvents() {
-		this._fs.events.on("before-item-create", ({ catalog, mutableItem }) => {
-			if (!catalog.basePath.compare(this._catalog.basePath)) return;
-			this._initArticleEvents(mutableItem.item as Article);
-		});
-
-		this._catalog.events.on("item-deleted", async ({ ref }) => {
-			await this._loadCaches();
-			this._clearCommentCounts(ref.path.value);
-			await this._saveCaches();
-		});
-
-		this._catalog.events.on("item-moved", ({ from, to }) => this._onItemPathChanged(from.path, to.path));
-		this._catalog.events.on("item-props-updated", ({ ref, item }) =>
-			this._onItemPathChanged(ref.path, item.ref.path),
+		this._subscriptions.push(
+			this._catalog.events.on("item-attached", ({ item }) => this._initArticleEvents(item as Article)),
+			this._catalog.events.on("item-deleted", async ({ ref }) => {
+				await this._loadCaches();
+				this._clearCommentCounts(ref.path.value);
+				await this._saveCaches();
+			}),
+			this._catalog.events.on("item-moved", ({ from, to }) => this._onItemPathChanged(from.path, to.path)),
+			this._catalog.events.on("item-props-updated", ({ ref, item }) =>
+				this._onItemPathChanged(ref.path, item.ref.path),
+			),
+			this._catalog.events.on("checkout", () => this.invalidate()),
+			this._catalog.events.on("sync", () => this.invalidate()),
 		);
-
-		this._catalog.events.on("checkout", () => this.invalidate());
-		this._catalog.events.on("sync", () => this.invalidate());
 	}
 }
 

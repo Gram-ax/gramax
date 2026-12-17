@@ -20,7 +20,7 @@ jest.mock("@ext/wordExport/error", () => ({
 const getExecutingEnvironment = jest.requireMock("@app/resolveModule/env").getExecutingEnvironment as jest.Mock;
 
 const props = {
-	tag: { attributes: { diagramName: "Bpmn", src: "./process.bpmn" } },
+	tag: { type: "diagrams", attrs: { diagramName: "Bpmn", src: "./process.bpmn" } },
 	addOptions: {},
 	wordRenderContext: {
 		parserContext: { getLanguage: () => "ru" },

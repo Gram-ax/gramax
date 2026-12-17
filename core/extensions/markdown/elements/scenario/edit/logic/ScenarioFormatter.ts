@@ -13,6 +13,7 @@ const ScenarioFormatter =
 			XmlFormatter.openTag("scenario", {
 				title: node.attrs.title || undefined,
 				display: node.attrs.display === "list" ? "list" : undefined,
+				scale: node.attrs.scale || undefined,
 			}),
 			XmlFormatter.closeTag("scenario"),
 			node,

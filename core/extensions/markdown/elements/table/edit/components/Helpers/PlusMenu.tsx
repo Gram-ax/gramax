@@ -1,4 +1,3 @@
-// import Icon from "@components/Atoms/Icon";
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import AggregationPopup from "@ext/markdown/elements/table/edit/components/Helpers/AggregationPopup";

@@ -4,8 +4,9 @@ import type Context from "@core/Context/Context";
 import Path from "@core/FileProvider/Path/Path";
 import asyncUtils from "@core/utils/asyncUtils";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
-import { hasDisputeOutsideText } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import { hasDisputeOutsideText, isFileConflict } from "@ext/git/core/GitConflict/logic/isOpenConflict";
 import resolveConflictStatus, { hasMarkers } from "@ext/git/core/GitConflict/logic/resolveConflictStatus";
+import { getStateConflictPaths } from "@ext/git/core/GitConflict/logic/stateConflictFiles";
 import { GitVersion } from "@ext/git/core/model/GitVersion";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
@@ -66,6 +67,8 @@ const status: Command<{ ctx: Context; catalogName: string; commitOid?: string },
 		// run a status on them. The branch panel asks for the local changes before it switches the branch.
 		if (catalog.repo.isBare) return [];
 
+		await catalog.repo.flushGitStaging?.({ resume: false });
+
 		if (getExecutingEnvironment() !== "web" && !isServerMode()) await catalog.repo.gvc.add();
 
 		// A folder replaced under the read (the workspace tools reload deletes it and clones it again) has no
@@ -76,33 +79,37 @@ const status: Command<{ ctx: Context; catalogName: string; commitOid?: string },
 		});
 		const manifest = (await catalog.repo.conflictManifest?.read()) ?? { files: {}, operations: {} };
 		const tracked = manifest.files;
+		const state = (await catalog.repo.getState?.())?.inner;
+		const stateConflictPaths = getStateConflictPaths(state);
 
 		const listed = new Set(changes.map((change) => change.path.value));
-		// A conflict git stopped listing is still one the reader is looking at: the web build has no
-		// watcher and this command does not stage, so a file the app did not write keeps whatever the
-		// index last heard about it. The file itself is what says whether the dispute is still there.
-		const unlisted = await asyncUtils.mapAsync(
-			// A let-go article stays on screen until publication, struck through, but it is decided.
+		const unlistedRecords = await asyncUtils.mapAsync(
 			Object.values(tracked).filter((record) => !listed.has(record.path) && !record.deleteOnFinish),
 			async (record) => {
-				const asConflict = {
-					path: catalog.basePath.join(new Path(record.path)).value,
-					status: FileStatus.conflict,
-				};
-				if (hasDisputeOutsideText(record)) return asConflict;
-				// Git does not list it and it is not on disk: whatever the record is about, there is nothing
-				// left to answer, and calling it a conflict leaves the catalog marked with nothing to open.
+				if (isFileConflict(record) || hasDisputeOutsideText(record)) return record.path;
 				if (!(await catalog.repo.fileProvider.exists(catalog.repo.path.join(new Path(record.path)))))
 					return null;
-				return (await hasMarkers(catalog.repo, new Path(record.path))) ? asConflict : null;
+				return (await hasMarkers(catalog.repo, new Path(record.path))) ? record.path : null;
 			},
 		);
+		const unlistedPaths = unlistedRecords.filter((path): path is string => path !== null);
+		const emitted = new Set([...listed, ...unlistedPaths]);
+		const unlisted: ClientGitStatus[] = unlistedPaths.map((path) => ({
+			path: catalog.basePath.join(new Path(path)).value,
+			status: FileStatus.conflict,
+		}));
+		const unlistedStateConflicts: ClientGitStatus[] = [...stateConflictPaths]
+			.filter((conflictPath) => !emitted.has(conflictPath) && !tracked[conflictPath]?.deleteOnFinish)
+			.map((conflictPath) => ({
+				path: catalog.basePath.join(new Path(conflictPath)).value,
+				status: FileStatus.conflict,
+			}));
 
 		const changed = await asyncUtils.mapAsync(changes, async (change) => ({
 			path: catalog.basePath.join(change.path).value,
-			status: await resolveConflictStatus(catalog.repo, manifest, change),
+			status: await resolveConflictStatus(catalog.repo, manifest, change, stateConflictPaths),
 		}));
-		return [...changed, ...unlisted.filter((entry): entry is ClientGitStatus => entry !== null)];
+		return [...changed, ...unlisted, ...unlistedStateConflicts];
 	},
 
 	params(ctx, q) {

@@ -25,7 +25,7 @@ const FloatActions = ({ node, editor, getPos }: { node: Node; editor: Editor; ge
 	};
 
 	return (
-		<DropdownMenu>
+		<DropdownMenu modal={false}>
 			<Tooltip>
 				<TooltipTrigger asChild>
 					<DropdownMenuTrigger asChild>
@@ -34,7 +34,7 @@ const FloatActions = ({ node, editor, getPos }: { node: Node; editor: Editor; ge
 						</GlassToolbarTriggerChevron>
 					</DropdownMenuTrigger>
 				</TooltipTrigger>
-				<TooltipContent sideOffset={2}>{tooltip}</TooltipContent>
+				<TooltipContent>{tooltip}</TooltipContent>
 			</Tooltip>
 			<DropdownMenuContent>
 				<DropdownMenuRadioGroup onValueChange={setFloat} value={float}>

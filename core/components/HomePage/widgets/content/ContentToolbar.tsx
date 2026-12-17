@@ -6,13 +6,19 @@ import type { Editor } from "@tiptap/core";
 import { GlassToolbarSeparator } from "@ui-kit/GlassToolbar";
 import { CONTENT_FILE_NAME } from "./contentFile";
 
-export const ContentToolbar = ({ editor }: { editor?: Editor }) => (
+export const ContentToolbar = ({
+	editor,
+	includeResources = true,
+}: {
+	editor?: Editor;
+	includeResources?: boolean;
+}) => (
 	<>
 		<HeadersMenuGroup editor={editor} />
 		<GlassToolbarSeparator />
 		<TextMenuGroup editor={editor} />
 		<ListMenuGroup editor={editor} />
 		<GlassToolbarSeparator />
-		<AnyMenuGroup editor={editor} fileName={CONTENT_FILE_NAME} includeResources isSmallEditor />
+		<AnyMenuGroup editor={editor} fileName={CONTENT_FILE_NAME} includeResources={includeResources} isSmallEditor />
 	</>
 );

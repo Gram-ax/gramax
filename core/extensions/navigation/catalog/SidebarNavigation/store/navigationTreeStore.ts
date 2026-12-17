@@ -32,6 +32,20 @@ export const isReadOnlyGroup = (state: NavigationTreeStore, id: string): boolean
 export const hasItemMenu = (state: NavigationTreeStore, id: string): boolean =>
 	!(state.catalogBehavior.limitedActions && isReadOnlyGroup(state, id));
 
+/** The row is one of two or more selected rows, so its actions act on all of them. */
+export const isInMultiSelection = (state: NavigationTreeStore, id: string): boolean =>
+	state.multiSelectedIds.size > 1 && state.multiSelectedIds.has(id);
+
+/** The selected rows a bulk action acts on: in tree order, without the rows inside a selected section. */
+export const topmostMultiSelectedIds = (state: NavigationTreeStore): string[] =>
+	pruneToTopmost(orderByTree(state.multiSelectedIds, state.rootIds, state.childrenMap), state.parentMap);
+
+/** What a deletion of the selection removes; with nothing selected, the open article. */
+export const selectionToDelete = (state: NavigationTreeStore): ItemLink[] =>
+	(state.multiSelectedIds.size > 0 ? topmostMultiSelectedIds(state) : [state.selectedId]).flatMap((id) =>
+		id && state.flatIndex[id] ? [state.flatIndex[id]] : [],
+	);
+
 const landsAtRoot = (target: DragTarget): boolean =>
 	target.mode === DropMode.LastRoot ||
 	((target.mode === DropMode.Before || target.mode === DropMode.After) && target.parentId === null);

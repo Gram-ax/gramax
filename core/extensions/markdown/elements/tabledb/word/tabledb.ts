@@ -8,7 +8,7 @@ export const tabledbWordlayout: WordBlockChild = async ({ tag, wordRenderContext
 	const dbTableRenderer = new DbTableRenderer();
 
 	try {
-		const table: TableWithRefs = tag.attributes.object;
+		const table: TableWithRefs = tag.attrs.object;
 		return await Promise.resolve(dbTableRenderer.renderDbTable(table));
 	} catch {
 		return errorWordLayout(

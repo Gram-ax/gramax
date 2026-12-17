@@ -200,6 +200,9 @@ fn commit_excludes_ds_store(_sandbox: TempDir, #[with(&_sandbox)] repo: Repo<Tes
 	assert!(tree.get_path(Path::new(".DS_Store")).is_err());
 	assert!(tree.get_path(Path::new("nested/.DS_Store")).is_err());
 
+	assert!(repo.status(true)?.is_empty());
+	assert!(repo.status(false)?.is_empty());
+
 	Ok(())
 }
 
@@ -222,7 +225,8 @@ fn commit_purges_already_tracked_ds_store(_sandbox: TempDir, #[with(&_sandbox)] 
 	}
 	assert!(repo.repo().head()?.peel_to_tree()?.get_path(Path::new(".DS_Store")).is_ok());
 
-	// A later publish must purge the tracked `.DS_Store` (git rm --cached) while keeping other files.
+	// A later publish must purge the tracked `.DS_Store` (git rm --cached) while keeping other files
+	// and persist the cleaned index so `.DS_Store` does not stay pending after publishing.
 	fs::write(_sandbox.path().join("file2"), "content2")?;
 	repo.add_glob(vec!["*"])?;
 	let oid = repo.commit(CommitOptions {
@@ -238,6 +242,77 @@ fn commit_purges_already_tracked_ds_store(_sandbox: TempDir, #[with(&_sandbox)] 
 
 	// working-tree file stays on disk (rm --cached, not rm)
 	assert!(_sandbox.path().join(".DS_Store").exists());
+	assert!(repo.repo().index()?.get_path(Path::new(".DS_Store"), 0).is_none());
+	assert!(repo.status(true)?.is_empty());
+	assert!(repo.status(false)?.is_empty());
+
+	Ok(())
+}
+
+#[rstest]
+fn open_and_init_ignore_ds_store_on_every_platform(sandbox: TempDir) -> Result {
+	let init_dir = sandbox.path().join("init");
+	fs::create_dir_all(init_dir.join("nested"))?;
+	fs::write(init_dir.join("article.md"), "hello")?;
+	fs::write(init_dir.join(".DS_Store"), "junk")?;
+	fs::write(init_dir.join("nested/.DS_Store"), "junk")?;
+
+	let init_repo = Repo::init(&init_dir, TestCreds)?;
+	{
+		let init_tree = init_repo.repo().head()?.peel_to_tree()?;
+		assert!(init_tree.get_path(Path::new("article.md")).is_ok());
+		assert!(init_tree.get_path(Path::new(".DS_Store")).is_err());
+		assert!(init_tree.get_path(Path::new("nested/.DS_Store")).is_err());
+		assert!(init_repo.status(false)?.is_empty());
+	}
+
+	// Simulate an older clone or non-macOS repo without `.git/info/exclude`.
+	let exclude_path = init_repo.repo().path().join("info/exclude");
+	fs::write(&exclude_path, "")?;
+	drop(init_repo);
+
+	let reopened = Repo::open(&init_dir, TestCreds)?;
+	let exclude = fs::read_to_string(&exclude_path)?;
+	assert!(exclude.lines().any(|line| line == "**/.DS_Store"));
+	reopened.add_all()?;
+	assert!(reopened.status(true)?.is_empty());
+	assert!(reopened.status(false)?.is_empty());
+	assert_eq!(reopened.count_changed_files("")?.changed, 0);
+
+	// Bare repositories must not get an `info/exclude` written by `Repo::open`.
+	let bare_dir = sandbox.path().join("bare.git");
+	git2::Repository::init_bare(&bare_dir)?;
+	let bare_exclude = bare_dir.join("info/exclude");
+	if bare_exclude.exists() {
+		fs::remove_file(&bare_exclude)?;
+	}
+	let _bare = Repo::open(&bare_dir, TestCreds)?;
+	assert!(!bare_exclude.exists());
+
+	Ok(())
+}
+
+#[rstest]
+fn commit_whole_index_writes_purged_ds_store_index_to_disk(sandbox: TempDir, #[with(&sandbox)] repo: Repo<TestCreds>) -> Result {
+	fs::write(sandbox.path().join("file1"), "content1")?;
+	fs::write(sandbox.path().join(".DS_Store"), "junk")?;
+
+	{
+		let mut index = repo.repo().index()?;
+		index.add_path(Path::new("file1"))?;
+		index.add_path(Path::new(".DS_Store"))?;
+		index.write()?;
+	}
+
+	repo.commit(CommitOptions {
+		message: "publish all".to_string(),
+		parent_refs: None,
+		files: Some(vec![PathBuf::from("file1"), PathBuf::from(".DS_Store")]),
+	})?;
+
+	assert!(repo.repo().index()?.get_path(Path::new(".DS_Store"), 0).is_none());
+	assert!(repo.status(true)?.is_empty());
+	assert!(repo.status(false)?.is_empty());
 
 	Ok(())
 }

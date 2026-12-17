@@ -61,6 +61,30 @@ describe("useRepoCard", () => {
 	});
 
 	describe("create with access", () => {
+		it("saves the new group and its catalog access together", async () => {
+			const { result, onApply } = render(repo, {
+				repos: [repo],
+				repoAccesses: [[repo.id, makeRepoAccesses()]],
+			});
+			const pendingGroup = makeGroup("new-group", { pendingCreation: true });
+
+			act(() => result.current.repoFormState.groupAccess.add([makeRepoGroupAccess(pendingGroup, "reader")]));
+			expect(onApply).not.toHaveBeenCalled();
+			await act(() => result.current.form.persist());
+
+			expect(onApply).toHaveBeenCalledTimes(1);
+			expect(onApply).toHaveBeenCalledWith([
+				{ kind: "createGroup", groupId: pendingGroup.id, groupName: pendingGroup.name },
+				{
+					kind: "setGroupAccess",
+					resourceId: repo.id,
+					groupId: pendingGroup.id,
+					source: GroupSource.GX_GROUPS,
+					role: "reader",
+				},
+			]);
+		});
+
 		it("calls onApply with setResource and setGroupAccess", async () => {
 			const { result, onApply } = render(undefined, {
 				repos: [],

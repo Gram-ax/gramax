@@ -32,8 +32,8 @@ describe("OverflowTooltip under the pointer", () => {
 	it("waits the pause again on every next cut-off label the pointer reaches", () => {
 		render(
 			<TooltipProvider>
-				<TextOverflowTooltip disableHoverableContent>Длинное нижнее</TextOverflowTooltip>
-				<TextOverflowTooltip disableHoverableContent>Длинное верхнее</TextOverflowTooltip>
+				<TextOverflowTooltip>Длинное нижнее</TextOverflowTooltip>
+				<TextOverflowTooltip>Длинное верхнее</TextOverflowTooltip>
 			</TooltipProvider>,
 		);
 

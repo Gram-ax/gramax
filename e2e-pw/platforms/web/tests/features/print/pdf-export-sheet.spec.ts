@@ -58,10 +58,13 @@ catalogTest.setTimeout(120_000);
 
 // The preview is a bottom view that outlives the test unless dismissed — nothing reloads the page between
 // scenarios in a worker, and the next one would run against a document the export is still rewriting.
+const printPreview = (page: Page) => page.getByRole("region", { name: "Print preview" });
+const printedPages = (page: Page) => printPreview(page).getByRole("group", { name: "Page", exact: true });
+
 catalogTest.afterEach(async ({ sharedPage }) => {
-	const close = sharedPage.locator(".print-debug-close");
+	const close = printPreview(sharedPage).getByRole("button", { name: "Close", exact: true });
 	if (await close.count()) await close.click();
-	await expect(sharedPage.locator(".print-body")).toHaveCount(0, { timeout: PRINT_PREVIEW });
+	await expect(printPreview(sharedPage)).toHaveCount(0, { timeout: PRINT_PREVIEW });
 });
 
 // Waited for, not just clicked: outside CI `actionTimeout` is 1200ms, and a menu that opens a frame late —
@@ -76,17 +79,19 @@ const openExportDialog = async (page: Page) => {
 	// The page is shared by the worker, and a spec that ran before may have left the viewport another size,
 	// which changes the article's width and therefore how many pages anything takes.
 	await page.setViewportSize({ width: 1280, height: 720 });
-	await open(page.getByTestId("catalog-actions"));
-	await open(page.getByRole("menuitem", { name: /Export/i }));
-	await open(page.getByRole("menuitem", { name: /Catalog to PDF/i }));
-	await expect(page.getByRole("button", { name: /Open print dialog/i })).toBeVisible();
+	await open(page.getByRole("button", { name: "Share", exact: true }));
+	const exportPopover = page.getByRole("dialog");
+	await open(exportPopover.getByRole("radio", { name: "Export", exact: true }));
+	await open(exportPopover.getByRole("tab", { name: "Catalog", exact: true }));
+	await open(exportPopover.getByRole("radio", { name: "PDF", exact: true }));
+	await expect(page.getByRole("button", { name: /^Download PDF$/ })).toBeVisible();
 };
 
 const exportCatalogToPdf = async (page: Page) => {
 	await openExportDialog(page);
-	await open(page.getByRole("button", { name: /Open print dialog/i }));
-	await expect(page.locator(".print-debug-preview")).toBeVisible({ timeout: PRINT_CATALOG });
-	await expect(page.locator(".print-body > .page").first()).toBeVisible({ timeout: PRINT_PREVIEW });
+	await open(page.getByRole("button", { name: /^Download PDF$/ }));
+	await expect(printPreview(page)).toBeVisible({ timeout: PRINT_CATALOG });
+	await expect(printedPages(page).first()).toBeVisible({ timeout: PRINT_PREVIEW });
 };
 
 /** One reading of the paginated copy, taken inside the page on an animation frame. */
@@ -191,7 +196,7 @@ catalogTest.describe("A catalog in the PDF export", () => {
 		await basePage.waitForLoad();
 		await exportCatalogToPdf(sharedPage);
 
-		const boxes = await sharedPage.locator(".print-body > .page").count();
+		const boxes = await printedPages(sharedPage).count();
 		const inBoxes = await numberGapsInBoxes(sharedPage);
 		const sheets = await printedSheets(sharedPage);
 
@@ -251,8 +256,8 @@ catalogTest.describe("A catalog in the PDF export", () => {
 		// Watching starts before the export does: the view is mounted by the click below, and the first
 		// frames of it are the ones worth having.
 		await watchExport(sharedPage);
-		await open(sharedPage.getByRole("button", { name: /Open print dialog/i }));
-		await expect(sharedPage.locator(".print-debug-preview")).toBeVisible({ timeout: PRINT_CATALOG });
+		await open(sharedPage.getByRole("button", { name: /^Download PDF$/ }));
+		await expect(printPreview(sharedPage)).toBeVisible({ timeout: PRINT_CATALOG });
 
 		const duringExport = (await exportFrames(sharedPage)).filter((frame) => !frame.preview);
 

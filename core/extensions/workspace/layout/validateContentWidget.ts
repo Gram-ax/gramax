@@ -1,3 +1,4 @@
+import { MARKDOC_NODES } from "@ext/markdown/elements/md/model/markdocNodes";
 import type { ContentNode, ContentWidgetLayoutItem } from "../WorkspaceConfig";
 import { checkLinkUrl, checkSize, checkTitle, firstError, type WidgetError } from "./validation";
 import { isWidgetId } from "./widgetFiles";
@@ -39,9 +40,7 @@ const nodes = new Set([
 	"HTML",
 	"blockHtmlTag",
 	"inlineHtmlTag",
-	"blockMd",
-	"inlineMd",
-	"inlineMd_component",
+	...Object.keys(MARKDOC_NODES),
 	"inlineProperty",
 	"inline-property",
 	"view",
@@ -91,10 +90,19 @@ export const validContentNode = (node: ContentNode, depth = 0): boolean => {
 	)
 		return false;
 	return (
-		node.content === undefined ||
-		(Array.isArray(node.content) && node.content.every((child) => validContentNode(child, depth + 1)))
+		(node.content === undefined ||
+			(Array.isArray(node.content) && node.content.every((child) => validContentNode(child, depth + 1)))) &&
+		validAttrNodes(node.attrs?.content, depth) &&
+		validAttrNodes(node.attrs?.children, depth)
 	);
 };
+
+const validAttrNodes = (children: unknown, depth: number): boolean =>
+	children === null ||
+	typeof children !== "object" ||
+	(Array.isArray(children)
+		? children.every((child) => validContentNode(child as ContentNode, depth + 1))
+		: validContentNode(children as ContentNode, depth + 1));
 
 const safeMediaPath = (path: unknown): boolean =>
 	typeof path === "string" &&

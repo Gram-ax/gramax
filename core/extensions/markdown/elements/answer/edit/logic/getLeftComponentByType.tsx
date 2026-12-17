@@ -5,6 +5,7 @@ import { memo, useCallback } from "react";
 
 interface BaseComponentProps<T extends AnswerType> {
 	value: AnswerValueType<T>;
+	labelledBy?: string;
 	disabled?: boolean;
 	onChange?: (value: AnswerValueType<T>) => void;
 }
@@ -16,7 +17,7 @@ interface Props<T extends AnswerType = AnswerType> extends BaseComponentProps<T>
 const styles = { minWidth: "1rem", minHeight: "1rem" };
 
 const CheckboxComponent = memo((props: BaseComponentProps<"checkbox">): JSX.Element => {
-	const { value, onChange, disabled } = props;
+	const { value, onChange, disabled, labelledBy } = props;
 
 	const onChangeHandler = useCallback(
 		(v: boolean) => {
@@ -27,6 +28,7 @@ const CheckboxComponent = memo((props: BaseComponentProps<"checkbox">): JSX.Elem
 
 	return (
 		<Checkbox
+			aria-labelledby={labelledBy}
 			checked={value}
 			contentEditable={false}
 			data-selected={value}
@@ -38,7 +40,7 @@ const CheckboxComponent = memo((props: BaseComponentProps<"checkbox">): JSX.Elem
 });
 
 const RadioComponent = memo((props: BaseComponentProps<"radio">): JSX.Element => {
-	const { value, onChange, disabled } = props;
+	const { value, onChange, disabled, labelledBy } = props;
 
 	const onChangeHandler = () => {
 		onChange?.(!!value);
@@ -47,6 +49,7 @@ const RadioComponent = memo((props: BaseComponentProps<"radio">): JSX.Element =>
 	return (
 		<RadioGroup contentEditable={false}>
 			<RadioGroupItem
+				aria-labelledby={labelledBy}
 				checked={value}
 				data-selected={value}
 				disabled={disabled}

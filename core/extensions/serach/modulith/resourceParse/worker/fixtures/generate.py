@@ -1,5 +1,5 @@
 # Regenerates the attachment samples for the resource parse tests:
-#   uv run --with openpyxl --with xlwt --with odfpy --with pandas --with python-pptx --with msoffcrypto-tool generate.py
+#   uv run --with openpyxl --with xlwt --with odfpy --with pandas --with python-pptx --with python-docx --with msoffcrypto-tool generate.py
 # The samples are written by third-party writers on purpose, so the tests do not check the parser against its own assumptions.
 import datetime
 import zipfile
@@ -90,6 +90,24 @@ with zipfile.ZipFile(here / "tarify.xlsx") as source, zipfile.ZipFile(here / "wi
     for item in source.infolist():
         target.writestr(item, source.read(item.filename))
     target.writestr("xl/media/image1.png", b"\0" * (40 * 1024 * 1024))
+
+# A document with headings, a table, a tab and a line break.
+import docx
+from docx.enum.text import WD_BREAK
+
+document = docx.Document()
+document.add_heading("Раздел", level=1)
+document.add_paragraph("Текст абзаца")
+document.add_heading("Подраздел", level=2)
+table = document.add_table(rows=1, cols=2)
+table.cell(0, 0).text = "ячейка1"
+table.cell(0, 1).text = "ячейка2"
+mixed = document.add_paragraph("до")
+mixed.add_run().add_tab()
+mixed.add_run("после")
+mixed.add_run().add_break(WD_BREAK.LINE)
+mixed.add_run("строка")
+document.save(here / "otchet.docx")
 
 # A workbook protected with a password: the parser cannot read it, search still finds it by name.
 import msoffcrypto.format.ooxml

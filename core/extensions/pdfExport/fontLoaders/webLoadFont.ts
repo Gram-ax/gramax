@@ -1,4 +1,5 @@
 import { getConfig } from "@app/config/AppConfig";
+import { logError } from "@ext/loggers/opentelemetry";
 
 export const webLoadFont = async (fontPath: string): Promise<ArrayBuffer> => {
 	try {
@@ -7,6 +8,6 @@ export const webLoadFont = async (fontPath: string): Promise<ArrayBuffer> => {
 		const response = await fetch(`${finalBasePath}/fonts/${fontPath}`);
 		return await response.arrayBuffer();
 	} catch (error) {
-		console.error(`Error loading font ${fontPath}:`, error);
+		logError("pdf-font-load-failed", error, { fontPath });
 	}
 };

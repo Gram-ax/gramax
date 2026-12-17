@@ -1,15 +1,18 @@
 import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 import { cn } from "@core-ui/utils/cn";
 import { AttachmentRow } from "@ext/agent/components/panel/AttachmentRow";
-import { isImageAttachment } from "@ext/agent/components/utils/attachment";
+import { VoiceMessage } from "@ext/agent/components/panel/VoiceMessage";
+import { isImageAttachment, isVoiceAttachment } from "@ext/agent/components/utils/attachment";
 import type { ChatAttachment } from "@ext/agent/core/attachmentStore";
 import t from "@ext/localization/locale/translate";
+import { CopiedCheckIcon } from "@ui-kit/AnimatedIcon";
 import { IconButton } from "@ui-kit/Button";
 import { Icon } from "@ui-kit/Icon";
 import { OverflowTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { type Ref, useEffect, useState } from "react";
 import { SentFileAttachment } from "./SentFileAttachment";
 import { SentImageAttachment } from "./SentImageAttachment";
+import { VoiceMessageText } from "./VoiceMessageText";
 
 export interface UserMessageProps {
 	ts?: number;
@@ -29,6 +32,8 @@ export const UserMessage = ({
 	userPromptAnchorRef,
 }: UserMessageProps) => {
 	const [isCopied, setIsCopied] = useState(false);
+	const voices = attachments?.filter(isVoiceAttachment) ?? [];
+	const files = attachments?.filter((attachment) => !isVoiceAttachment(attachment)) ?? [];
 
 	useEffect(() => {
 		if (!isCopied) return undefined;
@@ -68,28 +73,33 @@ export const UserMessage = ({
 				</div>
 			)}
 			<div className="flex items-start justify-end gap-1">
-				<div className="flex shrink-0 items-end justify-start pb-1 pt-1">
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<IconButton
-								className={cn(
-									"opacity-0 transition-all duration-150",
-									"group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-									isCopied && "opacity-100",
-								)}
-								icon={isCopied ? "Check" : "Copy"}
-								onClick={handleCopy}
-								size="xs"
-								variant="ghost"
-							/>
-						</TooltipTrigger>
-						<TooltipContent>{t("copy")}</TooltipContent>
-					</Tooltip>
-				</div>
+				{userText && (
+					<div className="flex shrink-0 items-end justify-start pb-1 pt-1">
+						<Tooltip>
+							<TooltipTrigger asChild>
+								<IconButton
+									className={cn(
+										"opacity-0 transition-all duration-150",
+										"group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+										isCopied && "opacity-100",
+									)}
+									icon={isCopied ? CopiedCheckIcon : "copy"}
+									onClick={handleCopy}
+									size="xs"
+									variant="ghost"
+								/>
+							</TooltipTrigger>
+							<TooltipContent>{t("copy")}</TooltipContent>
+						</Tooltip>
+					</div>
+				)}
 				<div className="flex max-w-[85%] min-w-0 flex-col items-stretch gap-1 rounded-xl rounded-br-[2px] border-secondary-border border-[0.5px] bg-background py-2 pl-3 pr-2.5">
-					{attachments && attachments.length > 0 && (
+					{voices.map((attachment) => (
+						<VoiceMessage attachment={attachment} className="w-64" key={attachment.storagePath} />
+					))}
+					{files.length > 0 && (
 						<AttachmentRow className="pt-1">
-							{attachments.map((attachment) =>
+							{files.map((attachment) =>
 								isImageAttachment(attachment) ? (
 									<SentImageAttachment attachment={attachment} key={attachment.storagePath} />
 								) : (
@@ -98,9 +108,12 @@ export const UserMessage = ({
 							)}
 						</AttachmentRow>
 					)}
-					<div className="min-w-0 flex-1 text-sm text-primary-fg" data-agent-quotable>
-						<span className="whitespace-pre-line break-words">{userText}</span>
-					</div>
+					{userText && voices.length > 0 && <VoiceMessageText text={userText} />}
+					{userText && voices.length === 0 && (
+						<div className="min-w-0 flex-1 text-sm text-primary-fg" data-agent-quotable>
+							<span className="whitespace-pre-line break-words">{userText}</span>
+						</div>
+					)}
 				</div>
 			</div>
 		</div>

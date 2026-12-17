@@ -1,18 +1,18 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { colorWordLayout } from "@ext/markdown/elements/color/word/color";
 import type { AddOptionsWord } from "@ext/wordExport/options/WordTypes";
 import { createContent } from "@ext/wordExport/TextWordGenerator";
 import type { WordSerializerState } from "@ext/wordExport/WordExportState";
+import type { JSONContent } from "@tiptap/core";
 
 const renderColor = async (color: string, outer: AddOptionsWord = {}) => {
 	let passed: AddOptionsWord;
 	const state = {
-		renderInline: async (_tag: Tag, addOptions: AddOptionsWord) => {
+		renderInline: async (_tag: JSONContent, addOptions: AddOptionsWord) => {
 			passed = addOptions;
 			return [await createContent("error", addOptions)];
 		},
 	} as unknown as WordSerializerState;
-	const tag = { name: "color", attributes: { color }, children: ["error"] } as unknown as Tag;
+	const tag: JSONContent = { type: "color", attrs: { color }, content: [{ type: "text", text: "error" }] };
 
 	await colorWordLayout({ state, tag, addOptions: outer, wordRenderContext: undefined });
 	return passed.color;

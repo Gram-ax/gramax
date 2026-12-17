@@ -19,7 +19,8 @@ const p = (s: string) => new Path(s);
 
 const getMakeResourceUpdater = async () => {
 	const ctx = await app.contextFactory.fromWeb({ language: "ru" });
-	return (catalog: Catalog) => new ResourceUpdater(ctx, catalog, app.parser, app.parserContextFactory, app.formatter);
+	return (catalog: Catalog) =>
+		new ResourceUpdater(ctx, catalog, app.parser, app.parserContextFactory, app.formatter, app.relations);
 };
 
 // The slug field of the props dialog: only `fileName` changes, every other prop is left out.

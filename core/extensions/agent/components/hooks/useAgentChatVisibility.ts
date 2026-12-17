@@ -25,19 +25,19 @@ export interface AgentChatVisibility {
 	showBrowserReveal: boolean;
 }
 
-export const useAgentChatVisibility = (): AgentChatVisibility => {
+export const useAgentChatVisibility = (isPanelOpen = false): AgentChatVisibility => {
 	const { isWeb, isTauri } = usePlatform();
 	const conf = PageDataContextService.value?.conf;
 	const isGes = !!conf?.enterprise?.gesUrl;
 	const isGesCloud = Boolean(conf?.enterpriseCloud?.url && conf?.enterpriseCloud?.enabled);
-	const { status: healthcheckStatus } = useAgentChatHealthcheck();
+	const { status: healthcheckStatus, target, docportalEnabled } = useAgentChatHealthcheck();
 	const browserRevealEnabled = useAgentBrowserRevealEnabled();
 
 	const isGesAgentAvailable = isGes && healthcheckStatus === "available";
 	const isEditorPlatform = isWeb || isTauri;
 	const isAvailable =
 		getExecutingEnvironment() === "docportal"
-			? isGesAgentAvailable
+			? isPanelOpen || (isGes && target === "docportal" && docportalEnabled === true)
 			: isEditorPlatform && (isGesCloud || isGesAgentAvailable);
 
 	return {

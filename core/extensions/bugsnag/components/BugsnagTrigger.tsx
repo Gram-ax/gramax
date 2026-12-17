@@ -1,8 +1,8 @@
-import Icon from "@components/Atoms/Icon";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import t from "@ext/localization/locale/translate";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 import type { ComponentProps } from "react";
 import type BugsnagModal from "./BugsnagModal";
 
@@ -18,7 +18,7 @@ const BugsnagTrigger = ({ itemLogicPath }: { itemLogicPath: string }) => {
 
 	return (
 		<DropdownMenuItem onSelect={onSelect}>
-			<Icon code="bug" />
+			<Icon icon="bug" />
 			{t("bug-report.name")}
 		</DropdownMenuItem>
 	);

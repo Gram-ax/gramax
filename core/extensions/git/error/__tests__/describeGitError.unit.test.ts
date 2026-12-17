@@ -1,5 +1,6 @@
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
 import { LibGit2Error } from "@ext/git/core/GitCommands/errors/LibGit2Error";
+import type { Caller } from "@ext/git/core/GitCommands/errors/model/Caller";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import describeGitError from "@ext/git/error/describeGitError";
 import t from "@ext/localization/locale/translate";
@@ -169,7 +170,7 @@ describe("describeGitError — a clone that did not finish", () => {
 			libGit2Cause(`git (git_clone, 1, ${klass}, ${code})`, message, klass, code),
 			{
 				repositoryPath: "/gramax-docs",
-				remoteUrl: "https://gitlab.ics-it.ru/dr/gramax.git",
+				remoteUrl: "https://gitlab.example.com/dr/gramax.git",
 				branchName: "master",
 			},
 			"clone",
@@ -187,7 +188,8 @@ describe("describeGitError — a clone that did not finish", () => {
 		expect(described.message).toBe(t("git.clone.error.access-denied"));
 		expect(described.message).not.toContain("unpublished");
 		expect(described.message).not.toContain("неопубликован");
-		expect(described.showCause).toBe(true);
+		// The sentence already says how to restore access, so the libgit2 line adds nothing for the reader.
+		expect(described.showCause).toBe(false);
 		expect(error.cause.message).toContain(message);
 	});
 
@@ -198,7 +200,7 @@ describe("describeGitError — a clone that did not finish", () => {
 
 		expect(described.template).toEqual({
 			key: "git.error.not-found.repo.message",
-			values: { url: "https://gitlab.ics-it.ru/dr/gramax.git" },
+			values: { url: "https://gitlab.example.com/dr/gramax.git" },
 		});
 		expect(described.title).toBe(t("git.error.not-found.repo.title"));
 	});
@@ -219,14 +221,14 @@ describe("describeGitError — a clone that did not finish", () => {
 		const gone = new GitError(
 			GitErrorCode.RemoteRepositoryNotFoundError,
 			libGit2Cause("git (fetch, 1, 34, 16)", "server requires authentication that we do not support", 34, 16),
-			{ repositoryPath: "/haleon", remoteUrl: "https://gitlab.ics-it.ru/demo/haleon.git" },
+			{ repositoryPath: "/haleon", remoteUrl: "https://gitlab.example.com/demo/haleon.git" },
 			"fetch",
 		);
 		const described = describeGitError(gone);
 
 		expect(described.template).toEqual({
 			key: "git.error.not-found.repo.sync-message",
-			values: { url: "https://gitlab.ics-it.ru/demo/haleon.git" },
+			values: { url: "https://gitlab.example.com/demo/haleon.git" },
 		});
 		expect(described.title).toBe(t("git.error.not-found.repo.sync-title"));
 		expect(described.kind).toBe("user-action");
@@ -253,6 +255,122 @@ describe("describeGitError — a clone that did not finish", () => {
 			expect(rendered).not.toContain("http status code");
 			expect(rendered).not.toContain("Args:");
 		}
+	});
+});
+
+describe("describeGitError — technical details only where the sentence names nothing", () => {
+	const raised = (
+		errorCode: GitErrorCode,
+		caller: Caller,
+		failure: { message?: string; data?: Record<string, string> } = null,
+	) => overTheWire(new GitError(errorCode, failure, { repositoryPath: "/gramax-docs" }, caller));
+
+	test.each([
+		["local changes before a merge", GitErrorCode.WorkingDirNotEmpty, "merge" as Caller, null],
+		["a sync conflict", GitErrorCode.MergeConflictError, "pull" as Caller, null],
+		[
+			"no connection",
+			GitErrorCode.NetworkConntectionError,
+			"fetch" as Caller,
+			{ message: "failed to resolve address" },
+		],
+		[
+			"a publish behind the storage",
+			GitErrorCode.PushRejectedError,
+			"push" as Caller,
+			{ data: { reason: "not-fast-forward" } },
+		],
+		[
+			"no access to publish",
+			GitErrorCode.NotAuthorizedError,
+			"push" as Caller,
+			{ message: "unexpected http status code: 403" },
+		],
+		[
+			"a branch that is gone",
+			GitErrorCode.NotFoundError,
+			"checkout" as Caller,
+			{ message: "reference 'refs/heads/zolotaya-karta' not found" },
+		],
+		[
+			"a storage branch that is gone",
+			GitErrorCode.NotFoundError,
+			"fetch" as Caller,
+			{ message: "reference 'refs/heads/zolotaya-karta' not found" },
+		],
+	])("%s is told in words, with no stack under them", (_, errorCode, caller, failure) => {
+		const described = describeGitError(raised(errorCode, caller, failure));
+
+		expect(described.showCause).toBe(false);
+		// A decision for the reader: no red failure, no tracing hint.
+		expect(described.kind).toBe("user-action");
+	});
+
+	test.each([
+		[
+			"a storage answer we do not recognise",
+			GitErrorCode.HttpError,
+			"push" as Caller,
+			{ message: "unexpected http status code: 500" },
+		],
+		[
+			"a publish rejected for no known reason",
+			GitErrorCode.PushRejectedError,
+			"push" as Caller,
+			{ message: "pre-receive hook declined" },
+		],
+		[
+			"no access outside sync and publish",
+			GitErrorCode.NotAuthorizedError,
+			"branch" as Caller,
+			{ message: "status code: 401" },
+		],
+		[
+			"a path Windows refuses, with no path in the failure",
+			GitErrorCode.InvalidPathError,
+			"checkout" as Caller,
+			{ message: "invalid path" },
+		],
+		[
+			"a checkout of a branch we could not name",
+			GitErrorCode.NotFoundError,
+			"checkout" as Caller,
+			{ message: "object not found - no match for id (7c1f0a2e)" },
+		],
+		[
+			"a branch lookup with no branch in its context",
+			GitErrorCode.NotFoundError,
+			"branch" as Caller,
+			{ message: "object not found" },
+		],
+		[
+			"a clone of a branch we could not name",
+			GitErrorCode.NotFoundError,
+			"clone" as Caller,
+			{ message: "object not found" },
+		],
+		[
+			"a lookup that names nothing we can show",
+			GitErrorCode.NotFoundError,
+			"commit" as Caller,
+			{ message: "object not found - no match for id (7c1f0a2e)" },
+		],
+	])("%s keeps the details: they are the only clue", (_, errorCode, caller, failure) => {
+		const described = describeGitError(raised(errorCode, caller, failure));
+
+		expect(described.showCause).toBe(true);
+		expect(described.kind).toBe("failure");
+	});
+
+	test("a raise site can still ask for the details on a code that hides them", () => {
+		const error = new GitError(
+			GitErrorCode.MergeConflictError,
+			null,
+			{ repositoryPath: "/r", showCause: true },
+			"pull",
+		);
+
+		expect(describeGitError(overTheWire(error)).showCause).toBe(true);
 	});
 });
 
@@ -305,5 +423,42 @@ describe("GitError — raised as data, not as prose", () => {
 		// Args are kept: credentials are already redacted in `rustcall`.
 		expect(error.cause.message).toContain("cannot locate local branch 'jul-2026'");
 		expect(error.cause.message).toContain("Args:");
+	});
+});
+
+describe("describeGitError — no merge base found", () => {
+	test.each([
+		["sync count (no caller)", undefined],
+		["pull", "pull" as Caller],
+	])("explains the history mismatch and recovery steps for %s without raw details", (_, caller) => {
+		const error = new GitError(
+			GitErrorCode.NoMergeBaseError,
+			libGit2Cause("git (count_changed_files, 1, 22, 3)", "no merge base found", 22, 3),
+			{ repositoryPath: "/mnt/rshb/debit-card-products" },
+			caller,
+		);
+
+		const described = describeGitError(overTheWire(error));
+		expect(described.title).toBe(t("git.error.no-merge-base.title"));
+		expect(described.message).toBe(t("git.error.no-merge-base.message"));
+		expect(described.kind).toBe("user-action");
+		expect(described.showCause).toBe(false);
+		expect(described.message).not.toContain("no merge base found");
+		expect(described.message).not.toContain("Args:");
+	});
+
+	test("uses the branch-merge message when raised from a branch merge", () => {
+		const error = new GitError(
+			GitErrorCode.NoMergeBaseError,
+			libGit2Cause("git (merge, 1, 22, 3)", "no merge base found", 22, 3),
+			{ repositoryPath: "/mnt/rshb/debit-card-products" },
+			"merge",
+		);
+
+		const described = describeGitError(overTheWire(error));
+		expect(described.title).toBe(t("git.error.no-merge-base.merge-title"));
+		expect(described.message).toBe(t("git.error.no-merge-base.merge-message"));
+		expect(described.kind).toBe("user-action");
+		expect(described.showCause).toBe(false);
 	});
 });

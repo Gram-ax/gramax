@@ -29,15 +29,20 @@ export const flushAccessDraft = async (base: AccessSnapshot, draft: AccessSnapsh
 const diffAccess = (base: AccessSnapshot, draft: AccessSnapshot): AccessSave => {
 	const groups: AccessSave["groups"] = { upserts: [], renames: [], deletes: [], archives: [] };
 	for (const [groupId, data] of Object.entries(draft.groups)) {
-		const previous = base.groups[groupId];
+		const previous = Object.hasOwn(base.groups, groupId) ? base.groups[groupId] : undefined;
 		if (!previous || !deepEqual(previous.members, data.members)) {
-			groups.upserts.push({ groupId, groupValue: data.members ?? [], groupName: data.name });
+			groups.upserts.push({
+				groupId,
+				groupValue: data.members ?? [],
+				groupName: data.name,
+				...(!previous && { createOnly: true }),
+			});
 		} else if (previous.name !== data.name) {
 			groups.renames.push({ groupId, groupName: data.name });
 		}
 		if (!!previous?.archived !== !!data.archived) groups.archives.push({ groupId, archived: !!data.archived });
 	}
-	groups.deletes = Object.keys(base.groups).filter((id) => !(id in draft.groups));
+	groups.deletes = Object.keys(base.groups).filter((id) => !Object.hasOwn(draft.groups, id));
 
 	return {
 		resources: diffResources(base.resources, draft.resources),

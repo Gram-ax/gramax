@@ -11,7 +11,7 @@ import {
 	assertItemChangeable,
 } from "@core/FileStructue/Catalog/CatalogBehavior";
 import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
-import type { DeleteAlong } from "@core/FileStructue/Catalog/CatalogEvents";
+import type { CatalogRename, CatalogUpdate, DeleteAlong } from "@core/FileStructue/Catalog/CatalogEvents";
 import { CatalogItemSearcher } from "@core/FileStructue/Catalog/CatalogItemSearcher";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
@@ -35,7 +35,6 @@ import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/P
 import CommentProvider from "@ext/markdown/elements/comment/edit/logic/CommentProvider";
 import FragmentProvider from "@ext/markdown/elements/fragment/logic/FragmentProvider";
 import IconProvider from "@ext/markdown/elements/icon/logic/IconProvider";
-import CatalogLinksProvider from "@ext/properties/logic/CatalogLinksProvider";
 import Permission from "@ext/security/logic/Permission/Permission";
 import TemplateProvider from "@ext/templates/logic/TemplateProvider";
 import { hasScopeSeparator } from "@ext/versioning/addScopeToPath";
@@ -59,12 +58,16 @@ export type ItemFilter = ((item: Item, catalog: ReadonlyCatalog) => boolean) & {
 export type ArticleFilter = (article: Article, catalog: ReadonlyCatalog) => boolean;
 export type CategoryFilter = (category: Category, catalog: ReadonlyCatalog) => boolean;
 
+/** How the catalog's files were read: an incomplete scan left some out; the revision is the web's queue of writes. */
+export type CatalogScan = { complete: boolean; revision?: number };
+
 export type CatalogInitProps<P extends CatalogProps = CatalogProps> = BaseCatalogInitProps & {
 	name: string;
 	root: Category<P>;
 
 	fp: FileProvider;
 	fs: FileStructure;
+	scan?: CatalogScan;
 };
 
 export class Catalog<P extends CatalogProps = CatalogProps>
@@ -96,15 +99,17 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		templateProvider: TemplateProvider;
 		promptProvider: PromptProvider;
 		agentResourcesProvider: AgentResourcesProvider;
-		linksProvider: CatalogLinksProvider;
 		commentProvider: CommentProvider;
 		viewProvider: CatalogViewProvider;
 	};
 
 	private _parsedOnce = false;
+	private readonly _scan: CatalogScan;
+	private readonly _itemEventTokens = new WeakMap<Item, UnsubscribeToken[]>();
 
 	constructor(init: CatalogInitProps<P>) {
 		super(init);
+		this._scan = init.scan ?? { complete: true };
 		this._rootCategory = init.root;
 		this._fp = init.fp;
 		this._fs = init.fs;
@@ -122,10 +127,13 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 			templateProvider: new TemplateProvider(this._fp, this._fs, this),
 			promptProvider: new PromptProvider(this._fp, this._fs, this),
 			agentResourcesProvider: new AgentResourcesProvider(this._fp, this._fs, this),
-			linksProvider: new CatalogLinksProvider(this._fs, this),
-			commentProvider: new CommentProvider(this._fp, this._fs, this, useCache),
+			commentProvider: new CommentProvider(this._fp, this, useCache),
 			viewProvider: new CatalogViewProvider(this._fp, this),
 		};
+	}
+
+	get scan(): CatalogScan {
+		return this._scan;
 	}
 
 	get isFpReadOnly() {
@@ -186,12 +194,8 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 	setRepository(repo: Repository, subscribeToEvents = true) {
 		const prev = this.repo;
 
-		if (prev?.gvc) this._unsubscirbeTokens.gvc.forEach((token) => prev.gvc.events.off(token));
-		if (prev) {
-			this._unsubscirbeTokens.repo.forEach((token) => prev.events.off(token));
-			prev.unsubscribeEvents();
-		}
-		this._unsubscirbeTokens = { repo: [], gvc: [] };
+		this._stopListeningToRepository();
+		prev?.unsubscribeEvents();
 
 		this.repo = repo;
 
@@ -202,11 +206,11 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		this.repo.subscribeFpEvents();
 
 		const fileChangesToken = this.repo.gvc.events.on("files-changed", async ({ items, versions }) => {
-			await this.update();
+			const catalog = await this.update({ filesChanged: true });
 
-			await this._onFileChanged(
+			await catalog._onFileChanged(
 				items.map((item) => ({
-					ref: this._fp.getItemRef(item.path),
+					ref: catalog._fp.getItemRef(item.path),
 					status: item.status,
 				})),
 				versions,
@@ -300,15 +304,7 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		await article.setOrderAfter(parentItem, afterItem);
 		const afterIndex = afterItem ? parentItem.items.indexOf(afterItem) : -1;
 		parentItem.items.splice(afterIndex + 1, 0, article);
-		article.events.on("item-changed", this._onItemChanged.bind(this));
-		article.events.on(
-			"item-order-updated",
-			async (args) =>
-				await this.events.emit("item-order-updated", {
-					catalog: this,
-					...args,
-				}),
-		);
+		this._bindItemEvents(article);
 
 		await this._onItemChanged({ item: article, status: FileStatus.new });
 		if (!silent) await this._emitItemCreated(makeResourceUpdater, parentRef, article);
@@ -337,23 +333,16 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 			this,
 		);
 
-		category.events.on("item-changed", this._onItemChanged.bind(this));
-		category.events.on(
-			"item-order-updated",
-			async (args) =>
-				await this.events.emit("item-order-updated", {
-					catalog: this,
-					...args,
-				}),
-		);
+		this._bindItemEvents(category);
 		await this._onItemChanged({ item: category, status: FileStatus.new });
 		return category;
 	}
 
-	async update() {
-		const arg = { catalog: this };
+	async update(options: CatalogUpdate = {}) {
+		const arg = { catalog: this, ...options };
 		await this.events.emit("update", arg);
 		this._update(arg.catalog);
+		return arg.catalog;
 	}
 
 	/** The item is passed in, not looked up by path: a path changes on rename and repeats between items. */
@@ -363,6 +352,7 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		assertFileNameKept(this, item, "fileName" in props ? props.fileName : undefined);
 		const ref = { ...item.ref };
 		await item.updateProps(props, makeResourceUpdater(this), this);
+		if (item.type === ItemType.category && !ref.path.compare(item.ref.path)) this._bindItemTreeEvents(item);
 		await this.events.emit("item-props-updated", {
 			catalog: this,
 			ref,
@@ -388,35 +378,66 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 
 	async updateProps(props: CatalogEditProps | CatalogProps, makeResourceUpdater: MakeResourceUpdater) {
 		await this._fs.assertCatalogWritable(this);
-		const newName = props.url && props.url !== this.name ? await this._acceptName(props.url) : null;
-		await super.updateProps(props, makeResourceUpdater);
+		const rename = props.url && props.url !== this.name ? await this._acceptName(props.url) : undefined;
+		try {
+			await super.updateProps(props, makeResourceUpdater);
+			await this._fs.saveCatalog(this);
+			const moved = props.docroot
+				? await this._moveRootCategoryIfNeed(new Path(props.docroot), makeResourceUpdater, rename)
+				: undefined;
 
-		await this._fs.saveCatalog(this);
-		if (props.docroot) await this._moveRootCategoryIfNeed(new Path(props.docroot), makeResourceUpdater);
-		await this.update();
-		if (newName) await this._rename(newName);
+			if (rename) {
+				const renamed = await (moved ?? this)._rename(rename);
+				this._update(renamed);
+			} else if (moved) this._update(moved);
+			else await this.update();
+		} finally {
+			await this._releaseName(rename);
+		}
 	}
 
 	async updateName(name: string) {
-		return await this._rename(await this._acceptName(name));
+		const rename = await this._acceptName(name);
+		const renamed = await this._rename(rename).finally(() => this._releaseName(rename));
+		return (rename.registered as Catalog<P>) ?? renamed;
 	}
 
-	private async _acceptName(name: string): Promise<string> {
-		const mutableName = { name };
-		await this.events.emit("before-set-name", { catalog: this, mutableName });
-		return mutableName.name;
+	private async _acceptName(name: string): Promise<CatalogRename> {
+		const mutableName: CatalogRename = { name };
+		try {
+			await this.events.emit("before-set-name", { catalog: this, mutableName });
+			return mutableName;
+		} catch (error) {
+			await this._releaseName(mutableName);
+			throw error;
+		}
 	}
 
-	private async _rename(name: string) {
+	private async _releaseName(rename?: CatalogRename) {
+		const refreshed = await rename?.release?.();
+		if (refreshed) this._update(refreshed as Catalog<P>);
+	}
+
+	private async _rename(rename: CatalogRename) {
 		const prev = this.name;
-		const newBasePath = this.basePath.getNewName(name);
-		await this._fp.move(this.basePath, newBasePath);
+		const prevPath = this.basePath;
+		const newBasePath = prevPath.getNewName(rename.name);
+		if (newBasePath.compare(prevPath)) return this;
+		await this._fp.move(prevPath, newBasePath);
 		this.basePath = newBasePath;
-		await this.update();
-
-		await this.events.emit("set-name", { catalog: this, prev });
-
-		return this;
+		let catalog: Catalog<P>;
+		try {
+			catalog = await this.update({ rename });
+		} catch (error) {
+			if (rename.registered) this._update(rename.registered as Catalog<P>);
+			else if (!(await this._fp.exists(prevPath))) {
+				await this._fp.move(newBasePath, prevPath);
+				this.basePath = prevPath;
+			}
+			throw error;
+		}
+		await catalog.events.emit("set-name", { catalog, prev });
+		return catalog;
 	}
 
 	getCategoryItems(category: Category): Item[] {
@@ -502,6 +523,18 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		const aliasFrom = shouldRecordAlias ? this.aliases.relativePath(item.logicPath) : null;
 		if (shouldRecordAlias) this.aliases.assertNotManual(aliasFrom, item);
 
+		const resourceUpdater = makeResourceUpdater(this);
+		if (isRoot) {
+			const moving = new Set([from.path.value]);
+			if (item.type === ItemType.category) {
+				const folder = item.ref.path.parentDirectoryPath;
+				for (const child of this.getContentItems()) {
+					if (folder.subDirectory(child.ref.path)) moving.add(child.ref.path.value);
+				}
+			}
+			await resourceUpdater.parseLinkingTo(moving);
+		}
+
 		if (!item.props.shouldBeCreated) await item.getContent();
 
 		if (item.type === ItemType.category)
@@ -510,8 +543,13 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		const movedItem = await this._moveArticleItem(item, to);
 		if (isRoot) await this._replaceItemInTree(item, movedItem);
 
-		const resourceUpdater = makeResourceUpdater(this);
 		await resourceUpdater.update(item, movedItem, innerRefs);
+
+		collect.push({ oldPath: from.path, newPath: movedItem.ref.path });
+
+		if (isRoot) {
+			await resourceUpdater.updateOtherArticlesBatch(collect, innerRefs);
+		}
 
 		if (!silent)
 			await this.events.emit("item-moved", {
@@ -521,12 +559,6 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 				makeResourceUpdater,
 				innerRefs,
 			});
-
-		collect.push({ oldPath: from.path, newPath: movedItem.ref.path });
-
-		if (isRoot) {
-			await resourceUpdater.updateOtherArticlesBatch(collect, innerRefs);
-		}
 
 		if (isRoot) {
 			// The item now lives at its destination, so nobody else may keep an auto alias
@@ -587,6 +619,7 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 			}
 		}
 
+		this._bindItemTreeEvents(newItem);
 		this._resetCache([oldItem.ref.path.value, newItem.ref.path.value]);
 	}
 
@@ -608,6 +641,8 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		const oldArticlePath = parentArticle.ref.path;
 
 		const index = parentArticle.parent.items.findIndex((i) => i.ref.path.compare(parentArticle.ref.path));
+		const resourceUpdater = makeResourceUpdater(this);
+		await resourceUpdater.parseLinkingTo(new Set([oldArticlePath.value]));
 		const cachedContent = await parentArticle.getContent();
 		await this._deleteItem(parentArticle.ref);
 		if (index === -1 || parentArticle.type === ItemType.category) return parentArticle as Category;
@@ -618,17 +653,8 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		};
 		const category = await this._fs.createCategory(path, parentArticle.parent, articleSnapshot, this);
 
-		const resourceUpdater = makeResourceUpdater(this);
 		await resourceUpdater.update(parentArticle, category);
-		category.events.on("item-changed", this._onItemChanged.bind(this));
-		category.events.on(
-			"item-order-updated",
-			async (args) =>
-				await this.events.emit("item-order-updated", {
-					catalog: this,
-					...args,
-				}),
-		);
+		this._bindItemEvents(category);
 
 		parentArticle.parent.items.splice(index, 0, category);
 		await this._onItemChanged({ item: category, status: FileStatus.new });
@@ -653,17 +679,23 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 	}
 
 	bindItemEvents() {
-		for (const item of this.getItems()) {
-			item.events.on("item-changed", this._onItemChanged.bind(this));
-			item.events.on(
-				"item-order-updated",
-				async (args) =>
-					await this.events.emit("item-order-updated", {
-						catalog: this,
-						...args,
-					}),
-			);
-		}
+		for (const item of this.getItems()) this._bindItemEvents(item);
+	}
+
+	private _bindItemTreeEvents(item: Item) {
+		this._bindItemEvents(item);
+		if (item.type === ItemType.category)
+			for (const child of this.getItems([], item as Category)) this._bindItemEvents(child);
+	}
+
+	private _bindItemEvents(item: Item) {
+		for (const token of this._itemEventTokens.get(item) ?? []) item.events.off(token);
+		this._itemEventTokens.set(item, [
+			item.events.on("item-changed", this._onItemChanged.bind(this)),
+			item.events.on("item-order-updated", async (args) => {
+				await this.events.emit("item-order-updated", { catalog: this, ...args });
+			}),
+		]);
 	}
 
 	private _resolveRootCategory() {
@@ -751,12 +783,26 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		};
 	}
 
+	// The workspace holds `catalog` now, and it listens to the repository: listening here too would repeat every
+	// repository event once per object an update left behind, and each of them would update itself again.
 	private _update(catalog: Catalog<P>) {
+		if (catalog === this) return this._resetCache();
 		this.name = catalog.name;
 		this.basePath = catalog.basePath;
 		this._rootCategory = catalog._rootCategory;
-		this.setRepository(catalog.repo);
+		this._stopListeningToRepository();
+		if (this.repo !== catalog.repo) this.repo?.unsubscribeEvents();
+		this.repo = catalog.repo;
 		this._resetCache();
+		// The tree was built for the other catalog and announced there; this one keeps it now.
+		for (const item of [this._rootCategory, ...this._getItems(this._rootCategory, [])])
+			this.events.emitSync("item-attached", { catalog: this, item });
+	}
+
+	private _stopListeningToRepository() {
+		this._unsubscirbeTokens.gvc.forEach((token) => this.repo?.gvc?.events.off(token));
+		this._unsubscirbeTokens.repo.forEach((token) => this.repo?.events.off(token));
+		this._unsubscirbeTokens = { repo: [], gvc: [] };
 	}
 
 	private async _onItemChanged(update: ItemStatus | ItemStatus[]) {
@@ -800,7 +846,11 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		return dir.join(new Path(uniqueName(name, paths)));
 	}
 
-	private async _moveRootCategoryIfNeed(rootRelative: Path, makeResourceUpdater: MakeResourceUpdater) {
+	private async _moveRootCategoryIfNeed(
+		rootRelative: Path,
+		makeResourceUpdater: MakeResourceUpdater,
+		rename?: CatalogRename,
+	) {
 		if (this.getRelativeRootCategoryPath().compare(rootRelative)) return;
 
 		const root = this.getRootCategory();
@@ -808,23 +858,25 @@ export class Catalog<P extends CatalogProps = CatalogProps>
 		const to = this.basePath.join(rootRelative).join(new Path(ref.path.nameWithExtension));
 		if (!this.basePath.subDirectory(to)) throw new Error(`Invalid path: ${rootRelative.value}`);
 		const rootPath = this.basePath.join(new Path(ref.path.nameWithExtension));
+		let catalog: Catalog<P> = this;
 
 		if (!ref.path.compare(rootPath)) {
 			await this._fp.move(ref.path, rootPath);
-			await this.update();
+			catalog = await this.update({ rename });
 		}
 
 		const collect: { oldPath: Path; newPath: Path }[] = [];
 		for (const item of root.items || []) {
 			const path = to.parentDirectoryPath.join(root.ref.path.parentDirectoryPath.subDirectory(item.ref.path));
 			const ref = this._fp.getItemRef(path);
-			await this.moveItem(item.ref, ref, makeResourceUpdater, [], true, collect);
+			await catalog.moveItem(item.ref, ref, makeResourceUpdater, [], true, collect);
 		}
 
 		await this._fp.move(rootPath, to);
-		await this.update();
+		catalog = await catalog.update({ rename });
 
-		const resourceUpdater = makeResourceUpdater(this);
+		const resourceUpdater = makeResourceUpdater(catalog);
 		await resourceUpdater.updateOtherArticlesBatch(collect);
+		return catalog;
 	}
 }

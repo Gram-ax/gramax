@@ -8,9 +8,9 @@ export type SelectedAgentModel = {
 	reasoningEffort: string | undefined;
 };
 
-export const useSelectedAgentModel = (): SelectedAgentModel | null => {
+export const useSelectedAgentModel = (forNewSession = false): SelectedAgentModel | null => {
 	const { models } = useAgentChatHealthcheck();
-	const storedModel = useActiveSessionSelectedModel();
+	const storedModel = useActiveSessionSelectedModel(forNewSession);
 
 	return useMemo(() => {
 		const storedMatch = models?.find(

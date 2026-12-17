@@ -9,3 +9,7 @@ export function getAdminPageTitle(page: Page): string {
 			return t(`enterprise.admin.pages.${page}`);
 	}
 }
+
+export function getAdminPageDescription(page: Page): string {
+	return t(`enterprise.admin.page-descriptions.${page}`);
+}

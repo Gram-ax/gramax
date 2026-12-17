@@ -100,6 +100,20 @@ describe("HttpRequest.request", () => {
 		expect(result.filename).toBe("report.pdf");
 	});
 
+	test.each([
+		["%D0%A2%D0%B0%D1%80%D0%B8%D1%84%20%D0%93%D0%91.pdf", undefined, "Тариф ГБ.pdf"],
+		["folder%2Freport%2520.pdf", undefined, "folder_report%20.pdf"],
+		["report.pdf", 'attachment; filename="Rates 100%.pdf"', "Rates 100%.pdf"],
+	])("normalizes the downloaded filename for %s", async (segment, disposition, filename) => {
+		const headers = new Headers({ "content-type": "application/pdf" });
+		if (disposition) headers.set("content-disposition", disposition);
+		const result = await HttpRequest.fromResponse(
+			`https://example.com/docs/${segment}`,
+			new Response("%PDF", { headers }),
+		);
+		expect(result.filename).toBe(filename);
+	});
+
 	test("sends a PROPFIND with its body and Depth header for CalDAV discovery", async () => {
 		const fetchSpy = respond("<multistatus/>", { "content-type": "application/xml" }, 207);
 		const body = '<D:propfind xmlns:D="DAV:"><D:prop><D:current-user-principal/></D:prop></D:propfind>';

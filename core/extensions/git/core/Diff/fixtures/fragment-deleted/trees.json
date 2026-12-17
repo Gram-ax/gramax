@@ -6,7 +6,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "статья",
 					"isCustomId": false
 				},
 				"content": [
@@ -37,14 +37,28 @@
 					"title": "frag",
 					"content": [
 						{
-							"$$mdtype": "Tag",
-							"name": "p",
-							"attributes": {},
-							"children": ["Текст фрагмента."]
+							"type": "paragraph",
+							"content": [
+								{
+									"type": "text",
+									"text": "Текст фрагмента."
+								}
+							]
 						}
 					],
 					"error": null,
 					"owner": "fixtures",
+					"path": "frag.md",
+					"material": {
+						"kind": "fragment",
+						"owner": "fixtures",
+						"path": "frag.md"
+					},
+					"reference": {
+						"kind": "fragment",
+						"id": "frag",
+						"lookedUpIn": "fixtures"
+					},
 					"foreign": false,
 					"comment": {
 						"id": null
@@ -69,7 +83,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "статья",
 					"isCustomId": false
 				},
 				"content": [

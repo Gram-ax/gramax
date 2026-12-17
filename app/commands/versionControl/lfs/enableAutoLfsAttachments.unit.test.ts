@@ -18,6 +18,8 @@ const ctx = { user: {} } as unknown as Context;
 
 const CATALOG_ROOT = "docs";
 const DOC_ROOT = ".doc-root.yaml";
+/** What the engine leaves unpublished when asked to: the files of its last commit. */
+const LEFT_FILES = [`${CATALOG_ROOT}/.gitattributes`, `${CATALOG_ROOT}/${DOC_ROOT}`, `${CATALOG_ROOT}/img/a.png`];
 
 /** The options object the command hands the engine — its sixth argument. */
 const migrationOptions = () => applyLfsMigrationMock.mock.calls[0][5];
@@ -63,6 +65,7 @@ const setup = (props: any, workspacePatterns?: string[]): Harness => {
 	applyLfsMigrationMock.mockImplementation(async () => {
 		order.push("applyLfsMigration");
 		lfsSeenByMigration = catalog.props.lfs;
+		return LEFT_FILES.map((file) => new Path(file));
 	});
 
 	Reflect.set(enableAutoLfsAttachments, "_app", {
@@ -179,7 +182,20 @@ describe("versionControl/lfs/enableAutoLfsAttachments", () => {
 
 			expect(harness.order).toEqual(["updateProps", "applyLfsMigration"]);
 			expect(harness.lfsSeenByMigration()).toEqual({ auto: true, exclude: ["*.psd"] });
-			expect(result).toEqual({ migrated: true, mergeData: { ok: true }, patterns: ["*.psd", "*.png"] });
+			expect(result).toEqual({
+				migrated: true,
+				mergeData: { ok: true },
+				patterns: ["*.psd", "*.png"],
+				publish: { files: LEFT_FILES, commitMessage: LFS_ATTACHMENTS_COMMIT_MESSAGE },
+			});
+		});
+
+		it("leaves the publish to the client instead of pushing from the engine", async () => {
+			setup({});
+
+			await run(["*.svg"]);
+
+			expect(migrationOptions().leavePublish).toBe(true);
 		});
 
 		it("reports the mask list .gitattributes ends up with", async () => {

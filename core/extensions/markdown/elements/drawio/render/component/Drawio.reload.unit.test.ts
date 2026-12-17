@@ -80,6 +80,6 @@ describe("Drawio after a failed load", () => {
 		act(() => store.getState().clear());
 		await settle();
 		expect(view.queryByTestId("diagram-error")).toBeNull();
-		expect(view.getByTestId("img").getAttribute("src")).toBe("blob:diagram");
+		expect(view.getByRole("img").shadowRoot?.querySelector("svg")).not.toBeNull();
 	});
 });

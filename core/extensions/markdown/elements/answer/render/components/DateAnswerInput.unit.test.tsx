@@ -5,12 +5,6 @@ import { toIsoDate, toIsoDateRange } from "@ext/quiz/logic/isoDate";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { DateAnswerInput, pickRangeDay } from "./DateAnswerInput";
 
-const storage = (stored = {}) => ({
-	getQuestion: jest.fn(() => stored),
-	saveQuestion: jest.fn(),
-	clearQuestions: jest.fn(),
-});
-
 const question: StoredQuestion = {
 	id: "q",
 	order: 0,
@@ -21,9 +15,8 @@ const question: StoredQuestion = {
 };
 
 const renderInput = (stored = {}) => {
-	const store = createQuestionsStore({ q: question }, storage(stored));
-	store.getState().applyDateDefaults(toIsoDate(new Date()));
-	store.getState().setState({ type: "answering" });
+	const store = createQuestionsStore({ q: question });
+	store.getState().restoreDraft({ q: stored }, false);
 	render(
 		<QuestionsContext.Provider value={store}>
 			<DateAnswerInput answerId="d" questionId="q" />
@@ -91,7 +84,7 @@ describe("pickRangeDay", () => {
 
 describe("DateAnswerInput with a period", () => {
 	const renderRange = () => {
-		const store = createQuestionsStore({ q: { ...question, range: true } }, storage());
+		const store = createQuestionsStore({ q: { ...question, range: true } });
 		store.getState().setState({ type: "answering" });
 		render(
 			<QuestionsContext.Provider value={store}>

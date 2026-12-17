@@ -23,12 +23,13 @@ interface CardProps {
 
 const GxCard = ({ link, className, onClick, name }: CardProps) => {
 	const { isStatic } = usePlatform();
-	const { state, isCloning, progress, operationId, error, isCancel, setIsCancel, markOpening } = useCardState(link);
+	const { state, isCloning, progress, operationId, error, isCancel, setIsCancel, markOpening, followClone } =
+		useCardState(link);
 	const canFetchLogo = !isNotLoadedStatus(link.status) && !isCloningStatus(link.status) && !isCloning && !error;
-	const loadedLogo = useLoadedCatalogLogo(canFetchLogo ? link.name : undefined);
+	const loadedLogo = useLoadedCatalogLogo(canFetchLogo ? link : undefined);
 	const availableLogo = useAvailableCatalogLogo(link);
 	const logo = isNotLoadedStatus(link.status) ? availableLogo : loadedLogo;
-	const { onClick: onClickError } = useCardError(link, error);
+	const { showError, remove: removeFailedClone } = useCardError(link, error);
 	const canManageClone = useCanManageClone(link.name);
 	const canCloneAvailable = useCanCloneAvailable(link.name);
 	const { start: startAvailableClone, fallback: availableCloneFallback } = useAvailableCatalogClone(link);
@@ -46,7 +47,8 @@ const GxCard = ({ link, className, onClick, name }: CardProps) => {
 					isCancel={isCancel}
 					link={link}
 					onCloneClick={canCloneAvailable ? startAvailableClone : undefined}
-					onErrorClick={onClickError}
+					onRemoveFailedClone={removeFailedClone}
+					onRetryStarted={followClone}
 					operationId={operationId}
 					progress={progress}
 					setIsCancel={setIsCancel}
@@ -59,7 +61,7 @@ const GxCard = ({ link, className, onClick, name }: CardProps) => {
 				onClick();
 				markOpening();
 			}}
-			onErrorClick={canManageClone ? onClickError : undefined}
+			onErrorClick={canManageClone ? showError : undefined}
 			state={state}
 		/>
 	);

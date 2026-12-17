@@ -30,9 +30,10 @@ const AnswerConditionSummaryContent = ({ editor, getPos, showIf }: NodeCondition
 export const AnswerConditionSummary = (props: NodeConditionProps) =>
 	props.showIf?.length ? <AnswerConditionSummaryContent {...props} /> : null;
 
-const readQuestionShowIf = (editor: ReactWidgetDecorationProps["editor"], widgetPos: number | undefined) => {
+const readQuestionCondition = (editor: ReactWidgetDecorationProps["editor"], widgetPos: number | undefined) => {
 	if (widgetPos === undefined) return null;
-	return (editor.state.doc.resolve(widgetPos).parent.attrs.showIf as string[] | null) ?? null;
+	const { attrs } = editor.state.doc.resolve(widgetPos).parent;
+	return { showIf: (attrs.showIf as string[] | null) ?? null, required: !!attrs.required };
 };
 
 export const QuestionConditionWidget = ({ editor, getPos }: ReactWidgetDecorationProps) => {
@@ -40,13 +41,21 @@ export const QuestionConditionWidget = ({ editor, getPos }: ReactWidgetDecoratio
 		const widgetPos = getPos();
 		return widgetPos === undefined ? undefined : editor.state.doc.resolve(widgetPos).before();
 	}, [editor, getPos]);
-	const showIf = useEditorState({
+	const condition = useEditorState({
 		editor,
 		selector: ({ editor: current }) =>
-			!current || current.isDestroyed ? null : readQuestionShowIf(current, getPos()),
+			!current || current.isDestroyed ? null : readQuestionCondition(current, getPos()),
 	});
 
-	return showIf?.length ? (
-		<QuestionConditionSummaryContent editor={editor} getPos={getQuestionPos} showIf={showIf} />
-	) : null;
+	if (!condition?.showIf?.length) return null;
+	return (
+		<>
+			<QuestionConditionSummaryContent editor={editor} getPos={getQuestionPos} showIf={condition.showIf} />
+			{condition.required && (
+				<span className="block pt-1 text-xs text-muted" contentEditable={false}>
+					{t("editor.question.condition.required-when-shown")}
+				</span>
+			)}
+		</>
+	);
 };

@@ -12,6 +12,12 @@ pub fn read_env(_otel: OtelContext) -> HashMap<String, String> {
 	vars
 }
 
+#[command]
+pub fn total_memory() -> u64 {
+	let memory = sysinfo::MemoryRefreshKind::nothing().with_ram();
+	sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing().with_memory(memory)).total_memory()
+}
+
 #[tauri::command]
 pub fn quit(code: i32) {
 	std::process::exit(code)

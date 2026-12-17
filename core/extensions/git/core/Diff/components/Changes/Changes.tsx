@@ -80,7 +80,7 @@ export const Changes = ({
 	return (
 		<Section
 			chevron={false}
-			headerStyles="padding-left: 1rem; padding-right: 1rem;"
+			headerClassName="px-4"
 			isCollapsed={false}
 			isLoading={changes && stage === DiffEntriesLoadStage.Loading}
 			isNotLoaded={!changes}

@@ -78,7 +78,7 @@ describe("A conflict in an article a provider owns", () => {
 	test("is answered there even when the provider has not read it yet", async () => {
 		const todo = file(".gramax/inbox/todo.md", "Todo");
 		const untouched = await app.wm.current().getContextlessCatalog("untouched");
-		expect(untouched.customProviders.inboxProvider.getArticle("todo")).toBeUndefined();
+		expect(await untouched.customProviders.inboxProvider.getArticle("todo")).toBeUndefined();
 
 		const { fallback, inline } = await partitionArticleConflicts(
 			[todo],

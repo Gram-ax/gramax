@@ -1,3 +1,4 @@
+import { cn } from "@core-ui/utils/cn";
 import type { ColumnDef, Row } from "@ui-kit/DataTable";
 import { TableRow } from "@ui-kit/Table";
 import { memo } from "react";
@@ -8,6 +9,8 @@ interface MemoizedTableRowProps<T> {
 	row: Row<T>;
 	columns: ColumnDef<T>[];
 	onRowClick?: (row: Row<T>) => void;
+	onWholeRowClick?: (row: Row<T>) => void;
+	isSelected?: boolean;
 	rowVersions?: Map<string, number>;
 	rowSelection?: Record<string, boolean>;
 }
@@ -23,15 +26,18 @@ const compare = <T,>(prev: MemoizedTableRowProps<T>, next: MemoizedTableRowProps
 	if (prev.row.original !== next.row.original) return false;
 	if (prev.columns !== next.columns) return false;
 	if (prev.onRowClick !== next.onRowClick) return false;
+	if (prev.onWholeRowClick !== next.onWholeRowClick) return false;
+	if (prev.isSelected !== next.isSelected) return false;
 	return true;
 };
 
 export const MemoizedTableRow = memo(
-	<T,>({ row, onRowClick }: MemoizedTableRowProps<T>) => (
+	<T,>({ row, onRowClick, onWholeRowClick, isSelected }: MemoizedTableRowProps<T>) => (
 		<TableRow
-			className="[&>*]:border-b [&>*]:border-secondary-border"
-			data-state={row.getIsSelected() && "selected"}
+			className={cn("[&>*]:border-b [&>*]:border-secondary-border", onWholeRowClick && "cursor-pointer")}
+			data-state={(isSelected || row.getIsSelected()) && "selected"}
 			key={row.id}
+			onClick={onWholeRowClick && (() => onWholeRowClick(row))}
 		>
 			{row.getAllCells().map((cell) => (
 				<TableCellComponent

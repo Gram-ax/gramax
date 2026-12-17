@@ -119,7 +119,8 @@ const WorkspacePath = () => {
 						onClick={async () => {
 							const path = await resolveModule("openDirectory")();
 							if (!path) return;
-							await FetchService.fetch(apiUrlCreator.setDefaultPath(path));
+							const response = await FetchService.fetch(apiUrlCreator.setDefaultPath(path));
+							if (!response.ok) return;
 							await refreshPage();
 						}}
 						size="xl"

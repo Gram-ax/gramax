@@ -1,4 +1,6 @@
-export const IMG_FILE_TYPES = ["png", "jpg", "jpeg", "bmp", "svg", "gif", "webp", "avif", "tiff", "heif", "ico"];
+import ResourceExtensions from "@core/Resource/ResourceExtensions";
+
+export const IMG_FILE_TYPES = [...ResourceExtensions.images, "svg"];
 
 export const DOCUMENT_SIZE_LIMIT_BYTES = 1024 * 1024; // 1MB
 

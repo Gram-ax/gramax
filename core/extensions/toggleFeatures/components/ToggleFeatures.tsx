@@ -4,17 +4,16 @@ import { usePlatform } from "@core-ui/hooks/usePlatform";
 // biome-ignore lint/style/noRestrictedImports: it's ok
 import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
+import { SettingsRow, settingsLabelClassName } from "@ext/settings/components/shared";
 import { type Feature, getFeatureList, setFeature } from "@ext/toggleFeatures/features";
 import { useVisibleFeatures } from "@ext/toggleFeatures/logic/useVisibleFeatures";
 import { Badge } from "@ui-kit/Badge";
 import { Button } from "@ui-kit/Button";
-import { Description } from "@ui-kit/Description";
 import { Divider } from "@ui-kit/Divider";
-import { Field } from "@ui-kit/Field";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-kit/Popover";
 import { Switch } from "@ui-kit/Switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 const StyledPopoverContent = styled(PopoverContent)`
 	width: 100%;
@@ -23,16 +22,26 @@ const StyledPopoverContent = styled(PopoverContent)`
 	min-width: 20rem;
 `;
 
-const FeatureWrapper = styled.div`
-	display: flex;
-	flex-direction: column;
-	gap: 0.125rem;
-`;
+const STATUS_BADGES: Record<
+	NonNullable<Feature["status"]>,
+	{ label: string; status?: "error" | "warning" | "info" }
+> = {
+	"in-dev": { label: "In Dev", status: "error" },
+	experimental: { label: "Experimental", status: "warning" },
+	unstable: { label: "Unstable", status: "info" },
+	beta: { label: "Beta" },
+};
 
-const Info = styled.a`
-	display: inline;
-	align-items: center;
-`;
+const FeatureStatusBadge = ({ status }: { status: NonNullable<Feature["status"]> }) => (
+	<Tooltip>
+		<TooltipTrigger tabIndex={-1}>
+			<Badge focus="low" size="sm" status={STATUS_BADGES[status].status}>
+				{STATUS_BADGES[status].label}
+			</Badge>
+		</TooltipTrigger>
+		<TooltipContent>{t(`experimental-features.status.${status}`)}</TooltipContent>
+	</Tooltip>
+);
 
 const FeatureItem = ({ feature, disabled }: { feature: Feature; disabled: boolean }) => {
 	const [enabled, setEnabled] = useState(feature.isEnabled);
@@ -41,65 +50,38 @@ const FeatureItem = ({ feature, disabled }: { feature: Feature; disabled: boolea
 	const desc = language === "ru" ? feature.desc?.ru : feature.desc?.en;
 	const url = language === "ru" ? feature.url?.ru : feature.url?.en;
 
-	const onClick = useCallback(
-		(e) => {
-			setEnabled(e);
-			setFeature(feature.name, e);
+	const onCheckedChange = useCallback(
+		(checked: boolean) => {
+			setEnabled(checked);
+			setFeature(feature.name, checked);
 		},
 		[feature.name],
 	);
 
 	return (
-		<FeatureWrapper>
-			<Field
-				className="items-center"
-				control={() => (
-					<div className="flex items-center gap-2">
-						{feature.status && (
-							<Tooltip>
-								<TooltipTrigger tabIndex={-1}>
-									{feature.status === "in-dev" && (
-										<Badge focus="low" size="sm" status="error">
-											In Dev
-										</Badge>
-									)}
-
-									{feature.status === "experimental" && (
-										<Badge focus="low" size="sm" status="warning">
-											Experimental
-										</Badge>
-									)}
-
-									{feature.status === "unstable" && (
-										<Badge focus="low" size="sm" status="info">
-											Unstable
-										</Badge>
-									)}
-
-									{feature.status === "beta" && (
-										<Badge focus="low" size="sm">
-											Beta
-										</Badge>
-									)}
-								</TooltipTrigger>
-								<TooltipContent>{t(`experimental-features.status.${feature.status}`)}</TooltipContent>
-							</Tooltip>
+		<SettingsRow
+			control={<Switch checked={enabled} disabled={disabled} onCheckedChange={onCheckedChange} size="sm" />}
+			description={
+				desc && (
+					<>
+						{desc}.{" "}
+						{url && (
+							<a className="underline" href={url} rel="noreferrer" target="_blank">
+								{t("read-more")}
+							</a>
 						)}
-						<Switch checked={enabled} disabled={disabled} onCheckedChange={onClick} size="sm" />
-					</div>
-				)}
-				labelClassName="w-auto shrink-0 justify-center"
-				title={title}
-			/>
-			<Description size="xs">
-				<span>{desc}. </span>
-				{url && (
-					<Info href={url} rel="noreferrer" target="_blank">
-						{t("read-more")}
-					</Info>
-				)}
-			</Description>
-		</FeatureWrapper>
+					</>
+				)
+			}
+			label={
+				<span className="flex items-center gap-2">
+					<span className={settingsLabelClassName}>{title}</span>
+					{feature.status && <FeatureStatusBadge status={feature.status} />}
+				</span>
+			}
+			layout="inline"
+			settingId={`feature.${feature.name}`}
+		/>
 	);
 };
 
@@ -107,21 +89,10 @@ export const FeatureList = () => {
 	const { isDocportal, isStatic } = usePlatform();
 	const features = useVisibleFeatures();
 
-	// Capture enabled state on mount; reload on unmount (settings close) if any
-	// feature changed, so toggles take effect — like the popover's reload-on-close.
-	const initial = useRef<Record<string, boolean>>();
-	useEffect(() => {
-		initial.current = Object.fromEntries(getFeatureList().map((f) => [f.name, f.isEnabled]));
-		return () => {
-			const changed = getFeatureList().some((f) => initial.current?.[f.name] !== f.isEnabled);
-			if (changed) location.reload();
-		};
-	}, []);
-
 	if (features.length === 0) return null;
 
 	return (
-		<div className="flex flex-col gap-5">
+		<div className="flex flex-col">
 			{features.map((feature) => (
 				<FeatureItem disabled={isDocportal || isStatic} feature={feature} key={feature.name} />
 			))}

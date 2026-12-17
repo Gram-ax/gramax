@@ -1,6 +1,6 @@
 import useCloneLanding from "@components/HomePage/hooks/useCloneLanding";
 import { useRouter } from "@core/Api/useRouter";
-import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
+import RouterPathProvider, { type UnresolvedPathMutable } from "@core/RouterPath/RouterPathProvider";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
@@ -78,7 +78,7 @@ const usePathnameCloneHandler = () => {
 
 		if (!shareData) return;
 
-		const mutable: { handled?: boolean; skipRedirect?: boolean } = {};
+		const mutable: UnresolvedPathMutable = {};
 		if (!isReadOnly) RouterPathProvider.events.emitSync("unresolved-path", { path: router.path, mutable });
 		if (mutable.handled) {
 			pageDataContext.shareData = null;

@@ -52,10 +52,10 @@ export const ConflictPanelHeader = <V extends string>({
 	versions,
 	versionsLabel,
 }: ConflictPanelHeaderProps<V>) => (
-	<header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
-		<div className="flex min-w-0 grow basis-48 items-center gap-1.5">
+	<header className="flex min-w-0 flex-nowrap items-center gap-3 p-2">
+		<div className="flex min-w-0 flex-1 items-center gap-1.5">
 			<h2 className="m-0 flex min-w-0 p-0 text-sm font-medium leading-5 text-primary-fg">
-				<TextOverflowTooltip>{title}</TextOverflowTooltip>
+				<TextOverflowTooltip className="min-w-0">{title}</TextOverflowTooltip>
 			</h2>
 			<Tooltip showOnTouch>
 				<TooltipTrigger asChild>

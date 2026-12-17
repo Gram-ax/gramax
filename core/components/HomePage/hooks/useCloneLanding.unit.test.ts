@@ -154,4 +154,14 @@ describe("useCloneLanding", () => {
 		expect(goHome).toHaveBeenCalledTimes(1);
 		expect(mockPushPath).not.toHaveBeenCalled();
 	});
+
+	test("forwards replace option when navigating to a folder", async () => {
+		setLayout(layout());
+		const goHome = jest.fn();
+		const { result } = renderHook(() => useCloneLanding());
+
+		await result.current("g", goHome, { replace: true });
+
+		expect(mockPushPath).toHaveBeenCalledWith("/home/docs/guides", undefined, { replace: true });
+	});
 });

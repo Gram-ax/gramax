@@ -26,7 +26,7 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 	const resources = new Map<string, ResourcesSettings>(
 		snapshot.resources.map((resource) => [resource.id, structuredClone(resource)]),
 	);
-	const groups = structuredClone(snapshot.groups ?? {});
+	let groups = structuredClone(snapshot.groups ?? {});
 	let editors = [...(snapshot.editors?.editors ?? [])];
 	let editorsTouched = false;
 	const workspace = snapshot.workspace ? structuredClone<WorkspaceSettings>(snapshot.workspace) : undefined;
@@ -119,7 +119,8 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 				break;
 			}
 			case "createGroup": {
-				if (!groups[change.groupId]) groups[change.groupId] = { name: change.groupName, members: [] };
+				if (!Object.hasOwn(groups, change.groupId))
+					groups = { ...groups, [change.groupId]: { name: change.groupName, members: [] } };
 				break;
 			}
 			case "renameGroup": {
@@ -238,7 +239,9 @@ export const applyAccessChanges = (snapshot: AccessSnapshot, changes: AccessChan
 	return {
 		resources: [...resources.values()],
 		groups,
-		editors: editorsTouched ? { count: snapshot.editors?.count ?? editors.length, editors } : snapshot.editors,
+		editors: editorsTouched
+			? { ...snapshot.editors, count: snapshot.editors?.count ?? editors.length, editors }
+			: snapshot.editors,
 		workspace: workspaceTouched ? workspace : snapshot.workspace,
 		...(removedUsers.size > 0 && { removedUsers: [...removedUsers] }),
 	};

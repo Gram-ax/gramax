@@ -1,8 +1,8 @@
 import Theme from "@ext/Theme/Theme";
 import { gesCloudServer, gesServer, getClientServerUrl } from "./availableCatalogsServer";
 
-const mockGes = { getAvailableCatalogs: jest.fn(), getCatalogLogo: jest.fn() };
-const mockGesCloud = { getAvailableCatalogs: jest.fn(), getCatalogLogo: jest.fn() };
+const mockGes = { getAvailableCatalogs: jest.fn(), checkCatalogTitle: jest.fn(), getCatalogLogo: jest.fn() };
+const mockGesCloud = { getAvailableCatalogs: jest.fn(), checkCatalogTitle: jest.fn(), getCatalogLogo: jest.fn() };
 
 jest.mock("@ext/enterprise/EnterpriseApi", () => jest.fn().mockImplementation(() => mockGes));
 jest.mock("@ext/enterprise-cloud/GesCloudApi", () => ({
@@ -16,9 +16,14 @@ describe("availableCatalogsServer", () => {
 		const server = gesServer("https://ges.example", "ges-token");
 
 		await server.list();
+		await server.checkTitle("Guide", ["docs/guide"]);
 		await server.logo("docs/guide", Theme.dark);
 
 		expect(mockGes.getAvailableCatalogs).toHaveBeenCalledWith("ges-token");
+		expect(mockGes.checkCatalogTitle).toHaveBeenCalledWith("ges-token", {
+			title: "Guide",
+			excludeRepos: ["docs/guide"],
+		});
 		expect(mockGes.getCatalogLogo).toHaveBeenCalledWith("ges-token", "docs/guide", Theme.dark);
 	});
 
@@ -26,9 +31,11 @@ describe("availableCatalogsServer", () => {
 		const server = gesCloudServer("https://org01.cloud.example");
 
 		await server.list();
+		await server.checkTitle("Guide", ["org01/ws1/docs"]);
 		await server.logo("org01/ws1/docs", Theme.light);
 
 		expect(mockGesCloud.getAvailableCatalogs).toHaveBeenCalledWith();
+		expect(mockGesCloud.checkCatalogTitle).toHaveBeenCalledWith("Guide", ["org01/ws1/docs"]);
 		expect(mockGesCloud.getCatalogLogo).toHaveBeenCalledWith("org01/ws1/docs", Theme.light);
 	});
 

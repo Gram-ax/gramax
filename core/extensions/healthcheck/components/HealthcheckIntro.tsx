@@ -9,7 +9,7 @@ const HealthcheckIntro = () => {
 			: "https://gram.ax/resources/docs/en/catalog/error-check";
 
 	return (
-		<p className="text-xs text-muted">
+		<p className="text-primary-fg">
 			{t("check-intro")}{" "}
 			<PureLink href={docsUrl} linkTheme={LinkTheme.DEFAULT} target="_blank">
 				{t("more")}

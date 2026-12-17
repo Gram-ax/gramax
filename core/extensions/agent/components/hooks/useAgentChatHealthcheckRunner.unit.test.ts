@@ -1,11 +1,15 @@
+import { getExecutingEnvironment } from "@app/resolveModule/env";
+import FetchService from "@core-ui/ApiServices/FetchService";
 import {
+	recheckAgentChatAvailability,
 	setAgentChatHealthcheck,
 	useAgentChatHealthcheckStore,
 } from "@ext/agent/components/store/AgentChatHealthcheckStore";
 import type { AiAgentModel } from "@ext/agent/llm";
 import type { AiAgentHealthcheckVerdict } from "@ext/enterprise/EnterpriseApi";
 import { act, renderHook } from "@testing-library/react";
-import { useRunAgentChatHealthcheck } from "./useAgentChatHealthcheckRunner";
+import { useAgentChatHealthcheckRunner, useRunAgentChatHealthcheck } from "./useAgentChatHealthcheckRunner";
+import { useAgentChatVisibility } from "./useAgentChatVisibility";
 
 const model: AiAgentModel = {
 	id: "model",
@@ -25,10 +29,25 @@ const mockHealthcheckAiAgent = jest.fn(
 );
 let mockModels: { models: AiAgentModel[]; modelPickAvailable: boolean } | null;
 
+let mockEnterpriseConf: { gesUrl?: string; refreshInterval?: number } = { gesUrl: "https://ges.example" };
+
+jest.mock("@app/resolveModule/env", () => ({
+	...jest.requireActual("@app/resolveModule/env"),
+	getExecutingEnvironment: jest.fn(() => "web"),
+}));
+
+jest.mock("@core-ui/hooks/usePlatform", () => ({
+	usePlatform: () => ({ isWeb: false, isTauri: false }),
+}));
+
 jest.mock("@core-ui/ContextServices/PageDataContext", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
-	default: { value: { conf: { enterprise: { gesUrl: "https://ges.example" }, enterpriseCloud: {} } } },
+	default: {
+		get value() {
+			return { conf: { enterprise: mockEnterpriseConf, enterpriseCloud: {} } };
+		},
+	},
 }));
 
 jest.mock("@core-ui/ContextServices/SourceDataService", () => ({
@@ -38,7 +57,13 @@ jest.mock("@core-ui/ContextServices/SourceDataService", () => ({
 }));
 
 jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => ({
-	useApiUrlCreator: () => ({}),
+	useApiUrlCreator: () => ({ getAgentDocportalHealthcheckUrl: () => new URL("https://portal.example/healthcheck") }),
+}));
+
+jest.mock("@core-ui/ApiServices/FetchService", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
+	__esModule: true,
+	default: { fetch: jest.fn() },
 }));
 
 jest.mock("@ext/enterprise-cloud/GesCloudApi", () => ({
@@ -75,6 +100,8 @@ const startGesHealthcheck = () => {
 
 describe("useRunAgentChatHealthcheck", () => {
 	beforeEach(() => {
+		jest.mocked(getExecutingEnvironment).mockReturnValue("web");
+		mockEnterpriseConf = { gesUrl: GES_URL };
 		setAgentChatHealthcheck({ status: "idle" });
 		mockModels = { models: [model], modelPickAvailable: true };
 	});
@@ -213,5 +240,158 @@ describe("useRunAgentChatHealthcheck", () => {
 		});
 
 		expect(healthcheckStatus()).toBe("checking");
+	});
+
+	it("keeps the Docportal agent enabled on a failed recheck and hides it after access is denied", async () => {
+		setAgentChatHealthcheck({ status: "available", target: "docportal", docportalEnabled: true, models: [model] });
+		jest.mocked(FetchService.fetch)
+			.mockRejectedValueOnce(new Error("offline"))
+			.mockResolvedValueOnce({ ok: false, status: 403 } as Awaited<ReturnType<typeof FetchService.fetch>>);
+		const { result } = renderHook(() => useRunAgentChatHealthcheck());
+		let done: Promise<void>;
+
+		act(() => {
+			done = result.current.runHealthcheck("docportal");
+		});
+		expect(useAgentChatHealthcheckStore.getState().state).toMatchObject({
+			status: "checking",
+			docportalEnabled: true,
+		});
+		await act(async () => done);
+		expect(useAgentChatHealthcheckStore.getState().state).toMatchObject({
+			status: "unavailable",
+			docportalEnabled: true,
+		});
+
+		act(recheckAgentChatAvailability);
+		expect(useAgentChatHealthcheckStore.getState().state).toMatchObject({ status: "idle", docportalEnabled: true });
+		await act(async () => result.current.runHealthcheck("docportal"));
+		expect(useAgentChatHealthcheckStore.getState().state).toMatchObject({
+			status: "unavailable",
+			docportalEnabled: false,
+		});
+	});
+});
+
+describe("useAgentChatHealthcheckRunner in Docportal", () => {
+	const REFRESH_INTERVAL = 60 * 1000;
+
+	const docportalResponse = (body: object, status = 200) =>
+		({ ok: status >= 200 && status < 300, status, json: async () => body }) as Awaited<
+			ReturnType<typeof FetchService.fetch>
+		>;
+
+	const setVisibility = (state: DocumentVisibilityState) => {
+		Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+		document.dispatchEvent(new Event("visibilitychange"));
+	};
+
+	beforeEach(() => {
+		jest.useFakeTimers();
+		jest.mocked(getExecutingEnvironment).mockReturnValue("docportal");
+		mockEnterpriseConf = { gesUrl: GES_URL, refreshInterval: REFRESH_INTERVAL };
+		jest.mocked(FetchService.fetch).mockReset();
+		setAgentChatHealthcheck({ status: "idle" });
+		setVisibility("visible");
+	});
+
+	afterEach(() => {
+		setVisibility("visible");
+		jest.useRealTimers();
+	});
+
+	it("hides the closed chat button once access is revoked after a successful check", async () => {
+		jest.mocked(FetchService.fetch)
+			.mockResolvedValueOnce(docportalResponse({ enabled: true, available: true, models: [model] }))
+			.mockResolvedValueOnce(docportalResponse({}, 403));
+
+		const { result } = renderHook(() => {
+			useAgentChatHealthcheckRunner(false);
+			return useAgentChatVisibility(false);
+		});
+
+		await act(async () => {});
+		expect(result.current.showToggle).toBe(true);
+		expect(FetchService.fetch).toHaveBeenCalledTimes(1);
+
+		await act(async () => {
+			jest.advanceTimersByTime(REFRESH_INTERVAL);
+		});
+
+		expect(FetchService.fetch).toHaveBeenCalledTimes(2);
+		expect(useAgentChatHealthcheckStore.getState().state).toMatchObject({
+			status: "unavailable",
+			docportalEnabled: false,
+		});
+		expect(result.current.showToggle).toBe(false);
+	});
+
+	it("hides the closed chat button when returning to the tab after the agent is disabled", async () => {
+		jest.mocked(FetchService.fetch)
+			.mockResolvedValueOnce(docportalResponse({ enabled: true, available: true, models: [model] }))
+			.mockResolvedValueOnce(docportalResponse({ enabled: false, available: false }));
+
+		const { result } = renderHook(() => {
+			useAgentChatHealthcheckRunner(false);
+			return useAgentChatVisibility(false);
+		});
+
+		await act(async () => {});
+		expect(result.current.showToggle).toBe(true);
+
+		act(() => setVisibility("hidden"));
+		await act(async () => {
+			jest.advanceTimersByTime(REFRESH_INTERVAL * 2);
+		});
+		expect(FetchService.fetch).toHaveBeenCalledTimes(1);
+
+		await act(async () => {
+			setVisibility("visible");
+		});
+
+		expect(FetchService.fetch).toHaveBeenCalledTimes(2);
+		expect(result.current.showToggle).toBe(false);
+	});
+
+	it("keeps the closed chat button visible when a periodic recheck fails temporarily", async () => {
+		jest.mocked(FetchService.fetch)
+			.mockResolvedValueOnce(docportalResponse({ enabled: true, available: true, models: [model] }))
+			.mockRejectedValueOnce(new Error("offline"));
+
+		const { result } = renderHook(() => {
+			useAgentChatHealthcheckRunner(false);
+			return useAgentChatVisibility(false);
+		});
+
+		await act(async () => {});
+		expect(result.current.showToggle).toBe(true);
+
+		await act(async () => {
+			jest.advanceTimersByTime(REFRESH_INTERVAL);
+		});
+
+		expect(FetchService.fetch).toHaveBeenCalledTimes(2);
+		expect(useAgentChatHealthcheckStore.getState().state).toMatchObject({
+			status: "unavailable",
+			docportalEnabled: true,
+		});
+		expect(result.current.showToggle).toBe(true);
+	});
+
+	it("does not run periodic rechecks while the Docportal chat is open", async () => {
+		jest.mocked(FetchService.fetch).mockResolvedValue(
+			docportalResponse({ enabled: true, available: true, models: [model] }),
+		);
+
+		renderHook(() => useAgentChatHealthcheckRunner(true));
+
+		await act(async () => {});
+		expect(FetchService.fetch).toHaveBeenCalledTimes(1);
+
+		await act(async () => {
+			jest.advanceTimersByTime(REFRESH_INTERVAL * 3);
+		});
+
+		expect(FetchService.fetch).toHaveBeenCalledTimes(1);
 	});
 });

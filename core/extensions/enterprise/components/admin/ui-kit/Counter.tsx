@@ -4,12 +4,12 @@ import type { ComponentProps } from "react";
 
 type CounterProps = ComponentProps<typeof OrigCounter>;
 
-export const BigCounter = (props: CounterProps) => {
+export const SectionCounter = (props: CounterProps) => {
 	const { className, ...rest } = props;
 	return (
 		<OrigCounter
 			className={cn("rounded-full tabular-nums pl-1.5 pr-1.5", className)}
-			size="lg"
+			size="sm"
 			variant="secondary"
 			{...rest}
 		/>

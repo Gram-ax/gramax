@@ -1,3 +1,4 @@
-export { GlassPanel, type GlassPanelProps } from "./GlassPanel";
-export { GlassPanelFrame, type GlassPanelFrameProps } from "./GlassPanelFrame";
+export { GlassPanelFrame, type GlassPanelFrameProps } from "ics-ui-kit/components/glass-panel";
+export { GlassPanel, type GlassPanelProps, glassPanelStyles } from "./GlassPanel";
 export { GlassPanelHeader, type GlassPanelHeaderProps } from "./GlassPanelHeader";
+export { WindowCloseButton } from "./WindowCloseButton";

@@ -63,8 +63,18 @@ abstract class GitSourceApi implements SourceAPI {
 		return true;
 	}
 
+	async healthcheck(): Promise<boolean> {
+		try {
+			const res = await this.getUser();
+			return !!res;
+		} catch (e) {
+			// 401/403 means the server responded and only rejected the credentials, not that the network is down.
+			if (e instanceof NetworkApiError && (e.props.status === 401 || e.props.status === 403)) return true;
+			throw e;
+		}
+	}
+
 	abstract refreshAccessToken(): Promise<GitSourceData>;
-	abstract healthcheck(): Promise<boolean>;
 	abstract getUser(): Promise<SourceUser>;
 	abstract isRepositoryExists(data: StorageData): Promise<boolean>;
 	abstract getAllProjects(): Promise<GitRepData[]>;

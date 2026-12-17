@@ -8,7 +8,7 @@ export const FloatingPanelLayer = ({ children }: { children: ReactNode }) => {
 	if (!isMounted) return null;
 
 	return createPortal(
-		<div className="pointer-events-none fixed inset-0 z-[var(--z-index-floating-panel)] print:hidden [&>*]:pointer-events-auto">
+		<div className="pointer-events-none fixed inset-0 z-[var(--z-index-floating-panel)] print:hidden [&>*]:pointer-events-auto [html[data-drawio-editor-active=true]_&]:invisible [html[data-drawio-editor-active=true]_&]:[&>*]:!pointer-events-none">
 			{children}
 		</div>,
 		document.body,

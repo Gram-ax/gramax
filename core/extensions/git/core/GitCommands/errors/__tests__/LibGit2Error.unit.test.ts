@@ -15,6 +15,38 @@ const INDEX_CLASS = 10;
 const OS_CLASS = 2;
 const LOCKED_CODE = 14;
 
+test("a clone aborted while waiting is classified as a cancelled operation", () => {
+	const raw = new LibGit2Error("git (clone, 1, 26, 7)", "clone aborted", 1, 26, 7, "clone");
+	const error = getGitError(raw, { repositoryPath: "docs" }, "clone");
+	expect(raw.code).toBe(GitErrorCode.CancelledOperation);
+	expect(error).toBeInstanceOf(GitError);
+	expect((error as GitError).props.errorCode).toBe(GitErrorCode.CancelledOperation);
+});
+
+test.each([
+	"indexer callback returned -1",
+	"operation aborted by the transport",
+	"no error",
+	"unexpected result -1",
+	'could not read index\nArgs: {"repoPath":"catalog-1","message":"clone aborted"}',
+])("a generic clone failure %p is not classified as a cancellation", (message) => {
+	expect(fromRaw(1, 26, 7, message, "clone")).toBeUndefined();
+});
+
+test("clone cancellation text in the call arguments does not override an OS error", () => {
+	expect(fromRaw(1, OS_CLASS, 1, 'I/O error\nArgs: {"message":"clone aborted"}', "clone")).toBeUndefined();
+});
+
+test("an explicit clone cancellation is recognized with call arguments attached", () => {
+	expect(fromRaw(1, 26, 7, 'clone aborted\nArgs: {"repoPath":"docs"}', "clone")).toBe(
+		GitErrorCode.CancelledOperation,
+	);
+});
+
+test("clone cancellation wording without the core error class and code is not enough", () => {
+	expect(fromRaw(1, OS_CLASS, 1, "clone aborted", "clone")).toBeUndefined();
+});
+
 describe("LibGit2Error.fromRaw — catalog-breaking classification", () => {
 	test("odb healthcheck failure (subset 3) is catalog-breaking", () => {
 		// Baseline: repo.healthcheck() found bad objects => Rust subset === 3.
@@ -508,5 +540,128 @@ describe("LibGit2Error.fromRaw — LFS server refused access", () => {
 	test("the words in the call arguments do not make another LFS failure a permission error", () => {
 		const message = 'remote: not found\nArgs: {"repoPath":"/remote: access denied"}';
 		expect(fromRaw(LFS_SUBSET, undefined, undefined, message)).not.toBe(GitErrorCode.NotAuthorizedError);
+	});
+});
+
+describe("LibGit2Error.fromRaw — WinHTTP and native HTTP status codes", () => {
+	const HTTP_CLASS = 34;
+	const GENERIC_CODE = 1;
+	const args = {
+		repoPath: "C:/Users/u/OneDrive/Documents/Gramax/default/untitled",
+		creds: { authorName: "A", authorEmail: "a@b.c", accessToken: "<redacted>", username: "git", protocol: "http" },
+		opts: { cancelToken: 0, force: false },
+		lock: true,
+	};
+
+	test("a WinHTTP 404 on fetch becomes RemoteRepositoryNotFoundError instead of an unclassified crash", () => {
+		const raw = new LibGit2Error(
+			"git (fetch, 1, 34, 1)",
+			"request failed with status code: 404",
+			1,
+			HTTP_CLASS,
+			GENERIC_CODE,
+			"fetch",
+			args,
+		);
+		const error = getGitError(
+			raw,
+			{ repositoryPath: "untitled", remoteUrl: "http://127.0.0.1:3000/owner/untitled.git" },
+			"fetch",
+		);
+
+		expect(raw.code).toBe(GitErrorCode.RemoteRepositoryNotFoundError);
+		expect(raw.data).toEqual({ statusCode: 404 });
+		expect(error).toBeInstanceOf(GitError);
+		expect((error as GitError).props.errorCode).toBe(GitErrorCode.RemoteRepositoryNotFoundError);
+
+		const shown = describeGitError(error as GitError);
+		expect(shown.kind).toBe("user-action");
+		expect(shown.template).toEqual({
+			key: "git.error.not-found.repo.sync-message",
+			values: { url: "http://127.0.0.1:3000/owner/untitled.git" },
+		});
+		expect(`${shown.title}\n${shown.message}`).not.toContain("Args");
+	});
+
+	test.each([
+		["WinHTTP 401", "request failed with status code: 401", GitErrorCode.NotAuthorizedError],
+		["WinHTTP 403", "request failed with status code: 403", GitErrorCode.NotAuthorizedError],
+		["WinHTTP 404", "request failed with status code: 404", GitErrorCode.RemoteRepositoryNotFoundError],
+		["WinHTTP 413", "request failed with status code: 413", GitErrorCode.ContentTooLargeError],
+		["WinHTTP 422", "request failed with status code: 422", GitErrorCode.ContentTooLargeError],
+		["WinHTTP 431", "request failed with status code: 431", GitErrorCode.ContentTooLargeError],
+		["WinHTTP 500", "request failed with status code: 500", GitErrorCode.HttpError],
+		["WinHTTP 502", "request failed with status code: 502", GitErrorCode.HttpError],
+		["httpclient 401", "unexpected http status code: 401", GitErrorCode.NotAuthorizedError],
+		["httpclient 403", "unexpected http status code: 403", GitErrorCode.NotAuthorizedError],
+		["httpclient 404", "unexpected http status code: 404", GitErrorCode.RemoteRepositoryNotFoundError],
+		["httpclient 413", "unexpected http status code: 413", GitErrorCode.ContentTooLargeError],
+		["httpclient 502", "unexpected http status code: 502", GitErrorCode.HttpError],
+	])("%s classifies the server HTTP status", (_, reason, expected) => {
+		expect(fromRaw(1, HTTP_CLASS, GENERIC_CODE, `${reason}\nArgs: {"repoPath":"/repo"}`, "fetch")).toBe(expected);
+	});
+
+	test.each([
+		["proxy 404", "proxy returned unexpected status: 404", 404],
+		["proxy 403", "proxy returned unexpected status: 403", 403],
+		["proxy 407", "proxy returned unexpected status: 407", 407],
+		["proxy 502", "proxy returned unexpected status: 502", 502],
+	])("%s is classified as HttpError with the proxy status, not a repository or auth error", (_, reason, status) => {
+		const raw = new LibGit2Error("git (fetch, 1, 34, 1)", reason, 1, HTTP_CLASS, GENERIC_CODE, "fetch", args);
+		expect(raw.code).toBe(GitErrorCode.HttpError);
+		expect(raw.data).toEqual({ statusCode: status });
+	});
+
+	test("HttpError records the status parsed from libgit2's message when rawCode is generic", () => {
+		expect(makeData(GitErrorCode.HttpError, GENERIC_CODE, "request failed with status code: 503")).toEqual({
+			statusCode: 503,
+		});
+		expect(makeData(GitErrorCode.HttpError, GENERIC_CODE, "unexpected http status code: 500")).toEqual({
+			statusCode: 500,
+		});
+	});
+
+	test.each([
+		["non-HTTP class OS", OS_CLASS, "request failed with status code: 404"],
+		["non-HTTP class Net", 12, "unexpected http status code: 404"],
+		["status only inside Args", HTTP_CLASS, 'some failure\nArgs: {"msg":"request failed with status code: 404"}'],
+		["2xx status", HTTP_CLASS, "request failed with status code: 200"],
+		["out-of-range status", HTTP_CLASS, "request failed with status code: 999"],
+		["malformed status", HTTP_CLASS, "request failed with status code: 404 extra"],
+	])("does not classify %s as a server HTTP status error", (_, klass, message) => {
+		expect(fromRaw(1, klass, GENERIC_CODE, message, "fetch")).toBeUndefined();
+	});
+});
+
+describe("LibGit2Error.fromRaw — no merge base found", () => {
+	const MERGE_CLASS = 22;
+	const NOT_FOUND_CODE = 3;
+
+	test.each([
+		["count_changed_files", "no merge base found", "count_changed_files"],
+		[
+			"count_changed_files with args",
+			'no merge base found\nArgs: {"repoPath":"/mnt/rshb/debit-card-products","searchIn":""}',
+			"count_changed_files",
+		],
+		[
+			"merge_as_normal wrapped message",
+			"tried to merge theirs branch origin/master (oid 111) into master (oid 222) but ancestor was not found\noriginal git error: no merge base found; class=Merge (22); code=NotFound (-3)",
+			"merge",
+		],
+	])("classifies %s as NoMergeBaseError", (_, message, command) => {
+		expect(fromRaw(1, MERGE_CLASS, NOT_FOUND_CODE, message, command)).toBe(GitErrorCode.NoMergeBaseError);
+	});
+
+	test.each([
+		["phrase only inside Args", 1, MERGE_CLASS, NOT_FOUND_CODE, 'merge failed\nArgs: {"path":"no merge base"}'],
+		["different libgit2 class", 1, OS_CLASS, NOT_FOUND_CODE, "no merge base found"],
+		["different libgit2 code", 1, MERGE_CLASS, 1, "no merge base found"],
+	])("does not classify %s as NoMergeBaseError", (_, subset, klass, code, message) => {
+		expect(fromRaw(subset, klass, code, message)).not.toBe(GitErrorCode.NoMergeBaseError);
+	});
+
+	test("healthcheck failure (subset 3) still wins over merge class/code", () => {
+		expect(fromRaw(3, MERGE_CLASS, NOT_FOUND_CODE, "no merge base found")).toBe(GitErrorCode.HealthcheckFailed);
 	});
 });

@@ -6,7 +6,6 @@ import type {
 	IconPickerDisableOption,
 	OnChangeCallback,
 } from "@ext/markdown/elements/icon/edit/components/IconPicker/IconPicker";
-import { emojis } from "@ext/markdown/elements/icon/edit/data/buildEmojiData";
 import { useCallback } from "react";
 
 const COLOR_VALUES = Object.values(HIGHLIGHT_COLOR_NAMES) as IconPickerColor[];
@@ -17,12 +16,12 @@ export const useRandomIconPickerValue = (onChange: OnChangeCallback, disable?: I
 	const iconList = useBaseLucideIconList();
 
 	return useCallback(
-		(event: React.MouseEvent<HTMLButtonElement>) => {
+		async (event: React.MouseEvent<HTMLButtonElement>) => {
 			event.preventDefault();
 			event.stopPropagation();
 
 			const canUseIcons = !disable?.includes("icons") && iconList.length > 0;
-			const canUseEmoji = !disable?.includes("emoji") && emojis.length > 0;
+			const canUseEmoji = !disable?.includes("emoji");
 
 			const useIcon = canUseIcons && (!canUseEmoji || Math.random() < 0.5);
 			if (useIcon) {
@@ -34,6 +33,7 @@ export const useRandomIconPickerValue = (onChange: OnChangeCallback, disable?: I
 					onChange({ code: icon.value as IconCode, color });
 				}
 			} else if (canUseEmoji) {
+				const { emojis } = await import("@ext/markdown/elements/icon/edit/data/buildEmojiData");
 				const emoji = pickRandom(emojis);
 				onChange({ emoji: emoji.emoji });
 			}

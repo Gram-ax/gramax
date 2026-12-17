@@ -8,8 +8,8 @@ export interface InlineTriggerButtonProps extends React.HTMLAttributes<HTMLSpanE
 
 const inlineTriggerButtonStyles = tv({
 	base: [
-		"inline-flex aspect-square cursor-pointer select-none items-center justify-center overflow-hidden rounded-lg bg-transparent p-2.5 text-muted transition-all",
-		"hover:text-primary-fg focus-visible:shadow-focus focus-visible:outline-none active:scale-90",
+		"inline-flex aspect-square cursor-pointer select-none items-center justify-center overflow-hidden rounded-lg bg-transparent p-[5px] text-muted transition-all",
+		"hover:text-primary-fg focus-visible:shadow-focus focus-visible:outline-hidden active:scale-90",
 	],
 });
 

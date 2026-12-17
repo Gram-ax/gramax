@@ -13,7 +13,7 @@ import assert from "assert";
 import { Command } from "../../types/Command";
 
 const initNewCatalog: Command<
-	{ ctx: Context; repositoryName: string; data: PreparedGitStorageData },
+	{ ctx: Context; oldCatalogName: string; data: PreparedGitStorageData },
 	InitNewCatalogResult
 > = Command.create({
 	path: "enterprise/initNewCatalog",
@@ -22,18 +22,19 @@ const initNewCatalog: Command<
 
 	kind: ResponseKind.json,
 
-	async do({ ctx, repositoryName, data }) {
+	async do({ ctx, oldCatalogName, data }) {
 		const { source } = await getGesAccess(this._app, ctx);
-		return initPreparedCatalog({ app: this._app, commands: this._commands, ctx, repositoryName, data, source });
+		return initPreparedCatalog({ app: this._app, commands: this._commands, ctx, oldCatalogName, data, source });
 	},
 
 	params(ctx, q, body) {
 		assert(typeof body?.name === "string" && body.name, "name is required");
 		assert(typeof body?.group === "string" && body.group, "group is required");
+		assert(body.title === undefined || typeof body.title === "string", "title must be a string");
 
 		return {
 			ctx,
-			repositoryName: decodeURIComponent(q.repositoryName ?? "").trim(),
+			oldCatalogName: decodeURIComponent(q.repositoryName ?? "").trim(),
 			data: body as PreparedGitStorageData,
 		};
 	},

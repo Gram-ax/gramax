@@ -6,6 +6,7 @@ import TargetPicker from "@ext/markdown/elements/scenario/edit/components/Target
 import type { ScenarioChoice, ScenarioDisplay, StepAttrs } from "@ext/markdown/elements/scenario/model/types";
 import { focusOutline } from "@ext/markdown/elements/scenario/render/component/Step";
 import { choiceRowClassName } from "@ext/markdown/elements/scenario/render/component/StepChoices";
+import { ButtonBase } from "@ui-kit/Button";
 import { Icon } from "@ui-kit/Icon";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 
@@ -56,68 +57,79 @@ const EditableChoices = ({
 	const rows = (
 		<div className="flex flex-col gap-2">
 			{choices.map((choice, index) => (
-				<div
-					className={cn(choiceRowClassName, "group/choice relative", activeIndex === index && focusOutline)}
+				<ButtonBase
+					asChild
+					className={cn(
+						choiceRowClassName,
+						// The answer's toolbar stands above the row, and its text is typed in place.
+						"group/choice relative cursor-text select-auto overflow-visible",
+						activeIndex === index && focusOutline,
+					)}
 					data-qa="qa-scenario-choice"
 					// biome-ignore lint/suspicious/noArrayIndexKey: a choice has no identity but its place; the row is fully controlled by the choice
 					key={index}
-					// Focus events come up from portals too, such as the menu of steps: only the row's own count.
-					onBlur={(event) => {
-						if (!event.currentTarget.contains(event.target)) return;
-						if (!menuOpen && !event.currentTarget.contains(event.relatedTarget as Node))
-							setActiveIndex(null);
-					}}
-					onFocus={(event) => {
-						if (event.currentTarget.contains(event.target)) setActiveIndex(index);
-					}}
+					size="md"
+					variant="outline"
 				>
-					{activeIndex === index && (
-						<ChoiceActions
+					<div
+						// Focus events come up from portals too, such as the menu of steps: only the row's own count.
+						onBlur={(event) => {
+							if (!event.currentTarget.contains(event.target)) return;
+							if (!menuOpen && !event.currentTarget.contains(event.relatedTarget as Node))
+								setActiveIndex(null);
+						}}
+						onFocus={(event) => {
+							if (event.currentTarget.contains(event.target)) setActiveIndex(index);
+						}}
+					>
+						{activeIndex === index && (
+							<ChoiceActions
+								choice={choice}
+								onCreate={(title) => onCreateStep(index, title)}
+								onDelete={() => {
+									setActiveIndex(null);
+									remove(index);
+								}}
+								onMenuOpenChange={(open) => {
+									setMenuOpen(open);
+									if (!open) inputs.current[index]?.focus();
+								}}
+								onSelect={(to) => update(index, { to })}
+								steps={steps}
+							/>
+						)}
+						<DraftInput
+							className="scenario-choice-text min-w-0 flex-1 bg-transparent text-primary-fg outline-hidden placeholder:text-muted"
+							data-qa="qa-scenario-choice-text"
+							onKeyDown={(event) => {
+								if (event.key === "Enter") {
+									event.preventDefault();
+									insertAfter(index);
+								} else if (event.key === "Backspace" && !choice.text) {
+									event.preventDefault();
+									remove(index);
+								}
+							}}
+							onValueChange={(text) => update(index, { text })}
+							placeholder={t("editor.scenario.choice-text")}
+							ref={(element) => {
+								inputs.current[index] = element;
+							}}
+							value={choice.text}
+						/>
+						<TargetPicker
 							choice={choice}
 							onCreate={(title) => onCreateStep(index, title)}
-							onDelete={() => {
-								setActiveIndex(null);
-								remove(index);
-							}}
-							onMenuOpenChange={(open) => {
-								setMenuOpen(open);
-								if (!open) inputs.current[index]?.focus();
-							}}
+							onFollow={() => onFollow(index)}
 							onSelect={(to) => update(index, { to })}
 							steps={steps}
 						/>
-					)}
-					<DraftInput
-						className="scenario-choice-text min-w-0 flex-1 bg-transparent text-primary-fg outline-none placeholder:text-muted"
-						data-qa="qa-scenario-choice-text"
-						onKeyDown={(event) => {
-							if (event.key === "Enter") {
-								event.preventDefault();
-								insertAfter(index);
-							} else if (event.key === "Backspace" && !choice.text) {
-								event.preventDefault();
-								remove(index);
-							}
-						}}
-						onValueChange={(text) => update(index, { text })}
-						placeholder={t("editor.scenario.choice-text")}
-						ref={(element) => {
-							inputs.current[index] = element;
-						}}
-						value={choice.text}
-					/>
-					<TargetPicker
-						choice={choice}
-						onCreate={(title) => onCreateStep(index, title)}
-						onFollow={() => onFollow(index)}
-						onSelect={(to) => update(index, { to })}
-						steps={steps}
-					/>
-				</div>
+					</div>
+				</ButtonBase>
 			))}
 			<button
 				className={cn(
-					"scenario-add-choice flex items-center gap-1 self-start px-1 text-sm text-muted transition-opacity hover:text-primary-fg",
+					"scenario-add-choice flex items-center gap-1 self-start text-sm text-muted transition-opacity hover:text-primary-fg",
 					choices.length &&
 						"opacity-0 group-hover/choices:opacity-100 group-focus-within/choices:opacity-100",
 				)}

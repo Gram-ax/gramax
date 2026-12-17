@@ -1,5 +1,6 @@
 import type { AccessChange } from "@ext/enterprise/components/admin/settings/members/model/AccessChange";
 import type {
+	GroupMember,
 	RepoGroupAccess,
 	RepoGuestAccess,
 	RepoUserAccess,
@@ -37,7 +38,7 @@ export const buildRepoChanges = (input: BuildRepoChangesInput): AccessChange[] =
 		draftGuestAccess,
 	} = input;
 
-	const changes: AccessChange[] = [];
+	const changes = buildCatalogGroupCreations(draftGroupAccess.map(({ group }) => group));
 
 	if (
 		(isAdd && repoId) ||
@@ -57,6 +58,11 @@ export const buildRepoChanges = (input: BuildRepoChangesInput): AccessChange[] =
 
 	return changes;
 };
+
+export const buildCatalogGroupCreations = (groups: GroupMember[]): AccessChange[] =>
+	groups
+		.filter((group) => group.pendingCreation)
+		.map(({ id, name }) => ({ kind: "createGroup", groupId: id, groupName: name }));
 
 export const diffGroupAccess = (
 	resourceId: string,

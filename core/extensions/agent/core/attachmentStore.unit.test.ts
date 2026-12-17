@@ -20,6 +20,21 @@ const createFileStore = () => {
 		deletePath: jest.fn(async (path: string) => {
 			for (const key of [...files.keys()]) if (key === path || key.startsWith(`${path}/`)) files.delete(key);
 		}),
+		movePath: jest.fn(async (from: string, to: string) => {
+			for (const [key, value] of [...files.entries()]) {
+				if (key === from) {
+					files.delete(key);
+					files.set(to, value);
+				} else if (key.startsWith(`${from}/`)) {
+					files.delete(key);
+					files.set(`${to}${key.slice(from.length)}`, value);
+				}
+			}
+		}),
+		copyPath: jest.fn(async (from: string, to: string) => {
+			const value = files.get(from);
+			if (value !== undefined) files.set(to, value);
+		}),
 	};
 };
 
@@ -177,5 +192,54 @@ describe("AgentAttachmentStore", () => {
 		expect(fileStore.deletePath).toHaveBeenCalledWith(saved.storagePath.replace(/\/a\.png$/, ""));
 		expect(fileStore.files.has(saved.storagePath)).toBe(false);
 		await expect(store.delete("sess-2", saved.storagePath)).rejects.toThrow("Attachment not found");
+	});
+
+	test("moves an unsent draft attachment to another session without reading bytes into memory", async () => {
+		const fileStore = createFileStore();
+		const store = new AgentAttachmentStore(fileStore as never);
+		const [saved] = await store.put("sess-1", [{ ...text("voice.webm"), mime: "audio/webm" }]);
+		const voice = { transcript: "hello", transcriptInMessage: false, peaks: [0.5], duration: 3 };
+
+		const moved = await store.transfer("sess-1", "sess-2", { ...saved, voice });
+
+		expect(moved).toEqual({
+			...saved,
+			voice,
+			storagePath: expect.stringMatching(/^sessions\/sess-2\/files\/[A-Za-z0-9]{12}\/voice\.webm$/),
+		});
+		expect(fileStore.movePath).toHaveBeenCalledTimes(1);
+		expect(fileStore.readBinary).not.toHaveBeenCalled();
+		expect(fileStore.files.has(saved.storagePath)).toBe(false);
+		expect(fileStore.files.has(moved.storagePath)).toBe(true);
+	});
+
+	test("copies an attachment when keepSource is true and ignores paths outside the source session", async () => {
+		const fileStore = createFileStore();
+		const store = new AgentAttachmentStore(fileStore as never);
+		const [saved] = await store.put("sess-1", [text("doc.txt")]);
+
+		const copied = await store.transfer("sess-1", "sess-2", saved, true);
+
+		expect(copied?.storagePath).toMatch(/^sessions\/sess-2\/files\/[A-Za-z0-9]{12}\/doc\.txt$/);
+		expect(fileStore.copyPath).toHaveBeenCalledTimes(1);
+		expect(fileStore.files.has(saved.storagePath)).toBe(true);
+		expect(fileStore.files.has(copied.storagePath)).toBe(true);
+		expect(await store.transfer("sess-other", "sess-2", saved)).toBeNull();
+	});
+
+	test("refuses to move an attachment stored directly under the session files root", async () => {
+		const fileStore = createFileStore();
+		const store = new AgentAttachmentStore(fileStore as never);
+		fileStore.files.set("sessions/sess-1/files/doc.txt", Buffer.from("hello"));
+
+		const moved = await store.transfer("sess-1", "sess-2", {
+			originalFilename: "doc.txt",
+			storagePath: "sessions/sess-1/files/doc.txt",
+			size: 5,
+			mime: "text/plain",
+		});
+
+		expect(moved).toBeNull();
+		expect(fileStore.movePath).not.toHaveBeenCalled();
 	});
 });

@@ -1,6 +1,6 @@
 import Path from "@core/FileProvider/Path/Path";
 import docx from "@dynamicImports/docx";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { logError } from "@ext/loggers/opentelemetry";
 import AnnotationText from "@ext/markdown/elements/image/word/imageEditor/AnnotationText";
 import { WordImageExporter } from "@ext/markdown/elements/image/word/WordImageProcessor";
 import { errorWordLayout } from "@ext/wordExport/error";
@@ -16,14 +16,14 @@ export const renderImageWordLayout: WordBlockChild = async ({ tag, addOptions, w
 };
 
 export const imageWordLayout = async (
-	tag: Tag | JSONContent,
+	tag: JSONContent,
 	addOptions: AddOptionsWord,
 	wordRenderContext: WordRenderContext,
 ) => {
 	const { parserContext } = wordRenderContext;
 	try {
 		const { Paragraph, AlignmentType } = await docx();
-		const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+		const attrs = tag.attrs;
 
 		const wordResourceManager = await getWordResourceManager(addOptions, wordRenderContext);
 
@@ -54,7 +54,7 @@ export const imageWordLayout = async (
 		}
 		return result;
 	} catch (error) {
-		console.error(error);
+		logError("word-image-render-failed", error);
 		return errorWordLayout(imageString(parserContext.getLanguage()), parserContext.getLanguage());
 	}
 };

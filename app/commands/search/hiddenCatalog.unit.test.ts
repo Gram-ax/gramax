@@ -6,10 +6,21 @@ import searchCommand from "./searchCommand";
 jest.mock("@ext/serach/utils/getAccessibleArticleIds", () => ({ getAccessibleArticleIds: async () => [] }));
 jest.mock("@ext/serach/utils/getRestrictedArticleIds", () => ({ getRestrictedArticleIds: async () => [] }));
 
+// A catalog of the workspace: `ctx` gives the catalog as seen in a request, the same object here.
+const catalog = (name: string, props: object, behavior: object) => ({
+	name,
+	props,
+	behavior,
+	perms: null,
+	ctx() {
+		return this;
+	},
+});
+
 const catalogs = new Map([
-	["secret", { name: "secret", props: { hidden: true }, behavior: {}, perms: null }],
-	["kit", { name: "kit", props: {}, behavior: { unlisted: true }, perms: null }],
-	["docs", { name: "docs", props: {}, behavior: {}, perms: null }],
+	["secret", catalog("secret", { hidden: true }, {})],
+	["kit", catalog("kit", {}, { unlisted: true })],
+	["docs", catalog("docs", {}, {})],
 ]);
 
 const makeApp = (onSearch: (args: { catalogNames?: Iterable<string> }) => unknown) => ({
@@ -21,6 +32,7 @@ const makeApp = (onSearch: (args: { catalogNames?: Iterable<string> }) => unknow
 	},
 	searcherManager: {
 		getSearcher: () => ({ search: async (args) => onSearch(args) }),
+		hasChatBotSearcher: () => true,
 		getChatBotSearcher: () => ({ search: async (args) => onSearch(args) }),
 	},
 });

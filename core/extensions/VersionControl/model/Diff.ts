@@ -23,9 +23,15 @@ export interface DiffFile {
 	size: number;
 }
 
+export type ServiceFileGroupKind = "catalog-settings" | "merge-request";
+
 export interface DiffResource extends DiffFile {
 	type: "resource";
 	parentPath?: DiffFilePaths;
+	/** Files published and discarded with this one: the rest of its service file group (catalog settings or merge request). */
+	resources?: DiffResource[];
+	/** Set on the row that stands for a group of service files. */
+	serviceGroup?: ServiceFileGroupKind;
 }
 
 export interface DiffItem extends DiffFile {

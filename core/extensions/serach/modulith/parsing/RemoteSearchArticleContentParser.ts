@@ -142,13 +142,8 @@ export default class RemoteSearchArticleContentParser extends SearchArticleConte
 		// Drawio diagrams are not indexed for remote search
 	}
 
-	protected async _handleBlockMd(item: JSONContent): Promise<void> {
-		const tag = item.attrs?.tag?.[0];
-		if (!tag) return;
-
-		if (tag.name === "Db-table") {
-			this._addDbTable(tag.attributes?.object as Table);
-		}
+	protected async _handleDbBlock(item: JSONContent): Promise<void> {
+		if (item.type === "db-table") this._addDbTable(item.attrs?.object as Table);
 	}
 
 	private _addItem(item: ArticleItem) {

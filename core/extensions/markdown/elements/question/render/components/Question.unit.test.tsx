@@ -11,8 +11,6 @@ jest.mock("@ext/quiz/components/QuizArticleBottom", () => ({
 	QuizArticleBottom: () => <div data-testid="bottom" />,
 }));
 
-const storage = { getQuestion: jest.fn(() => ({})), saveQuestion: jest.fn(), clearQuestions: jest.fn() };
-
 const city: StoredQuestion = {
 	id: "city",
 	order: 0,
@@ -37,7 +35,7 @@ const office: StoredQuestion = {
 const hidden: StoredQuestion = { ...office, id: "later", title: "Скрытый", showIf: ["msk"], answers: {} };
 
 const renderQuestion = (list: StoredQuestion[], id: string, storeList = list, isGuest = false) => {
-	const store = createQuestionsStore(Object.fromEntries(storeList.map((q) => [q.id, q])), storage);
+	const store = createQuestionsStore(Object.fromEntries(storeList.map((q) => [q.id, q])));
 	store.getState().setState({ type: "answering" });
 	const question = list.find((q) => q.id === id);
 	const pageData = { user: { info: null, isGuest } } as PageDataContext;

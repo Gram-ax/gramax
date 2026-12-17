@@ -834,6 +834,46 @@ describe("FsEventsHandler", () => {
 		await dfp.delete(p("notes/open-new.md"));
 	});
 
+	test("rechecks the current redirect without applying other events from the batch", async () => {
+		await setupApp();
+		const from = "notes/recheck-old.md";
+		const to = "notes/recheck-new.md";
+		const unrelated = "notes/recheck-unrelated.md";
+		await dfp.write(p(from), article("Open"));
+		await setupApp();
+		const workspace = app.wm.maybeCurrent();
+		const params = {
+			ctx: new TestContext(),
+			catalogName: "notes",
+			currentPath: from,
+			workspace,
+			sitePresenterFactory: app.sitePresenterFactory,
+		};
+		const rename = { relPath: to, kind: { type: "renamed" as const, from } };
+		await dfp.move(p(from), p(to));
+		PendingSelfWrites.clearAll();
+		const first = await handleFsEvents({ ...params, events: [rename] });
+
+		await dfp.write(p(unrelated), article("Unrelated"));
+		PendingSelfWrites.clearAll();
+		const recheck = await handleFsEvents({
+			...params,
+			events: [rename, { relPath: unrelated, kind: { type: "created" } }],
+			redirectOnly: true,
+		});
+
+		expect(first.currentArticleRedirectTo).toContain("recheck-new");
+		expect(recheck).toEqual({
+			...EMPTY_FS_HANDLE_RESULT,
+			currentArticleRedirectTo: first.currentArticleRedirectTo,
+		});
+		const catalog = await workspace.getContextlessCatalog("notes");
+		expect(catalog.findItemByItemPath(p(unrelated))).toBeFalsy();
+
+		await dfp.delete(p(to));
+		await dfp.delete(p(unrelated));
+	});
+
 	test("an open article dragged into a category redirects to its new place", async () => {
 		await setupApp();
 		await dfp.write(p("notes/dragged.md"), article("Dragged"));

@@ -47,7 +47,7 @@ const parsed = async (path: string) => {
 };
 
 const shown = async (path: string) =>
-	(await parsed(path)).parsedContent.read((content) => JSON.stringify(content.editTree));
+	(await parsed(path)).parsedContent.read((content) => JSON.stringify(content.tree));
 
 const publishFromWorkingTree = async (message: string) => {
 	git(fixture.tools, "add -A");
@@ -225,7 +225,7 @@ describe("A change of the tools leaves what embeds them readable, wherever it li
 		await publishRequisites("Requisites v2");
 		const read = await article.parsedContent.read();
 
-		expect(JSON.stringify(read?.renderTree)).toContain("Requisites v1");
+		expect(JSON.stringify(read?.tree)).toContain("Requisites v1");
 		expect(await shown("docs/a.md")).toContain("Requisites v2");
 	});
 
@@ -263,7 +263,7 @@ describe("A change of the tools leaves what embeds them readable, wherever it li
 			},
 		);
 		const article = scoped.getContentItems().find((item) => item.getFileName() === "a");
-		const shownThere = async () => JSON.stringify((await open(article, scoped)).editTree);
+		const shownThere = async () => JSON.stringify((await open(article, scoped)).tree);
 		expect(await shownThere()).toContain("Requisites v4");
 
 		await publishRequisites("Requisites v5");
@@ -277,7 +277,7 @@ describe("A change of the tools leaves what embeds them readable, wherever it li
 		const diff = new DiffItemContent(docs, fixture.current.getFileStructure());
 		const articleParser = new ArticleParser(ctx, parser, parserContextFactory);
 		const shownInDiff = async () =>
-			JSON.stringify((await diff.getContent("workdir", new Path("a.md"), articleParser, false, docs)).editTree);
+			JSON.stringify((await diff.getContent("workdir", new Path("a.md"), articleParser, false, docs)).tree);
 		await shownInDiff();
 
 		await publishRequisites("Requisites v6");

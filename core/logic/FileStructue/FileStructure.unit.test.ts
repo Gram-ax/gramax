@@ -627,6 +627,50 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			await fpc.write(path("hc4/doc-root.yaml"), "");
 			await fpc.write(path("hc4/foo.md"), "body A");
 			await fpc.write(path("hc4/foo/_index.md"), "body B");
+
+			await fpc.write(path("hc6/doc-root.yaml"), "");
+			await fpc.write(path("hc6/foo.md"), "body A");
+			await fpc.write(path("hc6/foo/_index.md"), "body B");
+			await fpc.write(
+				path("hc6/.git/gramax/state.json"),
+				JSON.stringify({ value: "mergeConflict", data: { conflictFiles: [{ path: "foo.md" }] } }),
+			);
+
+			await fpc.write(path("hc7/doc-root.yaml"), "");
+			await fpc.write(path("hc7/foo.md"), "body A");
+			await fpc.write(path("hc7/foo/_index.md"), "body B");
+			await fpc.write(
+				path("hc7/.git/gramax/state.json"),
+				JSON.stringify({ value: "stashConflict", data: { conflictFiles: [{ path: "foo/_index.md" }] } }),
+			);
+
+			await fpc.write(path("hc8/docs/doc-root.yaml"), "");
+			await fpc.write(path("hc8/docs/foo.md"), "body A");
+			await fpc.write(path("hc8/docs/foo/_index.md"), "body B");
+			await fpc.write(
+				path("hc8/.git/gramax/conflicts.json"),
+				JSON.stringify({
+					version: 1,
+					operations: {},
+					files: {
+						"docs/foo.md": {
+							path: "docs/foo.md",
+							operationId: "op-1",
+							unresolvedCount: 1,
+							properties: [],
+							base: null,
+							mineFallback: null,
+							incoming: null,
+							incomingCommit: {
+								oid: "abc",
+								authorName: "Test",
+								authorEmail: "test@example.com",
+								timestamp: 1,
+							},
+						},
+					},
+				}),
+			);
 		});
 
 		afterAll(async () => {
@@ -718,6 +762,30 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 
 			const logicPaths = catalog.getItems().map((i) => i.logicPath);
 			expect(logicPaths.filter((l) => l === "hc4/foo")).toHaveLength(2);
+		});
+
+		test("does not heal when the colliding article has an open conflict in state.json", async () => {
+			const catalog = await fsc.getCatalogByPath(path("hc6"));
+
+			expect(await fpc.exists(path("hc6/foo.md"))).toBe(true);
+			expect(await fpc.exists(path("hc6/foo/_index.md"))).toBe(true);
+			expect(catalog.getItems().filter((i) => i.logicPath === "hc6/foo")).toHaveLength(2);
+		});
+
+		test("does not heal when the colliding category index has an open conflict in state.json", async () => {
+			const catalog = await fsc.getCatalogByPath(path("hc7"));
+
+			expect(await fpc.exists(path("hc7/foo.md"))).toBe(true);
+			expect(await fpc.exists(path("hc7/foo/_index.md"))).toBe(true);
+			expect(catalog.getItems().filter((i) => i.logicPath === "hc7/foo")).toHaveLength(2);
+		});
+
+		test("does not heal when the colliding path has an open conflict in conflicts.json under nested docroot", async () => {
+			const catalog = await fsc.getCatalogByPath(path("hc8"));
+
+			expect(await fpc.exists(path("hc8/docs/foo.md"))).toBe(true);
+			expect(await fpc.exists(path("hc8/docs/foo/_index.md"))).toBe(true);
+			expect(catalog.getItems().filter((i) => i.logicPath === "hc8/foo")).toHaveLength(2);
 		});
 	});
 
@@ -958,21 +1026,36 @@ describe.each(BACKENDS)("FileStructure (%s backend)", (kind) => {
 			expect(article.error?.type).toBe("frontmatter");
 		});
 
-		test("a raw edit that makes the frontmatter readable reaches the file", async () => {
+		test("repair autosaves replace all properties and reject incomplete or invalid edits without changing the article", async () => {
 			const catalog = await fsBad.getCatalogByPath(path("c"));
 			const article = catalog.findArticle("c/repair", []);
 			expect(article.error?.type).toBe("frontmatter");
 
 			await article.rawUpdateContent(
 				'---\ntitle: "Расширение комментариев: области и формат"\norder: 37\n---\n\narticle body\n',
+				{ strict: true },
 			);
 
+			const repaired = await fpBad.read(path("c/repair.md"));
+			await expect(article.rawUpdateContent("---\ntitle: Incomplete", { strict: true })).rejects.toBeInstanceOf(
+				FrontmatterError,
+			);
+			await expect(article.rawUpdateContent("---\ntitle: [\n---\n", { strict: true })).rejects.toBeInstanceOf(
+				FrontmatterError,
+			);
 			expect(article.error).toBeUndefined();
+			expect(await article.getContent()).toBe("article body");
+			expect(await fpBad.read(path("c/repair.md"))).toEqual(repaired);
+
+			await article.rawUpdateContent(
+				'---\ntitle: "Расширение комментариев: области и формат"\norder: 42\n---\n\nnew body\n',
+				{ strict: true },
+			);
 			const onDisk = fsBad.parseMarkdown(await fpBad.read(path("c/repair.md")));
 			expect(onDisk.error).toBeUndefined();
 			expect(onDisk.props.title).toBe("Расширение комментариев: области и формат");
-			expect(onDisk.props.order).toBe(37);
-			expect(onDisk.content).toBe("article body");
+			expect(onDisk.props.order).toBe(42);
+			expect(onDisk.content).toBe("new body");
 		});
 	});
 });

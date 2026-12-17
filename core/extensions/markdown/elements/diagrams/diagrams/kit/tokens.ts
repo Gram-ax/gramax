@@ -90,8 +90,10 @@ export const NODE = {
 	padding: { x: 12, y: 7 },
 };
 
+// A question is a diamond cut at the top and the bottom, as in DRAKON: a point on either side, rounded off.
 export const QUESTION = {
 	padding: { x: 12, y: 5 },
+	radius: 6,
 };
 
 export const GROUP = {

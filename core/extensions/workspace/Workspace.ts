@@ -2,7 +2,7 @@ import type { AppConfig } from "@app/config/AppConfig";
 import { getWebhookSourceData } from "@core/AutoPull/AutoPull";
 import { withoutPulls } from "@core/AutoPull/PullDebounce";
 import type Context from "@core/Context/Context";
-import { createEventEmitter, type Event, type EventArgs } from "@core/Event/EventEmitter";
+import { createEventEmitter, type Event, type EventArgs, type UnsubscribeToken } from "@core/Event/EventEmitter";
 import type { EventHandlerCollection } from "@core/Event/EventHandlerProvider";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
@@ -10,7 +10,7 @@ import BaseCatalog from "@core/FileStructue/Catalog/BaseCatalog";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import type CatalogEntry from "@core/FileStructue/Catalog/CatalogEntry";
 import type CatalogEvents from "@core/FileStructue/Catalog/CatalogEvents";
-import type { CatalogFilesUpdated } from "@core/FileStructue/Catalog/CatalogEvents";
+import type { CatalogFilesUpdated, CatalogRename, CatalogUpdate } from "@core/FileStructue/Catalog/CatalogEvents";
 import {
 	type CatalogRegistration,
 	normalizeCatalogFolder,
@@ -24,18 +24,20 @@ import type { OperationSettledListener, OperationState } from "@core/Operations/
 import type YamlFileConfig from "@core/utils/YamlFileConfig";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import { getGitErrorCode, getReadableErrorText } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
-import type GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
+import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type Repository from "@ext/git/core/Repository/Repository";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import t from "@ext/localization/locale/translate";
 import { addEvent, Level, trace, traced } from "@ext/loggers/opentelemetry";
 import cloneSubject from "@ext/storage/logic/cloneSubject";
+import { InvalidSourceDataErrorCode } from "@ext/storage/logic/SourceDataProvider/error/InvalidSourceData";
 import type SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import type { FsEventDto } from "@ext/Watchers/FsEvent";
 import { FileStatus } from "@ext/Watchers/model/FileStatus";
 import type { ItemRefStatus } from "@ext/Watchers/model/ItemStatus";
 import WorkspaceEventHandlers from "@ext/workspace/events/WorkspaceEventHandlers";
+import { renameCatalogInWorkspaceLayout } from "@ext/workspace/layout/workspaceLayout";
 import type WorkspaceAssets from "@ext/workspace/WorkspaceAssets";
 import type { WorkspaceConfig, WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import assert from "assert";
@@ -88,12 +90,25 @@ export type WorkspaceInitProps = {
 	onInit?: WorkspaceInitCallback;
 };
 
+type PendingCatalogRename = {
+	rename: CatalogRename;
+	destination: Path;
+	sourceName: string;
+	reload?: "tree" | "full";
+};
+
 export class Workspace {
 	private _entries = new Map<string, BaseCatalog>();
 	private _entriesByFolder: Map<string, BaseCatalog> = null;
 	private _unwatchFolders = new Map<string, () => void>();
 	private _events = createEventEmitter<WorkspaceEvents>();
+	private _catalogSubscriptions = new WeakMap<
+		BaseCatalog,
+		{ events: Catalog["events"]; tokens: UnsubscribeToken[]; rename: UnsubscribeToken }
+	>();
+	private _catalogRenames = new Map<string, PendingCatalogRename>();
 	private _catalogReloads = new Map<string, Promise<Catalog>>();
+	private _layoutRenameSave = Promise.resolve();
 	private _clones = new Map<string, { source: string; result: Promise<CloneCatalogResult> }>();
 	private _initialized = false;
 
@@ -171,7 +186,21 @@ export class Workspace {
 	@trace({ level: Level.Internal })
 	async refreshCatalog(name: string) {
 		const catalog = await this.getContextlessCatalog(name);
-		await this._reloadCatalog(catalog);
+		await this._reloadCatalog(catalog, false, { filesChanged: true });
+	}
+
+	/** Recover catalog creation or removal when the writing tab could not broadcast it. */
+	async recoverCatalogEntries(): Promise<void> {
+		const fp = this.getFileProvider();
+		const onDisk = new Map((await this._fs.getCatalogEntries()).map((entry) => [entry.name, entry]));
+		for (const [name, entry] of this._entries) {
+			const diskEntry = onDisk.get(name);
+			if (diskEntry?.basePath.compare(entry.basePath) || (await fp.exists(entry.basePath))) continue;
+			await this.removeCatalog(name, false);
+		}
+		for (const [name, entry] of onDisk) {
+			if (!this._entries.has(name)) await this._initEntry(entry, fp);
+		}
 	}
 
 	// Reconcile a single catalog's in-memory state with what is currently on disk. Used by peer-refresh
@@ -365,6 +394,12 @@ export class Workspace {
 
 		const lowerName = name.toLowerCase();
 		const lowerFolder = folder.removeExtraSymbols.value.toLowerCase();
+		if (
+			Array.from(this._catalogRenames.values()).some(
+				({ destination }) => destination.nameWithExtension.toLowerCase() === lowerName,
+			)
+		)
+			return t("catalog.error.already-exist");
 		const isTaken = Array.from(this._entries.values()).some(
 			(e) =>
 				!(current && e.basePath.compare(current)) &&
@@ -425,7 +460,23 @@ export class Workspace {
 	}
 
 	@trace({ level: Level.Internal })
-	async addCatalog(catalog: Catalog, existingRepo?: Repository): Promise<void> {
+	async loadCatalogByPath(path: Path, beforeAdd?: (catalog: Catalog) => void): Promise<Catalog> {
+		const repo = await this._rp.getRepositoryByPath(path, this.getFileProvider());
+		repo?.subscribeFpEvents?.();
+		let catalog: Catalog;
+		try {
+			catalog = await this._fs.getCatalogByPath(path);
+			await repo?.flushGitStaging?.({ resume: false });
+		} finally {
+			repo?.unsubscribeEvents?.();
+		}
+		beforeAdd?.(catalog);
+		await this.addCatalog(catalog, repo);
+		return catalog;
+	}
+
+	@trace({ level: Level.Internal })
+	async addCatalog(catalog: Catalog, existingRepo?: Repository, rename?: CatalogRename): Promise<void> {
 		const basePath = catalog.basePath;
 		const fp = this.getFileProvider();
 		const listed = this._entries.get(catalog.name);
@@ -433,31 +484,104 @@ export class Workspace {
 		// sync on it would answer without fetching.
 		const repo = existingRepo?.gvc ? existingRepo : await this._rp.getRepositoryByPath(basePath, fp);
 		if (listed && this._entries.get(catalog.name) !== listed) return;
+		const pending = this._catalogRenameAt(basePath);
+		if (pending && pending.rename !== rename) return;
+
 		this._setEntry(catalog);
-
-		catalog.events.on("files-changed", (update) => this.events.emit("catalog-changed", update));
-
-		catalog.events.on("set-name", async ({ catalog, prev }) => {
-			this._deleteEntry(prev);
-			await this.addCatalog(catalog);
-		});
-
-		catalog.events.on("before-set-name", ({ catalog, mutableName }) =>
-			this._assertCanRename(catalog, mutableName.name),
-		);
-		catalog.events.on("resolve-category", (args) => this.events.emitSync("resolve-category", args));
-		catalog.events.on("update", async (arg) => {
-			const entry = await this._reloadCatalog(catalog, true);
-			arg.catalog = entry;
-		});
-		catalog.events.on("merge", (args) => this._events.emit("merge", args));
-		catalog.events.on("sync", (args) => this._events.emit("sync", args));
-		catalog.events.on("checkout", (args) => this._events.emit("checkout", args));
-		catalog.events.on("reset", (args) => this._events.emit("reset", args));
+		this._bindCatalogEvents(catalog);
+		let prev: string;
+		if (pending?.destination.compare(basePath) && pending.sourceName !== catalog.name) {
+			pending.rename.registered = catalog;
+			if (this._entries.has(pending.sourceName)) {
+				prev = pending.sourceName;
+				this._deleteEntry(prev);
+			}
+		}
 
 		catalog.setRepository(repo);
 
-		await this._events.emit("add-catalog", { catalog });
+		await Promise.all([
+			prev ? this._events.emit("remove-catalog", { name: prev }) : undefined,
+			this._events.emit("add-catalog", { catalog }),
+		]);
+	}
+
+	private _catalogRenameAt(path: Path) {
+		return (
+			this._catalogRenames.get(path.value) ??
+			Array.from(this._catalogRenames.values()).find(({ destination }) => destination.compare(path))
+		);
+	}
+
+	private _bindCatalogEvents(catalog: Catalog) {
+		this._unbindCatalogEvents(catalog);
+		const rename =
+			this._catalogSubscriptions.get(catalog)?.rename ??
+			catalog.events.on("before-set-name", ({ catalog, mutableName }) => {
+				const path = catalog.basePath.value;
+				const listed = this._entries.get(catalog.name);
+				if (!listed)
+					throw new DefaultError(t("article.page-error.catalog-not-found.desc", { path: catalog.name }));
+				if (listed !== catalog) throw new DefaultError(t("try-later"));
+				this._assertCanRename(catalog, mutableName.name);
+				if (this._catalogReloads.has(path) || this._catalogRenames.has(path))
+					throw new DefaultError(t("try-later"));
+				const pending: PendingCatalogRename = {
+					rename: mutableName,
+					destination: catalog.basePath.getNewName(mutableName.name),
+					sourceName: catalog.name,
+				};
+				this._catalogRenames.set(path, pending);
+				mutableName.release = async () => {
+					let refreshed: Catalog;
+					try {
+						while (pending.reload) {
+							const name = mutableName.registered?.name ?? pending.sourceName;
+							const current = await this._entries.get(name)?.upgrade("catalog", true);
+							if (!current) break;
+							refreshed = await current.update({ rename: mutableName });
+						}
+						return refreshed;
+					} finally {
+						this._catalogRenames.delete(path);
+					}
+				};
+			});
+		const tokens = [
+			catalog.events.on("set-name", ({ catalog, prev }) => this._saveCatalogLayoutRename(prev, catalog.name)),
+			catalog.events.on("files-changed", (update) => this.events.emit("catalog-changed", update)),
+			catalog.events.on("resolve-category", (args) => this.events.emitSync("resolve-category", args)),
+			catalog.events.on("update", async (arg) => {
+				const entry = await this._reloadCatalog(catalog, true, arg);
+				arg.catalog = entry;
+			}),
+			catalog.events.on("merge", (args) => this._events.emit("merge", args)),
+			catalog.events.on("sync", (args) => this._events.emit("sync", args)),
+			catalog.events.on("checkout", (args) => this._events.emit("checkout", args)),
+			catalog.events.on("reset", (args) => this._events.emit("reset", args)),
+		];
+		this._catalogSubscriptions.set(catalog, { events: catalog.events, tokens, rename });
+	}
+
+	private async _saveCatalogLayoutRename(prevName: string, nextName: string) {
+		if (prevName === nextName) return;
+		const save = this._layoutRenameSave.then(async () => {
+			const current = this._config.inner();
+			const next = renameCatalogInWorkspaceLayout(current, prevName, nextName);
+			if (next === current) return;
+			this._config.update(next);
+			await this._config.save();
+		});
+		this._layoutRenameSave = save.catch(() => {});
+		await save;
+	}
+
+	private _unbindCatalogEvents(catalog: BaseCatalog) {
+		const subscription = this._catalogSubscriptions.get(catalog);
+		if (!subscription) return;
+		for (const token of subscription.tokens) subscription.events.off(token);
+		// A caller can still be renaming a replaced snapshot. Its name check must reject before it moves anything.
+		subscription.tokens = [];
 	}
 
 	private _assertCanRename(catalog: Catalog, name: string) {
@@ -496,28 +620,41 @@ export class Workspace {
 			source.branch,
 			false,
 			async (_, cancelled) => {
-				if (!cancelled) await this.addCatalog(await this._fs.getCatalogByPath(path));
+				if (!cancelled) await this.loadCatalogByPath(path);
 				return false;
 			},
 		);
 
-		if (outcome.status === "error") return cloneFailure(outcome.error);
+		if (outcome.status === "error") return cloneFailure(outcome.error, "server" in credentials);
 		if (outcome.status === "cancelled") return { ok: false, error: t("git.clone.error.cannot-clone") };
 		return { ok: true };
 	}
 
 	@trace({ level: Level.Internal })
-	private async _reloadCatalog(catalog: Catalog, keepRepo = false): Promise<Catalog> {
+	private async _reloadCatalog(
+		catalog: Catalog,
+		keepRepo = false,
+		{ rename, filesChanged }: CatalogUpdate = {},
+	): Promise<Catalog> {
 		const key = catalog.basePath.value;
+		const pending = this._catalogRenameAt(catalog.basePath);
+		// Only the rename reads the moving catalog. A reload requested from its own notification can use that tree.
+		if (pending && pending.rename !== rename) {
+			if (filesChanged && pending.reload !== "full") pending.reload = keepRepo ? "tree" : "full";
+			return catalog;
+		}
 		const current = this._catalogReloads.get(key);
 		if (current) {
 			addEvent("blocked-concurrent-catalog-reload", Level.Internal, { catalog: catalog.name, path: key });
 			return current;
 		}
 
+		const requested = pending?.reload;
+		if (pending) pending.reload = undefined;
 		const reload = (async () => {
 			const entry = await this._fs.getCatalogByPath(catalog.basePath);
-			await this.addCatalog(entry, keepRepo ? catalog.repo : undefined);
+			const reuseRepo = keepRepo && requested !== "full" && catalog.name === entry.name;
+			await this.addCatalog(entry, reuseRepo ? catalog.repo : undefined, rename);
 			return entry;
 		})();
 
@@ -525,6 +662,9 @@ export class Workspace {
 
 		try {
 			return await reload;
+		} catch (error) {
+			if (requested && pending.reload !== "full") pending.reload = requested;
+			throw error;
 		} finally {
 			if (this._catalogReloads.get(key) === reload) this._catalogReloads.delete(key);
 		}
@@ -633,6 +773,8 @@ export class Workspace {
 	// A replaced catalog keeps its key's place in `_entries`: deleting it first would move it to the end, and
 	// code that reloads catalogs while iterating them (`syncBackgroundCatalogs`) would then never finish.
 	private _setEntry(entry: BaseCatalog) {
+		const previous = this._entries.get(entry.name);
+		if (previous && previous !== entry) this._unbindCatalogEvents(previous);
 		this._unwatchFolder(entry.name);
 		this._entries.set(entry.name, entry);
 		this._unwatchFolders.set(
@@ -645,6 +787,8 @@ export class Workspace {
 	}
 
 	private _deleteEntry(name: string) {
+		const entry = this._entries.get(name);
+		if (entry) this._unbindCatalogEvents(entry);
 		this._unwatchFolder(name);
 		this._entries.delete(name);
 		this._entriesByFolder = null;
@@ -656,7 +800,7 @@ export class Workspace {
 	}
 }
 
-type CloneError = { message?: string; props?: { showCause?: boolean }; cause?: unknown };
+type CloneError = { message?: string; props?: { errorCode?: string; showCause?: boolean }; cause?: unknown };
 
 /** A progress set from native code carries the error as plain data, not a `DefaultError`. */
 const cloneErrorReason = (error: CloneError | null): string => {
@@ -664,7 +808,10 @@ const cloneErrorReason = (error: CloneError | null): string => {
 	return getReadableErrorText(shown, t("git.clone.error.cannot-clone"));
 };
 
-const cloneFailure = (error: CloneError | null): CloneCatalogResult => {
-	const code = getGitErrorCode(error);
+const cloneFailure = (error: CloneError | null, usesServerCredentials: boolean): CloneCatalogResult => {
+	const code =
+		usesServerCredentials && error?.props?.errorCode === InvalidSourceDataErrorCode
+			? GitErrorCode.NotAuthorizedError
+			: getGitErrorCode(error);
 	return { ok: false, error: cloneErrorReason(error), ...(code ? { code } : {}) };
 };

@@ -4,10 +4,12 @@ import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { useLegacyAiAvailable } from "@ext/ai/components/useLegacyAiAvailable";
+import { useNotificationPermissions } from "@ext/enterprise/notifications/subscriptions/useNotificationPermissions";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
 import PermissionService from "@ext/security/logic/Permission/components/PermissionService";
 import {
 	configureCatalogPermission,
+	configureWorkspacePermission,
 	editCatalogContentPermission,
 	editCatalogPermission,
 } from "@ext/security/logic/Permission/Permissions";
@@ -21,16 +23,16 @@ export interface CatalogActionsContextValue {
 	sourceName?: string;
 	pathName?: string;
 	workspaceGesUrl?: string;
-
 	canConfigure: boolean;
 	canConfigureCatalog: boolean;
+	canManagePersonalSubscription: boolean;
 	/** Known in a read-only app too, where the server may still act on the catalog for its editors. */
 	canEditContent: boolean;
+	/** Known in a read-only app too, where the server may still act on the catalog for workspace administrators. */
+	canConfigureWorkspace: boolean;
 	hasSource: boolean;
 	hasWorkspaceGesUrl: boolean;
 	gesCloudEnabled: boolean;
-	isStorageConnected: boolean;
-	isArticleExist: boolean;
 	isAiEnabled: boolean;
 	isLegacyAiAvailable: boolean;
 	renderDeleteCatalog: boolean;
@@ -89,11 +91,16 @@ export function CatalogActionsProvider({
 		catalogName,
 	);
 	const canConfigure = canConfigureCatalog || canConfigureNewCatalog;
+	const { canManagePersonalSubscription } = useNotificationPermissions(catalogName);
 	const canEditContent = PermissionService.useCheckPermission(
 		editCatalogContentPermission,
 		workspacePath,
 		catalogName,
 	);
+	const canConfigureWorkspace =
+		pageData.isLogged &&
+		!!workspacePath &&
+		!!PermissionService.useCheckPermission(configureWorkspacePermission, workspacePath);
 
 	const currentWorkspace = WorkspaceService.current();
 	const workspaceGesUrl = currentWorkspace?.enterprise?.gesUrl;
@@ -146,12 +153,12 @@ export function CatalogActionsProvider({
 		workspaceGesUrl,
 		canConfigure,
 		canConfigureCatalog,
+		canManagePersonalSubscription,
 		canEditContent,
+		canConfigureWorkspace,
 		hasSource,
 		hasWorkspaceGesUrl,
 		gesCloudEnabled,
-		isStorageConnected,
-		isArticleExist,
 		isAiEnabled,
 		isLegacyAiAvailable,
 		renderDeleteCatalog,

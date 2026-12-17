@@ -8,7 +8,8 @@ import EditConfluenceServer from "@ext/import/components/EditConfluenceServer";
 import EditNotion from "@ext/import/components/EditNotion";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 
-const sourceComponents: Record<SourceType, React.ComponentType<any>> = {
+// biome-ignore lint/suspicious/noExplicitAny: each form takes the data of its own source
+const sourceComponents: Partial<Record<SourceType, React.ComponentType<any>>> = {
 	[SourceType.git]: EditGit,
 	[SourceType.gitLab]: EditGitLab,
 	[SourceType.gitHub]: EditGitHub,

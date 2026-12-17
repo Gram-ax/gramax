@@ -1,5 +1,6 @@
 import { useApi } from "@core-ui/hooks/useApi";
 import type LinkItem from "@ext/article/LinkCreator/models/LinkItem";
+import { logError } from "@ext/loggers/opentelemetry";
 import type { LevelTocItem } from "@ext/navigation/article/logic/createTocItems";
 import { useState } from "react";
 
@@ -28,7 +29,7 @@ export const useFetchArticleHeaders = ({ linkItem }: FetchArticleHeadersProps) =
 			const headers = (await getArticleHeadersByRelativePath()) || [];
 			dispatchHeaders(headers);
 		} catch (e) {
-			console.error(e);
+			logError("link-title-headers-failed", e);
 		} finally {
 			dispatchIsLoading(false);
 		}

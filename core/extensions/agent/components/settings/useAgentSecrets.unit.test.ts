@@ -19,11 +19,12 @@ jest.mock("@core-ui/hooks/useApi", () => ({
 			getAgentSecretsListUrl: () => "list",
 			getAgentSecretsSetUrl: () => "set",
 			getAgentSecretsUpdateUrl: () => "update",
-			getAgentSecretsDeleteUrl: (key: string) => `delete:${key}`,
+			getAgentSecretsDeleteUrl: () => "delete",
 		});
 		if (endpoint === "list") return { call: mockListCall, status: mockListStatus };
 		if (endpoint === "set") return { call: mockSetCall };
 		if (endpoint === "update") return { call: mockUpdateCall };
+		if (endpoint === "delete") return { call: mockDeleteCall };
 		throw new Error(`useAgentSecrets.unit.test: unexpected endpoint "${endpoint}"`);
 	},
 }));
@@ -143,16 +144,21 @@ describe("useAgentSecrets — missing-secret draft consumption", () => {
 		expect(result.current.focusedDraftRowId).toBe("existing-1");
 	});
 
-	test("addDraftSecret() with no arguments still prepends a plain empty row", async () => {
+	test("addDraftSecret() with no arguments appends a plain empty row at the bottom", async () => {
 		const { result } = renderHook(() => useAgentSecrets());
 		await act(async () => {});
 
 		act(() => {
+			result.current.form.reset({ rows: [savedRow("row-1", "GitHub", "a")] });
+		});
+		act(() => {
 			result.current.addDraftSecret();
 		});
 
-		expect(result.current.fields).toHaveLength(1);
-		expect(result.current.secrets[0]).toMatchObject({ key: "", kind: "token", savedKey: "", value: "" });
+		expect(result.current.fields).toHaveLength(2);
+		expect(result.current.secrets[0]).toMatchObject({ key: "GitHub", savedKey: "GitHub" });
+		expect(result.current.secrets[1]).toMatchObject({ key: "", kind: "token", savedKey: "", value: "" });
+		expect(result.current.focusedDraftRowId).toBe(result.current.secrets[1].id);
 	});
 
 	test("manually adding a row (the '+' button) focuses the key field", async () => {
@@ -327,6 +333,7 @@ describe("useAgentSecrets — changes wait for save", () => {
 	});
 
 	test("deleting a saved row removes it from the table but calls delete only on save", async () => {
+		mockDeleteCall.mockResolvedValue({ ok: true });
 		const { result } = renderHook(() => useAgentSecrets());
 		await act(async () => {});
 
@@ -345,6 +352,94 @@ describe("useAgentSecrets — changes wait for save", () => {
 		});
 
 		expect(mockDeleteCall).toHaveBeenCalledTimes(1);
+		expect(mockDeleteCall).toHaveBeenCalledWith({ opts: { body: JSON.stringify({ keys: ["GitHub"] }) } });
+	});
+
+	test("deleting multiple saved rows at once sends one batch delete request", async () => {
+		mockDeleteCall.mockResolvedValue({ ok: true });
+		const { result } = renderHook(() => useAgentSecrets());
+		await act(async () => {});
+
+		act(() => {
+			result.current.form.reset({
+				rows: [
+					savedRow("row-1", "GitHub", "a"),
+					savedRow("row-2", "GitLab", "b"),
+					savedRow("row-3", "Jira", "c"),
+				],
+			});
+		});
+		act(() => {
+			result.current.deleteSecret(0);
+			result.current.deleteSecret(0);
+			result.current.deleteSecret(0);
+		});
+
+		expect(result.current.fields).toHaveLength(0);
+
+		await act(async () => {
+			await expect(result.current.save()).resolves.toBe(true);
+		});
+
+		expect(mockDeleteCall).toHaveBeenCalledTimes(1);
+		expect(mockDeleteCall).toHaveBeenCalledWith({
+			opts: { body: JSON.stringify({ keys: ["GitHub", "GitLab", "Jira"] }) },
+		});
+		expect(result.current.isDirty).toBe(false);
+	});
+
+	test("returns false and keeps pending deletes when batch delete fails", async () => {
+		mockDeleteCall.mockResolvedValue(undefined);
+		const { result } = renderHook(() => useAgentSecrets());
+		await act(async () => {});
+
+		act(() => {
+			result.current.form.reset({ rows: [savedRow("row-1", "GitHub", "a"), savedRow("row-2", "GitLab", "b")] });
+		});
+		act(() => {
+			result.current.deleteSecret(0);
+			result.current.deleteSecret(0);
+		});
+
+		await act(async () => {
+			await expect(result.current.save()).resolves.toBe(false);
+		});
+
+		expect(result.current.isDirty).toBe(true);
+	});
+
+	test("strips trailing slash from url when saving a secret", async () => {
+		mockSetCall.mockResolvedValue({ ok: true });
+		const { result } = renderHook(() => useAgentSecrets());
+		await act(async () => {});
+
+		act(() => {
+			result.current.form.reset({
+				rows: [
+					{
+						id: "new-1",
+						key: "confluence",
+						savedKey: "",
+						value: "tok",
+						kind: "token",
+						login: "",
+						url: "https://confluence.example.com/",
+					},
+				],
+			});
+		});
+
+		await act(async () => {
+			await expect(result.current.save()).resolves.toBe(true);
+		});
+		expect(mockSetCall).toHaveBeenCalledWith({
+			opts: {
+				body: JSON.stringify({
+					key: "confluence",
+					secret: { type: "token", token: "tok", url: "https://confluence.example.com" },
+				}),
+			},
+		});
 	});
 
 	test("isDirty is false for loaded rows and a blank draft, true after an edit or a delete", async () => {
@@ -360,13 +455,13 @@ describe("useAgentSecrets — changes wait for save", () => {
 		expect(result.current.isDirty).toBe(false);
 
 		act(() => {
-			result.current.form.setValue("rows.1.value", "changed");
+			result.current.form.setValue("rows.0.value", "changed");
 		});
 		expect(result.current.isDirty).toBe(true);
 
 		act(() => {
-			result.current.form.setValue("rows.1.value", "a");
-			result.current.deleteSecret(2);
+			result.current.form.setValue("rows.0.value", "a");
+			result.current.deleteSecret(1);
 		});
 		expect(result.current.isDirty).toBe(true);
 	});
@@ -456,7 +551,7 @@ describe("useAgentSecrets — save keeps the store consistent", () => {
 			result.current.addDraftSecret();
 		});
 		act(() => {
-			result.current.form.setValue("rows.0.value", "no key");
+			result.current.form.setValue("rows.1.value", "no key");
 		});
 
 		await act(async () => {

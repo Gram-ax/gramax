@@ -1,5 +1,7 @@
 import { webcrypto } from "node:crypto";
 import FetchService from "@core-ui/ApiServices/FetchService";
+import WorkspaceService from "@core-ui/ContextServices/Workspace";
+import t from "@ext/localization/locale/translate";
 import createImages from "@ext/markdown/elements/image/edit/logic/createImages";
 import type { ContentWidgetLayoutItem } from "@ext/workspace/WorkspaceConfig";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -12,6 +14,7 @@ import WidgetContentEditor from "./WidgetContentEditor";
 beforeAll(() => Object.defineProperty(global.crypto, "subtle", { value: webcrypto.subtle, configurable: true }));
 
 const id = "12345678-1234-1234-1234-123456789abc";
+afterEach(() => jest.restoreAllMocks());
 jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
@@ -83,4 +86,65 @@ test("opens the article tools on the home page and uploads pictures only through
 	});
 	expect(update.mock.calls.some(([props]) => JSON.stringify(props.document).includes(src))).toBe(true);
 	expect(update.mock.calls.every(([props]) => props.resources === undefined)).toBe(true);
+});
+
+test.each([
+	{ mode: "classic GES", enterprise: { gesUrl: "https://ges.example" }, enterpriseCloud: undefined, allowed: false },
+	{ mode: "local", enterprise: undefined, enterpriseCloud: undefined, allowed: true },
+	{
+		mode: "classic GES with LFS",
+		enterprise: { gesUrl: "https://ges.example", widgetResourcesEnabled: true },
+		enterpriseCloud: undefined,
+		allowed: true,
+	},
+	{
+		mode: "GES Cloud",
+		enterprise: { gesUrl: "https://ges.example" },
+		enterpriseCloud: { url: "https://cloud.example" },
+		allowed: true,
+	},
+])("shows the appropriate text widget tools in $mode", async ({ enterprise, enterpriseCloud, allowed }) => {
+	jest.spyOn(WorkspaceService, "current").mockReturnValue({
+		path: "workspace",
+		name: "Test",
+		enterprise,
+		enterpriseCloud,
+	});
+	const widget: ContentWidgetLayoutItem = {
+		type: "widget",
+		widget: "content",
+		id,
+		w: 2,
+		h: 4,
+		props: { document: { type: "doc", content: [{ type: "paragraph" }] } },
+	};
+	const anchorRef = createRef<HTMLDivElement>();
+	render(
+		<TextBlockTestHost withToolbar={false}>
+			<div ref={anchorRef}>
+				<WidgetContentEditor edit={{ selected: true, error: null, update: jest.fn() }} widget={widget} />
+			</div>
+			<WidgetToolbar anchorRef={anchorRef} update={jest.fn()} widget={widget} />
+		</TextBlockTestHost>,
+	);
+	const tools = screen.getByTestId("tb-semi-blocks");
+	await waitFor(() => expect(tools.hasAttribute("disabled")).toBe(false));
+	fireEvent.keyDown(tools, { key: "Enter", code: "Enter" });
+	const menu = await screen.findByRole("menu");
+	const menuText = menu.textContent;
+	fireEvent.keyDown(menu, { key: "Escape", code: "Escape" });
+	await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox")));
+	expect(menuText).toContain("HTML");
+	expect(menuText).toContain(t("editor.tabs.name"));
+	for (const label of [
+		t("editor.attachments"),
+		t("diagrams"),
+		t("file"),
+		t("image"),
+		t("editor.video.name"),
+		t("icon-picker.trigger"),
+		t("diagram.names.mermaid"),
+	]) {
+		expect({ label, visible: menuText.includes(label) }).toEqual({ label, visible: allowed });
+	}
 });

@@ -1,5 +1,8 @@
-import t from "@ext/localization/locale/translate";
+import t, { getCurrentLanguage } from "@ext/localization/locale/translate";
 import { getCachedSetting } from "@ext/settings/logic/cachedSettingsStore";
+import dayjs from "dayjs";
+import timezone from "dayjs/plugin/timezone";
+import utc from "dayjs/plugin/utc";
 import type { DateRange } from "react-day-picker";
 
 export type DateType = string | number | Date;
@@ -16,6 +19,38 @@ export enum DatePreset {
 	Month = "30-days",
 	AllTime = "all-time",
 }
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+/** A zone of the date and time: an IANA name, or `undefined` for the browser's own. */
+export type TimeZone = string | undefined;
+
+const inZone = (value: Date, timeZone: TimeZone) => (timeZone ? dayjs(value).tz(timeZone) : dayjs(value));
+
+/** The date `YYYY-MM-DD` and time `HH:mm` the moment shows on the zone's clock. */
+export const toWallClock = (value: Date, timeZone: TimeZone) => {
+	const local = inZone(value, timeZone);
+	return { date: local.format("YYYY-MM-DD"), time: local.format("HH:mm") };
+};
+
+/** The moment a date and time on the zone's clock name, or `null` while either is empty. */
+export const fromWallClock = (date: string, time: string, timeZone: TimeZone): Date | null => {
+	if (!date || !time) return null;
+	const moment = timeZone ? dayjs.tz(`${date}T${time}`, timeZone) : dayjs(`${date}T${time}`);
+	return moment.isValid() ? moment.toDate() : null;
+};
+
+/** Minutes the zone is ahead of UTC at that moment. */
+export const zoneOffset = (value: Date, timeZone: TimeZone): number => inZone(value, timeZone).utcOffset();
+
+/** `UTC+3`, `UTC-4:30`, `UTC`. */
+export const offsetLabel = (minutes: number): string => {
+	if (minutes === 0) return "UTC";
+	const abs = Math.abs(minutes);
+	const rest = abs % 60;
+	return `UTC${minutes > 0 ? "+" : "-"}${Math.floor(abs / 60)}${rest ? `:${String(rest).padStart(2, "0")}` : ""}`;
+};
 
 const DateUtils = {
 	getDateFormatter(options?: Intl.DateTimeFormatOptions, locale?: string) {
@@ -94,13 +129,20 @@ const DateUtils = {
 	},
 
 	getDateViewModel(date: DateType): string {
-		return DateUtils.formatDate(date, {
-			year: "numeric",
-			month: "long",
-			day: "numeric",
-			hour: "numeric",
-			minute: "numeric",
-		});
+		const dateObj = date instanceof Date ? date : new Date(date);
+		if (Number.isNaN(dateObj.getTime())) return "Invalid Date";
+		const parts = DateUtils.getDateFormatter(
+			{
+				year: "numeric",
+				month: "long",
+				day: "numeric",
+				hour: "2-digit",
+				minute: "2-digit",
+				hourCycle: "h23",
+			},
+			getCurrentLanguage(),
+		).formatToParts(dateObj);
+		return t("date-time-format", Object.fromEntries(parts.map(({ type, value }) => [type, value])));
 	},
 
 	getRelativeDateTime(date: DateType) {

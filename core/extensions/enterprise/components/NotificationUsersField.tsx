@@ -2,6 +2,7 @@ import validateEmail from "@core/utils/validateEmail";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import EnterpriseApi from "@ext/enterprise/EnterpriseApi";
+import { renderDirectoryUserOption, toDirectoryUserOption } from "@ext/enterprise/notifications/directoryUserOption";
 import { withTypedEmail } from "@ext/enterprise/notifications/withTypedEmail";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
 import t from "@ext/localization/locale/translate";
@@ -41,13 +42,7 @@ const NotificationUsersField = ({ value, onChange }: NotificationUsersFieldProps
 					enterpriseApi.getUsers(searchQuery, token),
 				);
 				return {
-					options: withTypedEmail(
-						searchQuery,
-						users.map((user) => ({
-							value: user.email,
-							label: `${user.email}${user.name ? ` (${user.name})` : ""}`.trim(),
-						})),
-					),
+					options: withTypedEmail(searchQuery, users.map(toDirectoryUserOption)),
 				};
 			} catch {
 				return { options: withTypedEmail(searchQuery, []) };
@@ -81,6 +76,7 @@ const NotificationUsersField = ({ value, onChange }: NotificationUsersFieldProps
 			minInputLength={1}
 			onChange={onChange}
 			placeholder={t("notifications.mailing-list-search-users")}
+			renderOption={renderDirectoryUserOption}
 			searchPlaceholder={t("find2")}
 			value={value}
 		/>

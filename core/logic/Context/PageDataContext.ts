@@ -45,6 +45,7 @@ interface PageDataContext {
 		isCatalogReadOnly?: boolean;
 		isProduction: boolean;
 		forceUiLangSync: boolean;
+		staticSiteCopyUrl: string | null;
 		enterpriseCloud: EnterpriseCloudConfig;
 		metrics: MetricsConfig;
 		enterprise: EnterpriseConfig;

@@ -50,7 +50,8 @@ export const SettingsPageLayout = (props: SettingsPageLayoutProps) => {
 				{getAdminPageTitle(page)} <Spinner show={Boolean(isRefreshing)} size="small" />
 			</>
 		),
-		actions: isContentUnavailable ? undefined : (actions ?? saveAction),
+		actions: isContentUnavailable ? undefined : actions,
+		footer: isContentUnavailable || actions ? undefined : saveAction,
 		alert: saveError,
 	});
 

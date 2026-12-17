@@ -1,30 +1,18 @@
-import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import { ReviewListItem } from "@ext/review/components/ListItems/ReviewListItem";
-import { ReviewListCounter } from "@ext/review/components/ReviewListCounter";
 import type { GroupedItem, ScopedItemList } from "@ext/review/logic/hooks/useScopedItems";
 import { useScrollToItem } from "@ext/review/logic/hooks/useScrollToItem";
 import { useReviewNotificationsStore } from "@ext/review/logic/store/ReviewNotificationsStore";
 import type { ReviewListItem as ReviewListItemModel } from "@ext/review/models/ReviewList";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { PanelLoader } from "@ui-kit/FloatingPanel";
-import { Icon } from "@ui-kit/Icon";
+import { ListGroupHeader } from "@ui-kit/ListGroupHeader";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
-import { TextOverflowTooltip } from "@ui-kit/Tooltip";
 import { forwardRef, type HTMLAttributes, useCallback, useMemo, useRef, useState } from "react";
 
 type VirtualRow =
 	| { type: "group-header"; label: string; items: ReviewListItemModel[]; unreadCount: number; groupKey: string }
 	| { type: "item"; item: ReviewListItemModel };
-
-interface GroupHeaderProps extends HTMLAttributes<HTMLButtonElement> {
-	index: number;
-	label: string;
-	items: ReviewListItemModel[];
-	unreadCount: number;
-	open: boolean;
-	onToggle: () => void;
-}
 
 interface ReviewItemProps extends Omit<HTMLAttributes<HTMLDivElement>, "onClick"> {
 	index: number;
@@ -33,28 +21,6 @@ interface ReviewItemProps extends Omit<HTMLAttributes<HTMLDivElement>, "onClick"
 }
 
 const getItemId = (item: ReviewListItemModel) => `${item.pathname}-${item.id}`;
-
-const GroupHeader = forwardRef<HTMLButtonElement, GroupHeaderProps>(
-	({ index, label, items, unreadCount, open, onToggle, ...props }, ref) => (
-		<button
-			className="flex w-full cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 py-2 uppercase hover:bg-secondary-border"
-			data-index={index}
-			onClick={onToggle}
-			ref={ref}
-			type="button"
-			{...props}
-		>
-			<TextOverflowTooltip className="truncate text-xs font-medium text-[var(--color-merge-request-text)]">
-				{label}
-			</TextOverflowTooltip>
-			<ReviewListCounter count={items.length} unreadCount={unreadCount} />
-			<Icon
-				className={cn("ml-auto transition-transform duration-150 shrink-0", { "rotate-90": open })}
-				icon={"chevron-right"}
-			/>
-		</button>
-	),
-);
 
 const Item = forwardRef<HTMLDivElement, ReviewItemProps>(({ index, item, onClick, ...props }, ref) => {
 	const isRead = useReviewNotificationsStore(
@@ -144,9 +110,9 @@ export const ReviewItemsList = ({ data, isLoading }: { data: ScopedItemList; isL
 					if (!row) return null;
 					if (row.type === "group-header") {
 						return (
-							<GroupHeader
-								index={virtualItem.index}
-								items={row.items}
+							<ListGroupHeader
+								count={row.items.length}
+								data-index={virtualItem.index}
 								key={virtualItem.key}
 								label={row.label}
 								onToggle={() => toggleGroup(row.groupKey)}

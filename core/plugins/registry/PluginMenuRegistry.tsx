@@ -1,9 +1,9 @@
 import type { MenuItemDescriptorApp } from "@components/Actions/CatalogActions/buildCatalogMenu";
 import CatalogItem from "@components/Actions/CatalogItems/Base";
-import Icon from "@components/Atoms/Icon";
 import type { CoreMenuItemId, MenuContext, MenuItemDescriptor, MenuModifier } from "@gramax/sdk/ui";
 import type { MenuItem } from "@plugins/api/sdk";
 import { PluginRegistry } from "@plugins/registry/PluginRegistry";
+import { Icon } from "@ui-kit/Icon";
 
 export class PluginMenuRegistry extends PluginRegistry<string, MenuModifier[]> {
 	registerModifier(pluginId: string, modifier: MenuModifier): void {
@@ -50,7 +50,7 @@ export class PluginMenuRegistry extends PluginRegistry<string, MenuModifier[]> {
 					<CatalogItem
 						renderLabel={(Component) => (
 							<Component onClick={onClick}>
-								{icon && <Icon code={icon} />}
+								{icon && <Icon icon={icon} />}
 								{label}
 							</Component>
 						)}

@@ -1,29 +1,23 @@
-import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import { type CatalogLogo, findCatalogLogo } from "@core-ui/ContextServices/CatalogLogoService/catalogLogoHooks";
+import type { CatalogLogo } from "@core-ui/ContextServices/CatalogLogoService/catalogLogoHooks";
 import Workspace from "@core-ui/ContextServices/Workspace";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
-import type Theme from "@ext/Theme/Theme";
+import { resolveRawLogo } from "@ext/catalog/logo/catalogLogoIcon";
+import type { CatalogLink } from "@ext/navigation/NavigationLinks";
+import Theme from "@ext/Theme/Theme";
 import { useTheme } from "@ext/Theme/useTheme";
 import fetchLogoImage from "./fetchLogoImage";
-import useCachedLogo, { type CatalogLogoSource } from "./useCachedLogo";
+import useCachedLogo from "./useCachedLogo";
 
-const fetchLoadedCatalogLogo = async (
-	apiUrlCreator: ApiUrlCreator,
-	catalogName: string,
-	theme: Theme,
-): Promise<CatalogLogoSource | null> => {
-	const found = await findCatalogLogo(apiUrlCreator, catalogName, theme);
-	if (!found) return null;
-	return "url" in found ? fetchLogoImage(found.url) : found;
-};
-
-const useLoadedCatalogLogo = (catalogName: string | undefined): CatalogLogo | null => {
+const useLoadedCatalogLogo = (link: CatalogLink | undefined): CatalogLogo | null => {
 	const apiUrlCreator = useApiUrlCreator();
 	const workspacePath = Workspace.current()?.path;
 	const theme = useTheme();
-	const key = catalogName ? JSON.stringify(["loaded", workspacePath, catalogName, theme]) : null;
+	const logo = theme === Theme.dark ? (link?.logoDark ?? link?.logo) : link?.logo;
+	const rawLogo = resolveRawLogo(logo);
+	const key = logo && !rawLogo ? JSON.stringify(["loaded", workspacePath, link.name, theme]) : null;
 
-	return useCachedLogo(key, () => fetchLoadedCatalogLogo(apiUrlCreator, catalogName, theme));
+	const imageLogo = useCachedLogo(key, () => fetchLogoImage(apiUrlCreator.getLogoUrl(link.name, theme)));
+	return rawLogo ?? imageLogo;
 };
 
 export default useLoadedCatalogLogo;

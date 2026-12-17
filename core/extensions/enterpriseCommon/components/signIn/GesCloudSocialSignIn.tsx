@@ -1,11 +1,12 @@
 import resolveFrontendModule from "@app/resolveModule/frontend";
-import Icon from "@components/Atoms/Icon";
+import { DESKTOP_CALLBACK_URL } from "@core/Api/desktopCallbackUrl";
 import { useRouter } from "@core/Api/useRouter";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { type GesCloudAdditionalSsoProviderCode, GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
+import { Icon } from "@ui-kit/Icon";
 import { useCallback, useEffect, useState } from "react";
 import FetchService from "../../../../ui-logic/ApiServices/FetchService";
 import { usePlatform } from "../../../../ui-logic/hooks/usePlatform";
@@ -26,7 +27,7 @@ function getGesCloudSignInUrl(gesUrl: string, provider: "google" | "yandex", isT
 	const url = new URL(gesUrl);
 	url.pathname = `/sso/login/${provider}`;
 
-	const from = isTauri ? "http://localhost:52054" : window.location.href;
+	const from = isTauri ? DESKTOP_CALLBACK_URL : window.location.href;
 	url.searchParams.set("from", from);
 	if (isTauri) url.searchParams.set("useOneTimeCode", "true");
 
@@ -125,12 +126,12 @@ export const GesCloudSocialSignIn = ({
 	return (
 		<div className={cn("flex flex-col gap-2", className)}>
 			<Button disabled={yandexDisabled} onClick={onYandexClick} type="button" variant="outline">
-				<Icon code={yandexButtonConfig.icon} />
+				<Icon icon={yandexButtonConfig.icon} />
 				{yandexButtonConfig.label}
 			</Button>
 			{isGoogleAvailable && (
 				<Button disabled={googleDisabled} onClick={onGoogleClick} type="button" variant="outline">
-					<Icon code={googleButtonConfig.icon} />
+					<Icon icon={googleButtonConfig.icon} />
 					{googleButtonConfig.label}
 				</Button>
 			)}

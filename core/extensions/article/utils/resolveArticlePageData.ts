@@ -10,9 +10,11 @@ import type SitePresenter from "@core/SitePresenter/SitePresenter";
 import type { ArticlePageData, PageError, UnreadableArticle } from "@core/SitePresenter/types/ArticlePage";
 import type { ArticlePageDataParams } from "@core/SitePresenter/types/PageDataParams";
 import logArticleError from "@ext/article/utils/logArticleError";
+import { importSubscriptionsOnOpen } from "@ext/enterprise/notifications/logic/importCatalogSubscriptions";
 import ErrorType from "@ext/errorHandlers/model/ErrorTypes";
 import { GitVersion } from "@ext/git/core/model/GitVersion";
 import Localizer from "@ext/localization/core/Localizer";
+import { logError } from "@ext/loggers/opentelemetry";
 import { isShowable, type ParsePosition } from "@ext/markdown/core/Parser/Error/ParsePosition";
 import parseErrorSnippet from "@ext/markdown/core/Parser/Error/parseErrorSnippet";
 import { GitTreeScopeParser } from "@ext/versioning/GitTreeScopeParser";
@@ -74,7 +76,7 @@ const handleArticlePageData = async (
 		data = await commands.page.getDiffModeArticlePageData.do({ ctx, path, options });
 	}
 
-	if (data?.articleProps?.errorCode === 404 && isRemembered(lastVisited, catalog, pathname))
+	if (data?.articleProps?.errorCode === 404 && !props.exactArticle && isRemembered(lastVisited, catalog, pathname))
 		data = await dataProvider.getArticlePageDataByPath([catalog.name], options);
 
 	if (!data) {
@@ -133,7 +135,7 @@ const handleArticleError = async (app: Application, props: HandleArticleErrorPro
 	try {
 		article = (await dataProvider.getArticleByPathOfCatalog(path.split("/").filter((x) => x)))?.article ?? null;
 	} catch {
-		console.error("Error getting article by path of catalog", path);
+		logError("article-by-path-not-found", undefined, { path });
 	}
 
 	const errorProps = (error as { props?: ErrorProps })?.props;
@@ -183,6 +185,8 @@ const resolveArticlePageData = async (
 	const props: ArticlePageDataParams = { ...params, path: params.path ?? "" };
 
 	const catalogContext = await prepareCatalogContext(app, props);
+	if (catalogContext.catalog && !props.options?.diff && !props.options?.scope)
+		void importSubscriptionsOnOpen(app, catalogContext.workspace, catalogContext.catalog);
 
 	const resolvedProps = await resolveOldScope(props, catalogContext);
 

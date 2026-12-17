@@ -7,7 +7,7 @@ export interface InviteErrorAlert {
 	message: string;
 }
 
-const getInviteErrorMessage = (reason: InviteMemberErrorReason | undefined): string => {
+export const getInviteErrorMessage = (reason: InviteMemberErrorReason | undefined): string => {
 	switch (reason) {
 		case "SubscriptionRequired":
 			return t("enterprise-cloud.org-settings.users.invite-form.errors.subscription-required");
@@ -25,6 +25,8 @@ const getInviteErrorMessage = (reason: InviteMemberErrorReason | undefined): str
 			return t("enterprise-cloud.org-settings.users.invite-form.errors.admin-requires-owner");
 		case "EditorRoleRequiresWorkspaceEditor":
 			return t("enterprise-cloud.org-settings.users.invite-form.errors.editor-role-requires-workspace-editor");
+		case "AlreadyMember":
+			return t("enterprise-cloud.org-settings.users.invite-form.errors.already-member");
 		case "AlreadyInvited":
 			return t("enterprise-cloud.org-settings.users.invite-form.errors.already-invited");
 		default:

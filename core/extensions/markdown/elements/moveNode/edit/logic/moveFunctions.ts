@@ -3,7 +3,7 @@ import getNodeByPos from "@ext/markdown/elementsUtils/getNodeByPos";
 import type KeyboardRulesProps from "@ext/markdown/elementsUtils/keyboardShortcuts/model/KeyboardRulesProps";
 import type KeyboardShortcut from "@ext/markdown/elementsUtils/keyboardShortcuts/model/KeyboardShortcut";
 import type { Editor } from "@tiptap/core";
-import { NodeSelection, Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, Selection, type Transaction } from "@tiptap/pm/state";
 import { Fragment, type Node } from "prosemirror-model";
 
 type NodesWithParent = { node: Node; pos: number; parent: Node }[];
@@ -37,19 +37,19 @@ const setMovedSelection = (tr: Transaction, pos: number, keepNodeSelection: bool
 	return tr;
 };
 
-const getPrevAndNextNodeSize = (doc: Node, node: Node) => {
+const getPrevAndNextNodeSize = (doc: Node, position: number) => {
 	let prev: Node;
 	let nextNodeSize = 0;
 	let prevNodeSize = 0;
 	let nextState = false;
 
-	doc.content.forEach((n, _, index) => {
+	doc.content.forEach((n, offset, index) => {
 		if (nextState) {
 			nextNodeSize = n.nodeSize;
 			nextState = false;
 		}
 
-		if (n === node) {
+		if (offset === position) {
 			nextState = true;
 			prevNodeSize = prev?.nodeSize;
 
@@ -181,6 +181,8 @@ function getParentPosFromChildList(nodes: NodesWithoutChildren, listItem: Node, 
 	return parentPos;
 }
 
+const hasLeadingTitle = (doc: Node) => doc.type.spec.content?.startsWith("paragraph ") ?? false;
+
 const detachListItemAndJump = (
 	tr: Transaction,
 	doc: Node,
@@ -191,7 +193,8 @@ const detachListItemAndJump = (
 	anchor: number,
 	keepNodeSelection: boolean,
 ): Transaction => {
-	const { prevNodeSize, nextNodeSize } = getPrevAndNextNodeSize(doc, list);
+	if (isUp && hasLeadingTitle(doc) && listStart <= doc.firstChild.nodeSize) return tr;
+	const { prevNodeSize, nextNodeSize } = getPrevAndNextNodeSize(doc, listStart);
 	const adjacentSize = isUp ? prevNodeSize : nextNodeSize;
 	if (!adjacentSize) return tr;
 
@@ -244,7 +247,7 @@ const swapSelectedNodeItem = ({ isUp, anchor, doc, tr }: MoveProps): Transaction
 
 const swapListItem = (props: MoveProps) => {
 	const { editor, isUp, anchor, doc, tr, keepNodeSelection } = props;
-	const swapped = keepNodeSelection ? swapSelectedNodeItem(props) : null;
+	const swapped = isNodeSelectionInListItem(editor.state.selection) ? swapSelectedNodeItem(props) : null;
 	if (swapped) return swapped;
 
 	const listDifference = 2;
@@ -277,12 +280,16 @@ const swapListItem = (props: MoveProps) => {
 	return setMovedSelection(tr, focusPos, keepNodeSelection);
 };
 
-const swapNode = ({ isUp, anchor, doc, tr }: MoveProps) => {
+const swapNode = ({ isUp, anchor, doc, tr, keepNodeSelection }: MoveProps) => {
 	const { node, position } = getNodeByPos(anchor, doc, (_, parentNode): boolean => parentNode === doc);
+	if (!node) return tr;
 
-	const { prevNodeSize, nextNodeSize } = getPrevAndNextNodeSize(doc, node);
+	const titleLocked = hasLeadingTitle(doc);
+	if (titleLocked && position === 0) return tr;
+	if (isUp && (!position || (titleLocked && position === doc.firstChild.nodeSize))) return tr;
 
-	if (!position && isUp) return tr;
+	const { prevNodeSize, nextNodeSize } = getPrevAndNextNodeSize(doc, position);
+
 	if (!nextNodeSize && !isUp) return tr;
 
 	const upPosition = position - prevNodeSize;
@@ -298,7 +305,7 @@ const swapNode = ({ isUp, anchor, doc, tr }: MoveProps) => {
 	const secondNode = tr.doc.nodeAt(position);
 
 	swapNodes(tr, swapPos, position, firstNode.nodeSize, secondNode.nodeSize);
-	tr.setSelection(TextSelection.create(tr.doc, swapFocusPos));
+	setMovedSelection(tr, swapFocusPos, keepNodeSelection || (anchor === position && !node.isTextblock));
 
 	return tr;
 };
@@ -312,12 +319,13 @@ const swap = ({ editor, isUp }: { isUp: boolean; editor: Editor }) => {
 	const markerDifference = 3;
 
 	const { position } = getNodeByPos(anchor, doc, (_, parentNode): boolean => parentNode === doc);
-	const keepNodeSelection = isNodeSelectionInListItem(selection);
+	const keepListNodeSelection = isNodeSelectionInListItem(selection);
+	const keepNodeSelection = keepListNodeSelection || selection instanceof NodeSelection;
 	const props = { editor, isUp, anchor, doc, tr: editor.state.tr, keepNodeSelection };
 
 	// Both checks expect a cursor in the item's paragraph; a selected node sits one level higher, right after the marker.
-	const isList = keepNodeSelection || (cursor.depth >= 3 ? itemTypes.includes(cursor.node(-1).type.name) : false);
-	const firstListNode = keepNodeSelection || position + markerDifference < anchor;
+	const isList = keepListNodeSelection || (cursor.depth >= 3 ? itemTypes.includes(cursor.node(-1).type.name) : false);
+	const firstListNode = keepListNodeSelection || position + markerDifference < anchor;
 
 	const tr = isList && firstListNode ? swapListItem(props) : swapNode(props);
 	if (tr.docChanged) editor.view.dispatch(tr);

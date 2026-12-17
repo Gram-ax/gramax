@@ -38,7 +38,24 @@ const BlockProperty = Node.create<BlockPropertyOptions>({
 	},
 
 	addNodeView() {
-		return ReactNodeViewRenderer(BlockPropertyComponent);
+		const render = ReactNodeViewRenderer(BlockPropertyComponent);
+		return (props) => {
+			const nodeView = render(props);
+			const stopEvent = nodeView.stopEvent?.bind(nodeView);
+			nodeView.stopEvent = (event) => {
+				// Tiptap otherwise swallows presses in the editable padding outside contentDOM.
+				if (
+					this.options.canChangeProps &&
+					event.type === "mousedown" &&
+					event.target instanceof HTMLElement &&
+					event.target.dataset.editable === "true"
+				) {
+					return false;
+				}
+				return stopEvent?.(event) ?? false;
+			};
+			return nodeView;
+		};
 	},
 
 	addCommands() {

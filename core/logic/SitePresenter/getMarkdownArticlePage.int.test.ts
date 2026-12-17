@@ -50,6 +50,7 @@ describe("the markdown view of an article", () => {
 		const data = (await sp.getArticlePageData(article, catalog, { mode: "markdown" })) as MarkdownArticlePageData;
 
 		expect(data.isWholeFile).toBe(true);
+		expect(data.frontmatterErrorLine).toBe(2);
 		expect(data.content).toBe(broken);
 	});
 });

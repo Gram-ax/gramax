@@ -18,6 +18,8 @@ export type ResourceParseParseResourceInMessage = {
 	articleId: ArticleId;
 	title: string;
 	data: Buffer;
+	/** What the parse of one file may take; a file above it is found by its name. */
+	maxMemoryBytes: number;
 };
 
 export type ResourceParseParseResourceFileInMessage = {
@@ -28,6 +30,7 @@ export type ResourceParseParseResourceFileInMessage = {
 	title: string;
 	format: ResourceParseFormat;
 	knownHash?: string;
+	maxMemoryBytes: number;
 };
 
 export type ResourceParseWorkerOutMessage =

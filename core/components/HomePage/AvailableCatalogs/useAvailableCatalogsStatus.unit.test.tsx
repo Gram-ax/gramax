@@ -7,6 +7,7 @@ import { useAvailableCatalogsStore } from "./availableCatalogsStore";
 import { useAvailableCatalogsStatus } from "./useAvailableCatalogsStatus";
 
 jest.mock("@core-ui/utils/initGlobalFuncs", () => ({ refreshPage: jest.fn() }));
+jest.mock("./useAvailableCatalogsContext", () => ({ useAvailableCatalogsContext: () => "test-context" }));
 
 const RetryButton = () => {
 	const status = useAvailableCatalogsStatus();
@@ -19,7 +20,7 @@ const RetryButton = () => {
 
 describe("The available catalogs error", () => {
 	beforeEach(() => {
-		useAvailableCatalogsStore.setState({ status: "error" });
+		useAvailableCatalogsStore.setState({ status: "error", contextKey: "test-context", isRequestPending: false });
 		jest.spyOn(FetchService, "fetch").mockResolvedValue({
 			ok: true,
 			json: async () => ({ status: "ok", changed: false }),

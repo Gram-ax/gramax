@@ -1,12 +1,18 @@
+import * as downloads from "@core-ui/downloadResource";
 import AgentSkillService from "@ext/agent/components/skills/AgentSkillService";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import useChatStore from "../store/ChatStore";
 import { serve } from "../testUtils/fakeServer";
 import { AppStand, enabledTools, skillNode, toolsRoutes, toolsStateLoaded } from "../testUtils/workspaceToolsStand";
+import * as attachmentFetch from "../utils/fetchStoredAttachment";
 import { AgentChatLink } from "./AgentChatLink";
+import { AssistantMarkdown } from "./AssistantMarkdown";
 
 const mockPushPath = jest.fn();
+const mockPushQuery = jest.fn();
+const mockRouter = { path: "/", query: { mode: "edit" }, pushPath: mockPushPath, pushQuery: mockPushQuery };
 
-jest.mock("@core/Api/useRouter", () => ({ useRouter: () => ({ pushPath: mockPushPath }) }));
+jest.mock("@core/Api/useRouter", () => ({ useRouter: () => mockRouter }));
 jest.mock("@ext/security/logic/Permission/components/PermissionService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
@@ -54,7 +60,10 @@ const clickLink = () =>
 		await new Promise((resolve) => setTimeout(resolve, 0));
 	});
 
-beforeEach(() => mockPushPath.mockClear());
+beforeEach(() => {
+	mockPushPath.mockClear();
+	mockPushQuery.mockClear();
+});
 afterEach(() => jest.restoreAllMocks());
 
 describe("a link the agent gave to a skill", () => {
@@ -88,4 +97,69 @@ describe("a link the agent gave to a skill", () => {
 		expect(server.to("/api/workspaceTools/getTree")).toEqual([]);
 		expect(mockPushPath).not.toHaveBeenCalled();
 	});
+});
+
+describe("a link the agent gave to a fragment", () => {
+	const showFragmentLink = (href: string, path: string) => {
+		mockRouter.path = path;
+		render(<AgentChatLink href={href}>Release note</AgentChatLink>);
+	};
+
+	test("in another catalog, or on the home page, goes to that catalog and asks it to open the fragment", async () => {
+		showFragmentLink("/-/-/-/-/docs?openFragment=pvr", "/");
+
+		await clickLink();
+
+		expect(mockPushPath).toHaveBeenCalledWith("/-/-/-/-/docs", { openFragment: "pvr" });
+		expect(mockPushQuery).not.toHaveBeenCalled();
+	});
+
+	test("in its own catalog opens the fragment over the article being read", async () => {
+		showFragmentLink("/-/-/-/-/docs?openFragment=pvr", "/-/-/-/-/docs/guides/setup.md");
+
+		await clickLink();
+
+		expect(mockPushQuery).toHaveBeenCalledWith({ mode: "edit", openFragment: "pvr" });
+		expect(mockPushPath).not.toHaveBeenCalled();
+	});
+
+	test("leading to another site stays an ordinary link", () => {
+		showFragmentLink("https://example.com/?openFragment=pvr", "/");
+
+		expect(screen.getByRole("link").getAttribute("href")).toBe("https://example.com/?openFragment=pvr");
+	});
+
+	test("in a catalog whose name starts the same is another catalog", async () => {
+		showFragmentLink("/-/-/-/-/docs?openFragment=pvr", "/-/-/-/-/docs-old/intro.md");
+
+		await clickLink();
+
+		expect(mockPushPath).toHaveBeenCalledWith("/-/-/-/-/docs", { openFragment: "pvr" });
+	});
+});
+
+test("an attachment link in assistant markdown downloads the saved file", async () => {
+	const filename = "Отчёт #1 (50%).pdf";
+	const storagePath = `sessions/s1/files/id/${filename}`;
+	const blob = new Blob(["attachment"]);
+	const fetchAttachment = jest.spyOn(attachmentFetch, "fetchStoredAttachment").mockResolvedValue(blob);
+	const download = jest.spyOn(downloads, "downloadFile").mockImplementation(() => undefined);
+	serve(toolsRoutes({ state: enabledTools(), skills: [] }));
+	useChatStore.setState({ activeSessionId: "s1" });
+	try {
+		render(
+			<AppStand>
+				<AssistantMarkdown text={`[Файл](<@attachments/${encodeURIComponent(storagePath)}>)`} />
+			</AppStand>,
+		);
+		fireEvent.click(await screen.findByRole("button", { name: "Файл" }));
+		await waitFor(() => expect(download).toHaveBeenCalledWith(blob, "application/octet-stream", filename));
+		expect(fetchAttachment).toHaveBeenCalledWith(expect.anything(), "s1", {
+			originalFilename: filename,
+			storagePath,
+			mime: "application/octet-stream",
+		});
+	} finally {
+		useChatStore.setState({ activeSessionId: null });
+	}
 });

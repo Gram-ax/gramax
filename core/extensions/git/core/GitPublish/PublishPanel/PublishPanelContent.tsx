@@ -7,6 +7,10 @@ import { useEditorStore } from "@core-ui/stores/EditorStore";
 import { useItemLinks } from "@core-ui/stores/ItemLinksStore/ItemLinksStore.provider";
 import { useScrollPositionStore } from "@core-ui/stores/ScrollPositionStore";
 import { useDiffExtendedMode } from "@ext/git/core/Diff/components/store/DiffExtendedModeStore";
+import {
+	getPreferredDiffEnabled,
+	setPreferredDiffEnabled,
+} from "@ext/git/core/Diff/components/store/DiffPreferenceStore";
 import { setDiffEnabled } from "@ext/git/core/Diff/components/store/DiffViewModeStore";
 import { useDiffSwitch } from "@ext/git/core/Diff/logic/hooks/useDiffToggle";
 import { useLeaveDiffView } from "@ext/git/core/Diff/logic/hooks/useLeaveDiffView";
@@ -17,6 +21,7 @@ import {
 	isDiffEntryVisible,
 } from "@ext/git/core/Diff/logic/utils/visibleDiffEntries";
 import ArticleConflictFileView from "@ext/git/core/GitConflict/components/ArticleConflictFileView";
+import { conflictsWithPath } from "@ext/git/core/GitConflict/logic/conflictSiblingPath";
 import type { DiffFlattenTreeAnyItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
 import { getCheckedFilePaths, summarizeArticleCheck } from "@ext/git/core/GitPublish/articleCheck/articleCheck";
 import usePublishArticleCheck from "@ext/git/core/GitPublish/articleCheck/usePublishArticleCheck";
@@ -27,7 +32,6 @@ import usePublish from "@ext/git/core/GitPublish/usePublish";
 import usePublishDiffEntries from "@ext/git/core/GitPublish/usePublishDiffEntries";
 import usePublishHealth from "@ext/git/core/GitPublish/usePublishHealth";
 import usePublishSelection from "@ext/git/core/GitPublish/usePublishSelectedFiles";
-import { useWaitPublishHealth } from "@ext/git/core/GitPublish/useWaitPublishHealth";
 import { openHealthcheckModal } from "@ext/healthcheck/components/HealthcheckTrigger";
 import t from "@ext/localization/locale/translate";
 import useIsSourceDataValid from "@ext/storage/components/useIsSourceDataValid";
@@ -91,7 +95,7 @@ export const PublishPanelContent = () => {
 	const canPush = useIsSourceDataValid();
 
 	const {
-		status: publishHealthStatus,
+		waitForCurrentCheck,
 		isProtectedBranch,
 		hasGitConflicts,
 		hasArticleConflicts,
@@ -100,14 +104,22 @@ export const PublishPanelContent = () => {
 		recheck,
 	} = usePublishHealth(canPush);
 
+	const conflictPaths = useMemo(() => new Set(conflicts.map((conflict) => conflict.path)), [conflicts]);
+	const fileConflictPaths = useMemo(
+		() => new Set(conflicts.filter((conflict) => conflict.kind === "file").map((conflict) => conflict.path)),
+		[conflicts],
+	);
+
 	const { diffTree, isEntriesLoading, isEntriesReady, resetDiffTree } = usePublishDiffEntries({ autoUpdate: isOpen });
 	const { selectedFiles, isSelectedAll, selectFile, selectAll, isSelected, resetSelection } = usePublishSelection({
 		diffTree,
+		conflictPaths,
 	});
-	const conflicted = useMemo(() => conflictedPaths(diffTree?.data), [diffTree]);
-	const hasSelectedConflicts = [...selectedFiles].some(
-		(path) => conflicted.has(path) || conflicts.some((conflict) => conflict.path === path),
+	const allConflicted = useMemo(
+		() => new Set([...conflictedPaths(diffTree?.data), ...conflictPaths]),
+		[diffTree, conflictPaths],
 	);
+	const hasSelectedConflicts = [...selectedFiles].some((path) => conflictsWithPath(path, allConflicted));
 
 	const checkedFilePaths = useMemo(() => getCheckedFilePaths(diffTree?.data), [diffTree]);
 	const articleCheck = usePublishArticleCheck({
@@ -177,7 +189,10 @@ export const PublishPanelContent = () => {
 	useEffect(() => {
 		if (!isOpen || hasCatalogConflictRef.current) return;
 		const enabledHere = !diffOnRef.current;
-		if (enabledHere) diffSwitchRef.current.enableDiff();
+		if (enabledHere) {
+			setPreferredDiffEnabled(true);
+			diffSwitchRef.current.enableDiff();
+		}
 
 		return () => {
 			// A view the panel did not open (a skill, a template) stays: its owner closes it.
@@ -205,9 +220,10 @@ export const PublishPanelContent = () => {
 			await discard(discarded, !paths);
 			setIsDiscarding(false);
 
-			if (!paths) return onChangesClear();
+			if (!paths && isSelectedAll) return onChangesClear();
+			void recheck();
 		},
-		[discard, selectedFiles, onChangesClear, noteDiscard],
+		[discard, selectedFiles, isSelectedAll, onChangesClear, noteDiscard, recheck],
 	);
 
 	const onDiscardItem = useCallback(
@@ -221,10 +237,9 @@ export const PublishPanelContent = () => {
 	const onSelectItem = useCallback(
 		(item: DiffFlattenTreeAnyItem, checked: boolean) => {
 			if (item.type === "node") return;
-			if (isSelectedAll) selectAll(checked);
 			selectFile(item.filepath.new, checked, item.filepath.old);
 		},
-		[isSelectedAll, selectAll, selectFile],
+		[selectFile],
 	);
 
 	const isItemSelected = useCallback(
@@ -252,7 +267,6 @@ export const PublishPanelContent = () => {
 		if (isOpen && !isPublishing && !isShowingCompletion && !isShowingUnpublished) setPublishingContent(null);
 	}, [isOpen, isPublishing, isShowingCompletion, isShowingUnpublished]);
 
-	const waitPublishHealth = useWaitPublishHealth(publishHealthStatus);
 	// the selection may change while the click waits for the healthcheck: publish the one current after the wait
 	const latestContentRef = useRef({ items, overview, message, totalBytes, publish });
 	latestContentRef.current = { items, overview, message, totalBytes, publish };
@@ -262,16 +276,18 @@ export const PublishPanelContent = () => {
 	const publishCurrentContent = useCallback(async () => {
 		// the healthcheck fetch must not overlap with the publish sync fetch (ref lock error)
 		setIsWaitingHealth(true);
-		await waitPublishHealth();
+		if (!(await waitForCurrentCheck())) return;
 		// a save just before the click is checked first: an error it brings keeps the button blocked
 		const problems = await articleCheckRef.current.checkNow();
+		// Flushing the article can change the Git index and start another fetch.
+		if (!(await waitForCurrentCheck())) return;
 		setIsWaitingHealth(false);
 		if (problems && summarizeArticleCheck(problems, articleCheckRef.current.isSelected).blockingArticles) return;
 
 		const { publish, ...content } = latestContentRef.current;
 		setPublishingContent(content);
 		if (!(await publish())) setIsShowingUnpublished(true);
-	}, [waitPublishHealth]);
+	}, [waitForCurrentCheck]);
 
 	const isFileSelected = useCallback(
 		(file: DiffFlattenTreeAnyItem) => {
@@ -286,7 +302,6 @@ export const PublishPanelContent = () => {
 		[visibleContent.items, extendedMode, isFileSelected],
 	);
 
-	const conflictPaths = useMemo(() => new Set(conflicts.map((conflict) => conflict.path)), [conflicts]);
 	const onOpenItem = useCallback(
 		(item: DiffFlattenTreeAnyItem) => {
 			if (item.type === "node") return;
@@ -295,20 +310,20 @@ export const PublishPanelContent = () => {
 			// route, and the diff view would ask the router for one.
 			if (openPublishEntry(item) || (item.type === "item" && item.provider)) return;
 			const isConflict = item.overview.status === FileStatus.conflict;
-			if (isConflict && item.type === "resource") {
+			if (isConflict && (item.type === "resource" || fileConflictPaths.has(item.filepath.new))) {
 				ArticleViewService.setView(() => <ArticleConflictFileView path={item.filepath.new} />, false);
 				panelView.current = ArticleViewService.currentView;
 				return;
 			}
 			if (item.type === "item" && isCurrentArticle(item.filepath.new)) {
-				enableDiff();
+				if (getPreferredDiffEnabled()) enableDiff();
 				return;
 			}
 
 			setArticleDiffView(item);
 			panelView.current = ArticleViewService.currentView;
 		},
-		[setArticleDiffView, isCurrentArticle, enableDiff],
+		[setArticleDiffView, isCurrentArticle, enableDiff, fileConflictPaths],
 	);
 	const activeEditor = useEditorStore((state) => state.editor);
 	usePublishHealthOnConflictChange({ editor: activeEditor, isOpen, recheck });
@@ -348,7 +363,7 @@ export const PublishPanelContent = () => {
 
 	// Not when a conflict is open: publication is blocked, and the empty state would be the only thing
 	// on screen — a green check over a catalog that cannot publish.
-	if (!hasChanges && !hasArticleConflicts)
+	if (!hasChanges && !hasArticleConflicts && !hasGitConflicts)
 		return (
 			<>
 				<PanelEmptyState className="min-h-0 flex-1">

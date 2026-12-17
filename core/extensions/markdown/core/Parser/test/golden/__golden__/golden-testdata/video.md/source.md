@@ -1,0 +1,1 @@
+[video:sample-mp4-file.mp4:Очень интересное видео]

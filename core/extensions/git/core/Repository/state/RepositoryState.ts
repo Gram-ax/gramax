@@ -4,7 +4,11 @@ import type FileStructure from "@core/FileStructue/FileStructure";
 import type GitMergeResult from "@ext/git/actions/MergeConflictHandler/model/GitMergeResult";
 import type { GitMergeResultContent } from "@ext/git/actions/MergeConflictHandler/model/GitMergeResultContent";
 import type MergeConflictCaller from "@ext/git/actions/MergeConflictHandler/model/MergeConflictCaller";
-import type { PendingConflictOperation } from "@ext/git/core/GitConflict/model/ArticleConflict";
+import finalizeConflictOperation from "@ext/git/core/GitConflict/logic/finalizeConflictOperation";
+import { isFileConflict } from "@ext/git/core/GitConflict/logic/isOpenConflict";
+import { getStateConflictFiles } from "@ext/git/core/GitConflict/logic/stateConflictFiles";
+import type { ArticleConflictRecord, PendingConflictOperation } from "@ext/git/core/GitConflict/model/ArticleConflict";
+import type { ResolvedMergeFile } from "@ext/git/core/GitMergeConflictResolver/Base/GitBaseConflictResolver";
 import GitMergeConflictResolver from "@ext/git/core/GitMergeConflictResolver/Merge/GitMergeConflictResolver";
 import GitStashConflictResolver from "@ext/git/core/GitMergeConflictResolver/Stash/GitStashConflictResolver";
 import GitStash from "@ext/git/core/model/GitStash";
@@ -136,7 +140,7 @@ export default class RepositoryStateProvider {
 		return this._stashConflictResolver;
 	}
 
-	async resolveMerge(files: { path: string; content: string }[], data: SourceData) {
+	async resolveMerge(files: ResolvedMergeFile[], data: SourceData) {
 		const state = await this.getState();
 		if (state.value !== "mergeConflict" && state.value !== "stashConflict") return;
 
@@ -163,7 +167,7 @@ export default class RepositoryStateProvider {
 		if (!manifest) return false;
 
 		const { files } = await manifest.read();
-		const records = Object.values(files);
+		const records = Object.values(files).filter((record) => !isFileConflict(record));
 		if (!records.length) return false;
 
 		const merge = state.value === "mergeConflict" ? state.data : null;
@@ -333,9 +337,79 @@ export default class RepositoryStateProvider {
 		return this.saveState({ value: "default" });
 	}
 
+	async discardConflicts(paths: Path[]): Promise<void> {
+		if (!paths.length) return;
+		const discarded = paths.map((path) => path.value);
+		await this._repo.conflictManifest?.apply({ remove: discarded });
+
+		const state = await this.getState();
+		if (state.value === "mergeConflict" || state.value === "stashConflict") {
+			const discardedSet = new Set(discarded);
+			const remaining = state.data.conflictFiles.filter((file) => !discardedSet.has(file.path));
+			if (remaining.length !== state.data.conflictFiles.length) {
+				if (remaining.length > 0) {
+					await this.saveState(
+						state.value === "mergeConflict"
+							? { ...state, data: { ...state.data, conflictFiles: remaining } }
+							: { ...state, data: { ...state.data, conflictFiles: remaining } },
+					);
+				} else {
+					const pending = await this._deferOperation(state);
+					if (!pending && state.value === "stashConflict") {
+						await this._stashConflictResolver.resolveConflictedFiles([], state, null, false);
+					}
+					await this._finishMergeState(state);
+				}
+			}
+		}
+
+		await finalizeConflictOperation(this._repo, null);
+		this._repo.resetCachedStatus?.();
+	}
+
 	async saveState(state: RepositoryState): Promise<void> {
 		this._inner = state;
 		await this._write();
+		await this._syncManifestFileConflicts(state);
+	}
+
+	private async _syncManifestFileConflicts(state: RepositoryState): Promise<void> {
+		const manifest = this._repo.conflictManifest;
+		if (!manifest) return;
+
+		const existing = (await manifest.read()).files;
+		const conflictFiles = getStateConflictFiles(state);
+		const activePaths = new Set(conflictFiles.map((file) => file.path));
+
+		const remove = Object.values(existing)
+			.filter((record) => isFileConflict(record) && !activePaths.has(record.path))
+			.map((record) => record.path);
+
+		const upsert: ArticleConflictRecord[] = [];
+		for (const file of conflictFiles) {
+			const current = existing[file.path];
+			if (current && !isFileConflict(current)) continue;
+			const next: ArticleConflictRecord = {
+				base: file.base ?? null,
+				incoming: file.incoming ?? null,
+				incomingChange: file.incomingChange,
+				incomingCommit: file.incomingCommit ?? {
+					authorEmail: "",
+					authorName: "",
+					oid: "",
+					timestamp: 0,
+				},
+				kind: "file",
+				mineFallback: file.mineFallback ?? null,
+				operationId: `${file.incomingCommit?.oid ?? state.value}:${file.path}`,
+				path: file.path,
+				properties: [],
+				unresolvedCount: 1,
+			};
+			if (!current || JSON.stringify(current) !== JSON.stringify(next)) upsert.push(next);
+		}
+
+		if (upsert.length || remove.length) await manifest.apply({ remove, upsert });
 	}
 
 	private async _write(): Promise<void> {

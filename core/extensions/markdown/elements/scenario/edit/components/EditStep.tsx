@@ -65,7 +65,9 @@ const EditStep = (props: NodeViewProps): ReactElement => {
 	const createStep = (choiceIndex: number, title: string) => {
 		const pos = getPos();
 		const tr = typeof pos === "number" ? createStepForChoice(editor.state, pos, choiceIndex, title) : null;
-		if (tr) editor.view.dispatch(tr);
+		if (!tr) return;
+		editor.view.dispatch(tr);
+		follow(choiceIndex);
 	};
 
 	const removeStep = () => {
@@ -108,7 +110,7 @@ const EditStep = (props: NodeViewProps): ReactElement => {
 	const titleSlot = (
 		<div contentEditable={false} suppressContentEditableWarning>
 			<DraftInput
-				className="scenario-step-title h-7 w-full bg-transparent text-lg font-semibold text-primary-fg outline-none placeholder:text-muted"
+				className="scenario-step-title h-7 w-full bg-transparent text-lg font-semibold text-primary-fg outline-hidden placeholder:text-muted"
 				data-qa="qa-scenario-step-title"
 				onValueChange={(title) => updateAttributes({ title })}
 				placeholder={t("editor.scenario.step-title")}

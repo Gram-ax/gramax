@@ -36,9 +36,9 @@ const coverParagraphs = async (
 export const videoWordLayout: WordBlockChild = async (params) => {
 	const { ExternalHyperlink, Paragraph, TextRun } = await docx();
 	const { tag } = params;
-	const title = tag.attributes?.title;
-	const path = tag.attributes?.path;
-	const cover = tag.attributes?.cover;
+	const title = tag.attrs?.title;
+	const path = tag.attrs?.path;
+	const cover = tag.attrs?.cover;
 
 	if (isCatalogVideoPath(path)) {
 		const caption = title ? `${catalogVideoCaption(path)} — ${title}` : catalogVideoCaption(path);

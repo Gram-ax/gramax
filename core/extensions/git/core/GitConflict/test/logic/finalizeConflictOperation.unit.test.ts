@@ -210,3 +210,19 @@ test("sweeps records whose operation is already gone", async () => {
 	expect(gvc.add).toHaveBeenCalledWith([new Path("article.md")], true);
 	expect(apply).toHaveBeenCalledWith({ remove: ["article.md"] });
 });
+
+test("stages materialized incoming resources and reports them as settled for stash operations", async () => {
+	const settled = {
+		...record("new/article.md"),
+		materializedResources: ["new/pic.webp"],
+		unresolvedCount: 0,
+	};
+	const { gvc, repo } = setup({
+		files: { "new/article.md": settled },
+		operations: { "operation-1": operation({ kind: "stash", stashOids: ["stash-oid"] }) },
+	});
+
+	expect(await finalizeConflictOperation(repo as never, data)).toBe(true);
+	expect(gvc.add).toHaveBeenCalledWith([new Path("new/article.md"), new Path("new/pic.webp")], true);
+	expect(repo.noteSettledByConflicts).toHaveBeenCalledWith([new Path("new/article.md"), new Path("new/pic.webp")]);
+});

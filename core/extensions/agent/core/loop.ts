@@ -6,7 +6,7 @@ import { agentLlmConfig } from "../llm";
 import { LinkAdapter } from "../mcp/parser/adapters/linkAdapter";
 import type { ToolDefinition } from "../mcp/tool";
 import { buildToolPreview } from "../mcp/toolPreview";
-import { buildCatalogSnapshot } from "../prompts";
+import { buildCatalogSnapshot, buildCatalogsListSnapshot } from "../prompts";
 import { agentConfig } from "./agentConfig";
 import { AgentErrorType } from "./agentError";
 import { ContextCompactor } from "./compaction";
@@ -24,23 +24,39 @@ export async function runAgentTurn(options: {
 	commands: CommandTree;
 	llmClient: AgentLlmClient;
 	events: AgentEvent[];
+	takePushedMessages: () => Promise<AgentEvent[]>;
 	callbacks: AgentLoopCallbacks;
 	onLlmUsage?: (usage: ChatCompletionUsage) => void;
 	signal?: AbortSignal;
 }): Promise<void> {
-	const { turnId, sessionId, app, ctx, commands, llmClient, events, callbacks, onLlmUsage, signal } = options;
+	const {
+		turnId,
+		sessionId,
+		app,
+		ctx,
+		commands,
+		llmClient,
+		events,
+		takePushedMessages,
+		callbacks,
+		onLlmUsage,
+		signal,
+	} = options;
 	const maxSteps = agentConfig.maxSteps;
 	const previewMax = agentConfig.toolPreviewMaxChars;
 	const push = (e: AgentEvent) => callbacks.onEvent(e);
 	const toolRegistry = app.agentManager.toolRegistry;
 	const session = app.agentManager.sessions.get(sessionId);
-	const catalogName = session?.openCatalogName ?? undefined;
+	let catalogName = session?.openCatalogName ?? undefined;
 
-	const toolDefs = toolRegistry.getTools({
-		endpoint: llmClient.adapter.endpoint,
-		browserAllowed: isBrowserAllowedForTurn(events),
-	});
-	if (catalogName && !findCatalogSnapshot(events)) {
+	signal?.throwIfAborted();
+	const getToolDefs = () =>
+		toolRegistry.getTools({
+			endpoint: llmClient.adapter.endpoint,
+			browserAllowed: isBrowserAllowedForTurn(events),
+		});
+	let toolDefs = getToolDefs();
+	if (!findCatalogSnapshot(events)) {
 		await pushCatalogSnapshot(app, ctx, catalogName, turnId, push);
 	}
 
@@ -121,9 +137,16 @@ export async function runAgentTurn(options: {
 					signal,
 				});
 			}
-			continue;
 		}
 
+		const pushedMessages = await takePushedMessages();
+		for (const message of pushedMessages) push(message);
+		if (pushedMessages.length) {
+			toolDefs = getToolDefs();
+			catalogName = session?.openCatalogName ?? undefined;
+		}
+
+		if (toolCalls?.length || pushedMessages.length) continue;
 		return;
 	}
 
@@ -290,7 +313,7 @@ async function executeOneToolCall(options: {
 		const session = app.agentManager.sessions.get(sessionId);
 		const lastSnapshot = session && findLastCatalogSnapshot(session.events);
 		const catalogName = lastSnapshot?.catalogName ?? session?.openCatalogName;
-		if (catalogName) await pushCatalogSnapshot(app, ctx, catalogName, turnId, push);
+		await pushCatalogSnapshot(app, ctx, catalogName ?? undefined, turnId, push);
 	}
 	return toolResult.ok;
 }
@@ -298,10 +321,12 @@ async function executeOneToolCall(options: {
 async function pushCatalogSnapshot(
 	app: Application,
 	ctx: Context,
-	catalogName: string,
+	catalogName: string | undefined,
 	turnId: string,
 	push: (e: AgentEvent) => void,
 ): Promise<void> {
-	const content = await buildCatalogSnapshot(app, ctx, catalogName);
+	const content = catalogName
+		? await buildCatalogSnapshot(app, ctx, catalogName)
+		: buildCatalogsListSnapshot(app, ctx);
 	if (content) push({ type: "catalog_snapshot", turnId, ts: Date.now(), catalogName, content });
 }

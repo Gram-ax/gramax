@@ -32,10 +32,10 @@ import resolveFrontendModule from "@app/resolveModule/frontend";
 import ErrorConfirmService from "@ext/errorHandlers/client/ErrorConfirmService";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import t from "@ext/localization/locale/translate";
-import { usePdfFile } from "@ext/print/components/usePdfFile";
+import { createPdfFileSaver } from "@ext/print/components/usePdfFile";
 import PdfSaveFailedError, { PDF_SAVE_FAILED } from "@ext/print/errors/PdfSaveFailed";
 import type { PdfDestination, PdfFileSaver } from "@ext/print/types";
-import { fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { toast } from "@ui-kit/Toast";
 
 const notifyError = ErrorConfirmService.notify as jest.Mock;
@@ -51,7 +51,7 @@ const desktop = (destination: PdfDestination): jest.Mocked<PdfFileSaver> => {
 	return saver;
 };
 
-const pdfFileFor = (title: string) => renderHook(() => usePdfFile(title)).result.current;
+const pdfFileFor = (title: string) => createPdfFileSaver(title);
 
 describe("Saving the PDF export to a file on macOS and Windows desktop", () => {
 	afterEach(() => jest.clearAllMocks());

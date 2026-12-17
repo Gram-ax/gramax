@@ -1,0 +1,26 @@
+[
+	{
+		"text": "Color",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Color"
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "123",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12,
+					"color": "red"
+				}
+			]
+		}
+	]
+]

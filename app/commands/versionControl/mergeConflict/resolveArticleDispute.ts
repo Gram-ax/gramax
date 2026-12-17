@@ -39,7 +39,7 @@ const resolveArticleDispute: Command<
 		const manifest = catalog?.repo?.conflictManifest;
 		if (!catalog || !manifest) return NOTHING_DONE;
 
-		const article = itemAtItemPath<Article>(catalog, articlePath);
+		const article = await itemAtItemPath<Article>(catalog, articlePath);
 		if (!article) return NOTHING_DONE;
 
 		if (dispute.kind === "deletion")
@@ -54,7 +54,7 @@ const resolveArticleDispute: Command<
 		const placed = await settlePlacement(catalog, manifest, article, side);
 		if (!placed) return NOTHING_DONE;
 		const moved = await this._app.wm.current().getCatalog(catalogName, ctx);
-		const target = moved && itemAtItemPath<Article>(moved, moved.getItemRefPath(new Path(placed)));
+		const target = moved && (await itemAtItemPath<Article>(moved, moved.getItemRefPath(new Path(placed))));
 		return { deleted: false, redirectTo: target ? await moved.getPathname(target) : null };
 	},
 

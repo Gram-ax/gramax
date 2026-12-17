@@ -31,6 +31,8 @@ export interface MockGitHost {
 	/** What the host was asked, in order; LFS downloads have paths under `/lfs/`. */
 	requests: HostRequest[];
 	addRepository(path: string, files: Record<string, string | Buffer>, lfsFiles?: Record<string, Buffer>): void;
+	/** A new commit on `master` of a repository `addRepository` made: the files it names, written over the old ones. */
+	commit(path: string, files: Record<string, string | Buffer>): void;
 	commitToBranch(path: string, branch: string, files: Record<string, string>): void;
 	/** While on, the LFS batch answers 500, as a host that is down does. */
 	failBatch(failing: boolean): void;
@@ -251,6 +253,18 @@ export const startMockGitHost = async ({ ignoresRange = false } = {}): Promise<M
 			git(["add", "-A"], work);
 			git(["commit", "-q", "-m", "e2e: catalog"], work);
 			git(["clone", "-q", "--bare", work, join(root, `${path}.git`)], root);
+			rmSync(work, { recursive: true, force: true });
+		},
+		commit(path, files) {
+			const work = mkdtempSync(join(tmpdir(), "gx-e2e-git-work-"));
+			git(["clone", "-q", join(root, `${path}.git`), work], root);
+			for (const [name, content] of Object.entries(files)) {
+				mkdirSync(dirname(join(work, name)), { recursive: true });
+				writeFileSync(join(work, name), content);
+			}
+			git(["add", "-A"], work);
+			git(["commit", "-q", "-m", "e2e: change"], work);
+			git(["push", "-q", "origin", "HEAD:master"], work);
 			rmSync(work, { recursive: true, force: true });
 		},
 		commitToBranch(path, branch, files) {

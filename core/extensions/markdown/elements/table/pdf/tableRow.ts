@@ -1,3 +1,4 @@
+import { readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { TableHeaderTypes } from "@ext/markdown/elements/table/edit/model/tableTypes";
 import { parseCell } from "@ext/markdown/elements/table/pdf/tableCell";
 import type { NodeOptions, pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
@@ -19,7 +20,7 @@ export const parseRow = async (
 	const widths: (number | string)[] = [];
 	let currentColIndex = 0;
 
-	for (const cell of row.content) {
+	for (const cell of readChildren(row)) {
 		const isHeader = isHeaderCell(header, rowIndex, currentColIndex);
 		const { cellObject, colWidth } = await parseCell(cell, isHeader, tableRow, context, options);
 

@@ -2,6 +2,7 @@ import getExtensions from "@ext/markdown/core/edit/logic/getExtensions";
 import Comment from "@ext/markdown/elements/comment/edit/model/comment";
 import CopyArticles from "@ext/markdown/elements/copyArticles/copyArticles";
 import { copy } from "@ext/markdown/elements/copyArticles/handlers/copy";
+import { collectCopyFragmentHandlers } from "@ext/markdown/elements/copyArticles/handlers/copyFragmentHandler";
 import { Editor, type JSONContent } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import { CellSelection } from "prosemirror-tables";
@@ -115,6 +116,7 @@ describe("plain-text paste of a table", () => {
 			{ clipboardData: { setData: (type: string, value: string) => clipboard.set(type, value) } } as never,
 			{ logicPath: "" } as never,
 			{ getBuffer: () => undefined } as never,
+			{ fragmentHandlers: collectCopyFragmentHandlers(editor) },
 		);
 		jest.restoreAllMocks();
 		expect(clipboard.get("text/plain")).toBe('Name\tNote\nAnna\t"two\tcolumns"');

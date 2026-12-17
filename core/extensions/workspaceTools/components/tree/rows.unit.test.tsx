@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { MaterialUsagesState } from "@ext/markdown/elements/fragment/edit/components/Tab/useMaterialUsages";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@ui-kit/Tooltip";
-import type { ToolsTreeNode } from "../../model/types";
+import type { ToolsTreeNode, ToolsType } from "../../model/types";
 import { WorkspaceToolsPanelContent } from "../panel/WorkspaceToolsPanelContent";
 import { UnpublishedDot } from "../picker/UnpublishedDot";
 import { useWorkspaceToolsStore } from "../store/useWorkspaceToolsStore";
@@ -16,6 +17,9 @@ const node = (id: string, title: string, selectable: boolean, children: ToolsTre
 	title,
 	description: "",
 	selectable,
+	material: children.length
+		? undefined
+		: { kind: "fragment", owner: "published-tools", path: `published/fragments/${id}.md` },
 	children,
 });
 
@@ -32,6 +36,25 @@ const mockApi = {
 	})),
 };
 const mockPushPath = jest.fn();
+const mockUsages = jest.fn(
+	(_open: boolean, _request: unknown): MaterialUsagesState => ({
+		groups: [],
+		status: "complete",
+		failedCatalogs: [],
+	}),
+);
+
+jest.mock("@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider", () => ({
+	useApiUrlCreator: () => ({ catalogName: "docs" }),
+}));
+jest.mock("@core-ui/ContextServices/Workspace", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+	__esModule: true,
+	default: { current: () => ({ path: "/workspace" }) },
+}));
+jest.mock("@ext/markdown/elements/fragment/edit/components/Tab/useMaterialUsages", () => ({
+	useMaterialUsages: (open: boolean, request: unknown) => mockUsages(open, request),
+}));
 
 jest.mock("@ext/localization/locale/translate", () => {
 	const actual = jest.requireActual("@ext/localization/locale/translate");
@@ -52,7 +75,7 @@ jest.mock("../api/workspaceToolsApi", () => ({
 	useWorkspaceToolsApi: () => mockApi,
 }));
 
-const renderPanel = async (query = "") => {
+const renderPanel = async (query = "", type: ToolsType = "fragment") => {
 	act(() => {
 		useToolsExpansionStore.setState({ opened: { fragment: {}, template: {}, skill: {} } });
 		useWorkspaceToolsStore.setState({ workspace: null, loadingCount: 0 });
@@ -61,7 +84,7 @@ const renderPanel = async (query = "") => {
 	await act(async () => {
 		render(
 			<TooltipProvider>
-				<WorkspaceToolsPanelContent onQueryChange={jest.fn()} query={query} type="fragment" />
+				<WorkspaceToolsPanelContent onQueryChange={jest.fn()} query={query} type={type} />
 			</TooltipProvider>,
 		);
 	});
@@ -127,7 +150,9 @@ describe("the keyboard in the workspace tree of the panel", () => {
 			"collapse",
 			"Юридическое",
 			"Реквизиты",
+			"actions",
 			"Пусто",
+			"actions",
 		]);
 		for (const button of buttons) {
 			expect(button.tagName).toBe("BUTTON");
@@ -140,13 +165,121 @@ describe("the keyboard in the workspace tree of the panel", () => {
 		expect(mockPushPath).toHaveBeenCalledWith("/tools/legal/requisites");
 	});
 
-	test("meets no hidden per-row menu on the way", async () => {
+	test("reaches the actions of files while structural folders keep their chevron", async () => {
 		await renderPanel();
 
-		expect(screen.queryByRole("button", { name: "Действия" })).toBeNull();
+		expect(
+			within(screen.getByTestId("workspace-tools-row-legal")).queryByRole("button", { name: "actions" }),
+		).toBeNull();
 		expect(
 			screen.getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? labelOf(button)),
-		).toEqual(["expand", "Юридическое", "Пусто"]);
+		).toEqual(["expand", "Юридическое", "Пусто", "actions"]);
+	});
+});
+
+describe("material usage actions", () => {
+	beforeEach(() => jest.clearAllMocks());
+
+	test.each(["pointer", "keyboard"])(
+		"opens an empty file's usages by %s without opening its article",
+		async (input) => {
+			await renderPanel();
+			const actions = within(screen.getByTestId("workspace-tools-row-empty")).getByRole("button", {
+				name: "actions",
+			});
+			actions.focus();
+			if (input === "pointer")
+				fireEvent(actions, new MouseEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false }));
+			else fireEvent.keyDown(actions, { key: "Enter" });
+			const usage = await screen.findByRole("menuitem", { name: "view-usage" });
+			if (input === "pointer") fireEvent.click(usage);
+			else fireEvent.keyDown(usage, { key: "ArrowRight" });
+			await screen.findByText("fragment-no-usages");
+			expect(mockUsages).toHaveBeenLastCalledWith(true, {
+				material: tree[1].material,
+				selectionReference: { kind: "fragment", id: "empty", scope: "workspace", lookedUpIn: "docs" },
+				coverage: { type: "workspace" },
+				workspacePath: "/workspace",
+			});
+			expect(mockApi.getLink).not.toHaveBeenCalled();
+			expect(mockPushPath).not.toHaveBeenCalled();
+			expect(screen.queryByTestId("workspace-tools-node-requisites")).toBeNull();
+		},
+	);
+
+	test("passes the selected template identity separately from its workspace lookup", async () => {
+		const template = {
+			...node("empty", "Пустой шаблон", false),
+			material: {
+				kind: "template" as const,
+				owner: "working-tools",
+				path: ".workspace/tools/templates/empty.md",
+			},
+		};
+		mockApi.getTree.mockResolvedValueOnce({ ok: true, value: [template] });
+		await renderPanel("", "template");
+		fireEvent.keyDown(screen.getByRole("button", { name: "actions" }), { key: "Enter" });
+		fireEvent.keyDown(await screen.findByRole("menuitem", { name: "view-usage" }), { key: "ArrowRight" });
+		await waitFor(() =>
+			expect(mockUsages).toHaveBeenLastCalledWith(
+				true,
+				expect.objectContaining({
+					material: template.material,
+					selectionReference: { kind: "template", id: "empty", scope: "workspace", lookedUpIn: "docs" },
+				}),
+			),
+		);
+		expect(mockApi.getLink).not.toHaveBeenCalled();
+	});
+
+	test("keeps matching ids at separate paths and returns focus after closing actions", async () => {
+		const twins = [
+			{
+				...node("same", "Первый", false),
+				material: {
+					kind: "fragment" as const,
+					owner: "published-tools",
+					path: "published/fragments/first/same.md",
+				},
+			},
+			{
+				...node("same", "Второй", false),
+				material: {
+					kind: "fragment" as const,
+					owner: "working-tools",
+					path: ".workspace/tools/fragments/second/same.md",
+				},
+			},
+		];
+		mockApi.getTree.mockResolvedValueOnce({ ok: true, value: twins });
+		await renderPanel();
+		for (const [index, actions] of screen.getAllByRole("button", { name: "actions" }).entries()) {
+			actions.focus();
+			fireEvent.keyDown(actions, { key: "Enter" });
+			fireEvent.keyDown(await screen.findByRole("menuitem", { name: "view-usage" }), { key: "ArrowRight" });
+			await waitFor(() =>
+				expect(mockUsages).toHaveBeenLastCalledWith(
+					true,
+					expect.objectContaining({ material: twins[index].material }),
+				),
+			);
+			fireEvent.keyDown(screen.getByText("fragment-no-usages"), { key: "Escape" });
+			await waitFor(() => expect(document.activeElement).toBe(actions));
+		}
+		expect(mockApi.getLink).not.toHaveBeenCalled();
+		expect(mockPushPath).not.toHaveBeenCalled();
+	});
+
+	test("keeps skill rows and empty structural folders without usage actions", async () => {
+		mockApi.getTree.mockResolvedValueOnce({
+			ok: true,
+			value: [
+				{ ...node("skill", "Skill", true), material: undefined },
+				{ ...node("folder", "Folder", false), material: undefined },
+			],
+		});
+		await renderPanel("", "skill");
+		expect(screen.queryByRole("button", { name: "actions" })).toBeNull();
 	});
 });
 

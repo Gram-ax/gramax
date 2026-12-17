@@ -24,7 +24,7 @@ import { linkHandler } from "@ext/markdown/elements/link/pdf/link";
 import { bulletListHandler } from "@ext/markdown/elements/list/pdf/bulletList";
 import { listItemHandler } from "@ext/markdown/elements/list/pdf/listItem";
 import { orderedListHandler } from "@ext/markdown/elements/list/pdf/orderedList";
-import { inlineMdHandler } from "@ext/markdown/elements/md/pdf/inlineMd";
+import { withMarkdocNodeComponents } from "@ext/markdown/elements/md/model/markdocNodes";
 import { moduleHandler } from "@ext/markdown/elements/module/pdf/module";
 import { noteHandler } from "@ext/markdown/elements/note/pdf/note";
 import { paragraphCase } from "@ext/markdown/elements/paragraph/pdf/paragraph";
@@ -39,65 +39,80 @@ import { videoHandler } from "@ext/markdown/elements/video/pdf/video";
 import { viewCase } from "@ext/markdown/elements/view/pdf/view";
 import { whoHandler } from "@ext/markdown/elements/whowhen/pdf/whoWhen";
 
-export const inlineLayouts = {
-	// biome-ignore lint/style/useNamingConvention: node type registry keys
-	inlineMd_component: inlineMdHandler,
-	strong: strongHandler,
-	em: emHandler,
-	Link: linkHandler,
-	Code: codeHandler,
-	Color: colorHandler,
-	highlight: highlightHandler,
-	Alfa: alfaHandler,
-	Beta: betaHandler,
-	Who: whoHandler,
-	When: whoHandler,
-	Issue: issueHandler,
-	Kbd: kbdHandler,
-	Cmd: cmdHandler,
-	Module: moduleHandler,
-	Cut: cutInlineHandler,
-	Term: termHandler,
-	s: strikeHandler,
-	Br: brHandler,
-	br: brHandler,
-	"inline-property": inlinePropertyHandler,
-	"inline-source-comment": sourceCommentHandler,
-	inlineImage: inlineImageHandler,
-	// Icon,
-	//Formula,
-	//Fn
-};
+export const inlineLayouts = withMarkdocNodeComponents(
+	{
+		strong: strongHandler,
+		em: emHandler,
+		Link: linkHandler,
+		link: linkHandler,
+		file: linkHandler,
+		Code: codeHandler,
+		code: codeHandler,
+		Color: colorHandler,
+		color: colorHandler,
+		highlight: highlightHandler,
+		Alfa: alfaHandler,
+		Beta: betaHandler,
+		Who: whoHandler,
+		When: whoHandler,
+		Issue: issueHandler,
+		Kbd: kbdHandler,
+		Cmd: cmdHandler,
+		Module: moduleHandler,
+		Cut: cutInlineHandler,
+		cut: cutInlineHandler,
+		Term: termHandler,
+		s: strikeHandler,
+		Br: brHandler,
+		br: brHandler,
+		hard_break: brHandler,
+		"inline-property": inlinePropertyHandler,
+		"inline-source-comment": sourceCommentHandler,
+		inlineImage: inlineImageHandler,
+		// Icon,
+		//Formula,
+		//Fn
+	},
+	"inline",
+);
 
-export const blockLayouts = {
-	p: paragraphCase,
-	"source-comment": sourceCommentHandler,
-	orderedList: orderedListHandler,
-	bulletList: bulletListHandler,
-	listItem: listItemHandler,
-	Heading: headingHandler,
-	note: noteHandler,
-	code_block: codeBlockHandler,
-	hr: hrHandler,
-	Video: videoHandler,
-	Image: imageHandler,
-	drawio: drawioHandler,
-	Include: includeHandler,
-	tabs: tabsHandler,
-	tab: tabsHandler,
-	table: tableCase,
-	fragment: fragmentCase,
-	"Db-diagram": diagramdbHandler,
-	"Db-table": tabledbHandler,
-	diagrams: diagramsPdfLayout,
-	view: viewCase,
-	"block-property": blockPropertyHandler,
-	// cut
-	// blockquote
-	// 	// "Img-v": imagesWordLayout,
-	// 	// "Img-h": imagesWordLayout,
-	// 	// See: seeWordLayout,
-};
+export const blockLayouts = withMarkdocNodeComponents(
+	{
+		p: paragraphCase,
+		paragraph: paragraphCase,
+		"source-comment": sourceCommentHandler,
+		orderedList: orderedListHandler,
+		bulletList: bulletListHandler,
+		listItem: listItemHandler,
+		Heading: headingHandler,
+		heading: headingHandler,
+		note: noteHandler,
+		code_block: codeBlockHandler,
+		hr: hrHandler,
+		horizontal_rule: hrHandler,
+		Video: videoHandler,
+		video: videoHandler,
+		Image: imageHandler,
+		image: imageHandler,
+		drawio: drawioHandler,
+		Include: includeHandler,
+		tabs: tabsHandler,
+		tab: tabsHandler,
+		table: tableCase,
+		fragment: fragmentCase,
+		"Db-diagram": diagramdbHandler,
+		"Db-table": tabledbHandler,
+		diagrams: diagramsPdfLayout,
+		view: viewCase,
+		"block-property": blockPropertyHandler,
+		// cut
+		// blockquote
+		// 	// "Img-v": imagesWordLayout,
+		// 	// "Img-h": imagesWordLayout,
+		// 	// See: seeWordLayout,
+	},
+	"block",
+);
 
 export const tableLayoutKeys = ["tableRow", "tableCell"];
 

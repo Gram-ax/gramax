@@ -171,6 +171,17 @@ describe("A workspace tools repository that core marked broken", () => {
 		expect(enabled(await runtime().state()).error.seq).toBe(broken.seq);
 	});
 
+	test("on the server keeps the existing copy if neither server token is configured", async () => {
+		await startWithTools("portal");
+		jest.spyOn(AutoPull, "getWebhookSourceData").mockReturnValue(null);
+		await breakRepository();
+
+		expect(await resolveReq()).toBeNull();
+		await runtime().reloadSettled();
+
+		expect(existsSync(marker())).toBe(true);
+	});
+
 	test("on the server is loaded again by the first read that meets it, and not again right after", async () => {
 		await startWithTools("portal");
 		jest.spyOn(AutoPull, "getWebhookSourceData").mockReturnValue(source("autopull"));

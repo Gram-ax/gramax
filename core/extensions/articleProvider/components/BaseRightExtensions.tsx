@@ -85,15 +85,16 @@ const BaseRightExtensions = (props: BaseRightExtensionsProps) => {
 		<DropdownMenu onOpenChange={setOpen} open={isOpen}>
 			<DropdownMenuTrigger asChild>
 				<MenuItemIconButton
+					aria-label={t("actions")}
 					icon="ellipsis"
-					onClick={(e) => {
-						e.preventDefault();
-						e.stopPropagation();
-						setOpen(!isOpen);
-					}}
+					onClick={(event) => event.stopPropagation()}
 				/>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start">
+			<DropdownMenuContent
+				align="start"
+				onClick={(event) => event.stopPropagation()}
+				onPointerMove={(event) => event.stopPropagation()}
+			>
 				{onEdit && (
 					<DropdownMenuItem onSelect={onEdit}>
 						<Icon icon="pencil" />

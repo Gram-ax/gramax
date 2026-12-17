@@ -23,7 +23,6 @@ import item from "./item";
 import mergeRequests from "./mergeRequests";
 import operations from "./operations";
 import page from "./pageData";
-import quiz from "./quiz";
 import review from "./review";
 import search from "./search";
 import resetSetting from "./settings/resetSetting";
@@ -74,7 +73,6 @@ const commands = {
 	workspaceTools,
 	inbox,
 	templates,
-	quiz,
 };
 
 type CommandTree = typeof commands;

@@ -1,0 +1,217 @@
+/** biome-ignore-all lint/complexity/noImportantStyles: overrides a built-in declaration merged into the same rule */
+/* Overflowing text fades out at its end instead of breaking off with an ellipsis. `truncate`, `text-ellipsis`
+   and `line-clamp-N` are redefined in place, so the kit's own components fade too. The fade shows only while the
+   text overflows: the element is a scroll container, and a scroll timeline is inactive when there is nothing to
+   scroll. Browsers without scroll timelines get `data-text-overflow` from `watchTextOverflow`, which also runs
+   every cut-off fade on to the edge it should end at (`[data-text-fade-reach]` below). */
+
+/* Faded text stays faintly visible up to the edge: fading it out entirely leaves a blank strip before the frame. */
+:root {
+	--text-fade-floor: rgb(0 0 0 / 15%);
+}
+
+/* The mask exists only while the animation runs, so text that fits has none: a mask clips the element's own
+   outline and shadow, a focus ring among them. It lifts at the end of the scroll, where nothing is cut off. */
+@keyframes text-fade-reveal {
+	0%,
+	99% {
+		mask: var(--text-fade-mask);
+	}
+}
+
+/* Custom properties inherit, so each user sets both of its own instead of relying on defaults. */
+@utility text-fade-end {
+	@supports (animation-timeline: scroll()) {
+		animation: text-fade-reveal linear both;
+		animation-timeline: var(--text-fade-timeline);
+	}
+	@supports not (animation-timeline: scroll()) {
+		&[data-text-overflow] {
+			mask: var(--text-fade-mask);
+		}
+	}
+	/* The focus ring of a control whose text overflows outweighs the fade. */
+	&:focus-visible {
+		mask-image: none;
+		animation: none;
+	}
+}
+
+@utility text-fade-inline {
+	--text-fade-mask: linear-gradient(to right, #000 calc(100% - min(2em, 30%)), var(--text-fade-floor));
+	--text-fade-timeline: scroll(self inline);
+	@apply text-fade-end;
+}
+
+@utility truncate {
+	text-overflow: clip !important;
+	@apply text-fade-inline;
+}
+
+@utility text-ellipsis {
+	text-overflow: clip !important;
+	@apply text-fade-inline;
+}
+
+/* `watchTextOverflow` widens cut-off text by the room after it, so its fade ends at the next box beside it or at
+   the edge of the surface it sits on. The margin gives back what the padding takes: nothing beside it moves. */
+[data-text-fade-reach] {
+	max-width: var(--text-fade-max-width) !important;
+	padding-inline-end: var(--text-fade-padding) !important;
+	margin-inline-end: var(--text-fade-margin) !important;
+}
+
+/* For a span the kit truncates that holds controls, not text: the sidebar button truncates its last span, which
+   in a navigation row holds the actions. A mask clips whatever lies outside the box and hides it from the pointer
+   too, so buttons under one stop taking clicks. */
+@utility text-fade-none {
+	mask-image: none !important;
+	animation: none !important;
+}
+
+/* The box keeps its clamped height without `-webkit-line-clamp`, whose ellipsis cannot be turned off. Only the
+   end of the last line fades, sideways as `truncate` does; the lines above stay whole. A wrapped line stops a word
+   short of the edge, so its fade is twice as wide, and it ends at the content box: a card keeps `pr-14` for the logo. */
+@utility line-clamp-* {
+	--text-fade-mask:
+		linear-gradient(#000, #000) top / 100% calc(100% - 1lh) no-repeat content-box,
+		linear-gradient(to right, #000 calc(100% - min(4em, 30%)), var(--text-fade-floor)) bottom / 100% 1lh no-repeat
+		content-box;
+	--text-fade-timeline: scroll(self block);
+	max-height: calc(--value(integer) * 1lh);
+	-webkit-line-clamp: unset !important;
+	@apply text-fade-end;
+}
+
+/* One clamped line fades sideways, as `truncate` does: fading it downwards would dim the whole line. The kit's
+   `Select` trigger clamps its value to one line. Tailwind merges this rule into `line-clamp-*`'s, after it, hence `!important`. */
+@utility line-clamp-1 {
+	--text-fade-mask: linear-gradient(to right, #000 calc(100% - min(2em, 30%)), var(--text-fade-floor)) !important;
+	--text-fade-timeline: scroll(self inline) !important;
+	max-height: none !important;
+	white-space: nowrap;
+}
+
+/* Every text field fades by one logic, set by `watchTextOverflow` in every engine: a scroll timeline stays inactive on
+   an input in WebKit. A field whose frame or ground is on the field itself opts out with `text-fade-none`: the mask would
+   dim those too. Plain rules, not utilities: they outweigh the kit's `[mask-image:…]` and the padding they land on;
+   `!important`: the OpenAPI viewer's search field carries a mask of its own, always on, as specific as these. */
+input:not(
+	[type="checkbox"],
+	[type="radio"],
+	[type="file"],
+	[type="range"],
+	[type="color"],
+	[type="hidden"],
+	[type="button"],
+	[type="submit"],
+	[type="reset"],
+	[type="image"],
+	[data-input-otp],
+	.text-fade-none
+) {
+	--text-fade-start: 0px;
+	--text-fade-end: 0px;
+	mask-image: none !important;
+
+	/* The text is cut at the content box: a value that does not fit runs on over the end padding. */
+	&[data-text-overflow] {
+		padding-inline-end: 0;
+	}
+
+	&[data-text-overflow]:not([data-text-end-shown]) {
+		--text-fade-end: min(2em, 30%);
+	}
+
+	&[data-text-scrolled] {
+		--text-fade-start: min(2em, 30%);
+	}
+
+	&:is([data-text-scrolled], [data-text-overflow]) {
+		mask-image: linear-gradient(
+			to right,
+			var(--text-fade-floor),
+			#000 var(--text-fade-start),
+			#000 calc(100% - var(--text-fade-end)),
+			var(--text-fade-floor)
+		) !important;
+	}
+}
+
+/* In a frame the start room is `text-indent`, which scrolls away with the text, and the end room the caret's. */
+[data-input-group-element="input"] {
+	padding-inline: 0 0.75rem;
+	text-indent: 0.75rem;
+}
+
+[data-input-start-icon] + [data-input-group-element="input"] {
+	text-indent: 0.5rem;
+}
+
+/* `TagInput`'s frame and field share the start room between them, and a tag may stand before the field. */
+.group\/search-select-trigger > [data-input-group-element="input"] {
+	padding-inline: 0.375rem;
+	text-indent: 0;
+}
+
+/* A trailing icon button's padding is empty, so the text runs under it and is gone where the icon starts. */
+[data-input-group-element="input"]:has(+ [data-input-group-element="button"]) {
+	margin-right: -0.375rem;
+}
+
+/* A textarea scrolls inside its own padding, so the text already runs to the frame. `!important`: the kit's
+   `focus:border` and `focus:shadow-focus` would draw a second frame inside this one. */
+[data-textarea-frame] > textarea,
+textarea[data-plain-field] {
+	background: transparent !important;
+	border: 0 !important;
+	box-shadow: none !important;
+}
+
+[data-textarea-frame] > textarea {
+	border-radius: inherit;
+}
+
+textarea:not(.text-fade-none) {
+	--text-fade-start: 0px;
+	--text-fade-end: 0px;
+	mask-image: none;
+
+	&[data-text-scrolled] {
+		--text-fade-start: min(1.5em, 30%);
+	}
+
+	&[data-text-overflow] {
+		--text-fade-end: min(1.5em, 30%);
+	}
+
+	&:is([data-text-scrolled], [data-text-overflow]) {
+		mask-image: linear-gradient(
+			to bottom,
+			var(--text-fade-floor),
+			#000 var(--text-fade-start),
+			#000 calc(100% - var(--text-fade-end)),
+			var(--text-fade-floor)
+		);
+	}
+
+	/* The resize grip stays whole: it is in the corner the end fade dims. */
+	&:is(.resize-y, .resize-x, .resize):is([data-text-scrolled], [data-text-overflow]) {
+		mask-image:
+			linear-gradient(
+				to bottom,
+				var(--text-fade-floor),
+				#000 var(--text-fade-start),
+				#000 calc(100% - var(--text-fade-end)),
+				var(--text-fade-floor)
+			),
+			linear-gradient(#000, #000);
+		mask-repeat: no-repeat;
+		mask-position:
+			0 0,
+			100% 100%;
+		mask-size:
+			100% 100%,
+			1rem 1rem;
+	}
+}

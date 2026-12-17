@@ -46,17 +46,17 @@ describe("A salt block outside the editor", () => {
 	});
 
 	test("the whole article is drawn on the server, and a mockup with broken markup keeps the rest of it", async () => {
-		const editTree = await new Parser().editParse(
+		const tree = await new Parser().editParse(
 			"До\n\n```salt\n[Опубликовать]\n```\n\n```salt\n<textarea>не закрыт\n```\n\nПосле",
 		);
-		const html = renderToString(<>{Renderer(editTree, { components: getComponents() })}</>);
+		const html = renderToString(<>{Renderer(tree, { components: getComponents() })}</>);
 		expect(html).toContain('<span class="salt-button">Опубликовать</span>');
 		const page = new DOMParser().parseFromString(
 			`<div id="root">${html}</div><script id="client"></script>`,
 			"text/html",
 		);
-		const blocks = [...page.querySelector("doc").children].map((child) => child.tagName.toLowerCase());
-		expect(blocks).toEqual(["paragraph", "div", "div", "paragraph"]);
+		const blocks = [...page.querySelector("article").children].map((child) => child.tagName.toLowerCase());
+		expect(blocks).toEqual(["p", "div", "div", "p"]);
 		expect(page.querySelector("textarea").textContent).toBe("не закрыт");
 		expect(page.getElementById("client").parentElement).toBe(page.body);
 	});
@@ -92,8 +92,12 @@ describe("A salt block outside the editor", () => {
 	])("is found by a label in the article search: %s", async (_, diagramName, content) => {
 		await XxHash.init();
 		const parsedContent = {
-			editTree: { content: [{ type: "diagrams", attrs: { diagramName, content } }] },
-			parsedContext: { getResourceManager: () => ({ getContent: jest.fn(), getAbsolutePath: jest.fn() }) },
+			tree: { content: [{ type: "diagrams", attrs: { diagramName, content } }] },
+			parsedContext: {
+				getResourceManager: () => ({ getContent: jest.fn(), getAbsolutePath: jest.fn() }),
+				getLinkManager: () => ({ resources: [] }),
+				fragment: new Set<string>(),
+			},
 		} as unknown as Content;
 		const article = {
 			logicPath: "article.md",
@@ -101,6 +105,7 @@ describe("A salt block outside the editor", () => {
 			props: { properties: [] },
 			getTitle: () => "Article",
 			getContent: async () => "text",
+			diskSignatureOf: () => undefined,
 		} as unknown as Article;
 		const catalog = {
 			name: "catalog",

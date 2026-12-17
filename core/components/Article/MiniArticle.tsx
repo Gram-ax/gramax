@@ -3,8 +3,8 @@ import { classNames } from "@components/libs/classNames";
 import styled from "@emotion/styled";
 import getComponents from "@ext/markdown/core/render/components/getComponents/getComponents";
 import Renderer from "@ext/markdown/core/render/components/Renderer";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 import Header from "@ext/markdown/elements/heading/render/components/Header";
+import type { JSONContent } from "@tiptap/core";
 import { type ReactNode, useMemo } from "react";
 
 const MinimizedArticle = ({ className, children }: { className?: string; children: ReactNode }) => {
@@ -41,7 +41,7 @@ export const MinimizedArticleStyled = styled(MinimizedArticle)`
 
 export type MiniArticleProps = {
 	title: string;
-	content: RenderableTreeNodes;
+	content: JSONContent;
 };
 
 const MiniArticle = ({ title, content }: MiniArticleProps) => {

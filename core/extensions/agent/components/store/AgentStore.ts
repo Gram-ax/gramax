@@ -101,7 +101,9 @@ const useAgentStore = create<AgentStoreState>()(
 				getExecutingEnvironment() === "docportal"
 					? {
 							activeSessionId: s.activeSessionId,
-							sessions: keepLatestSessions(s.sessions, s.activeSessionId),
+							sessions: keepLatestSessions(s.sessions, s.activeSessionId).map(
+								({ queue, ...session }) => session,
+							),
 							sessionsOwnerId: s.sessionsOwnerId,
 						}
 					: { activeSessionId: s.activeSessionId },
@@ -124,10 +126,13 @@ export const useActiveSessionUsage = () =>
 	useAgentStore((s) => s.sessions.find((sess) => sess.id === s.activeSessionId)?.usage);
 export const useActiveSessionBrowser = () =>
 	useAgentStore((s) => s.sessions.find((sess) => sess.id === s.activeSessionId)?.browser);
+export const useActiveSessionQueue = () =>
+	useAgentStore((s) => s.sessions.find((sess) => sess.id === s.activeSessionId)?.queue);
 export const useActiveSessionBrowserAllowed = () =>
 	useAgentStore((s) => !!s.sessions.find((sess) => sess.id === s.activeSessionId)?.browserAllowed);
-export const useActiveSessionSelectedModel = () =>
+export const useActiveSessionSelectedModel = (forNewSession = false) =>
 	useAgentStore((s) => {
+		if (forNewSession) return s.lastSelectedModel ?? getLatestUsedModel(s.sessions);
 		if (!s.activeSessionId) return undefined;
 		const activeSession = s.sessions.find((sess) => sess.id === s.activeSessionId);
 		if (activeSession && !hasUserMessage(activeSession))

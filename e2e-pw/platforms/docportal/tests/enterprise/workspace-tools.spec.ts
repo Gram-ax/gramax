@@ -1,5 +1,4 @@
 import { expect, type Page, test } from "@playwright/test";
-import { SSO_LOGIN } from "@utils/budgets";
 import { env } from "@utils/utils";
 import { ownedTool, toolFile } from "@web/enterprise/utils/toolsData";
 import { toolsRepoPath, writeToolsFiles } from "@web/enterprise/utils/toolsRepo";
@@ -98,46 +97,54 @@ test.describe("Workspace tools a DocPortal could not clone", () => {
 		await server?.stop();
 	});
 
-	/** The failed clone reached the page: the state the client fetched carries its error. */
-	const failedState = (page: Page) =>
-		page.waitForResponse(
-			async (res) => {
-				if (!res.url().includes("/api/workspaceTools/getState")) return false;
-				const state = await res.json().catch(() => null);
-				return !!state?.error;
-			},
-			{ timeout: SSO_LOGIN + 60_000 },
-		);
+	const trackStateRequests = (page: Page) => {
+		const requests: string[] = [];
+		page.on("request", (req) => {
+			if (req.url().includes("/api/workspaceTools/getState")) requests.push(req.url());
+		});
+		return requests;
+	};
 
 	const errorModal = (page: Page) => page.getByRole("alertdialog", { name: "Failed to load shared materials" });
 
-	// The client rule itself is unit-tested (`WorkspaceToolsRoot.unit`); for a reader nothing on the page follows the
-	// state, so this check rests on the quiet network after it arrived.
-	test("show a reader no error, as before", async ({ page }) => {
-		const failed = failedState(page);
-		await signIn(page, server, "/", "READER");
-		await failed;
-		await page.waitForLoadState("networkidle");
+	test("make no state requests and show no error before sign-in", async ({ page }) => {
+		const stateRequests = trackStateRequests(page);
+		await page.goto(`${server.url}/`, { waitUntil: "networkidle" });
 
+		expect(stateRequests).toEqual([]);
 		await expect(errorModal(page)).toHaveCount(0);
 	});
 
-	test("refuse a reader the reload", async ({ page }) => {
-		await signIn(page, server, "/", "READER");
+	for (const role of ["READER", "EDITOR"] as const) {
+		test(`make no state requests and show no error to ${role}`, async ({ page }) => {
+			const stateRequests = trackStateRequests(page);
+			await signIn(page, server, "/", role);
+			await page.waitForLoadState("networkidle");
 
-		const refused = await page.request.get(`${server.url}/api/workspaceTools/reload`);
+			expect(stateRequests).toEqual([]);
+			await expect(errorModal(page)).toHaveCount(0);
+		});
 
-		expect(refused.status()).toBe(500);
-		expect(JSON.stringify(await refused.json())).toContain(
-			"Only someone who can edit the workspace tools reloads them in a read-only app",
-		);
-	});
+		test(`refuse ${role} the reload`, async ({ page }) => {
+			await signIn(page, server, "/", role);
 
-	test("show an editor of the tools the error with Reload", async ({ page }) => {
+			const refused = await page.request.get(`${server.url}/api/workspaceTools/reload`);
+
+			expect(refused.status()).toBe(500);
+			expect(JSON.stringify(await refused.json())).toContain(
+				"Only a workspace administrator can reload the workspace tools in a read-only app",
+			);
+		});
+	}
+
+	test("show a workspace administrator the server token error with Reload", async ({ page }) => {
 		await signIn(page, server, "/");
 
-		await expect(errorModal(page)).toBeVisible({ timeout: 60_000 });
-		await expect(errorModal(page).getByRole("button", { name: "Reload" })).toBeVisible();
+		const modal = errorModal(page);
+		await expect(modal).toBeVisible({ timeout: 60_000 });
+		await expect(modal).toContainText("WEBHOOK_TOKEN");
+		await expect(modal).toContainText("AUTO_PULL_TOKEN");
+		await expect(modal.getByRole("button", { name: "Reload" })).toBeVisible();
 	});
 
 	test("clone again on the server on Reload from the error, which fails again and says so", async ({ page }) => {

@@ -1,9 +1,17 @@
+import type { AgentMode } from "../../core/agentMode";
+
+let mockMode: AgentMode = "full";
+jest.mock("../../core/agentMode", () => ({ getAgentMode: () => mockMode }));
+
+import { initBackendModules } from "@app/resolveModule/backend";
 import { agentConfig } from "../../core/agentConfig";
 import type { AgentAttachmentInput } from "../../core/attachmentStore";
 import type { AgentLlmEndpoint } from "../../llm/agentLlmEndpoint";
 import { MCP_PROMPT_MAP } from "../../prompts/mcpPromptMap";
 import { FileConverter } from "../parser";
+import { LinkAdapter } from "../parser/adapters/linkAdapter";
 import { AgentFileHandler } from "../parser/agentFileHandler";
+import { DrawioReader } from "../parser/drawioReader";
 import type { ToolExecutionContext } from "../tool";
 import { runRecognizeImage } from "./recognizeImage";
 
@@ -86,7 +94,15 @@ const createContext = (options: {
 	return { context, imageClient, getLlmClient, put };
 };
 
+beforeAll(async () => {
+	await initBackendModules();
+});
+
 describe("runRecognizeImage", () => {
+	beforeEach(() => {
+		mockMode = "full";
+	});
+
 	afterEach(() => {
 		jest.restoreAllMocks();
 	});
@@ -115,7 +131,7 @@ describe("runRecognizeImage", () => {
 
 	it("rejects a file that is not a supported image even when it is named like one", async () => {
 		const { context, getLlmClient } = createContext({
-			files: { "shot.png": [...Buffer.from("<svg></svg>")] },
+			files: { "shot.png": [...Buffer.from("plain text")] },
 			input: { attachmentItemPaths: [attachment("shot.png")], prompt: "what is it" },
 		});
 
@@ -124,6 +140,104 @@ describe("runRecognizeImage", () => {
 		expect(result.ok).toBe(false);
 		expect(result.error).toContain("unsupported image type: shot.png");
 		expect(getLlmClient).not.toHaveBeenCalled();
+	});
+
+	it("does not render or recognize a vector-only draw.io diagram", async () => {
+		const svg = [...Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" content="&lt;mxfile/&gt;" />')];
+		const render = jest.spyOn(FileConverter, "renderSvg").mockResolvedValue(Uint8Array.from(PNG));
+		const { context, imageClient, getLlmClient } = createContext({
+			files: { "download.bin": svg },
+			input: { attachmentItemPaths: [attachment("download.bin")], prompt: "read the labels" },
+		});
+
+		const result = await runRecognizeImage(context);
+
+		expect(result).toMatchObject({ ok: false });
+		expect(result.error).toContain("has no embedded images");
+		expect(render).not.toHaveBeenCalled();
+		expect(imageClient.mapper.buildImageRequestBody).not.toHaveBeenCalled();
+		expect(getLlmClient).not.toHaveBeenCalled();
+	});
+
+	it("renders a vector-only draw.io diagram only in explicit visual-fallback mode", async () => {
+		const svg = [...Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" content="&lt;mxfile/&gt;" />')];
+		const render = jest.spyOn(FileConverter, "renderSvg").mockResolvedValue(Uint8Array.from(PNG));
+		const { context, imageClient } = createContext({
+			files: { "download.bin": svg },
+			input: {
+				attachmentItemPaths: [attachment("download.bin")],
+				prompt: "read text converted to curves",
+				mode: "visual-fallback",
+			},
+		});
+
+		const result = await runRecognizeImage(context);
+
+		expect(result).toMatchObject({ ok: true, data: { text: "a cat" } });
+		expect(render).toHaveBeenCalledWith(Uint8Array.from(svg));
+		expect(imageClient.mapper.buildImageRequestBody).toHaveBeenCalled();
+	});
+
+	it("extracts only a data URI image from draw.io", async () => {
+		const dataUri = `data:image/png,${Buffer.from(PNG).toString("base64")}`;
+		const mxfile = `<mxfile><diagram><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="image" parent="1" vertex="1" style="shape=image;image=${dataUri};"/></root></mxGraphModel></diagram></mxfile>`;
+		const escaped = mxfile
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/>/g, "&gt;")
+			.replace(/"/g, "&quot;");
+		const svg = [
+			...Buffer.from(
+				`<svg xmlns="http://www.w3.org/2000/svg" content="${escaped}"><rect width="100" height="100"/></svg>`,
+			),
+		];
+		const render = jest.spyOn(FileConverter, "renderSvg");
+		const { context, imageClient } = createContext({
+			files: { "download.bin": svg },
+			input: { attachmentItemPaths: [attachment("download.bin")], prompt: "describe embedded image" },
+		});
+
+		const result = await runRecognizeImage(context);
+
+		expect(result).toMatchObject({ ok: true, data: { text: "a cat" } });
+		expect(render).not.toHaveBeenCalled();
+		expect(imageClient.mapper.buildImageRequestBody).toHaveBeenCalledWith(
+			imageClient.adapter,
+			"describe embedded image",
+			[{ mime: "image/png", base64: Buffer.from(PNG).toString("base64") }],
+		);
+	});
+
+	it("renders the whole draw.io diagram in visual-fallback mode even when it has an embedded image", async () => {
+		const dataUri = `data:image/png,${Buffer.from(PNG).toString("base64")}`;
+		const mxfile = `<mxfile><diagram><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="image" parent="1" vertex="1" style="shape=image;image=${dataUri};"/></root></mxGraphModel></diagram></mxfile>`;
+		const escaped = mxfile
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/>/g, "&gt;")
+			.replace(/"/g, "&quot;");
+		const svg = [
+			...Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" content="${escaped}"><path d="M0 0h10"/></svg>`),
+		];
+		const render = jest.spyOn(FileConverter, "renderSvg").mockResolvedValue(Uint8Array.from(PNG));
+		const { context, imageClient } = createContext({
+			files: { "download.bin": svg },
+			input: {
+				attachmentItemPaths: [attachment("download.bin")],
+				prompt: "read text converted to curves",
+				mode: "visual-fallback",
+			},
+		});
+
+		const result = await runRecognizeImage(context);
+
+		expect(result).toMatchObject({ ok: true, data: { text: "a cat" } });
+		expect(render).toHaveBeenCalledWith(Uint8Array.from(svg));
+		expect(imageClient.mapper.buildImageRequestBody).toHaveBeenCalledWith(
+			imageClient.adapter,
+			"read text converted to curves",
+			[{ mime: "image/png", base64: Buffer.from(PNG).toString("base64") }],
+		);
 	});
 
 	it("rejects an image above the image size limit", async () => {
@@ -455,6 +569,125 @@ describe("runRecognizeImage", () => {
 				`too many images: ${agentConfig.maxRecognizeImages + 1}, max ${agentConfig.maxRecognizeImages}`,
 			);
 			expect(render).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("read-only mode (docportal)", () => {
+		beforeEach(() => {
+			mockMode = "readOnly";
+		});
+
+		it("recognizes an article resource and returns text directly without saving an attachment", async () => {
+			jest.spyOn(LinkAdapter, "readResource").mockResolvedValue(Buffer.from(PNG));
+			const { context, put } = createContext({
+				files: {},
+				input: { attachmentItemPaths: ["@resources/r1"], prompt: "what is it" },
+			});
+			context.app.agentManager.sessions.fileHandles("sess-1")?.issue({
+				kind: "resource",
+				catalogName: "docs",
+				articleItemPath: "guides/setup",
+				resourceName: "diagram.png",
+			});
+
+			const result = await runRecognizeImage(context);
+
+			expect(result).toMatchObject({ ok: true, data: { text: "a cat" } });
+			expect(result.data).toEqual({ text: "a cat" });
+			expect(put).not.toHaveBeenCalled();
+		});
+
+		it("rejects chat attachments in read-only mode", async () => {
+			const { context, getLlmClient } = createContext({
+				files: { "a.png": PNG },
+				input: { attachmentItemPaths: [attachment("a.png")], prompt: "what is it" },
+			});
+
+			const result = await runRecognizeImage(context);
+
+			expect(result.ok).toBe(false);
+			expect(result.error).toContain("attachmentItemPath must be @resources/r<n>");
+			expect(getLlmClient).not.toHaveBeenCalled();
+		});
+
+		it("rejects pdf files in read-only mode even when pdf rendering is available", async () => {
+			jest.spyOn(FileConverter, "canRenderPdfPages").mockReturnValue(true);
+			jest.spyOn(LinkAdapter, "readResource").mockResolvedValue(Buffer.from(PDF));
+			const { context, getLlmClient } = createContext({
+				files: {},
+				input: { attachmentItemPaths: ["@resources/r1"], prompt: "what is it" },
+			});
+			context.app.agentManager.sessions.fileHandles("sess-1")?.issue({
+				kind: "resource",
+				catalogName: "docs",
+				articleItemPath: "guides/setup",
+				resourceName: "report.pdf",
+			});
+
+			const result = await runRecognizeImage(context);
+
+			expect(result.ok).toBe(false);
+			expect(result.error).toContain(
+				"pdf pages cannot be rendered in this environment: read report.pdf as text with read_document",
+			);
+			expect(getLlmClient).not.toHaveBeenCalled();
+		});
+
+		it("skips external draw.io image urls in read-only mode while recognizing embedded data URIs", async () => {
+			jest.spyOn(LinkAdapter, "readResource").mockResolvedValue(Buffer.from("<mxfile/>"));
+			jest.spyOn(DrawioReader, "readFile").mockResolvedValue({
+				format: "drawio",
+				mode: "structure+image",
+				scale: { status: "unconfirmed", unit: "canvas-unit", physicalCalibrationConfirmed: false },
+				pages: [],
+				images: [
+					{ source: "style", url: "https://example.com/external.png" },
+					{ source: "style", dataUri: `data:image/png;base64,${Buffer.from(PNG).toString("base64")}` },
+				],
+				renderedText: [],
+				notes: [],
+			});
+			const { context, imageClient } = createContext({
+				files: {},
+				input: { attachmentItemPaths: ["@resources/r1"], prompt: "describe" },
+			});
+			context.app.agentManager.sessions.fileHandles("sess-1")?.issue({
+				kind: "resource",
+				catalogName: "docs",
+				articleItemPath: "guides/setup",
+				resourceName: "arch.drawio",
+			});
+
+			const result = await runRecognizeImage(context);
+
+			expect(result).toMatchObject({ ok: true, data: { text: "a cat" } });
+			expect(imageClient.mapper.buildImageRequestBody).toHaveBeenCalledWith(imageClient.adapter, "describe", [
+				{ mime: "image/png", base64: Buffer.from(PNG).toString("base64") },
+			]);
+		});
+
+		it("truncates descriptions exceeding readMaxChars in read-only mode", async () => {
+			jest.spyOn(LinkAdapter, "readResource").mockResolvedValue(Buffer.from(PNG));
+			const { context, imageClient, put } = createContext({
+				files: {},
+				input: { attachmentItemPaths: ["@resources/r1"], prompt: "describe" },
+			});
+			const longText = "a".repeat(agentConfig.readMaxChars + 50);
+			imageClient.chat.streamIteration.mockResolvedValueOnce({ content: longText });
+			context.app.agentManager.sessions.fileHandles("sess-1")?.issue({
+				kind: "resource",
+				catalogName: "docs",
+				articleItemPath: "guides/setup",
+				resourceName: "diagram.png",
+			});
+
+			const result = await runRecognizeImage(context);
+
+			expect(result).toMatchObject({
+				ok: true,
+				data: { text: `${"a".repeat(agentConfig.readMaxChars)}\n...` },
+			});
+			expect(put).not.toHaveBeenCalled();
 		});
 	});
 });

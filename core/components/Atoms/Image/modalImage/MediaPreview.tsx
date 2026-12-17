@@ -1,6 +1,6 @@
 import { DEFAULT_MAX_ZOOM_SCALE } from "@components/Atoms/Image/modalImage/getMaxZoomScale";
 import { getSvgViewBoxSize } from "@components/Atoms/Image/modalImage/getSvgAspectRatio";
-import Header from "@components/Atoms/Image/modalImage/Header";
+import Header, { GlassHeaderActions } from "@components/Atoms/Image/modalImage/Header";
 import { MediaAnimation } from "@components/Atoms/Image/modalImage/MediaAnimation";
 import MediaRenderer from "@components/Atoms/Image/modalImage/MediaRenderer";
 import { useBreakpoint } from "@core-ui/hooks/useBreakpoint";
@@ -8,9 +8,10 @@ import { cn } from "@core-ui/utils/cn";
 import type { ArticleProviderType } from "@ext/articleProvider/logic/ArticleProvider";
 import t from "@ext/localization/locale/translate";
 import type { ImageObject } from "@ext/markdown/elements/image/edit/model/imageEditorTypes";
+import { GlassModal, type GlassModalProps } from "@ui-kit/GlassModal";
+import { GlassToolbar, GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
 import { Overlay } from "@ui-kit/Overlay";
 import {
-	type CSSProperties,
 	type MouseEvent,
 	type MutableRefObject,
 	memo,
@@ -40,9 +41,11 @@ interface MediaPreviewProps {
 	title?: string;
 	objects?: ImageObject[];
 	className?: string;
-	modalStyle?: CSSProperties;
+	modalClassName?: string;
 	modalEdit?: () => void;
 	onDownload?: () => void;
+	/** Shown in a glass window named by it rather than over the dimmed app: diagrams. */
+	frame?: Pick<GlassModalProps, "icon" | "kind" | "about" | "name">;
 }
 
 const MediaPreview = (props: MediaPreviewProps): ReactElement => {
@@ -55,10 +58,11 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 		downloadSrc,
 		resourceId,
 		resourceProvider,
-		modalStyle,
+		modalClassName,
 		modalEdit,
 		onDownload,
 		title,
+		frame,
 		onClose,
 		openedElement,
 	} = props;
@@ -95,13 +99,15 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 	}, []);
 
 	useEffect(() => {
+		// The glass window closes on Escape itself.
+		if (frame) return;
 		// The toolbar of the selected block stops Escape on the window's capture phase; a listener there still hears it.
 		window.addEventListener("keydown", onKeyDown, { capture: true });
 
 		return () => {
 			window.removeEventListener("keydown", onKeyDown, { capture: true });
 		};
-	}, [onKeyDown]);
+	}, [onKeyDown, frame]);
 
 	const onModalClick = useCallback(
 		(event: MouseEvent<HTMLDivElement>) => {
@@ -111,6 +117,68 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 		},
 		[closeModal],
 	);
+
+	const media = (
+		<MediaRenderer
+			id={id}
+			modalClassName={modalClassName}
+			objects={objects}
+			onMaxScaleChange={setMaxScale}
+			openedElement={openedElement}
+			src={src}
+			svg={svg}
+		/>
+	);
+
+	const zoom = (
+		<TransformWrapper
+			centerOnInit
+			disablePadding
+			doubleClick={{ mode: "reset" }}
+			// A drawing with a known shape takes its size from its box: see getSvgPreviewWidth.
+			initialScale={breakpoint === "sm" || getSvgViewBoxSize(svg) ? 1 : 0.8}
+			maxScale={maxScale}
+			minScale={0.25}
+			onTransformed={(_, state) => setScale(state.scale)}
+			panning={{ velocityDisabled: false, allowRightClickPan: false }}
+			ref={transformRef}
+			// The library adds a fixed wheel step to the scale; scaling it by the current scale keeps zoom speed even.
+			wheel={{ smoothStep: WHEEL_ZOOM_STEP * scale }}
+		>
+			{frame ? media : <MediaAnimation isClosing={isClosing}>{media}</MediaAnimation>}
+		</TransformWrapper>
+	);
+
+	if (frame)
+		return (
+			<GlassModal
+				{...frame}
+				actions={
+					<GlassHeaderActions
+						downloadSrc={downloadSrc}
+						modalEdit={modalEdit}
+						onDownload={onDownload}
+						resourceId={resourceId}
+						resourceProvider={resourceProvider}
+						src={src}
+						svg={svg}
+					/>
+				}
+				onClose={onClose}
+			>
+				<div className="relative flex-1 select-none" data-qa={DATA_QA_LIGHTBOX}>
+					{zoom}
+					<GlassToolbar className="absolute bottom-2 left-1/2 h-8 -translate-x-1/2 p-0.5">
+						<GlassToolbarButton onClick={() => zoomImage(1)} tooltipText={t("zoom-out")}>
+							<GlassToolbarIcon icon="minus" />
+						</GlassToolbarButton>
+						<GlassToolbarButton onClick={() => zoomImage(-1)} tooltipText={t("zoom-in")}>
+							<GlassToolbarIcon icon="plus" />
+						</GlassToolbarButton>
+					</GlassToolbar>
+				</div>
+			</GlassModal>
+		);
 
 	return (
 		<div
@@ -147,32 +215,7 @@ const MediaPreview = (props: MediaPreviewProps): ReactElement => {
 				svg={svg}
 				zoomImage={zoomImage}
 			/>
-			<TransformWrapper
-				centerOnInit
-				disablePadding
-				doubleClick={{ mode: "reset" }}
-				// A drawing with a known shape takes its size from its box: see getSvgPreviewWidth.
-				initialScale={breakpoint === "sm" || getSvgViewBoxSize(svg) ? 1 : 0.8}
-				maxScale={maxScale}
-				minScale={0.25}
-				onTransformed={(_, state) => setScale(state.scale)}
-				panning={{ velocityDisabled: false, allowRightClickPan: false }}
-				ref={transformRef}
-				// The library adds a fixed wheel step to the scale; scaling it by the current scale keeps zoom speed even.
-				wheel={{ smoothStep: WHEEL_ZOOM_STEP * scale }}
-			>
-				<MediaAnimation isClosing={isClosing}>
-					<MediaRenderer
-						id={id}
-						modalStyle={modalStyle}
-						objects={objects}
-						onMaxScaleChange={setMaxScale}
-						openedElement={openedElement}
-						src={src}
-						svg={svg}
-					/>
-				</MediaAnimation>
-			</TransformWrapper>
+			{zoom}
 			{title && <MediaDescription>{title}</MediaDescription>}
 		</div>
 	);

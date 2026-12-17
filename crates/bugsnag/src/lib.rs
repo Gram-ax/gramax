@@ -82,12 +82,13 @@ impl BugsnagNotificationBuilder {
 		let exception = BugsnagException::from(info);
 
 		let context = info.location().map(|l| l.to_string()).unwrap_or("unknown".to_string());
+		let grouping_hash = format!("rust-panic-{}", panic_grouping_uid(&context, &exception.stacktrace));
 
 		let event = BugsnagEvent {
 			app: BugsnagApp::collect(),
 			device: BugsnagDevice::collect(self.device_id.clone(), self.webview_version.clone()),
 			context,
-			grouping_hash: format!("rust-panic-{}", exception.uid()),
+			grouping_hash,
 			exceptions: vec![exception],
 			severity: "Error".to_string(),
 			unhandled: true,

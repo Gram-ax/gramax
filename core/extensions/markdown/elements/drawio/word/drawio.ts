@@ -8,7 +8,7 @@ import type { WordBlockChild } from "../../../../wordExport/options/WordTypes";
 
 export const drawioWordLayout: WordBlockChild = async ({ tag, addOptions, wordRenderContext }) => {
 	try {
-		const node = "attributes" in tag ? tag.attributes : tag.attrs;
+		const node = tag.attrs;
 		const { Paragraph, TextRun } = await docx();
 		const resourceManager = await getWordResourceManager(addOptions, wordRenderContext);
 

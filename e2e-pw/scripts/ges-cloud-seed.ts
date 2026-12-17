@@ -6,6 +6,7 @@ import { SqlDbAuthSessionRepository } from "../../services/target/enterprise-clo
 import { SqlDbOrganizationRepository } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/OrganizationRepository/SqlDbOrganizationRepository";
 import type { GesCloudDbStorage } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/SqlDb/GesCloudDbStorage";
 import type { GesCloudDatabase } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/SqlDb/types/GesCloudDbEntities";
+import { SqlDbTransactionFactory } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/Transaction/SqlDbTransactionFactory";
 import { SqlUserOrganizationRepository } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/UserOrganizationRepository/SqlUserOrganizationRepository";
 import { SqlDbUserRepository } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/UserRepository/SqlDbUserRepository";
 import { SqlDbWorkspaceConfigRepository } from "../../services/target/enterprise-cloud/src/Infrastructure/DB/WorkspaceConfigRepository/SqlDbWorkspaceConfigRepository";
@@ -120,7 +121,10 @@ export const seedGesCloudDatabase = async (
 	if (await users.checkUserExistsByEmail(config.email))
 		throw new Error(`Seed owner ${config.email} already exists without the expected organization`);
 
-	const transaction = await memberships.initUserWithOrganization(
+	const transaction = await new SqlDbTransactionFactory(storage).create();
+	await users.initUser(transaction, { info: { id: config.email, name: config.email, mail: config.email } });
+	await memberships.initOrganizationForUser(
+		transaction,
 		{ id: config.email, name: config.email, mail: config.email },
 		{ id: config.organizationId, name: config.organizationName },
 		{ GES_ADMIN_EMAILS: config.email },

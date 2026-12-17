@@ -4,14 +4,20 @@ import {
 	type WorkerModulithSearchClientBaseOptions,
 } from "@ext/serach/modulith/search/worker/WorkerModulithSearchClientBase";
 
+const CATALOGS_DB_STARTUP_BUDGET_MS = 500;
+
 export class WebWorkerModulithSearchClient extends WorkerModulithSearchClientBase {
 	private constructor(options: WorkerModulithSearchClientBaseOptions) {
 		super(options);
 	}
 
 	static async create(options: WorkerModulithSearchClientBaseOptions): Promise<WebWorkerModulithSearchClient> {
-		const client = new WebWorkerModulithSearchClient(options);
-		await client._init();
+		const client = new WebWorkerModulithSearchClient({
+			...options,
+			catalogsDbStartupBudgetMs: CATALOGS_DB_STARTUP_BUDGET_MS,
+		});
+		// A frozen page freezes its worker too, which would keep the index lock and leave other windows unanswered.
+		document.addEventListener("freeze", () => void client.stop());
 		return client;
 	}
 
@@ -21,6 +27,10 @@ export class WebWorkerModulithSearchClient extends WorkerModulithSearchClientBas
 		});
 
 		worker.addEventListener("message", (event) => this._handleMessage(event.data));
+		worker.addEventListener("error", (event) => this._failAllPending(new Error(event.message)));
+		worker.addEventListener("messageerror", () =>
+			this._failAllPending(new Error("Unreadable search worker response")),
+		);
 		return {
 			postMessage: worker.postMessage.bind(worker),
 			terminate: async () => {

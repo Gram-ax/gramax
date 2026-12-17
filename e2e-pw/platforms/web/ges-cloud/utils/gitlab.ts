@@ -1,7 +1,13 @@
+import { execFile } from "node:child_process";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import type { Page } from "@playwright/test";
 import { env } from "@utils/utils";
 
 type TreeEntry = { path: string; type: "blob" | "tree" };
+
+const CLEANUP_ATTEMPTS = 10;
+const CLEANUP_PAUSE_MS = 1000;
 
 /** Deletes only a disposable publication project, keeping the prepared workspace and tools project. */
 export const deletePublishedRepository = async (page: Page, projectPath: string): Promise<void> => {
@@ -16,40 +22,31 @@ export const deletePublishedRepository = async (page: Page, projectPath: string)
 		return response.status;
 	}, projectPath);
 	if (status !== 200) throw new Error(`GES repository cleanup failed: ${status}`);
-	const response = await fetch(
-		`${env("GES_CLOUD_GITLAB_SERVER_URL")}/api/v4/projects/${encodeURIComponent(projectPath)}`,
+	// GitLab answers 500 to deleting a project while a fetch of it is still running, and the app syncs on its own.
+	for (let attempt = 1; ; attempt++) {
+		const response = await fetch(
+			`${env("GES_CLOUD_GITLAB_SERVER_URL")}/api/v4/projects/${encodeURIComponent(projectPath)}`,
+			{
+				method: "DELETE",
+				headers: { "PRIVATE-TOKEN": env("GES_CLOUD_GITLAB_ADMIN_TOKEN") },
+			},
+		);
+		if (response.ok || response.status === 404) return;
+		if (response.status < 500 || attempt === CLEANUP_ATTEMPTS)
+			throw new Error(`GitLab project cleanup failed: ${response.status}`);
+		await new Promise((resolve) => setTimeout(resolve, CLEANUP_PAUSE_MS));
+	}
+};
+
+/** Seeds the project using the same GitLab identity GES uses to discover its branch. */
+export const createCatalogRepository = async (account: number, projectPath: string, title: string): Promise<void> => {
+	await promisify(execFile)(
+		"bun",
+		[join(import.meta.dirname, "../../../../scripts/ges-cloud-gitlab.ts"), "prepare-catalog", projectPath, title],
 		{
-			method: "DELETE",
-			headers: { "PRIVATE-TOKEN": env("GES_CLOUD_GITLAB_ADMIN_TOKEN") },
+			env: { ...process.env, GES_E2E_ACCOUNT: String(account) },
 		},
 	);
-	if (!response.ok && response.status !== 404) throw new Error(`GitLab project cleanup failed: ${response.status}`);
-};
-
-const gitlabWrite = async (path: string, body: unknown): Promise<Response> => {
-	const res = await fetch(`${env("GES_CLOUD_GITLAB_SERVER_URL")}/api/v4/${path}`, {
-		method: "POST",
-		headers: { "PRIVATE-TOKEN": env("GES_CLOUD_GITLAB_ADMIN_TOKEN"), "Content-Type": "application/json" },
-		body: JSON.stringify(body),
-	});
-	if (!res.ok) throw new Error(`GitLab POST /${path} failed: ${res.status} ${await res.text()}`);
-	return res;
-};
-
-/** Creates a GitLab project holding a catalog titled `title`, with one article, on its `master` branch. */
-export const createCatalogRepository = async (projectPath: string, title: string): Promise<void> => {
-	const separator = projectPath.lastIndexOf("/");
-	const group = await gitlabApi<{ id: number }>(`groups/${encodeURIComponent(projectPath.slice(0, separator))}`);
-	const path = projectPath.slice(separator + 1);
-	await gitlabWrite("projects", { name: path, path, namespace_id: group.id, default_branch: "master" });
-	await gitlabWrite(`projects/${encodeURIComponent(projectPath)}/repository/commits`, {
-		branch: "master",
-		commit_message: "Prepare the e2e catalog",
-		actions: [
-			{ action: "create", file_path: ".doc-root.yml", content: `title: ${title}\n` },
-			{ action: "create", file_path: "article.md", content: "---\ntitle: Article\n---\n\nPrepared content.\n" },
-		],
-	});
 };
 
 const gitlabGet = async (path: string): Promise<Response> => {

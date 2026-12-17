@@ -86,6 +86,12 @@ describe("the skills gathered for a chat in a catalog", () => {
 		]);
 	});
 
+	test("are the workspace's alone on the home page, where no catalog is open", async () => {
+		offerWorkspaceSkills([WORKSPACE_STYLE]);
+
+		expect(await getAgentSkills(appWith([CATALOG_NOTE]), {} as never, {} as never)).toEqual([WORKSPACE_STYLE]);
+	});
+
 	test("are the workspace's alone when the catalog cannot be opened", async () => {
 		offerWorkspaceSkills([WORKSPACE_STYLE]);
 
@@ -139,6 +145,12 @@ describe("a skill attached to the message by hand", () => {
 
 		expect(text).toContain("release content");
 		expect(text).not.toContain("company content");
+	});
+
+	test("is the workspace's on the home page, where no catalog is open", () => {
+		const text = getForcedSkillDescription(undefined, "Release note", [workspaceNote], "note");
+
+		expect(text).toContain("workspace note content");
 	});
 
 	test("is not taken from the catalog when the workspace has no such skill", () => {

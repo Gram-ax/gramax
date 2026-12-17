@@ -1,4 +1,5 @@
 import { ContentLanguage } from "@ext/localization/core/model/Language";
+import type { PropertyValue } from "@ext/properties/models";
 import type { Article, ArticleFilter, ArticleItems } from "@ics/article-search/article";
 import type { FieldsToArrayPaths } from "@ics/article-search-utils";
 import type { Article as RemoteArticle } from "@ics/gx-vector-search";
@@ -45,7 +46,10 @@ export type SearchDiagramItemMetadata = {
 	diagramType: string;
 };
 
-export type SearchArticleItemMetadata = SearchDiagramItemMetadata | undefined;
+export type SearchArticleItemMetadata =
+	| SearchDiagramItemMetadata
+	| { type: "tab"; properties: PropertyValue[] }
+	| undefined;
 
 export type SearchArticleItems = ArticleItems<SearchArticleItemMetadata>;
 

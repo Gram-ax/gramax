@@ -1,6 +1,8 @@
 import type { ModulithService, SearchBatchArgs } from "@ext/serach/modulith/ModulithService";
 import type Searcher from "@ext/serach/Searcher";
 import type {
+	MaterialUsageEvent,
+	MaterialUsageQuery,
 	ProgressArgs,
 	SearchArgs,
 	SearcherProgressGenerator,
@@ -10,6 +12,10 @@ import type {
 
 export class ModulithSearcher implements Searcher {
 	constructor(private readonly _service: ModulithService) {}
+
+	withMeasurement<T>(work: (service: ModulithService) => Promise<T>): Promise<T> {
+		return work(this._service);
+	}
 
 	progress(args: ProgressArgs): SearcherProgressGenerator {
 		return this._service.progress(args);
@@ -23,6 +29,10 @@ export class ModulithSearcher implements Searcher {
 		return this._service.indexVersion();
 	}
 
+	materialUsages(query: MaterialUsageQuery): AsyncGenerator<MaterialUsageEvent, void, void> {
+		return this._service.materialUsages(query);
+	}
+
 	async search({
 		query,
 		articleRefPaths,
@@ -30,6 +40,7 @@ export class ModulithSearcher implements Searcher {
 		resourceFilter,
 		articlesLanguage,
 		catalogNames,
+		catalogViews,
 	}: SearchArgs): Promise<SearchResult[]> {
 		return (
 			await this._searchImpl({
@@ -38,6 +49,7 @@ export class ModulithSearcher implements Searcher {
 						query,
 						articleRefPaths,
 						catalogNames,
+						catalogViews,
 						propertyFilter,
 						resourceFilter,
 						articlesLanguage,

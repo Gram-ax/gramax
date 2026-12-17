@@ -1,5 +1,7 @@
+import { setEditorStore } from "@core-ui/stores/EditorStore";
 import { useAutoFocusArticle } from "@ext/article/hooks/useAutoFocusArticle";
 import { act, renderHook } from "@testing-library/react";
+import type { Editor } from "@tiptap/core";
 
 let mockArticle: HTMLDivElement;
 let mockPathname = "/first";
@@ -48,6 +50,7 @@ describe("useAutoFocusArticle", () => {
 	});
 
 	afterEach(() => {
+		act(() => setEditorStore({ editor: null }));
 		document.body.innerHTML = "";
 		jest.restoreAllMocks();
 	});
@@ -129,5 +132,28 @@ describe("useAutoFocusArticle", () => {
 		act(() => runNextFrame(16));
 
 		expect(document.activeElement).toBe(input);
+	});
+
+	test("keeps a menu opened while the article loads open when the article gets a new editor", () => {
+		const view = renderHook(() => useAutoFocusArticle());
+		act(() => {
+			runNextFrame(0);
+			runNextFrame(16);
+		});
+		const menuItem = document.createElement("div");
+		menuItem.tabIndex = -1;
+		document.body.append(menuItem);
+		menuItem.focus();
+
+		const focus = jest.fn();
+		const reloaded = { isDestroyed: false, isEditable: true, commands: { focus } } as unknown as Editor;
+		act(() => setEditorStore({ editor: reloaded }));
+		view.rerender();
+		act(() => {
+			while (frames.size) runNextFrame(32);
+		});
+
+		expect(focus).not.toHaveBeenCalled();
+		expect(document.activeElement).toBe(menuItem);
 	});
 });

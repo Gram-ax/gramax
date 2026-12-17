@@ -6,7 +6,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "статья",
 					"isCustomId": false
 				},
 				"content": [
@@ -33,44 +33,32 @@
 						"text": "Нажми "
 					},
 					{
-						"type": "inlineMd_component",
+						"type": "kbd",
 						"attrs": {
-							"comment": {},
-							"tag": [
-								{
-									"$$mdtype": "Tag",
-									"name": "Kbd",
-									"attributes": {
-										"text": "Ctrl+Z"
-									},
-									"children": []
-								}
-							],
-							"text": "[kbd:Ctrl+Z]"
-						},
-						"marks": []
+							"markupAttrs": {
+								"text": "Ctrl+Z"
+							},
+							"text": "Ctrl+Z",
+							"comment": {
+								"id": null
+							}
+						}
 					},
 					{
 						"type": "text",
 						"text": ", затем "
 					},
 					{
-						"type": "inlineMd_component",
+						"type": "kbd",
 						"attrs": {
-							"comment": {},
-							"tag": [
-								{
-									"$$mdtype": "Tag",
-									"name": "Kbd",
-									"attributes": {
-										"text": "Enter"
-									},
-									"children": []
-								}
-							],
-							"text": "[kbd:Enter]"
-						},
-						"marks": []
+							"markupAttrs": {
+								"text": "Enter"
+							},
+							"text": "Enter",
+							"comment": {
+								"id": null
+							}
+						}
 					},
 					{
 						"type": "text",
@@ -96,7 +84,7 @@
 				"type": "heading",
 				"attrs": {
 					"level": 1,
-					"id": null,
+					"id": "статья",
 					"isCustomId": false
 				},
 				"content": [
@@ -123,44 +111,32 @@
 						"text": "Жми "
 					},
 					{
-						"type": "inlineMd_component",
+						"type": "kbd",
 						"attrs": {
-							"comment": {},
-							"tag": [
-								{
-									"$$mdtype": "Tag",
-									"name": "Kbd",
-									"attributes": {
-										"text": "Ctrl+Y"
-									},
-									"children": []
-								}
-							],
-							"text": "[kbd:Ctrl+Y]"
-						},
-						"marks": []
+							"markupAttrs": {
+								"text": "Ctrl+Y"
+							},
+							"text": "Ctrl+Y",
+							"comment": {
+								"id": null
+							}
+						}
 					},
 					{
 						"type": "text",
 						"text": ", затем "
 					},
 					{
-						"type": "inlineMd_component",
+						"type": "kbd",
 						"attrs": {
-							"comment": {},
-							"tag": [
-								{
-									"$$mdtype": "Tag",
-									"name": "Kbd",
-									"attributes": {
-										"text": "Tab"
-									},
-									"children": []
-								}
-							],
-							"text": "[kbd:Tab]"
-						},
-						"marks": []
+							"markupAttrs": {
+								"text": "Tab"
+							},
+							"text": "Tab",
+							"comment": {
+								"id": null
+							}
+						}
 					},
 					{
 						"type": "text",

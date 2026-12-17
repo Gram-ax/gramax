@@ -1,4 +1,5 @@
-import { type RenderableTreeNodes, renderers } from "@ext/markdown/core/render/logic/Markdoc";
+import renderHtml from "@ext/markdown/core/render/logic/renderHtml";
+import type { JSONContent } from "@tiptap/core";
 import type { ReactNode } from "react";
 
 const TableDBLink = ({ href, children }: { href: string; children: ReactNode }) => (
@@ -7,7 +8,15 @@ const TableDBLink = ({ href, children }: { href: string; children: ReactNode }) 
 	</a>
 );
 
-const renderTableDBHtml = (renderTree: RenderableTreeNodes): string =>
-	renderers.html(renderTree, { components: { Link: TableDBLink } });
+const renderTableDBHtml = (tree: JSONContent): string =>
+	renderHtml(tree, {
+		components: {
+			doc: "article",
+			paragraph: "p",
+			hard_break: "br",
+			link: TableDBLink,
+			file: TableDBLink,
+		},
+	});
 
 export default renderTableDBHtml;

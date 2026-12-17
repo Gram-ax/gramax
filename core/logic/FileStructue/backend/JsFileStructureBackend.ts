@@ -12,7 +12,7 @@ import type {
 	WorkspaceEntryDto,
 } from "@core/FileStructue/backend/FileStructureBackend";
 import findDocroot from "@core/FileStructue/backend/findDocroot";
-import { FS_EXCLUDE_CATALOG_NAMES, FS_EXCLUDE_FILENAMES } from "@core/FileStructue/backend/scanExcludes";
+import { FS_EXCLUDE_CATALOG_NAMES, FS_EXCLUDE_FILENAMES, isMarkdown } from "@core/FileStructue/backend/scanExcludes";
 import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import { addEvent, Level, trace } from "@ext/loggers/opentelemetry";
 import matter from "gray-matter";
@@ -36,8 +36,6 @@ export const CLOSE_DELIMITER = /\n---[ \t]*(\r?\n|$)/;
 type DirEntries = { index: FileInfo | null; articles: FileInfo[]; subdirs: FileInfo[] };
 
 type FrontMatter = { frontMatter: Record<string, unknown>; parseError: string | null };
-
-const isMarkdown = (name: string): boolean => name.endsWith(".md") || name.endsWith(".markdown");
 
 /** Props are a YAML mapping. A scalar or a sequence parses fine and is still not props. */
 const isMapping = (value: unknown): value is Record<string, unknown> =>
@@ -133,7 +131,7 @@ export default class JsFileStructureBackend implements FileStructureBackend {
 
 	private async _readChildren(entries: DirEntries, basePath: Path): Promise<NodeDto[]> {
 		const articles = await entries.articles.mapAsync(
-			(file) => this._readArticle(file.path, basePath),
+			(file) => this._readArticle(file, basePath),
 			ARTICLE_READ_CONCURRENCY,
 		);
 		// Sequential on purpose: `_readCategory` recurses, so an unbounded limit here compounds per
@@ -162,13 +160,15 @@ export default class JsFileStructureBackend implements FileStructureBackend {
 			hasIndex: !!indexPath,
 			frontMatter: index?.frontMatter ?? {},
 			parseError: index?.parseError ?? null,
+			signature: entries.index?.signature,
 			children,
 		};
 	}
 
-	private async _readArticle(path: Path, basePath: Path): Promise<ArticleNodeDto> {
-		const { frontMatter, parseError } = await this._readFrontMatter(path);
-		return { kind: "article", relPath: basePath.subDirectory(path).value, frontMatter, parseError };
+	private async _readArticle(file: FileInfo, basePath: Path): Promise<ArticleNodeDto> {
+		const { frontMatter, parseError } = await this._readFrontMatter(file.path);
+		const relPath = basePath.subDirectory(file.path).value;
+		return { kind: "article", relPath, frontMatter, parseError, signature: file.signature };
 	}
 
 	/**

@@ -21,6 +21,7 @@ export const hasAdminLink = (query: Query): boolean => ADMIN_LINK_QUERY_KEYS.som
 
 export const parseAdminLink = (query: Query): AdminLink | null => {
 	const page = query[ADMIN_PAGE_QUERY_KEY];
+	if (page === "license") return { page: Page.ABOUT, params: { tab: "license" } };
 	if (!page || !isPage(page)) return null;
 	return { page, params: pageParamsFromQuery[page]?.(query) } as AdminLink;
 };

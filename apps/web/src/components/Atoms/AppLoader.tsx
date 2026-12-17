@@ -31,15 +31,18 @@ const AppLoader = ({ className }: { className?: string }) => {
 	if (!show) return null;
 
 	return (
-		<div className={classNames(className, { "custom-logo": custom })}>
-			<div aria-label="app-loader" className={className} data-qa="loader" role="progressbar">
-				<div className="logo-container">
-					<img alt={`logo_${theme}`} src={logo} />
-				</div>
-				<div className="text">
-					<span>{t("app.loading")}</span>
-					<span className="dots" />
-				</div>
+		<div
+			aria-label="app-loader"
+			className={classNames(className, { "custom-logo": custom })}
+			data-qa="loader"
+			role="progressbar"
+		>
+			<div className="logo-container">
+				<img alt={`logo_${theme}`} src={logo} />
+			</div>
+			<div className="text">
+				<span>{t("app.loading")}</span>
+				<span className="dots" />
 			</div>
 		</div>
 	);
@@ -51,7 +54,7 @@ const AppLoaderStyled = styled(AppLoader)`
 	justify-content: center;
 	align-items: center;
 
-	margin-bottom: var(--mb-app-lodaer);
+	padding-bottom: var(--pb-app-loader);
 	height: 100%;
 	width: 100%;
 	gap: var(--gap-app-loader);

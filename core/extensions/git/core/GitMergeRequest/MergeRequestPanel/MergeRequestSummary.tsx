@@ -3,6 +3,7 @@ import { cn } from "@core-ui/utils/cn";
 import type { MergeRequestStatus } from "@ext/git/core/GitMergeRequest/components/Elements/Status";
 import type { MergeRequest } from "@ext/git/core/GitMergeRequest/model/MergeRequest";
 import t from "@ext/localization/locale/translate";
+import { AvatarFallback, AvatarLabel, AvatarLabelAvatar, AvatarLabelTitle, getAvatarFallback } from "@ui-kit/Avatar";
 import { Badge } from "@ui-kit/Badge";
 import { Icon } from "@ui-kit/Icon";
 import { TextOverflowTooltip } from "@ui-kit/Tooltip";
@@ -26,6 +27,8 @@ export const MergeRequestSummary = ({
 			{t(`git.merge-requests.status.${status}`)}
 		</Badge>
 	);
+	const { creator } = mergeRequest;
+	const author = creator.name || creator.email;
 	return (
 		<div className="mx-2 shrink-0 rounded-lg bg-secondary-border px-3 py-2">
 			{mergeRequest.description && (
@@ -36,13 +39,20 @@ export const MergeRequestSummary = ({
 					{badge}
 				</div>
 			)}
-			<div className="flex items-center gap-1 text-xs text-muted">
-				<TextOverflowTooltip className="min-w-0">
-					{mergeRequest.creator?.name || mergeRequest.creator?.email}
-				</TextOverflowTooltip>
-				<span>·</span>
-				<Date date={mergeRequest.createdAt?.toString()} />
-				{!mergeRequest.description ? badge : null}
+			<div className="flex min-w-0 items-center justify-between gap-2">
+				<div className="flex min-w-0 items-center gap-1 text-xs text-muted">
+					<AvatarLabel className="min-w-0" size="2xs">
+						<AvatarLabelAvatar>
+							<AvatarFallback uniqueId={creator.email}>{getAvatarFallback(author)}</AvatarFallback>
+						</AvatarLabelAvatar>
+						<AvatarLabelTitle className="min-w-0 font-normal">
+							<TextOverflowTooltip className="block text-xs text-muted">{author}</TextOverflowTooltip>
+						</AvatarLabelTitle>
+					</AvatarLabel>
+					<span>·</span>
+					<Date className="shrink-0" date={mergeRequest.createdAt?.toString()} />
+				</div>
+				{!mergeRequest.description && badge}
 			</div>
 			<div className="pt-2 pb-1 flex items-center gap-1.5">
 				<MergeRequestBranch name={mergeRequest.sourceBranchRef} />

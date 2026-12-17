@@ -1,24 +1,20 @@
-/* biome-ignore-all lint/style/useNamingConvention: $$mdtype is how the render tree marks a tag */
 import { scenarioWordLayout } from "@ext/markdown/elements/scenario/word/scenario";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
 import { getExportedKeys } from "@ext/wordExport/layouts";
 import MarkdownElementsFilter from "@ext/wordExport/MarkdownElementsFilter";
 import type { WordSerializerState } from "@ext/wordExport/WordExportState";
 
-// The export walks the render tree: tags with a name, attributes and children.
-const paragraph = (text: string) => ({ $$mdtype: "Tag", name: "p", attributes: {}, children: [text] });
+const paragraph = (text: string) => ({ type: "p", attrs: {}, content: [{ type: "text", text }] });
 const step = (id: string, title: string, choices: { text: string; to: string }[]) => ({
-	$$mdtype: "Tag",
-	name: "step",
-	attributes: { id, title, choices },
-	children: [paragraph(`text of ${id}`)],
+	type: "step",
+	attrs: { id, title, choices },
+	content: [paragraph(`text of ${id}`)],
 });
 
 const scenario = {
-	$$mdtype: "Tag",
-	name: "scenario",
-	attributes: {},
-	children: [
+	type: "scenario",
+	attrs: {},
+	content: [
 		step("start", "Start", [
 			{ text: "Lost", to: "lost" },
 			{ text: "Ask", to: "ask" },
@@ -35,9 +31,9 @@ describe("Scenario in DOCX", () => {
 	test("Every step goes in the order of the choices, its blocks rendered as any other, its choices linked to their steps", async () => {
 		const rendered: string[] = [];
 		const state = {
-			renderBlock: async (block: { children: string[] }) => {
-				rendered.push(block.children[0]);
-				return [{ block: block.children[0] }];
+			renderBlock: async (block: { content: { text: string }[] }) => {
+				rendered.push(block.content[0].text);
+				return [{ block: block.content[0].text }];
 			},
 		} as unknown as WordSerializerState;
 
@@ -64,17 +60,17 @@ describe("Scenario in DOCX", () => {
 	test("A step with a repeated id or without one is exported once, with its own blocks", async () => {
 		const rendered: string[] = [];
 		const state = {
-			renderBlock: async (block: { children: string[] }) => {
-				rendered.push(block.children[0]);
+			renderBlock: async (block: { content: { text: string }[] }) => {
+				rendered.push(block.content[0].text);
 				return [];
 			},
 		} as unknown as WordSerializerState;
-		const withText = (node: ReturnType<typeof step>, text: string) => ({ ...node, children: [paragraph(text)] });
+		const withText = (node: ReturnType<typeof step>, text: string) => ({ ...node, content: [paragraph(text)] });
 		await scenarioWordLayout({
 			state,
 			tag: {
 				...scenario,
-				children: [
+				content: [
 					step("start", "Start", [{ text: "Lost", to: "lost" }]),
 					withText(step("lost", "Lost", []), "first lost"),
 					withText(step("lost", "Lost again", []), "second lost"),
@@ -89,12 +85,7 @@ describe("Scenario in DOCX", () => {
 
 	test("Export does not report a scenario or its steps as unsupported", () => {
 		const filter = new MarkdownElementsFilter(getExportedKeys());
-		const unsupported = filter.getUnsupportedElements({
-			$$mdtype: "Tag",
-			name: "article",
-			attributes: {},
-			children: [scenario],
-		} as never);
+		const unsupported = filter.getUnsupportedElements({ type: "article", attrs: {}, content: [scenario] });
 		expect([...unsupported.keys()]).toEqual([]);
 	});
 });

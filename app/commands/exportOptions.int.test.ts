@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { type CommandTree, createCommands } from "@app/commands";
 import getApp from "@app/node/app";
 import TestContext from "@app/test/TestContext";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import JSZip from "jszip";
 
 const md = (title: string, body = "") => `---\ntitle: ${title}\n---\n\n${body}\n`;
@@ -24,7 +23,7 @@ const sectionContent = async (itemPath: string, hideChildLinks: boolean) => {
 	const command = commands.item.getPrintableContent;
 	const query = { catalogName: "docs", itemPath, isCategory: "true", hideChildLinks: String(hideChildLinks) };
 	const { items } = await command.do(command.params(new TestContext(), query, undefined));
-	return (items[0].content as Tag).children;
+	return items[0].content.content;
 };
 
 const wordTexts = async (itemPath: string, hideChildLinks: boolean, titleNumber = false) => {

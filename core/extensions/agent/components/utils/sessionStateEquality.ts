@@ -1,5 +1,5 @@
 import type { AgentEvent } from "@ext/agent/core/events";
-import type { AgentUsage } from "@ext/agent/core/session";
+import type { AgentUsage, QueuedAgentMessageView } from "@ext/agent/core/session";
 import type { SessionStatePayload } from "../types/chat";
 
 const isAgentUsageEqual = (a: AgentUsage | undefined, b: AgentUsage | undefined): boolean => {
@@ -13,6 +13,9 @@ const isAgentUsageEqual = (a: AgentUsage | undefined, b: AgentUsage | undefined)
 		a.contextUsagePercent === b.contextUsagePercent
 	);
 };
+
+const queueSignature = (queue: QueuedAgentMessageView[] | undefined): string =>
+	(queue ?? []).map((message) => `${message.id}|${message.pushed}`).join(",");
 
 const eventSnapshotSignature = (event: AgentEvent): string => {
 	switch (event.type) {
@@ -48,6 +51,7 @@ export const isSessionStatePayloadEqual = (prev: SessionStatePayload, next: Sess
 	if (!!prev.browser?.active !== !!next.browser?.active) return false;
 	if (!!prev.browser?.visible !== !!next.browser?.visible) return false;
 	if (!isAgentUsageEqual(prev.usage, next.usage)) return false;
+	if (queueSignature(prev.queue) !== queueSignature(next.queue)) return false;
 
 	const prevEvents = prev.events ?? [];
 	const nextEvents = next.events ?? [];

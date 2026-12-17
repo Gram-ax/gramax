@@ -1,8 +1,8 @@
-import Icon from "@components/Atoms/Icon";
 import type { ArticleCheckSummary } from "@ext/git/core/GitPublish/articleCheck/articleCheck";
 import type { ArticleCheckState } from "@ext/git/core/GitPublish/articleCheck/usePublishArticleCheck";
 import UiLanguage from "@ext/localization/core/model/Language";
 import t, { getCurrentLanguage, pluralize, type TranslationKey } from "@ext/localization/locale/translate";
+import { Icon } from "@ui-kit/Icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { LevelMarks } from "./PublishCheckBadge";
 
@@ -28,7 +28,7 @@ type PublishCheckStatusProps = {
 /** A state that needs no words: one icon with its meaning for screen readers; the line's tooltip says what a click does. */
 const StateIcon = ({ label, icon, className }: { label: string; icon: string; className: string }) => (
 	<span aria-label={label} className="flex items-center" role="img">
-		<Icon className={`!pl-0 text-sm ${className}`} code={icon} />
+		<Icon className={`text-sm ${className}`} icon={icon} size="em" />
 	</span>
 );
 
@@ -47,7 +47,7 @@ const Result = ({ state, summary, checkedCount }: Omit<PublishCheckStatusProps, 
 	if (state === "failed")
 		return (
 			<span className={`${quiet} text-status-warning-fg`}>
-				<Icon code="triangle-alert" />
+				<Icon icon="circle-alert" size="em" />
 				{t("git.publish.check.failed")}
 			</span>
 		);
@@ -84,7 +84,7 @@ export const PublishCheckStatus = ({ onCheckWholeCatalog, ...result }: PublishCh
 					onClick={onCheckWholeCatalog}
 					type="button"
 				>
-					<Icon className="shrink-0 !pl-0 text-sm text-muted" code="heart-pulse" />
+					<Icon className="shrink-0 text-sm text-muted" icon="heart-pulse" size="em" />
 					<span className="truncate text-sm text-primary-fg">{t("healthcheck")}</span>
 					<span className="ml-auto flex shrink-0 items-center gap-2">
 						<Result {...result} />

@@ -138,7 +138,7 @@ export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardAr
 	const buildChanges = useCallback(() => {
 		return buildUserChanges({
 			isAdd,
-			email: email,
+			email: isAdd ? email.trim() : email,
 			isEditor,
 			wasEditor,
 			editorsList: aggregate.editors.map((x) => x.value),
@@ -230,6 +230,7 @@ export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardAr
 
 	return {
 		data: {
+			name: user?.name ?? "",
 			email,
 			setEmail: handleEmailChange,
 			emailError,
@@ -286,7 +287,7 @@ export const useUserCard = ({ user, aggregate, onApply, onClose }: UseUserCardAr
 		roleRules,
 		editorRevokeDialog: editorRevoke.dialog,
 		editorSlotsFull,
-		editorCount: aggregate.editorsCount,
+		editorLimit: aggregate.editorLimit,
 		effectiveEditorsUsed,
 	};
 };

@@ -1,31 +1,39 @@
 import { Command } from "@app/types/Command";
 import { ResponseKind } from "@app/types/ResponseKind";
 import type Context from "@core/Context/Context";
-import type {
-	NotificationsFilters,
-	NotificationsPage,
-	NotificationsTab,
-} from "@ext/enterprise/notifications/center/types";
-import { notificationsApiFor } from "./notificationsApiFor";
+import { EnterpriseMiddleware } from "@ext/enterprise/logic/EnterpriseMiddleware";
+import { requireEnterpriseApi } from "@ext/enterprise/logic/enterpriseApiFor";
+import type { HistoryTab, NotificationsFilters, NotificationsPage } from "@ext/enterprise/notifications/center/types";
+
+const TABS: ReadonlySet<string> = new Set<HistoryTab>([
+	"unread",
+	"all",
+	"action",
+	"reminders",
+	"arrivals",
+	"deliveries",
+]);
 
 const history: Command<
-	{ ctx: Context; tab: NotificationsTab; cursor?: string; filters: NotificationsFilters },
+	{ ctx: Context; tab: HistoryTab; id?: string; cursor?: string; filters: NotificationsFilters },
 	NotificationsPage
 > = Command.create({
 	path: "enterprise/notifications/history",
 
 	kind: ResponseKind.json,
+	middlewares: [new EnterpriseMiddleware()],
 
-	async do({ ctx, tab, cursor, filters }) {
-		const api = await notificationsApiFor(this._app, ctx);
-		return api ? api.history(tab, cursor, filters) : { items: [], nextCursor: null };
+	async do({ ctx, tab, id, cursor, filters }) {
+		const { api, token } = await requireEnterpriseApi(this._app, ctx);
+		return api.getNotificationsHistory(token, tab, cursor, filters, id);
 	},
 
 	params(ctx, q) {
 		return {
 			ctx,
-			tab: q.tab === "unread" ? "unread" : "all",
+			tab: TABS.has(q.tab) ? (q.tab as HistoryTab) : "all",
 			cursor: q.cursor || undefined,
+			id: q.id || undefined,
 			filters: {
 				from: q.from || undefined,
 				to: q.to || undefined,

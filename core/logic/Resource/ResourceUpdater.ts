@@ -1,6 +1,7 @@
 import Path from "@core/FileProvider/Path/Path";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import type { ItemRef } from "@core/FileStructue/Item/ItemRef";
+import type ArticleRelations from "@core/Resource/ArticleRelations";
 import type ResourceMovements from "@core/Resource/models/ResourceMovements";
 import { canonicalResource } from "@core/Resource/ResourceManager";
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
@@ -21,6 +22,7 @@ export default class ResourceUpdater {
 		private _parser: MarkdownParser,
 		private _parserContextFactory: ParserContextFactory,
 		private _formatter: MarkdownFormatter,
+		private _relations: ArticleRelations,
 	) {}
 
 	@trace({ level: Level.Internal })
@@ -34,18 +36,22 @@ export default class ResourceUpdater {
 
 		const movementMap = new Map(movements.map((m) => [m.oldPath.value, m.newPath]));
 
-		const itemsToUpdate = this._catalog
+		const others = this._catalog
 			.getContentItems()
 			.filter((item) => !innerRefs?.some((ref) => ref.path.compare(item.ref.path)));
+		const parse = async (item: Article) => {
+			await this._parseUnlessBroken(item);
+		};
+		const itemsToUpdate = await this._relations.linking(
+			this._catalog,
+			new Set(movementMap.keys()),
+			parse,
+			others,
+			true,
+		);
 
 		for (const item of itemsToUpdate) {
-			try {
-				await parseContent(item, this._catalog, this._rc, this._parser, this._parserContextFactory);
-			} catch (e) {
-				if (!(e instanceof ParseError)) throw e;
-				span()?.addEvent("updateOtherArticles-parseContentFailed", { path: item.ref.path.value });
-				continue;
-			}
+			if (!(await this._parseUnlessBroken(item))) continue;
 
 			await item.parsedContent.write(async (p) => {
 				if (!p) return p;
@@ -54,12 +60,36 @@ export default class ResourceUpdater {
 					const newPath = movementMap.get(links.getAbsolutePath(resource).value);
 					return newPath ? item.ref.path.getRelativePath(newPath) : null;
 				};
-				const rewritten = await this._rewritten(item, p.editTree, links.resources, newPathOf);
+				const rewritten = await this._rewritten(item, p.tree, links.resources, newPathOf);
 				if (!rewritten) return p;
-				p.editTree = rewritten.editTree;
+				p.tree = rewritten.tree;
 				await item.updateContent(rewritten.markdown, false);
 				return null;
 			});
+		}
+	}
+
+	/**
+	 * Parses, before a move, the articles linking to what moves. A link without an extension resolves against the
+	 * articles there are: parsed after the move it no longer finds its target, and is not rewritten.
+	 */
+	@trace({ level: Level.Internal })
+	async parseLinkingTo(paths: Set<string>): Promise<void> {
+		const parse = async (item: Article) => {
+			await this._parseUnlessBroken(item);
+		};
+		for (const item of await this._relations.linking(this._catalog, paths, parse)) await parse(item);
+	}
+
+	/** Whether the article parsed: one whose text the parser refuses keeps its links as written. */
+	private async _parseUnlessBroken(item: Article): Promise<boolean> {
+		try {
+			await parseContent(item, this._catalog, this._rc, this._parser, this._parserContextFactory);
+			return true;
+		} catch (e) {
+			if (!(e instanceof ParseError)) throw e;
+			span()?.addEvent("updateOtherArticles-parseContentFailed", { path: item.ref.path.value });
+			return false;
 		}
 	}
 
@@ -82,20 +112,20 @@ export default class ResourceUpdater {
 						? new Path(item.ref.path.getRelativePath(newPath).value.replace(/^\.\/(?=\.\.\/)/, ""))
 						: null;
 				};
-				markdown = (await this._rewritten(item, p.editTree, resources.resources, newPathOf))?.markdown ?? null;
+				markdown = (await this._rewritten(item, p.tree, resources.resources, newPathOf))?.markdown ?? null;
 				return null;
 			});
 			if (markdown !== null) await item.editContent(markdown);
 		}
 	}
 
-	/** The edit tree and markdown with each moved resource at `newPathOf` it; `null` -- none of them moved. */
+	/** The tree and markdown with each moved resource at `newPathOf` it; `null` -- none of them moved. */
 	private async _rewritten(
 		item: Article,
-		editTree: JSONContent,
+		tree: JSONContent,
 		resources: Path[],
 		newPathOf: (resource: Path) => Path | null,
-	): Promise<{ editTree: JSONContent; markdown: string } | null> {
+	): Promise<{ tree: JSONContent; markdown: string } | null> {
 		const oldResources: Path[] = [];
 		const newResources: Path[] = [];
 		for (const resource of resources) {
@@ -106,14 +136,13 @@ export default class ResourceUpdater {
 		}
 		if (!oldResources.length) return null;
 
-		const newEditTree = this._updateEditTree(editTree, { oldResources, newResources });
-		this._updateInInlineMdComponent(newEditTree, { oldResources, newResources });
+		const newTree = this._updateTree(tree, { oldResources, newResources });
 		const context = await this._parserContextFactory.fromArticle(
 			item,
 			this._catalog,
 			convertContentToUiLanguage(this._rc.contentLanguage),
 		);
-		return { editTree: newEditTree, markdown: await this._formatter.render(newEditTree, context) };
+		return { tree: newTree, markdown: await this._formatter.render(newTree, context) };
 	}
 
 	@trace({ level: Level.Internal })
@@ -126,6 +155,9 @@ export default class ResourceUpdater {
 		}
 
 		if (await oldArticle?.parsedContent.isNull()) return;
+
+		// The parse lifts a leading heading out of the body. The new item was read before that lift.
+		if (!newArticle.titleInFrontmatter && oldArticle.props.title) newArticle.props.title = oldArticle.props.title;
 
 		await oldArticle.parsedContent.write(async (p) => {
 			const resourceManager = p.parsedContext.getResourceManager();
@@ -148,42 +180,25 @@ export default class ResourceUpdater {
 				newResources: [...resourceMovements.newResources, ...linkMovements.newResources],
 			};
 
-			const newEditTree = this._updateEditTree(p.editTree, allMovements);
-			this._updateInInlineMdComponent(newEditTree, allMovements);
+			const newTree = this._updateTree(p.tree, allMovements);
 
 			const context = await this._parserContextFactory.fromArticle(
 				newArticle,
 				this._catalog,
 				convertContentToUiLanguage(this._rc.contentLanguage || this._catalog.props.language),
 			);
-			const markdown = await this._formatter.render(newEditTree, context);
+			const markdown = await this._formatter.render(newTree, context);
 			await newArticle.updateContent(markdown, false);
 			return p;
 		});
 	}
 
-	private _updateEditTree(editTree: JSONContent, moveResources: ResourceMovements): JSONContent {
-		let strEditTree = JSON.stringify(editTree);
+	private _updateTree(tree: JSONContent, moveResources: ResourceMovements): JSONContent {
+		let strTree = JSON.stringify(tree);
 
 		moveResources.oldResources.forEach((resource, idx) => {
-			strEditTree = strEditTree.replaceAll(`"${resource.value}"`, `"${moveResources.newResources[idx].value}"`);
+			strTree = strTree.replaceAll(`"${resource.value}"`, `"${moveResources.newResources[idx].value}"`);
 		});
-		return JSON.parse(strEditTree) as JSONContent;
-	}
-
-	private _updateInInlineMdComponent(editTree: JSONContent, moveResources: ResourceMovements) {
-		if (editTree?.type === "inlineMd_component") {
-			moveResources.oldResources.forEach((resource, idx) => {
-				editTree.attrs.text = editTree.attrs.text.replaceAll(
-					resource.value,
-					moveResources.newResources[idx].value,
-				);
-			});
-		}
-		if (editTree?.content) {
-			editTree?.content.forEach((e) => {
-				this._updateInInlineMdComponent(e, moveResources);
-			});
-		}
+		return JSON.parse(strTree) as JSONContent;
 	}
 }

@@ -9,9 +9,12 @@ jest.mock("@core-ui/ContextServices/GitIndexService", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
 	__esModule: true,
 	default: {
-		getOverview: () => ({ added: 1, deleted: 0, modified: 0 }),
 		getStatus: jest.fn(() => new Map()),
 	},
+}));
+const mockPublishChangesCount = jest.fn((_args: { isPanelOpen: boolean; isRevision: boolean }) => 1);
+jest.mock("@ext/git/core/GitPublish/usePublishChangesCount", () => ({
+	usePublishChangesCount: (args: { isPanelOpen: boolean; isRevision: boolean }) => mockPublishChangesCount(args),
 }));
 jest.mock("@core-ui/ContextServices/Workspace", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ES module mock marker
@@ -90,6 +93,8 @@ const uploading = {
 describe("PublishButton", () => {
 	beforeEach(() => {
 		jest.mocked(GitIndexService.getStatus).mockReturnValue(new Map());
+		mockIsRevision.mockReturnValue(false);
+		mockPublishChangesCount.mockReturnValue(1);
 		mockPublishProgress.mockReturnValue({ isRunning: false, progress: null });
 	});
 
@@ -185,6 +190,19 @@ describe("PublishButton", () => {
 		mockIsRevision.mockReturnValue(true);
 		const { queryByTestId } = render(createElement(PublishButton));
 
+		expect(mockPublishChangesCount).toHaveBeenCalledWith({ isPanelOpen: false, isRevision: true });
+		expect(queryByTestId("badge")).toBeNull();
+	});
+
+	it("renders the visible publish count on the badge and hides it when zero", () => {
+		mockPublishChangesCount.mockReturnValue(4);
+		const { getByTestId, queryByTestId, rerender } = render(createElement(PublishButton));
+
+		expect(mockPublishChangesCount).toHaveBeenCalledWith({ isPanelOpen: false, isRevision: false });
+		expect(getByTestId("badge").textContent).toBe("4");
+
+		mockPublishChangesCount.mockReturnValue(0);
+		rerender(createElement(PublishButton));
 		expect(queryByTestId("badge")).toBeNull();
 	});
 });

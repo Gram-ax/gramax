@@ -37,8 +37,9 @@ jest.mock("@ext/enterprise/components/admin/contexts/ScrollContainerContext", ()
 	useScrollContainer: () => null,
 }));
 jest.mock("@ext/localization/locale/translate", () => (key: string) => key);
-jest.mock("@ext/enterprise/components/admin/ui-kit/StyledField", () => ({
-	StyledField: ({ control }: { control: (props: { id?: string }) => JSX.Element }) => control({}),
+jest.mock("@ui-kit/Field", () => ({
+	...jest.requireActual("@ui-kit/Field"),
+	Field: ({ control }: { control: (props: { id?: string }) => JSX.Element }) => control({}),
 }));
 
 type Group = { id: number; fullPath: string };

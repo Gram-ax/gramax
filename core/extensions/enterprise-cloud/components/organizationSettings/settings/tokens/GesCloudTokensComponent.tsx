@@ -1,7 +1,7 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
-import { OrganizationSettingsEmptyState } from "@ext/enterprise-cloud/components/organizationSettings/components/OrganizationSettingsEmptyState";
 import { GesCloudApi } from "@ext/enterprise-cloud/GesCloudApi";
 import t from "@ext/localization/locale/translate";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 import { useMemo } from "react";
 import AccessTokensComponent from "../../../../../enterpriseCommon/components/accessTokens/AccessTokensComponent";
 import { StickyHeader } from "../../components/StickyHeader";
@@ -24,7 +24,7 @@ const GesCloudTokensComponent = () => {
 			createToken={createToken}
 			getTokens={getTokens}
 			renderEmptyState={({ onCreate, searchQuery }) => (
-				<OrganizationSettingsEmptyState
+				<SettingsEmptyState
 					action={
 						searchQuery
 							? undefined

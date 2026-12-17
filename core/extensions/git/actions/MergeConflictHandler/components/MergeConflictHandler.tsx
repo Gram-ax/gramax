@@ -11,6 +11,8 @@ import FileInputMergeConflict, {
 } from "@ext/git/actions/MergeConflictHandler/Monaco/logic/FileInputMergeConflict";
 import { GitMarkers } from "@ext/git/actions/MergeConflictHandler/Monaco/logic/mergeConflictParser";
 import GitMergeStatus from "@ext/git/actions/MergeConflictHandler/model/GitMergeStatus";
+import ArticleConflictFileView from "@ext/git/core/GitConflict/components/ArticleConflictFileView";
+import type { ConflictFileSideChoice } from "@ext/git/core/GitConflict/components/ConflictFileView";
 import t from "@ext/localization/locale/translate";
 import { Button } from "@ui-kit/Button";
 import { Icon } from "@ui-kit/Icon";
@@ -50,6 +52,14 @@ const initMergeFilesModel = (mergeFiles: GitMergeResultContent[]): MergeFileMode
 	return mergeFiles
 		.filter((f) => f.status !== GitMergeStatus.BothDeleted)
 		.map((f) => {
+			if (f.isBinary) {
+				return {
+					conflictsCount: f.resolvedSide ? 0 : 1,
+					mergeFile: { ...f, content: "" },
+					editorState: { textModel: null, viewState: null },
+				};
+			}
+
 			const isConflictWithFileDelete = haveConflictWithFileDelete(f.status);
 			const content = isConflictWithFileDelete ? makeDeleteConflictContent(f.content) : f.content;
 
@@ -100,6 +110,9 @@ const MergeConflictHandler = ({
 	reverseMerge: boolean;
 }) => {
 	const [mergeFilesModel, setMergeFilesModel] = useState<MergeFileModel[]>(() => initMergeFilesModel(rawFiles));
+	const mergeFilesModelRef = useRef(mergeFilesModel);
+	mergeFilesModelRef.current = mergeFilesModel;
+
 	const [selectedIdx, setSelectedIdx] = useState(0);
 	const currentIdx = useRef(0);
 
@@ -107,15 +120,34 @@ const MergeConflictHandler = ({
 	const monacoRef = useRef<typeof monacoType>(null);
 	const fileInputMergeConflictRef = useRef<FileInputMergeConflict>(null);
 
+	const currentModel = mergeFilesModel[selectedIdx];
+	const isCurrentBinary = Boolean(currentModel?.mergeFile.isBinary);
+	const firstTextIdx = mergeFilesModel.findIndex((model) => !model.mergeFile.isBinary);
 	const isAllMergesResolved = mergeFilesModel.every((m) => m.conflictsCount === 0);
 
 	const currentOnMerge = useCallback(() => {
-		onMerge(mergeFilesModel.map((m) => m.mergeFile));
-	}, [mergeFilesModel, onMerge]);
+		onMerge(mergeFilesModelRef.current.map((m) => m.mergeFile));
+	}, [onMerge]);
 
-	const initModelsExceptFirst = () => {
-		mergeFilesModel.forEach((model, idx) => {
-			if (idx === 0) return;
+	const handleBinaryResolve = useCallback((idx: number, side: ConflictFileSideChoice) => {
+		setMergeFilesModel((prev) => {
+			const next = prev.map((model, modelIdx) =>
+				modelIdx === idx
+					? {
+							...model,
+							conflictsCount: 0,
+							mergeFile: { ...model.mergeFile, resolvedSide: side },
+						}
+					: model,
+			);
+			mergeFilesModelRef.current = next;
+			return next;
+		});
+	}, []);
+
+	const initModelsExceptFirst = (firstIdx: number) => {
+		mergeFilesModelRef.current.forEach((model, idx) => {
+			if (idx === firstIdx || model.mergeFile.isBinary) return;
 			model.editorState.textModel = monacoRef.current.editor.createModel(
 				model.mergeFile.content,
 				getFileInputDefaultLanguage(),
@@ -124,13 +156,17 @@ const MergeConflictHandler = ({
 	};
 
 	const initConflictsCount = () => {
-		mergeFilesModel.forEach((model) => {
+		const models = mergeFilesModelRef.current;
+		models.forEach((model) => {
+			if (model.mergeFile.isBinary) return;
 			model.conflictsCount = FileInputMergeConflict.getMergeConflictDescriptor(
 				monacoRef.current,
 				model.editorState.textModel,
 			).length;
 		});
-		setMergeFilesModel([...mergeFilesModel]);
+		const next = [...models];
+		mergeFilesModelRef.current = next;
+		setMergeFilesModel(next);
 	};
 
 	useEffect(() => {
@@ -144,17 +180,25 @@ const MergeConflictHandler = ({
 		};
 	}, [isAllMergesResolved, currentOnMerge]);
 
+	useEffect(() => {
+		if (isCurrentBinary || !editorRef.current) return;
+		editorRef.current.layout?.();
+		editorRef.current.focus();
+	}, [isCurrentBinary]);
+
 	const handleSidebarItemClick = (idx: number) => {
+		const models = mergeFilesModelRef.current;
 		const prevIdx = currentIdx.current;
 		currentIdx.current = idx;
 		setSelectedIdx(idx);
 
-		const mergeModelBefore = mergeFilesModel[prevIdx];
-		if (editorRef.current && mergeModelBefore) {
+		const mergeModelBefore = models[prevIdx];
+		if (editorRef.current && mergeModelBefore && !mergeModelBefore.mergeFile.isBinary) {
 			mergeModelBefore.editorState.viewState = editorRef.current.saveViewState();
 		}
 
-		const currentMergeModel = mergeFilesModel[idx];
+		const currentMergeModel = models[idx];
+		if (!currentMergeModel || currentMergeModel.mergeFile.isBinary) return;
 
 		if (fileInputMergeConflictRef.current) {
 			const isConflictWithFileDelete = haveConflictWithFileDelete(currentMergeModel.mergeFile.status);
@@ -192,7 +236,7 @@ const MergeConflictHandler = ({
 										>
 											<Icon icon={haveConflict ? "circle-x" : "check"} size="sm" />
 											{haveConflict && (
-												<span className="text-[10px]">{model.conflictsCount}</span>
+												<span className="text-xs tabular-nums">{model.conflictsCount}</span>
 											)}
 										</span>
 									);
@@ -242,44 +286,69 @@ const MergeConflictHandler = ({
 				</SidebarFooter>
 			</Sidebar>
 			<main className="w-full max-w-full overflow-hidden">
-				<div className="flex-1 h-full">
-					<FileInput
-						height={"100%"}
-						loading={<Loader size="lg" />}
-						onChange={(value) => {
-							mergeFilesModel[currentIdx.current].mergeFile.content = value;
-							const mergeConflictDescriptor =
-								fileInputMergeConflictRef.current?.mergeConfilctDescriptor ?? [];
-							mergeFilesModel[currentIdx.current].conflictsCount = mergeConflictDescriptor.length;
-							setMergeFilesModel([...mergeFilesModel]);
-						}}
-						onMount={(e, m, fileInputMergeConflict) => {
-							editorRef.current = e;
-							monacoRef.current = m;
-							fileInputMergeConflictRef.current = fileInputMergeConflict;
-
-							mergeFilesModel[0].editorState.textModel = e.getModel();
-							mergeFilesModel[0].editorState.viewState = e.saveViewState();
-							e.focus();
-
-							initModelsExceptFirst();
-							initConflictsCount();
-
-							if (fileInputMergeConflictRef.current) {
-								const isConflictWithFileDelete = haveConflictWithFileDelete(
-									mergeFilesModel[0].mergeFile.status,
-								);
-								fileInputMergeConflictRef.current.haveConflictWithFileDelete = isConflictWithFileDelete;
-								fileInputMergeConflictRef.current.codeLensText = getCodeLensText(
-									mergeFilesModel[0].mergeFile.status,
-									reverseMerge,
-								);
-							}
-						}}
-						style={{ padding: "unset" }}
-						value={mergeFilesModel[0].mergeFile.content}
+				{isCurrentBinary && currentModel && (
+					<ArticleConflictFileView
+						key={currentModel.mergeFile.path}
+						onResolve={(side) => handleBinaryResolve(selectedIdx, side)}
+						path={currentModel.mergeFile.path}
+						selectedSide={currentModel.mergeFile.resolvedSide ?? null}
 					/>
-				</div>
+				)}
+				{firstTextIdx !== -1 && (
+					<div className={cn("flex-1 h-full", isCurrentBinary && "hidden")}>
+						<FileInput
+							height={"100%"}
+							loading={<Loader size="lg" />}
+							onChange={(value) => {
+								const models = mergeFilesModelRef.current;
+								const activeModel = models[currentIdx.current];
+								if (!activeModel || activeModel.mergeFile.isBinary) return;
+								activeModel.mergeFile.content = value;
+								const mergeConflictDescriptor =
+									fileInputMergeConflictRef.current?.mergeConfilctDescriptor ?? [];
+								activeModel.conflictsCount = mergeConflictDescriptor.length;
+								const next = [...models];
+								mergeFilesModelRef.current = next;
+								setMergeFilesModel(next);
+							}}
+							onMount={(e, m, fileInputMergeConflict) => {
+								editorRef.current = e;
+								monacoRef.current = m;
+								fileInputMergeConflictRef.current = fileInputMergeConflict;
+
+								const models = mergeFilesModelRef.current;
+								const textIdx = models.findIndex((model) => !model.mergeFile.isBinary);
+								if (textIdx === -1) return;
+
+								models[textIdx].editorState.textModel = e.getModel();
+								models[textIdx].editorState.viewState = e.saveViewState();
+
+								initModelsExceptFirst(textIdx);
+								initConflictsCount();
+
+								const activeIdx = !models[currentIdx.current]?.mergeFile.isBinary
+									? currentIdx.current
+									: textIdx;
+								if (fileInputMergeConflictRef.current) {
+									const activeStatus = models[activeIdx].mergeFile.status;
+									fileInputMergeConflictRef.current.haveConflictWithFileDelete =
+										haveConflictWithFileDelete(activeStatus);
+									fileInputMergeConflictRef.current.codeLensText = getCodeLensText(
+										activeStatus,
+										reverseMerge,
+									);
+								}
+								if (activeIdx !== textIdx) {
+									e.setModel(models[activeIdx].editorState.textModel);
+									fileInputMergeConflictRef.current?.onChange();
+								}
+								if (!models[currentIdx.current]?.mergeFile.isBinary) e.focus();
+							}}
+							style={{ padding: "unset" }}
+							value={mergeFilesModel[firstTextIdx].mergeFile.content}
+						/>
+					</div>
+				)}
 			</main>
 		</SidebarProvider>
 	);

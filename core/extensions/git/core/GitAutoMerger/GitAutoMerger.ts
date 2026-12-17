@@ -29,18 +29,20 @@ export class GitAutoMerger {
 			const incoming = "incoming" in merge ? merge.incoming?.path : merge.theirs;
 			if (!mine) continue;
 
-			const oursPath = this._repoPath.join(new Path(mine));
-			const theirsPath = incoming ? this._repoPath.join(new Path(incoming)) : null;
+			const minePath = new Path(mine);
+			const incomingPath = incoming ? new Path(incoming) : null;
+			const oursPath = this._repoPath.join(minePath);
+			const theirsPath = incomingPath ? this._repoPath.join(incomingPath) : null;
 
 			let conflictedContent: string;
 			let conflictedPath: Path;
 
 			if ((await this._fp.exists(oursPath)) && !(await this._fp.isFolder(oursPath))) {
 				conflictedContent = await this._fp.read(oursPath);
-				conflictedPath = oursPath;
+				conflictedPath = minePath;
 			} else if (theirsPath && (await this._fp.exists(theirsPath)) && !(await this._fp.isFolder(theirsPath))) {
 				conflictedContent = await this._fp.read(theirsPath);
-				conflictedPath = theirsPath;
+				conflictedPath = incomingPath;
 			}
 
 			if (!conflictedContent || !conflictedPath) continue;
@@ -73,8 +75,9 @@ export class GitAutoMerger {
 
 		const paths: Path[] = [];
 		for (const [file, content] of processedFiles) {
-			await this._fp.write(new Path(file), content);
-			paths.push(new Path(file));
+			const relativePath = new Path(file);
+			await this._fp.write(this._repoPath.join(relativePath), content);
+			paths.push(relativePath);
 		}
 
 		await this._git.add(paths, true);

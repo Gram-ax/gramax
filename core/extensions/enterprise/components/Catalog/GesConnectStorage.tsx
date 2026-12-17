@@ -1,34 +1,29 @@
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import type { ConnectStorageTrigger } from "@ext/catalog/actions/ConnectStorage";
-import {
-	type PublishGroupPickerConfig,
-	type PublishNewCatalogUrls,
-	usePublishNewCatalog,
-} from "@ext/enterpriseCommon/hooks/usePublishNewCatalog";
+import { type PublishNewCatalogUrls, usePublishNewCatalog } from "@ext/enterpriseCommon/hooks/usePublishNewCatalog";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
-import { useMemo } from "react";
 
 const gesPublishUrls: PublishNewCatalogUrls = {
 	repositoryName: (creator, oldCatalogName, catalogTitle) =>
 		creator.getEnterpriseCatalogRepositoryNameUrl(oldCatalogName, { catalogTitle }),
+	checkRepositoryName: (creator, oldCatalogName, repositoryName, group) =>
+		creator.getEnterpriseCatalogRepositoryNameUrl(oldCatalogName, { repositoryName, group }),
 	prepare: (creator, oldCatalogName, title, repositoryName, group) =>
 		creator.getPrepareEnterpriseCatalogUrl(oldCatalogName, title, repositoryName, group),
 	init: (creator, repositoryName) => creator.getInitEnterpriseCatalogUrl(repositoryName),
 };
 
-export const GesConnectStorage = ({ trigger }: { trigger: ConnectStorageTrigger }) => {
+export const useGesPublishNewCatalog = () => {
 	const { gesUrl } = PageDataContextService.value.conf.enterprise;
 	const source = getEnterpriseSourceData(SourceDataService.value ?? [], gesUrl);
-	const groupPicker = useMemo<PublishGroupPickerConfig>(
-		() => ({
-			source,
-			checkRepositoryName: (creator, oldCatalogName, group, repositoryName) =>
-				creator.getEnterpriseCatalogRepositoryNameUrl(oldCatalogName, { repositoryName, group }),
-		}),
-		[source],
-	);
-	const { publish, isPublishing } = usePublishNewCatalog(gesPublishUrls, groupPicker);
+	const { publish, isPublishing } = usePublishNewCatalog(gesPublishUrls, source);
 
-	return trigger({ isLoading: isPublishing, disabled: isPublishing || !groupPicker.source, onClick: publish });
+	return { publish, isPublishing, canPublish: Boolean(source) };
+};
+
+export const GesConnectStorage = ({ trigger }: { trigger: ConnectStorageTrigger }) => {
+	const { publish, isPublishing, canPublish } = useGesPublishNewCatalog();
+
+	return trigger({ isLoading: isPublishing, disabled: isPublishing || !canPublish, onClick: publish });
 };

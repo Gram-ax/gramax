@@ -33,7 +33,7 @@ const articleHtml = async (
 		catalog,
 		convertContentToUiLanguage(ctx.contentLanguage || catalog?.props?.language),
 	);
-	const htmlContent = parser.getHtml((await article.parsedContent.read()).renderTree, parserContext, originDomain);
+	const htmlContent = parser.getHtml((await article.parsedContent.read()).tree, parserContext, originDomain);
 	if (req.method === "HEAD") {
 		return new Response("", {
 			status: 200,

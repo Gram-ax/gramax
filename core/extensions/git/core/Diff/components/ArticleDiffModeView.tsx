@@ -13,8 +13,8 @@ import type { JSONContent } from "@tiptap/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 interface ArticleDiffModeViewProps {
-	oldEditTree: JSONContent;
-	newEditTree: JSONContent;
+	oldTree: JSONContent;
+	newTree: JSONContent;
 	oldContent: string;
 	newContent: string;
 	changeType: FileStatus;
@@ -32,8 +32,8 @@ interface ArticleDiffModeViewProps {
 const ArticleDiffModeView = (props: ArticleDiffModeViewProps) => {
 	const wideContent = useArticleWideContent();
 	const {
-		oldEditTree,
-		newEditTree,
+		oldTree,
+		newTree,
 		oldContent,
 		newContent,
 		changeType,
@@ -67,26 +67,26 @@ const ArticleDiffModeView = (props: ArticleDiffModeViewProps) => {
 
 	const isAdded = changeType === FileStatus.new;
 	const isDeleted = changeType === FileStatus.delete;
-	const hasEditTree = (() => {
-		if (isDeleted) return !!oldEditTree;
-		if (isAdded) return !!newEditTree;
+	const hasTree = (() => {
+		if (isDeleted) return !!oldTree;
+		if (isAdded) return !!newTree;
 		if (changeType === FileStatus.current) return true;
-		return !!oldEditTree && !!newEditTree;
+		return !!oldTree && !!newTree;
 	})();
 
 	const { isMarkdown: routeMarkdown } = useDiffMode();
 	const [visualFailed, setVisualFailed] = useState(false);
 	const onContextLoadError = useCallback(() => setVisualFailed(true), []);
-	const isMarkdown = standalone ? !hasEditTree || visualFailed : routeMarkdown;
+	const isMarkdown = standalone ? !hasTree || visualFailed : routeMarkdown;
 	const isWysiwyg = !isMarkdown;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: router.pushQuery is stable
 	useLayoutEffect(() => {
 		// Keep the current query, or `diff`, `oldScope` and `scope` are lost with the view switch.
-		if (!standalone && !hasEditTree && isWysiwyg) {
+		if (!standalone && !hasTree && isWysiwyg) {
 			router.pushQuery({ ...(router.query || {}), mode: "markdown" });
 		}
-	}, [hasEditTree, isWysiwyg, standalone]);
+	}, [hasTree, isWysiwyg, standalone]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {
@@ -101,16 +101,16 @@ const ArticleDiffModeView = (props: ArticleDiffModeViewProps) => {
 
 	return (
 		<div style={{ height: "inherit" }}>
-			{isWysiwyg && hasEditTree && (
+			{isWysiwyg && hasTree && (
 				<div className="article-body" style={{ height: "inherit" }}>
 					<DiffModeView
 						articlePath={articlePath}
 						changeType={changeType}
 						key={articlePath}
-						newContent={newEditTree}
+						newContent={newTree}
 						newScope={newScope}
 						oldArticlePath={oldArticlePath}
-						oldContent={oldEditTree}
+						oldContent={oldTree}
 						oldScope={oldScope}
 						onContextLoadError={standalone ? onContextLoadError : undefined}
 						onUpdate={onWysiwygUpdate}

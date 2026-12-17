@@ -1,4 +1,6 @@
+// biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
 import type { ReactNode } from "react";
 
 interface BlockWrapperProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -10,7 +12,7 @@ const Wrapper = styled.div<{ readOnly?: boolean }>`
 	border: 1px dashed var(--color-line);
 	border-radius: var(--radius-medium);
 	margin: 4px -8px 0.85em -9px;
-	padding: 4px 8px;
+	padding: ${({ readOnly }) => (readOnly ? "4px 8px" : "4px 8px 12px")};
 	${({ readOnly }) =>
 		readOnly &&
 		`
@@ -40,9 +42,11 @@ const Wrapper = styled.div<{ readOnly?: boolean }>`
 const BlockWrapper = ({ children, readOnly = false, ...props }: BlockWrapperProps) => {
 	if (readOnly) {
 		return (
-			<Wrapper data-focusable={true} readOnly={readOnly} {...props}>
-				{children}
-			</Wrapper>
+			<BlockFrame asChild>
+				<Wrapper readOnly={readOnly} {...props}>
+					{children}
+				</Wrapper>
+			</BlockFrame>
 		);
 	}
 

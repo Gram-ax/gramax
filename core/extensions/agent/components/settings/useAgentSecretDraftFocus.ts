@@ -1,6 +1,6 @@
 import { useAgentSecretDraftStore } from "@ext/agent/components/store/AgentSecretDraftStore";
 import { useCallback, useEffect, useState } from "react";
-import type { UseFieldArrayPrepend, UseFormReturn } from "react-hook-form";
+import type { UseFieldArrayAppend, UseFormReturn } from "react-hook-form";
 import { type AgentSecretsFormData, normalizeSecretKey, type SecretKind, type SecretRow } from "./secretRow";
 
 type InitialSecretDraft = { key?: string; kind?: SecretKind; requestId?: string };
@@ -19,7 +19,7 @@ const draftRow = (draft?: InitialSecretDraft): SecretRow => ({
 
 type UseAgentSecretDraftFocusParams = {
 	form: UseFormReturn<AgentSecretsFormData>;
-	prepend: UseFieldArrayPrepend<AgentSecretsFormData, "rows">;
+	append: UseFieldArrayAppend<AgentSecretsFormData, "rows">;
 	isLoading: boolean;
 };
 
@@ -28,23 +28,23 @@ type UseAgentSecretDraftFocusParams = {
  * draft row (the "+" button), and consuming a pending draft request from a missing-secret warning
  * click (prefilling and focusing either a new row or an existing one with a matching key).
  */
-export const useAgentSecretDraftFocus = ({ form, prepend, isLoading }: UseAgentSecretDraftFocusParams) => {
+export const useAgentSecretDraftFocus = ({ form, append, isLoading }: UseAgentSecretDraftFocusParams) => {
 	const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
 
-	/** Prepends a blank, not-yet-persisted row. Missing-secret draft consumption sets focus separately. */
+	/** Appends a blank, not-yet-persisted row at the bottom. Missing-secret draft consumption sets focus separately. */
 	const addDraftSecret = useCallback(
 		(draft?: InitialSecretDraft) => {
 			const row = draftRow(draft);
-			prepend(row, { shouldFocus: false });
+			append(row, { shouldFocus: false });
 			setPendingFocus({ rowId: row.id, focus: "key" });
 		},
-		[prepend],
+		[append],
 	);
 
 	/**
 	 * Consumes pending drafts (e.g. from a missing-secret warning click) once the secret list has
 	 * loaded. Several drafts can arrive together — one warning can name a missing token and a missing
-	 * login at once — so every draft without a matching row gets prepended in one batch; only the
+	 * login at once — so every draft without a matching row gets appended in one batch; only the
 	 * first draft (matched or newly added) receives focus, since a single field can be focused at a time.
 	 */
 	useEffect(() => {
@@ -72,9 +72,9 @@ export const useAgentSecretDraftFocus = ({ form, prepend, isLoading }: UseAgentS
 			firstFocus ??= { rowId: row.id, focus: draft.focus ?? "value" };
 		}
 
-		if (newRows.length) prepend(newRows, { shouldFocus: false });
+		if (newRows.length) append(newRows, { shouldFocus: false });
 		if (firstFocus) setPendingFocus(firstFocus);
-	}, [isLoading, form, prepend]);
+	}, [isLoading, form, append]);
 
 	const clearFocusedDraft = useCallback(() => setPendingFocus(null), []);
 

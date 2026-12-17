@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { REMOTE_LIST } from "@utils/budgets";
+import { GES_CLOUD_SIGN_UP, REMOTE_LIST } from "@utils/budgets";
 import { gotoWhenReady } from "@utils/navigation";
 import { gesCloudTest } from "../fixtures/gesCloud.fixture";
 import { GesCloudMembersPom } from "../pom/members.pom";
@@ -156,7 +156,7 @@ membersTest.describe("GES Cloud organization settings, Users tab", () => {
 			// The invitation is the first email, the code is the second.
 			await signIn.enterCode(await waitForSignInCode(email, 2));
 			await page.waitForURL((url) => url.hostname === `${member.organizationId}.gramax.com`, {
-				timeout: REMOTE_LIST,
+				timeout: GES_CLOUD_SIGN_UP,
 			});
 			await expect(signIn.continueWithEmailButton).toHaveCount(0);
 

@@ -2,6 +2,8 @@
  * @jest-environment node
  */
 
+jest.mock("../../core/agentMode", () => ({ getAgentMode: () => "full" }));
+
 import { agentConfig } from "../../core/agentConfig";
 import type { AgentAttachmentInput } from "../../core/attachmentStore";
 import { AgentLlmAdapter } from "../../llm/agentLlmAdapter";

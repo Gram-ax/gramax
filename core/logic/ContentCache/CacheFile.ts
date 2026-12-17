@@ -1,4 +1,5 @@
 import type { Dependency } from "@core/ContentCache/Dependency";
+import { readParseCache, writeParseCache } from "@core/ContentCache/ParseCacheStorage";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import { XxHash } from "@core/Hash/Hasher";
@@ -25,7 +26,8 @@ export class CacheFile {
 
 	async read<T>(recipe: string): Promise<Map<string, CacheEntry<T>>> {
 		try {
-			const text = await this._fp.read(this._path);
+			const cached = await readParseCache(this._fp.rootPath.join(this._path).value);
+			const text = cached ?? (await this._fp.read(this._path));
 			if (!text) return new Map();
 			const newline = text.indexOf("\n");
 			const body = text.slice(newline + 1);
@@ -47,8 +49,14 @@ export class CacheFile {
 
 	private async _write<T>(recipe: string, entries: Map<string, CacheEntry<T>>) {
 		const body = JSON.stringify({ format: FORMAT, recipe, entries: Object.fromEntries(entries) });
+		const encoded = `${checksum(body)}
+${body}`;
+		if (await writeParseCache(this._fp.rootPath.join(this._path).value, encoded)) {
+			if (await this._fp.exists(this._path)) await this._fp.delete(this._path);
+			return;
+		}
 		const draft = new Path(`${this._path.value}.${Date.now()}-${Math.random().toString(36).slice(2)}.draft`);
-		await this._fp.write(draft, `${checksum(body)}\n${body}`);
+		await this._fp.write(draft, encoded);
 		try {
 			await this._fp.move(draft, this._path);
 		} catch (error) {

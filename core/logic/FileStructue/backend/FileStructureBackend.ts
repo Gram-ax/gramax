@@ -19,11 +19,18 @@ export type WorkspaceEntryDto = {
 	hasGitmodules?: boolean;
 };
 
+/** A file the scan's listing found beside an item: `signature` as in `FileInfo.signature`. */
+export type FileMark = { signature?: string };
+
 export type ArticleNodeDto = {
 	kind: "article";
 	relPath: string;
 	frontMatter: Partial<ArticleProps>;
 	parseError: string | null;
+	/** The file's signature at the scan: see `FileInfo.signature`. */
+	signature?: string;
+	/** The article's comments file as the listing saw it: `null` when there is none, absent when not told. */
+	commentsFile?: FileMark | null;
 };
 
 export type CategoryNodeDto = {
@@ -34,6 +41,10 @@ export type CategoryNodeDto = {
 	frontMatter: Partial<CategoryProps>;
 	/** Why the index's own frontmatter could not be read; `frontMatter` is then empty. */
 	parseError?: string | null;
+	/** The index's signature at the scan. */
+	signature?: string;
+	/** As an article's. */
+	commentsFile?: FileMark | null;
 	children: NodeDto[];
 };
 
@@ -43,6 +54,9 @@ export type CatalogTreeDto = {
 	docrootRel: string | null;
 	catalogProps: Partial<CatalogProps>;
 	children: NodeDto[];
+	complete?: boolean;
+	/** Web: the revision of the queue of writes the tree was read at. */
+	revision?: number;
 };
 
 export type ScanCatalogOptions = {

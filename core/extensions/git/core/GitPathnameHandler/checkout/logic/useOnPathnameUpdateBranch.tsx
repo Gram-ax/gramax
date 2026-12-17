@@ -5,6 +5,8 @@ import { type UseApiOptions, useDeferApi } from "@core-ui/hooks/useApi";
 import type LinkItem from "@ext/article/LinkCreator/models/LinkItem";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import OnBranchUpdateCaller from "@ext/git/actions/Branch/BranchUpdaterService/model/OnBranchUpdateCaller";
+import { getArticlePathWithoutCommitOid } from "@ext/git/actions/Revisions/logic/utils/getArticlePathWithoutCommitOid";
+import getCommitOidFromPathname from "@ext/git/actions/Revisions/logic/utils/getCommitOidFromPathname";
 import type GitBranchData from "@ext/git/core/GitBranch/model/GitBranchData";
 import { useEffect } from "react";
 
@@ -29,7 +31,9 @@ const useOnPathnameUpdateBranch = () => {
 			)
 				return;
 
-			const routerPath = new Path(router.path + router.hash).removeExtraSymbols;
+			const cleanPath = getArticlePathWithoutCommitOid(router.path);
+			const wasRevision = cleanPath !== router.path || Boolean(getCommitOidFromPathname(router.query?.scope));
+			const routerPath = new Path(cleanPath + router.hash).removeExtraSymbols;
 			if (!RouterPathProvider.isEditorPathname(routerPath)) return;
 
 			const pathnameData = RouterPathProvider.parsePath(routerPath);
@@ -38,9 +42,9 @@ const useOnPathnameUpdateBranch = () => {
 
 			const isCheckoutToNewCreatedBranch = caller === OnBranchUpdateCaller.CheckoutToNewCreatedBranch;
 			const keepsArticle =
-				isCheckoutToNewCreatedBranch ||
-				(caller === OnBranchUpdateCaller.Checkout &&
-					(await articleExists(router.path, pathnameData.catalogName)));
+				(isCheckoutToNewCreatedBranch && !wasRevision) ||
+				((caller === OnBranchUpdateCaller.Checkout || wasRevision) &&
+					(await articleExists(cleanPath, pathnameData.catalogName)));
 
 			const newPath = RouterPathProvider.updatePathnameData(
 				pathnameData,
@@ -49,7 +53,7 @@ const useOnPathnameUpdateBranch = () => {
 					: { refname: branch?.name, filePath: null, itemLogicPath: null },
 			).value;
 
-			if (isCheckoutToNewCreatedBranch) {
+			if (isCheckoutToNewCreatedBranch && !wasRevision) {
 				router.setPreventNextPushRefresh(true);
 			}
 
@@ -58,7 +62,7 @@ const useOnPathnameUpdateBranch = () => {
 
 		BranchUpdaterService.addListener(onUpdateBranch);
 		return () => BranchUpdaterService.removeListener(onUpdateBranch);
-	}, [router.path, router.hash, fetchLinkItem]);
+	}, [router.path, router.hash, router.query?.scope, fetchLinkItem]);
 };
 
 export default useOnPathnameUpdateBranch;

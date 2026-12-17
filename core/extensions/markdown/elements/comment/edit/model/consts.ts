@@ -1,6 +1,7 @@
 import { DIAGRAM_TAGS } from "@core/components/Diagram/DiagramType";
+import { MARKDOC_INLINE_NODE_TYPES } from "@ext/markdown/elements/md/model/markdocNodes";
 
-export const COMMENT_INLINE_NODE_TYPES = ["inlineMd_component", "icon", "inlineImage"];
+export const COMMENT_INLINE_NODE_TYPES = ["icon", "inlineImage", ...MARKDOC_INLINE_NODE_TYPES];
 export const COMMENT_BLOCK_NODE_TYPES = [
 	"image",
 	"code_block",

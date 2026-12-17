@@ -18,7 +18,7 @@ const DEFAULT_LANGAUGE = getFileInputDefaultLanguage();
 
 type DarkTheme = "new-vs-dark" | "vs-dark" | "article-dark";
 
-type LightTheme = "light";
+type LightTheme = "light" | "new-vs-light";
 
 type FileInputTheme = {
 	dark: DarkTheme;

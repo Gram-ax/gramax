@@ -32,15 +32,12 @@ export const UnsavedChanges = (props: UnsavedChangesProps) => {
 
 	return (
 		<AlertDialog onOpenChange={onOpenChange} open={open}>
-			<AlertDialogContent
-				className="focus-visible:outline-none lg:max-w-[min(360px,calc(100vw-64px))]"
-				overlayType="dimmed"
-			>
-				<AlertDialogHeader className="lg:flex lg:flex-col lg:items-center">
+			<AlertDialogContent className="focus-visible:outline-hidden">
+				<AlertDialogHeader>
 					<AlertDialogTitle>{title}</AlertDialogTitle>
-					<AlertDialogDescription className="lg:text-center">{description}</AlertDialogDescription>
+					<AlertDialogDescription>{description}</AlertDialogDescription>
 				</AlertDialogHeader>
-				<AlertDialogFooter className="flex-col-reverse gap-3 sm:flex-col-reverse sm:justify-center sm:space-x-0">
+				<AlertDialogFooter>
 					<AlertDialogPrimitiveAction asChild>
 						<Button onClick={handleDiscard} status="error" type="button" variant="outline">
 							{discardText}

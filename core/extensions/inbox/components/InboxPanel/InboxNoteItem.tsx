@@ -11,6 +11,6 @@ type InboxNoteItemProps = {
 export const InboxNoteItem = ({ note, onDelete, onEdit }: InboxNoteItemProps) => (
 	<div className="space-y-1 border-b px-4 py-3 last:border-b-0">
 		<InboxNoteHeader note={note} onDelete={onDelete} onEdit={onEdit} />
-		<InboxNoteContent editTree={note.editTree} />
+		<InboxNoteContent tree={note.tree} />
 	</div>
 );

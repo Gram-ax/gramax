@@ -25,8 +25,8 @@ const parseArticle = async (markdown: string) => {
 
 	const parser = await AgentArticleParser.open(app, ctx, commands, catalog, item);
 	const context = await app.parserContextFactory.fromArticle(item, catalog, UiLanguage.ru);
-	const { renderTree } = await app.parser.parse(markdown, context);
-	const html = app.parser.getHtml(renderTree, context);
+	const { tree } = await app.parser.parse(markdown, context);
+	const html = app.parser.getHtml(tree, context);
 	const htmlIds = [...html.matchAll(/<h\d[^>]* id="([^"]+)"/g)].map((m) => m[1]);
 	return { headings: await parser.getHeadingHierarchy(), html, htmlIds };
 };
@@ -78,7 +78,7 @@ describe("Agent heading ids", () => {
 			"faq",
 		]);
 		expect(htmlIds).toEqual(expect.arrayContaining(ids));
-		expect(html).toMatch(/<div data-component="include"><Heading /);
+		expect(html).toMatch(/<div data-component="include"><h2 /);
 	});
 
 	test("include the headings inside every container", async () => {

@@ -1,11 +1,10 @@
-import { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import getTextByProperty from "@ext/markdown/elements/inlineProperty/edit/logic/getTextByProperty";
 import { resolveExportScopeProperty } from "@ext/markdown/elements/inlineProperty/edit/logic/resolveExportProperty";
 import getTemplateProperties from "@ext/templates/logic/getTemplateProperties";
 import type { WordInlineChild } from "../../../../wordExport/options/WordTypes";
 
 export const inlinePropertyWordLayout: WordInlineChild = async ({ state, tag, addOptions, wordRenderContext }) => {
-	const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+	const attrs = tag.attrs;
 	if (!attrs?.bind) return [];
 
 	const article = wordRenderContext.parserContext.getArticle();
@@ -20,5 +19,8 @@ export const inlinePropertyWordLayout: WordInlineChild = async ({ state, tag, ad
 
 	const displayValue = getTextByProperty(resolved.property, resolved.exists);
 
-	return state.renderInline(new Tag("p", {}, [displayValue]), { ...(addOptions ?? {}) });
+	return state.renderInline(
+		{ type: "paragraph", content: [{ type: "text", text: displayValue }] },
+		{ ...(addOptions ?? {}) },
+	);
 };

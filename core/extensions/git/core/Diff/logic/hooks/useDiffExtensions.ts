@@ -1,6 +1,6 @@
 import type { ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
-import { DIFF_CONTAINERS, IGNORED_ATTRS, IGNORED_MARKS } from "@ext/git/core/Diff/logic/canonicalChanges";
+import { DIFF_CONTAINERS, IGNORED_ATTRS, IGNORED_MARKS, PAIR_BY_NODE } from "@ext/git/core/Diff/logic/canonicalChanges";
 import type { DiffExtensionProps } from "@ext/git/core/Diff/logic/DiffExtension";
 import DiffLinesExtension from "@ext/git/core/Diff/logic/DiffExtension";
 import { getReactNodeRenderers } from "@ext/git/core/Diff/logic/getReactNodeRenderers";
@@ -72,6 +72,7 @@ export const useDiffExtensions = ({
 			ignoreMarks: IGNORED_MARKS,
 			ignoreAttrs: IGNORED_ATTRS,
 			containers: DIFF_CONTAINERS,
+			pairBy: PAIR_BY_NODE,
 			flatten: flattenGitConflict,
 			normalize: normalizeForDiff,
 			react: getReactNodeRenderers({ oldContext, isLoading }),

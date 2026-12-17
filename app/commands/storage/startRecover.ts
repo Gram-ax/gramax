@@ -4,6 +4,7 @@ import ReloadConfirmMiddleware from "@core/Api/middleware/ReloadConfirmMiddlewar
 import { WorkspacePermissionMiddleware } from "@core/Api/middleware/WorkspacePermissionMiddleware";
 import type Context from "@core/Context/Context";
 import BrokenRepository from "@ext/git/core/Repository/BrokenRepository";
+import { logError } from "@ext/loggers/opentelemetry";
 import { configureCatalogPermission } from "@ext/security/logic/Permission/Permissions";
 import cloneSubject from "@ext/storage/logic/cloneSubject";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
@@ -42,7 +43,7 @@ const startRecover: Command<
 			const sourceData = rp.getSourceData(ctx, sourceName);
 			storageData = await catalog.repo.storage.getStorageData(sourceData);
 		} catch (e) {
-			console.error(`failed to get storage data of broken repository`, catalogName, e);
+			logError("broken-repository-storage-data-failed", e, { catalogName });
 			return { started: false };
 		}
 
@@ -62,7 +63,7 @@ const startRecover: Command<
 				recovered.setRepository(await rp.getRepositoryByPath(recovered.basePath, workspace.getFileProvider()));
 				await recovered.update();
 			} else {
-				await workspace.addCatalog(await workspace.getFileStructure().getCatalogByPath(catalog.basePath));
+				await workspace.loadCatalogByPath(catalog.basePath);
 			}
 			return false;
 		});

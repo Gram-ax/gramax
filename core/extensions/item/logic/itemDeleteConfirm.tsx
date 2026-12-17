@@ -34,7 +34,45 @@ export const itemDeleteConfirm = (
 			</>
 		),
 		cancelText: t("article.actions.delete.buttons.secondary"),
-		confirmText: t("article.actions.delete.buttons.primary", { count: isSection ? ` (${count + 1})` : "" }),
+		confirmText: t("article.actions.delete.buttons.primary"),
+		confirmCount: isSection ? count + 1 : undefined,
+		status: "error",
+		icon: "triangle-alert",
+	};
+};
+
+/**
+ * Asks before deleting several selected rows, worded as the other actions on a selection: no names and no number in
+ * the text, the number only on the button. `total` counts every article the deletion takes, the nested ones included.
+ * `note` goes under the text, as with a single article: the warning about files that could not be checked.
+ */
+export const itemsDeleteConfirm = (
+	selected: number,
+	total: number,
+	isMultilingual: boolean,
+	note?: ReactNode,
+): ConfirmOptions => {
+	const notes = [
+		t("article.actions.delete.selection.body"),
+		total > selected && t("article.actions.delete.selection.nested"),
+		isMultilingual && t("article.actions.delete.selection.other-languages"),
+		getExecutingEnvironment() === "tauri" && t("article.actions.delete.selection.restore-from-trash"),
+	];
+	const text = notes.filter(Boolean).join(" ");
+
+	return {
+		title: t("article.actions.delete.selection.title"),
+		description: note ? (
+			<>
+				{text}
+				{note}
+			</>
+		) : (
+			text
+		),
+		cancelText: t("article.actions.delete.buttons.secondary"),
+		confirmText: t("article.actions.delete.buttons.primary"),
+		confirmCount: total,
 		status: "error",
 		icon: "triangle-alert",
 	};

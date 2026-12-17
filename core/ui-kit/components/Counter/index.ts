@@ -1,2 +1,2 @@
-export { Counter } from "ics-ui-kit/components/counter";
+export { Counter } from "./Counter";
 export { formatCounterValue } from "./utils/formatCounterValue";

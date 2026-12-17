@@ -24,6 +24,17 @@ jest.mock("@ext/localization/locale/translate", () => ({
 	default: (key: string) => key,
 }));
 
+const mockPublish = jest.fn(async (..._args: unknown[]) => true);
+jest.mock("@ext/git/actions/Publish/logic/PublishEmitter", () => ({
+	PublishEmitter: { publish: (...args: unknown[]) => mockPublish(...args) },
+}));
+
+jest.mock("@ext/git/core/GitPublish/usePublishProgress", () => ({
+	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
+	__esModule: true,
+	default: () => ({ progress: null }),
+}));
+
 let lastClick: void | Promise<void>;
 
 // The dialog is a set of slots handed to the shared ui-kit template; the template itself is covered
@@ -106,6 +117,28 @@ describe("LfsAutoAttachmentsDialog.handleMigrate", () => {
 	beforeEach(() => {
 		mockFetch.mockReset();
 		mockNotify.mockClear();
+		mockPublish.mockClear();
+	});
+
+	it("publishes what the migration left through the shared publish, with the command's message", async () => {
+		const files = [".gitattributes", ".doc-root.yaml", "img/a.png"];
+		mockFetch.mockImplementation(async () => ({
+			ok: true,
+			json: async () => ({
+				migrated: true,
+				mergeData: { ok: true },
+				patterns: ["*.png"],
+				publish: { files, commitMessage: "chore: move catalog attachments to LFS" },
+			}),
+		}));
+		const onSettled = jest.fn();
+
+		renderDialog(onSettled);
+
+		clickMigrate();
+
+		await waitFor(() => expect(onSettled).toHaveBeenCalledWith(true, { ok: true }, ["*.png"]));
+		expect(mockPublish).toHaveBeenCalledWith(apiUrlCreator, "chore: move catalog attachments to LFS", files);
 	});
 
 	it("a successful enable settles with the real ok flag, mergeData and the resulting masks", async () => {
@@ -184,7 +217,7 @@ describe("LfsAutoAttachmentsDialog.handleMigrate", () => {
 		expect(mockNotify).not.toHaveBeenCalled();
 	});
 
-	it("a thrown fetch settles with false and leaves the dialog dismissible", async () => {
+	it("a thrown fetch settles once with false and publishes nothing", async () => {
 		const enableError = new Error("network down");
 		mockFetch.mockImplementation(() => Promise.reject(enableError));
 		const onSettled = jest.fn();
@@ -196,11 +229,8 @@ describe("LfsAutoAttachmentsDialog.handleMigrate", () => {
 			await expect(lastClick).rejects.toBe(enableError);
 		});
 
-		expect(onSettled).toHaveBeenCalledWith(false);
-		expect((screen.getByText("git.lfs-auto-attachments.alert.cancel") as HTMLButtonElement).disabled).toBe(false);
-
-		fireEvent.click(screen.getByText("git.lfs-auto-attachments.alert.cancel"));
-		expect(onSettled).toHaveBeenCalledTimes(2);
-		expect(onSettled).toHaveBeenNthCalledWith(2, false);
+		expect(onSettled).toHaveBeenCalledTimes(1);
+		expect(onSettled).toHaveBeenCalledWith(false, undefined, undefined);
+		expect(mockPublish).not.toHaveBeenCalled();
 	});
 });

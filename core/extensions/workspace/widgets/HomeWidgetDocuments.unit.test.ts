@@ -90,14 +90,37 @@ test("exports only own readable text blocks with their attachments, preserving o
 	const shared = { ...own, id: "32345678-1234-1234-1234-123456789abc", shared: true as const };
 	const unreadable = { ...own, id: "42345678-1234-1234-1234-123456789abc", props: {} };
 	const write = jest.spyOn(fp, "write");
-	const exported = await documents().exportAll([
-		{ id: "__uncategorized__", items: [own, shared, unreadable, second] },
-	]);
+	const stage = jest.fn(async () => "upload-ticket");
+	const exported = await documents().exportManifests(
+		[{ id: "__uncategorized__", items: [own, shared, unreadable, second] }],
+		{},
+		stage,
+	);
+	expect(stage).toHaveBeenCalledWith(id, "picture.png", Buffer.from([0, 255]));
 	expect(exported.map((document) => document.id)).toEqual([id, second.id]);
 	expect(exported[0].markdown).toContain("Own text");
-	expect(exported[0].resources).toEqual({ "picture.png": "AP8=" });
+	expect(exported[0].resources).toEqual({ "picture.png": "upload:upload-ticket" });
 	expect(exported[1].markdown).toContain("Second");
 	expect(write).not.toHaveBeenCalled();
+});
+
+test("stages only local attachments and keeps saved versions in the binary GES manifest", async () => {
+	const bytes = Buffer.from([0, 255, 7]);
+	await assets.setResource(id, "new.png", bytes);
+	const block = widget({
+		type: "doc",
+		content: ["old.png", "new.png"].map((name) => ({ type: "image", attrs: { src: `./${id}/${name}` } })),
+	});
+	const stage = jest.fn(async () => "upload-ticket");
+	const [exported] = await documents().exportManifests(
+		[{ id: "__uncategorized__", items: [block] }],
+		{ [id]: { "old.png": "version:old" } },
+		stage,
+	);
+	expect(stage).toHaveBeenCalledTimes(1);
+	expect(stage).toHaveBeenCalledWith(id, "new.png", bytes);
+	expect(exported.resources).toEqual({ "old.png": "version:old", "new.png": "upload:upload-ticket" });
+	expect(exported.markdown).toContain(`./${id}/old.png`);
 });
 
 test("saves real Markdown on disk, reloads through the real parser and retains formatting and attachment paths", async () => {
@@ -398,7 +421,7 @@ test.each([
 ])("rejects unsafe parsed and legacy documents before returning them to a page: %j", async (tree) => {
 	await assets.setMarkdown(id, "malicious source");
 	const context = await contexts.fromHomeWidget(new Path(`widgets/${id}.md`), UiLanguage.ru);
-	jest.spyOn(context.parser, "parse").mockResolvedValueOnce({ editTree: tree } as never);
+	jest.spyOn(context.parser, "parse").mockResolvedValueOnce({ tree: tree } as never);
 	const item = widget(tree as ContentNode);
 	expect(((await documents().withDocuments([item]))[0] as ContentWidgetLayoutItem).props.document).toBeUndefined();
 	await assets.delete(id);
@@ -431,7 +454,7 @@ test("legacy display and export write no files; saving migrates bytes without pr
 	};
 	const write = jest.spyOn(fp, "write");
 	const loaded = (await documents().withDocuments([legacy]))[0] as typeof legacy;
-	const exported = await documents().export(loaded);
+	const [exported] = await documents().exportChanged([{ id: "__uncategorized__", items: [loaded] }]);
 	expect(exported.markdown).toContain(`./${id}/old.png`);
 	expect(exported.resources["old.png"]).toBe(legacy.props.resources[src]);
 	expect(write).not.toHaveBeenCalled();
@@ -465,7 +488,7 @@ test("legacy export and save keep differently-cased attachment names portable wi
 	await assets.setResource(id, "ImAgE.png", Buffer.from("first"));
 	const write = jest.spyOn(fp, "write");
 	const loaded = (await documents().withDocuments([legacy]))[0] as typeof legacy;
-	const exported = await documents().export(loaded);
+	const [exported] = await documents().exportChanged([{ id: "__uncategorized__", items: [loaded] }]);
 	expect(write).not.toHaveBeenCalled();
 	expect(validWidgetDocuments([exported], [legacy])).toBe(true);
 	expect(exported.resources).toEqual({
@@ -557,9 +580,6 @@ describe("exportChanged", () => {
 		const block = await syncedBlock();
 		expect(await cloudDocuments().exportChanged(page(block))).toEqual([]);
 		expect(loadResource).not.toHaveBeenCalled();
-		await assets.setCloudResource(id, version1, "picture.png", Buffer.from("cloud"));
-		const [all] = await documents().exportAll(page(block));
-		expect(all.resources).toEqual({ "picture.png": Buffer.from("cloud").toString("base64") });
 	});
 
 	it("exports an edited block and downloads the attachments this device never loaded", async () => {

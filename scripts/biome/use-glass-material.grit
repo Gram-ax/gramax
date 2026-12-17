@@ -1,0 +1,14 @@
+language js
+
+or {
+	JsStringLiteralExpression(),
+	JsxString(),
+	JsTemplateChunkElement(),
+	JsLiteralMemberName()
+} as $text where {
+	$text <: r"[\s\S]*(?:backdrop-glass-|backdrop-blur|backdrop-filter|backdropFilter)[\s\S]*",
+	register_diagnostic(
+		span = $text,
+		message = "Glass comes from GlassPanel or GlassToolbar in @ui-kit, not from its own blur and density. A surface that needs other numbers needs a new variant there."
+	)
+}

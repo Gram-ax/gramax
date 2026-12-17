@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import Anchor from "@components/controls/Anchor";
 import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 import t from "@ext/localization/locale/translate";
@@ -9,6 +8,7 @@ import { Button } from "@ui-kit/Button";
 import { Description } from "@ui-kit/Description";
 import { DialogClose, DialogHeader, DialogTitle } from "@ui-kit/Dialog";
 import { FormFooter } from "@ui-kit/Form";
+import { Icon } from "@ui-kit/Icon";
 
 const OmittedVideosAlert = () => (
 	<Alert className="mb-3" focus="high" status="warning">
@@ -30,7 +30,7 @@ const Uploaded = ({ videosOmitted }: { videosOmitted: boolean }) => {
 			<DialogHeader>
 				<div className="flex items-center">
 					<div className="mr-3 flex text-2xl text-primary-fg [&_svg]:[stroke-width:2]">
-						<Icon code="cloud-check" />
+						<Icon icon="cloud-check" size="xl" />
 					</div>
 					<DialogTitle>{t("cloud.uploaded-modal.title")}</DialogTitle>
 				</div>

@@ -15,6 +15,7 @@ import type GitStorage from "@ext/git/core/GitStorage/GitStorage";
 import type Repository from "@ext/git/core/Repository/Repository";
 import RepositoryProvider from "@ext/git/core/Repository/RepositoryProvider";
 import type { ToSpan } from "@ext/loggers/opentelemetry";
+import { logError } from "@ext/loggers/opentelemetry";
 import { SystemProperties } from "@ext/properties/models";
 import type Permission from "@ext/security/logic/Permission/Permission";
 
@@ -127,7 +128,7 @@ export default abstract class BaseCatalog<P extends CatalogProps = CatalogProps,
 		return this.basePath.subDirectory(root) ?? Path.empty;
 	}
 
-	async getPathname(item?: Item<I>): Promise<string> {
+	async getPathname(item?: Pick<Item<I>, "logicPath">): Promise<string> {
 		if (this._isReadOnly) return RouterPathProvider.getReadOnlyPathname(item ? item.logicPath : this._name);
 
 		const pathnameData = await this.getPathnameData(item);
@@ -136,7 +137,7 @@ export default abstract class BaseCatalog<P extends CatalogProps = CatalogProps,
 		return mutable.pathname;
 	}
 
-	async getPathnameData(item?: Item<I>): Promise<PathnameData> {
+	async getPathnameData(item?: Pick<Item<I>, "logicPath">): Promise<PathnameData> {
 		const itemLogicPath = item
 			? RouterPathProvider.parseItemLogicPath(new Path(item.logicPath)).fullPath
 			: undefined;
@@ -149,7 +150,7 @@ export default abstract class BaseCatalog<P extends CatalogProps = CatalogProps,
 		try {
 			branch = await this.repo.gvc?.getCurrentBranchName();
 		} catch (e) {
-			console.error(e);
+			logError("catalog-current-branch-failed", e);
 		}
 
 		const pathnameData: PathnameData = {

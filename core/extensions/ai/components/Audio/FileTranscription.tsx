@@ -1,6 +1,5 @@
 import Skeleton from "@components/Atoms/Skeleton";
 import SpinnerLoader from "@components/Atoms/SpinnerLoader";
-import TextArea from "@components/Atoms/TextArea";
 import type Path from "@core/FileProvider/Path/Path";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import useWatch from "@core-ui/hooks/useWatch";
@@ -10,11 +9,13 @@ import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 import { cn } from "@core-ui/utils/cn";
 import TiptapGramaxAi from "@ext/ai/logic/TiptapGramaxAi";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import { Button } from "@ui-kit/Button";
 import { Dialog, DialogBody, DialogContent, DialogTrigger } from "@ui-kit/Dialog";
 import { Divider } from "@ui-kit/Divider";
 import { FormFooter, FormHeader } from "@ui-kit/Form";
 import { GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
+import { Textarea } from "@ui-kit/Textarea";
 import { type CSSProperties, type MouseEvent, useCallback, useEffect, useState } from "react";
 
 interface EditableAreaProps {
@@ -34,7 +35,7 @@ const EditableArea = ({ defaultValue, onChange, style }: EditableAreaProps) => {
 		[onChange],
 	);
 
-	return <TextArea onChange={onChangeHandler} style={style} value={value} />;
+	return <Textarea onChange={onChangeHandler} style={style} value={value} />;
 };
 
 const CopyButton = ({ text }: { text: string }) => {
@@ -84,7 +85,7 @@ const FileTranscription = ({ path }: { path: Path }) => {
 			const text = await ai.transcribe(file);
 			setText(text);
 		} catch (e) {
-			console.error(e);
+			logError("audio-transcription-failed", e);
 		}
 
 		setIsLoading(false);

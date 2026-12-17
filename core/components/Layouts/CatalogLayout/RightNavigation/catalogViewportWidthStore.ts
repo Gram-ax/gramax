@@ -1,7 +1,7 @@
 import { useSidebarsPinStore } from "@core-ui/ContextServices/Sidebars/SidebarsPinStore";
 import { useWidthObserver } from "@core-ui/hooks/useWidthObserver";
 import { create } from "zustand";
-import { RIGHT_NAVIGATION_EXPAND_WIDTH_PINNED, RIGHT_NAVIGATION_EXPAND_WIDTH_UNPINNED } from "./constants";
+import { RIGHT_NAVIGATION_EXPAND_WIDTH_PINNED } from "./constants";
 
 interface CatalogViewportWidthState {
 	width: number | null;
@@ -24,6 +24,5 @@ export const useIsRightNavigationCollapsed = () => {
 	const width = useCatalogViewportWidthStore((state) => state.width);
 	const isLeftPinned = useSidebarsPinStore((state) => state.isLeftPinned);
 
-	if (width === null) return false;
-	return width < (isLeftPinned ? RIGHT_NAVIGATION_EXPAND_WIDTH_PINNED : RIGHT_NAVIGATION_EXPAND_WIDTH_UNPINNED);
+	return !isLeftPinned || (width !== null && width < RIGHT_NAVIGATION_EXPAND_WIDTH_PINNED);
 };

@@ -1,11 +1,11 @@
-import { OrganizationSettingsEmptyState } from "@ext/enterprise-cloud/components/organizationSettings/components/OrganizationSettingsEmptyState";
 import t from "@ext/localization/locale/translate";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 
 const meta = {
 	title: "core/extensions/enterprise-cloud/OrganizationSettings/ReposEmptyState",
-	component: OrganizationSettingsEmptyState,
+	component: SettingsEmptyState,
 	parameters: { layout: "fullscreen" },
 	args: {
 		icon: "git-branch",
@@ -20,7 +20,7 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof OrganizationSettingsEmptyState>;
+} satisfies Meta<typeof SettingsEmptyState>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

@@ -1,11 +1,12 @@
+import liftBlocksOutOfLines, { liftOut } from "@ext/markdown/core/edit/logic/Prosemirror/liftBlocksOutOfLines";
 import type TokenTransformerFunc from "@ext/markdown/core/edit/logic/Prosemirror/TokenTransformerFunc";
 import { inheritMap } from "@ext/markdown/core/Parser/Transformer/tokenMap";
+import assignHeadingIds from "@ext/markdown/elements/heading/logic/assignHeadingIds";
+import { isMarkdocTag, MARKDOC_NODES, markdocNodeType } from "@ext/markdown/elements/md/model/markdocNodes";
 import type { JSONContent } from "@tiptap/core";
 import type { Schema as ProsemirrorSchema } from "prosemirror-model";
-import type { ParserOptions } from "../../../Parser/Parser";
 import type PrivateParserContext from "../../../Parser/ParserContext/PrivateParserContext";
-import { type RenderableTreeNodes, type Schema, SchemaType, Tag } from "../../../render/logic/Markdoc";
-import { getMarkdocFormatter } from "../Formatter/Formatters/getMarkdocFormatter";
+import { type Schema, SchemaType } from "../../../render/logic/Markdoc";
 import type NodeTransformerFunc from "./NodeTransformerFunc";
 
 // biome-ignore lint/suspicious/noExplicitAny: token type is not yet defined
@@ -14,7 +15,6 @@ type Token = any;
 export class Transformer {
 	private readonly _firstPassTransformers: TokenTransformerFunc[];
 	private readonly _secondPassTransformers: TokenTransformerFunc[];
-	private readonly _markdocFormatters = new Map<string, ReturnType<typeof getMarkdocFormatter>>();
 
 	constructor(
 		private _schemes: Record<string, Schema>,
@@ -34,56 +34,6 @@ export class Transformer {
 			...tokenTransformerFuncs,
 			this._inlineTokenTransformer,
 		];
-	}
-
-	async transformMdComponents(
-		inputNode: JSONContent,
-		renderer: (
-			content: string,
-			context?: PrivateParserContext,
-			parserOptions?: ParserOptions,
-		) => Promise<RenderableTreeNodes>,
-	): Promise<JSONContent> {
-		const renderJobs: Promise<void>[] = [];
-		const root = { node: inputNode };
-
-		const visit = (input: JSONContent): JSONContent => {
-			let node = input;
-			if (node?.content) node.content = node.content.map(visit);
-
-			const inlineMd = node?.marks?.some((mark) => mark.type === "inlineMd");
-			if (inlineMd) {
-				const component = {
-					type: "inlineMd_component",
-					attrs: {
-						...node.attrs,
-						comment: { id: node.marks.find((mark) => mark.type === "comment")?.attrs.id },
-						tag: undefined as RenderableTreeNodes,
-						text: node.text,
-					},
-					marks: node.marks.filter((mark) => mark.type !== "comment" && mark.type !== "inlineMd"),
-				};
-				renderJobs.push(
-					renderer(node.text, this._context, { isOneElement: true, isBlock: false }).then((tag) => {
-						component.attrs.tag = tag;
-					}),
-				);
-				node = component;
-			}
-
-			if (node.type === "blockMd") {
-				renderJobs.push(
-					renderer(node.attrs.text, this._context, { isOneElement: true, isBlock: true }).then((tag) => {
-						node.attrs.tag = tag;
-					}),
-				);
-			}
-			return node;
-		};
-
-		root.node = visit(root.node);
-		await Promise.all(renderJobs);
-		return root.node;
 	}
 
 	async transformTree(
@@ -126,7 +76,8 @@ export class Transformer {
 
 		const generatedTokens = new WeakSet<object>();
 		const firstPassTokens = this._transformTokens(inputTokens, this._firstPassTransformers, false, generatedTokens);
-		return this._transformTokens(firstPassTokens, this._secondPassTransformers, true, generatedTokens);
+		const tokens = this._transformTokens(firstPassTokens, this._secondPassTransformers, true, generatedTokens);
+		return assignHeadingIds(liftBlocksOutOfLines(tokens), this._context?.headingIds ?? new Set());
 	}
 
 	private _transformTokens(
@@ -163,12 +114,15 @@ export class Transformer {
 	}
 
 	private _variableTokenTransformer: TokenTransformerFunc = ({ token, transformer }) => {
-		if (token.type === "variable") return transformer.getInlineMdTokens(`{% ${token.info} %}`);
+		if (token.type === "variable") return transformer.getMarkdocNodeToken("variable", { name: token.info });
 	};
 
 	private _annotationTokenTransformer: TokenTransformerFunc = ({ token, transformer, parent }) => {
 		if (token.type === "annotation") {
-			if (parent?.type !== "inline") return transformer.getInlineMdTokens(`{${token.info}}`);
+			if (parent?.type !== "inline")
+				return transformer.getParagraphTokens([
+					transformer.getMarkdocNodeToken("annotation", { info: token.info }),
+				]);
 			if (!parent.attrs) parent.attrs = {};
 			if (token.meta?.attributes)
 				token.meta?.attributes.forEach(({ name, value }) => {
@@ -185,6 +139,8 @@ export class Transformer {
 			if (
 				tokenTypeName &&
 				tokenTypeName !== "tableRow" &&
+				// quizTokensTransformer drops column tokens by index; a padding paragraph would strand the close token.
+				tokenTypeName !== "questionColumn" &&
 				tokenTypeName !== "inlineHtmlTag" &&
 				tokenTypeName === previous.type.match(/(.*?)_open/)?.[1]
 			) {
@@ -196,7 +152,7 @@ export class Transformer {
 	private _inlineTokenTransformer: TokenTransformerFunc = ({ token, transformer, previous }) => {
 		if (token && token.type === "inline" && token.attrs) {
 			if (previous.type !== "heading_open") {
-				token.children.push(transformer.getInlineMdTokens(`{${token.attrs.info}}`));
+				token.children.push(transformer.getMarkdocNodeToken("annotation", { info: token.attrs.info }));
 			} else {
 				if (!previous.attrs) previous.attrs = {};
 				previous.attrs = { ...token.attrs, ...previous.attrs };
@@ -220,6 +176,15 @@ export class Transformer {
 					attrs[name] = value;
 				});
 			const tagName = Transformer._tagAliases[token.meta.tag] ?? token.meta.tag;
+			if (isMarkdocTag(tagName)) {
+				if (token.type === "tag_close") return null;
+				const isDisplayFormula =
+					tagName === "formula" && (attrs.content as string)?.includes("$$") && parent?.type !== "inline";
+				const nodeToken = transformer.getMarkdocNodeToken(markdocNodeType(tagName, isDisplayFormula), attrs);
+				if (MARKDOC_NODES[nodeToken.type].block) return parent ? liftOut(nodeToken) : nodeToken;
+				return parent ? nodeToken : transformer.getParagraphTokens([nodeToken]);
+			}
+
 			const newNode = {
 				type: tagName,
 				tag: tagName,
@@ -227,43 +192,16 @@ export class Transformer {
 			};
 
 			if (!this._schema.nodes?.[newNode.type] && !this._schema.marks?.[newNode.type]) {
-				const nodeSchema = transformer._schemes[newNode.type];
-				let formatter = this._markdocFormatters.get(tagName);
-				if (!formatter) {
-					formatter = getMarkdocFormatter(nodeSchema, this._context);
-					this._markdocFormatters.set(tagName, formatter);
-				}
-				const tag = new Tag(newNode.type, newNode.attrs);
-
-				if (token.type === "tag_open" && parent && parent.type === "inline") {
-					const content = formatter(tag, "", false, true);
-					return transformer.getInlineMdOpenTokens(content);
-				}
-
-				if (token.type === "tag_close" && parent && parent.type === "inline") {
-					const content = formatter(tag, "", true);
-					return transformer.getInlineMdCloseTokens(content);
-				}
-
-				// A display formula inside a line of text stays in that line: a paragraph cannot hold a block.
-				const isDisplayFormula =
-					newNode.tag === "formula" &&
-					(newNode.attrs.content as string)?.includes("$$") &&
-					parent?.type !== "inline";
-				if (nodeSchema.type === SchemaType.block || isDisplayFormula) {
-					return { type: "blockMd", attrs: { text: formatter(tag, "") } };
-				}
-				if (!parent)
-					return transformer.getParagraphTokens(null, transformer.getInlineMdTokens(formatter(tag, "")));
-				return transformer.getInlineMdTokens(formatter(tag, ""));
+				if (!transformer._schemes[tagName]) throw new Error(`Markdoc tag "${tagName}" has no editor node`);
+				const part = token.type === "tag_open" ? "open" : token.type === "tag_close" ? "close" : "self";
+				const nodeToken = transformer.getMarkdocNodeToken("markup", { tag: tagName, attributes: attrs, part });
+				return parent ? nodeToken : transformer.getParagraphTokens([nodeToken]);
 			}
 
 			if (token.type === "tag_open") newNode.type = `${newNode.type}_open`;
 			if (token.type === "tag_close") newNode.type = `${newNode.type}_close`;
 
-			if (transformer._schemes[newNode.type]?.type === SchemaType.block) {
-				if (parent) return transformer.getBlockMdTokens(newNode);
-			}
+			if (parent && transformer._schemes[tagName]?.type === SchemaType.block) return liftOut(newNode);
 
 			return newNode;
 		}
@@ -343,40 +281,15 @@ export class Transformer {
 		if (result.children) this._markGeneratedTokens(result.children, generatedTokens);
 	}
 
-	public getParagraphTokens(content?: string, children?: Token[]) {
+	public getParagraphTokens(children: Token[]) {
 		return [
 			{ type: "paragraph_open", tag: "p" },
-			{
-				type: "inline",
-				tag: "",
-				children: children ?? [...this.getInlineMdTokens(content)],
-				content: content ?? "",
-			},
+			{ type: "inline", tag: "", children, content: "" },
 			{ type: "paragraph_close", tag: "p" },
 		];
 	}
 
-	public getTextToken(content: string) {
-		return { type: "text", content };
-	}
-
-	public getInlineMdOpenTokens(content?: string) {
-		const openToken = { type: "inlineMd_open", tag: "inlineMd" };
-		if (!content) return openToken;
-		return [openToken, this.getTextToken(content)];
-	}
-
-	public getInlineMdCloseTokens(content?: string) {
-		const closeToken = { type: "inlineMd_close", tag: "inlineMd" };
-		if (!content) return closeToken;
-		return [this.getTextToken(content), closeToken];
-	}
-
-	public getInlineMdTokens(content: string) {
-		return [this.getInlineMdOpenTokens(), this.getTextToken(content), this.getInlineMdCloseTokens()];
-	}
-
-	public getBlockMdTokens(children) {
-		return [{ type: "blockMd_open", tag: "blockMd" }, children, { type: "blockMd_close", tag: "blockMd" }];
+	public getMarkdocNodeToken(type: string, attrs: Record<string, unknown>) {
+		return { type, tag: type, attrs };
 	}
 }

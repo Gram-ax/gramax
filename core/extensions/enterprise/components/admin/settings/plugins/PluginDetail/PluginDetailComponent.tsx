@@ -7,6 +7,7 @@ import { useSettings } from "@ext/enterprise/components/admin/contexts/SettingsC
 import { useAdminHeader } from "@ext/enterprise/components/admin/hooks/useAdminHeader";
 import { useAlertMessage } from "@ext/enterprise/components/admin/hooks/useAlertMessage";
 import { filterOutBuiltInPlugins } from "@ext/enterprise/components/admin/settings/plugins/filterOutBuiltInPlugins";
+import { SettingValue } from "@ext/enterprise/components/admin/ui-kit/AdminSettingRow";
 import { Button } from "@ext/enterprise/components/admin/ui-kit/Button";
 import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip";
 import { toGesErrorCode } from "@ext/enterprise/errors/GesError";
@@ -15,21 +16,35 @@ import { Page } from "@ext/enterprise/types/Page";
 import type { PluginsSettings } from "@ext/enterprise/types/PluginsSettings";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
 import t from "@ext/localization/locale/translate";
+import {
+	SettingsEmptyState,
+	SettingsGroup,
+	SettingsRow,
+	settingsLabelClassName,
+} from "@ext/settings/components/shared";
 import { showPluginCompatibilityToast } from "@plugins/components/showPluginCompatibilityToast";
 import { GRAMAX_SDK_VERSION, LEGACY_PLUGIN_MAX_SDK_VERSION } from "@plugins/constants/sdkVersion";
 import { pluginValidator } from "@plugins/core/PluginValidator";
 import { deletePlugin, togglePluginState } from "@plugins/store";
 import { Icon } from "@ui-kit/Icon";
-import { FieldLabel } from "@ui-kit/Label";
-import { PageState, PageStateDescription, PageStateTitle } from "@ui-kit/PageState";
 import { SwitchField } from "@ui-kit/Switch";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useCallback, useMemo, useState } from "react";
 import { Spinner } from "../../../ui-kit/Spinner";
-import { StyledField } from "../../../ui-kit/StyledField";
 import { TabErrorBlock } from "../../../ui-kit/TabErrorBlock";
 import { TabInitialLoader } from "../../../ui-kit/TabInitialLoader";
-import { ButtonsContainer, DetailsSection, FieldsContainer } from "./PluginDetailComponent.style";
+
+type PluginFieldKey = "id" | "name" | "version" | "author" | "description" | "sdk-version" | "sdk-range";
+
+const PluginField = ({ field, children }: { field: PluginFieldKey; children: ReactNode }) => (
+	<SettingsRow
+		control={<SettingValue>{children}</SettingValue>}
+		controlWidth="field"
+		label={<span className={settingsLabelClassName}>{t(`plugins.detail.fields.${field}`)}</span>}
+		layout="inline"
+		settingId={`plugin.${field}`}
+	/>
+);
 
 const PluginDetailComponent = () => {
 	const { pageParams, navigate } = useAdminNavigation(Page.PLUGIN_DETAIL);
@@ -107,7 +122,7 @@ const PluginDetailComponent = () => {
 	const handleOpenDeleteModal = useCallback(() => {
 		const modalId = ModalToOpenService.addModal<ComponentProps<typeof DefaultModal>>(ModalToOpen.DefaultModal, {
 			title: t("plugins.delete-modal.title"),
-			content: t("plugins.delete-modal.content").replace("{name}", pluginConfig.metadata?.name),
+			content: t("plugins.delete-modal.content").replace("{name}", pluginConfig?.metadata.name),
 			description: t("plugins.delete-modal.description"),
 			primaryButtonProps: {
 				text: t("plugins.delete-modal.confirm"),
@@ -123,7 +138,7 @@ const PluginDetailComponent = () => {
 			status: "warning",
 			onClose: () => ModalToOpenService.removeModal(modalId),
 		});
-	}, [pluginConfig.metadata.name, handleDelete]);
+	}, [pluginConfig?.metadata.name, handleDelete]);
 
 	const tabError = getTabError("plugins");
 	const isContentUnavailable = isInitialLoading("plugins") || Boolean(tabError) || !pluginConfig;
@@ -138,7 +153,7 @@ const PluginDetailComponent = () => {
 		),
 		actions: isContentUnavailable ? undefined : (
 			<WithTooltip tooltip={hint}>
-				<ButtonsContainer>
+				<div className="flex gap-2">
 					<SwitchField
 						alignment="right"
 						checked={!isDisabled}
@@ -156,7 +171,7 @@ const PluginDetailComponent = () => {
 						<Icon icon="trash-2" size="md" />
 						{t("plugins.detail.delete")}
 					</Button>
-				</ButtonsContainer>
+				</div>
 			</WithTooltip>
 		),
 	});
@@ -171,52 +186,26 @@ const PluginDetailComponent = () => {
 
 	if (!selectedPluginId || !pluginConfig) {
 		return (
-			<PageState>
-				<PageStateTitle>{t("plugins.detail.not-found-title")}</PageStateTitle>
-				<PageStateDescription>{t("plugins.detail.not-found-description")}</PageStateDescription>
-			</PageState>
+			<SettingsEmptyState
+				description={t("settings-empty.plugin-not-found.description")}
+				icon="search-x"
+				title={t("plugins.detail.not-found-title")}
+			/>
 		);
 	}
 
 	return (
-		<div>
-			<DetailsSection>
-				<FieldsContainer>
-					<StyledField
-						control={() => <FieldLabel>{selectedPluginId}</FieldLabel>}
-						title={t("plugins.detail.fields.id")}
-					/>
-					<StyledField
-						control={() => <FieldLabel>{pluginConfig?.metadata?.name || "—"}</FieldLabel>}
-						title={t("plugins.detail.fields.name")}
-					/>
-					<StyledField
-						control={() => <FieldLabel>{pluginConfig?.metadata?.version || "—"}</FieldLabel>}
-						title={t("plugins.detail.fields.version")}
-					/>
-					<StyledField
-						control={() => <FieldLabel>{pluginConfig?.metadata?.author || "—"}</FieldLabel>}
-						title={t("plugins.detail.fields.author")}
-					/>
-					<StyledField
-						control={() => <FieldLabel>{pluginConfig?.metadata?.description || "—"}</FieldLabel>}
-						title={t("plugins.detail.fields.description")}
-					/>
-					<StyledField
-						control={() => <FieldLabel>{GRAMAX_SDK_VERSION}</FieldLabel>}
-						title={t("plugins.detail.fields.sdk-version")}
-					/>
-					<StyledField
-						control={() => (
-							<FieldLabel>
-								{pluginConfig.metadata.engines?.gramaxSdk ?? `<=${LEGACY_PLUGIN_MAX_SDK_VERSION}`}
-							</FieldLabel>
-						)}
-						title={t("plugins.detail.fields.sdk-range")}
-					/>
-				</FieldsContainer>
-			</DetailsSection>
-		</div>
+		<SettingsGroup>
+			<PluginField field="id">{selectedPluginId}</PluginField>
+			<PluginField field="name">{pluginConfig.metadata.name || "—"}</PluginField>
+			<PluginField field="version">{pluginConfig.metadata.version || "—"}</PluginField>
+			<PluginField field="author">{pluginConfig.metadata.author || "—"}</PluginField>
+			<PluginField field="description">{pluginConfig.metadata.description || "—"}</PluginField>
+			<PluginField field="sdk-version">{GRAMAX_SDK_VERSION}</PluginField>
+			<PluginField field="sdk-range">
+				{pluginConfig.metadata.engines?.gramaxSdk ?? `<=${LEGACY_PLUGIN_MAX_SDK_VERSION}`}
+			</PluginField>
+		</SettingsGroup>
 	);
 };
 

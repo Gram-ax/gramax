@@ -12,14 +12,14 @@ const exportToPdf = async (markdown: string, catalogName: string, articlePath: s
 	const catalog = await app.wm.current().getCatalog(catalogName, ctx);
 	const article = catalog.findItemByItemRef(getItemRef(catalog, articlePath)) as Article;
 	const parserContext = await app.parserContextFactory.fromArticle(article, catalog, UiLanguage.ru);
-	const { renderTree, parsedContext } = await app.parser.parse(markdown, parserContext);
+	const { tree, parsedContext } = await app.parser.parse(markdown, parserContext);
 
 	return handleDocumentTree(
 		{
 			name: article.getTitle(),
 			level: 0,
 			number: "",
-			content: renderTree,
+			content: tree,
 			children: [],
 			parserContext,
 			resourceManager: parsedContext.getResourceManager(),

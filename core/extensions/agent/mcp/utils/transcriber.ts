@@ -14,7 +14,7 @@ export type TranscriptSegment = { speaker?: string; start: number; end: number; 
 
 export type Transcript = { text: string; language?: string };
 
-type AudioFile = { filename: string; bytes: Uint8Array; mime?: string };
+export type AudioFile = { filename: string; bytes: Uint8Array; mime?: string };
 
 type TranscriptionLimits = {
 	supportsUrl: boolean;
@@ -107,6 +107,14 @@ export class Transcriber {
 		return this._limits.supportsDiarization;
 	}
 
+	get maxFileSize(): number {
+		return this._limits.maxFileSize;
+	}
+
+	supportsFileFormat(file: Pick<AudioFile, "filename" | "mime">): boolean {
+		return !!this._resolveFileMime(file);
+	}
+
 	transcribeUrl(url: string, options: TranscribeOptions): Promise<Transcript> {
 		return this._transcribe({
 			contentType: "application/json",
@@ -118,16 +126,13 @@ export class Transcriber {
 		{ filename, bytes, mime: responseMime }: AudioFile,
 		options: TranscribeOptions,
 	): Promise<Transcript> {
-		const { maxFileSize, allowedMimeTypes } = this._limits;
+		const { maxFileSize } = this._limits;
 		assert(
 			bytes.byteLength <= maxFileSize,
 			`file exceeds ${Math.floor(maxFileSize / 1024 / 1024)} MB: ${filename}`,
 		);
 
-		const extensionMimes = Transcriber._MIME_BY_EXTENSION[new Path(filename).extension?.toLowerCase() ?? ""] ?? [];
-		const mime = [responseMime, ...extensionMimes].find(
-			(candidate) => candidate && allowedMimeTypes.includes(candidate),
-		);
+		const mime = this._resolveFileMime({ filename, mime: responseMime });
 		assert(mime, `unsupported audio format: ${filename}`);
 
 		const blobBytes = new Uint8Array(bytes.byteLength);
@@ -139,6 +144,13 @@ export class Transcriber {
 		}
 		// fetch sets the multipart Content-Type together with its boundary
 		return this._transcribe({ body: form });
+	}
+
+	private _resolveFileMime({ filename, mime }: Pick<AudioFile, "filename" | "mime">): string | undefined {
+		const extensionMimes = Transcriber._MIME_BY_EXTENSION[new Path(filename).extension?.toLowerCase() ?? ""] ?? [];
+		return [mime, ...extensionMimes].find(
+			(candidate) => candidate && this._limits.allowedMimeTypes.includes(candidate),
+		);
 	}
 
 	private async _transcribe({ contentType, body }: TranscribeBody): Promise<Transcript> {

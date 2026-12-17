@@ -4,6 +4,63 @@ import type {
 } from "@ext/enterprise/components/admin/settings/resources/types/ResourcesComponent";
 import EnterpriseService from "./EnterpriseService";
 
+describe("EnterpriseService user connector status", () => {
+	const originalFetch = global.fetch;
+	const service = new EnterpriseService("https://ges.example.com");
+
+	afterEach(() => {
+		global.fetch = originalFetch;
+	});
+
+	it.each([
+		{ status: 200, body: { type: "db" }, connector: "registry" },
+		{ status: 200, body: null, connector: "directory" },
+		{ status: 404, body: { enabled: false }, connector: "none" },
+		{ status: 404, body: null, connector: null },
+		{ status: 403, body: { enabled: false }, connector: null },
+		{ status: 503, body: { type: "db" }, connector: null },
+	])("reads HTTP $status with body $body as $connector", async ({ status, body, connector }) => {
+		global.fetch = jest.fn().mockResolvedValue({
+			ok: status === 200,
+			status,
+			json: body ? jest.fn().mockResolvedValue(body) : jest.fn().mockRejectedValue(new SyntaxError()),
+		}) as never;
+
+		await expect(service.checkConnector()).resolves.toBe(connector);
+	});
+
+	it("leaves the status unknown after a network error", async () => {
+		global.fetch = jest.fn().mockRejectedValue(new TypeError("Connection lost")) as never;
+
+		await expect(service.checkConnector()).resolves.toBeNull();
+	});
+
+	it("leaves the status unknown without a server URL", async () => {
+		await expect(new EnterpriseService("").checkConnector()).resolves.toBeNull();
+	});
+});
+
+describe("EnterpriseService component status cancellation", () => {
+	const originalFetch = global.fetch;
+	afterEach(() => {
+		global.fetch = originalFetch;
+	});
+
+	it("passes the status request signal through to fetch and does not retry an aborted request", async () => {
+		const controller = new AbortController();
+		const fetch = jest.fn(async (_url, init: RequestInit) => {
+			expect(init.signal).toBe(controller.signal);
+			controller.abort();
+			throw controller.signal.reason;
+		});
+		global.fetch = fetch as never;
+		await expect(
+			new EnterpriseService("https://ges.example.com").getSystemStatus("token", controller.signal),
+		).rejects.toBe(controller.signal.reason);
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("EnterpriseService saved GitLab group", () => {
 	const originalFetch = global.fetch;
 	afterEach(() => {
@@ -156,6 +213,78 @@ describe("EnterpriseService saves", () => {
 		global.fetch = originalFetch;
 	});
 
+	it("marks an automatic network retry of a GES invitation with the original command identity", async () => {
+		const fetch = jest
+			.fn()
+			.mockRejectedValueOnce(new TypeError("Connection lost"))
+			.mockResolvedValueOnce({
+				ok: true,
+				status: 200,
+				headers: { get: () => null },
+			});
+		global.fetch = fetch as never;
+		const shareNotification = { eventId: "eec77ebb-e22d-4d33-9887-e32876472eb0", recipients: ["anna@example.com"] };
+		await new EnterpriseService("https://ges.example.com").saveAccess("token", {
+			resources: { upserts: [], deletes: [] },
+			groups: { upserts: [], renames: [], deletes: [], archives: [] },
+			users: { deletes: [] },
+			shareNotification,
+		});
+		const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
+		expect(bodies).toHaveLength(2);
+		expect(bodies[0].shareNotification).toEqual(shareNotification);
+		expect(bodies[1]).toEqual({ ...bodies[0], shareNotification: { ...shareNotification, retry: true } });
+	});
+
+	it("times out an applied SMTP save without retrying and reads the settings actually stored", async () => {
+		jest.useFakeTimers();
+		const mail = {
+			sender: "sender@example.com",
+			smtp: { host: "smtp.example.com", port: 587, user: "", password: "" },
+		};
+		let stored: unknown;
+		const fetch = jest.fn((_url, init: RequestInit) => {
+			stored = JSON.parse(init.body as string);
+			return new Promise((_, reject) => {
+				init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true });
+			});
+		});
+		global.fetch = fetch as never;
+		try {
+			const service = new EnterpriseService("https://ges.example.com");
+			const saving = expect(service.setMail("token", mail)).rejects.toMatchObject({
+				code: "save-outcome-unknown",
+			});
+			await jest.advanceTimersByTimeAsync(10_000);
+			await saving;
+			expect(stored).toEqual(mail);
+			expect(fetch).toHaveBeenCalledTimes(1);
+			global.fetch = jest.fn(async () => ({
+				ok: true,
+				status: 200,
+				headers: { get: () => null },
+				json: async () => stored,
+			})) as never;
+			await expect(service.getConfig("mail", "token")).resolves.toMatchObject({ data: mail });
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
+	it("does not automatically repeat an SMTP save after losing the response", async () => {
+		const fetch = jest.fn(async () => {
+			throw new TypeError("Failed to fetch");
+		});
+		global.fetch = fetch as never;
+		await expect(
+			new EnterpriseService("https://ges.example.com").setMail("token", {
+				sender: "sender@example.com",
+				smtp: { host: "smtp.example.com", port: 587, user: "", password: "" },
+			}),
+		).rejects.toMatchObject({ code: "save-outcome-unknown" });
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
 	it("does not retry a save the settings storage refused", async () => {
 		const refusal = {
 			ok: false,
@@ -215,6 +344,7 @@ describe("EnterpriseService resources", () => {
 			id: "dr/gramax",
 			mainBranch: "master",
 			mainBranchProtected: true,
+			accessRevision: "revision-from-getOne",
 			access: { users: [], groups: [] },
 		};
 		const resource: ResourceWithCatalog = {
@@ -237,5 +367,48 @@ describe("EnterpriseService resources", () => {
 			groups,
 			users: { deletes: ["gone@example.com"] },
 		});
+	});
+});
+
+describe("EnterpriseService feedback reports", () => {
+	test.each([
+		[401, "not an administrator"],
+		[403, "not an administrator"],
+		[501, "the module is off"],
+	])("throws instead of an empty report when GES answers %s (%s)", async (status) => {
+		global.fetch = jest.fn().mockResolvedValue({ ok: false, status, json: async () => ({}) }) as never;
+		const none = { catalog: [], article: [], author: [], search: "", order: "desc" as const, from: "", to: "" };
+
+		await expect(
+			new EnterpriseService("https://ges.example.com").getFeedbackComments("token", none),
+		).rejects.toBeTruthy();
+	});
+
+	test("posts the processed mark and the export with the filters of the report", async () => {
+		const fetch = jest
+			.fn()
+			.mockResolvedValue({ ok: true, status: 200, json: async () => ({}), blob: async () => new Blob(["x"]) });
+		global.fetch = fetch as never;
+		const service = new EnterpriseService("https://ges.example.com");
+
+		await service.setFeedbackProcessed("token", { kind: "comments", ids: ["7"], processed: false });
+		await service.exportFeedbackReport("token", "ratings", {
+			catalog: ["docs"],
+			article: [],
+			author: [],
+			search: "",
+			status: "unprocessed",
+			order: "desc",
+			from: "a",
+			to: "b",
+			format: "xlsx",
+			locale: "ru",
+		});
+
+		const [[seenUrl, seenInit], [exportUrl, exportInit]] = fetch.mock.calls;
+		expect(seenUrl).toBe("https://ges.example.com/enterprise/modules/feedback/reports/processed/set");
+		expect(JSON.parse(seenInit.body)).toEqual({ kind: "comments", ids: ["7"], processed: false });
+		expect(exportUrl).toBe("https://ges.example.com/enterprise/modules/feedback/reports/ratings/export");
+		expect(JSON.parse(exportInit.body)).toMatchObject({ catalog: ["docs"], status: "unprocessed", format: "xlsx" });
 	});
 });

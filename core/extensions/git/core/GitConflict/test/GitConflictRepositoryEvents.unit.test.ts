@@ -22,10 +22,28 @@ jest.mock("@ext/git/core/GitConflict/logic/pruneResolvedArticleConflicts");
 jest.mock("@ext/git/core/GitConflict/logic/ingestArticleConflict");
 jest.mock("@ext/git/core/GitConflict/logic/finalizeConflictOperation");
 jest.mock("@ext/markdown/core/Parser/ParserContext/PrivateParserContext", () => ({
-	createPrivateParserContext: (context: unknown) => context,
+	createPrivateParserContext: (context: object) => ({ ...context }),
 }));
 
 const MERGED_MARKDOWN = "<<<<<<< HEAD\nmine\n=======\nincoming\n>>>>>>> origin/master\n";
+
+const INCOMING_COMMIT = {
+	authorEmail: "incoming@example.com",
+	authorName: "Incoming Author",
+	oid: "commit-1",
+	timestamp: 1_789_718_400,
+};
+
+const inlineFile = (path: string, overrides: Record<string, unknown> = {}) => ({
+	base: { oid: `base:${path}`, path },
+	content: MERGED_MARKDOWN,
+	incoming: { oid: `incoming:${path}`, path },
+	incomingCommit: INCOMING_COMMIT,
+	mineFallback: { oid: `mine:${path}`, path },
+	path,
+	unresolvedCount: 1,
+	...overrides,
+});
 
 const article = {
 	events: { emit: jest.fn() },
@@ -44,15 +62,18 @@ const setup = async ({ basePath = "catalog" }: { basePath?: string } = {}) => {
 	const conflictManifest = {
 		apply: jest.fn(),
 		getUnresolvedConflictRecords: jest.fn(),
-		read: jest.fn(async () => ({ files: { "article.md": { path: "article.md" } }, operations: {}, version: 1 })),
+		read: jest.fn(async () => ({ files: {}, operations: {}, version: 1 })),
+		readSnapshot: jest.fn(),
 		removeConflict: jest.fn(),
 		setUnresolvedCount: jest.fn(),
 	};
 	const repo = {
 		conflictManifest,
 		events: repoEvents,
+		fileProvider: { write: jest.fn() },
+		path: new Path(basePath),
 		gvc: { events: gvcEvents, resetCachedStatus: jest.fn() },
-		getState: jest.fn(async () => ({ inner: { value: "default" }, saveState: jest.fn() })),
+		getState: jest.fn(async () => ({ inner: { value: "default" }, resolveMerge: jest.fn(), saveState: jest.fn() })),
 	};
 	const catalog = {
 		basePath: new Path(basePath),
@@ -62,6 +83,7 @@ const setup = async ({ basePath = "catalog" }: { basePath?: string } = {}) => {
 		getItemRefPath: (path: Path) => path,
 		props: { language: "en" },
 		repo,
+		update: jest.fn(async () => catalog),
 	} as unknown as Catalog;
 	const fs = { events: fsEvents } as unknown as FileStructure;
 	const parser = { editParse: jest.fn(), parse: jest.fn() };
@@ -75,6 +97,8 @@ const setup = async ({ basePath = "catalog" }: { basePath?: string } = {}) => {
 		catalogEvents,
 		conflictManifest,
 		formatter,
+		fs,
+		fsEvents,
 		gvcEvents,
 		parser,
 		parserContextFactory,
@@ -108,8 +132,8 @@ describe("GitConflictRepositoryEvents", () => {
 	});
 
 	test("replaces inline sync conflicts with fallback files and persists them", async () => {
-		const { catalog, repoEvents } = await setup();
-		const inline = [{ path: "article.md" }];
+		const { catalog, conflictManifest, repoEvents } = await setup();
+		const inline = [inlineFile("article.md")];
 		const fallback = [{ path: "image.png" }];
 		const mutable = { mergeData: [...inline, ...fallback] };
 		jest.mocked(partitionArticleConflicts).mockResolvedValue({ fallback, inline } as never);
@@ -121,7 +145,11 @@ describe("GitConflictRepositoryEvents", () => {
 		});
 
 		expect(pruneResolvedArticleConflicts).toHaveBeenCalledWith(catalog, expect.anything());
-		expect(persistArticleConflicts).toHaveBeenCalledWith(inline, catalog.repo.conflictManifest);
+		expect(conflictManifest.apply).toHaveBeenCalledTimes(1);
+		expect(conflictManifest.apply).toHaveBeenCalledWith({
+			properties: [{ path: "article.md", properties: [] }],
+			upsert: [expect.objectContaining({ path: "article.md", unresolvedCount: 1 })],
+		});
 		expect(mutable.mergeData).toEqual(fallback);
 	});
 
@@ -130,11 +158,12 @@ describe("GitConflictRepositoryEvents", () => {
 		const sourceData = {} as never;
 		const resolveMerge = jest.fn();
 		repo.getState.mockResolvedValue({ inner: { value: "default" }, resolveMerge, saveState: jest.fn() } as never);
+		const file = inlineFile("article.md");
 		jest.mocked(partitionArticleConflicts).mockResolvedValue({
 			fallback: [],
-			inline: [{ path: "article.md" }],
+			inline: [file],
 		} as never);
-		const mutable = { mergeData: [{ path: "article.md" }] };
+		const mutable = { mergeData: [file] };
 
 		await repoEvents.emit("conflicts-detected", {
 			mutable: mutable as never,
@@ -147,11 +176,6 @@ describe("GitConflictRepositoryEvents", () => {
 		expect(mutable.mergeData).toEqual([]);
 	});
 
-	// The three-way merge settles every dispute on its own — the MR's "one-sided edits apply silently".
-	// The record goes, but git still lists the path as conflicted until the state is told, and from then
-	// on `getMergeData` opens the merge editor on a file without a marker in it.
-	// Taking the record away takes the three frozen sides with it, and the article has not been written
-	// yet: a failure in between would leave markers on disk with nothing left to open them with.
 	test("keeps the frozen sides of an article the merge settled, until the merge is published", async () => {
 		const { catalog, conflictManifest, formatter, repo, repoEvents } = await setup();
 		formatter.render.mockResolvedValue("A body both sides agree on.");
@@ -167,24 +191,36 @@ describe("GitConflictRepositoryEvents", () => {
 			props: {},
 			unionedProperties: [],
 		});
+		const file = inlineFile("article.md");
 		jest.mocked(partitionArticleConflicts).mockResolvedValue({
 			fallback: [],
-			inline: [{ path: "article.md" }],
+			inline: [file],
 		} as never);
 
 		await repoEvents.emit("conflicts-detected", {
-			mutable: { mergeData: [{ path: "article.md" }] } as never,
+			mutable: { mergeData: [file] } as never,
 			repo: catalog.repo,
 			sourceData: {} as never,
 		});
 
 		expect(conflictManifest.removeConflict).not.toHaveBeenCalled();
-		expect(conflictManifest.apply).toHaveBeenCalledWith({ resolved: ["article.md"] });
+		expect(conflictManifest.apply).toHaveBeenCalledTimes(1);
+		expect(conflictManifest.apply).toHaveBeenCalledWith({
+			properties: [{ path: "article.md", properties: [] }],
+			upsert: [
+				expect.objectContaining({
+					base: file.base,
+					incoming: file.incoming,
+					mineFallback: file.mineFallback,
+					path: "article.md",
+					unresolvedCount: 0,
+				}),
+			],
+		});
 	});
 
 	test("forgets an article the merge settled completely", async () => {
 		const { catalog, formatter, repo, repoEvents } = await setup();
-		// Nothing left in the body, so the written markdown carries no marker either.
 		formatter.render.mockResolvedValue("A body both sides agree on.");
 		const saveState = jest.fn();
 		repo.getState.mockResolvedValue({
@@ -199,13 +235,14 @@ describe("GitConflictRepositoryEvents", () => {
 			props: {},
 			unionedProperties: [],
 		});
+		const file = inlineFile("article.md");
 		jest.mocked(partitionArticleConflicts).mockResolvedValue({
 			fallback: [],
-			inline: [{ path: "article.md" }],
+			inline: [file],
 		} as never);
 
 		await repoEvents.emit("conflicts-detected", {
-			mutable: { mergeData: [{ path: "article.md" }] } as never,
+			mutable: { mergeData: [file] } as never,
 			repo: catalog.repo,
 			sourceData: {} as never,
 		});
@@ -213,23 +250,24 @@ describe("GitConflictRepositoryEvents", () => {
 		expect(saveState).toHaveBeenCalledWith(expect.objectContaining({ data: { conflictFiles: [] } }));
 	});
 
-	// One article goes inline, the one beside it cannot be parsed and falls back during the ingest. The
-	// merge state is the merge editor's only way in: resolving it here leaves that file with its markers
-	// and nothing to open them with.
 	test("keeps the merge state when a file falls back during the ingest", async () => {
-		const { catalog, repo, repoEvents } = await setup();
+		const { catalog, conflictManifest, repo, repoEvents } = await setup();
 		const resolveMerge = jest.fn();
 		repo.getState.mockResolvedValue({
 			inner: { data: { conflictFiles: [] }, value: "stashConflict" },
 			resolveMerge,
 			saveState: jest.fn(),
 		} as never);
-		// `broken.md` has no frozen record, which is how an article the ingest cannot take looks here.
+		Object.assign(catalog, {
+			findItemByItemPath: (path: Path) => (path.value === "article.md" ? article : null),
+		});
+		const broken = inlineFile("broken.md");
+		const good = inlineFile("article.md");
 		jest.mocked(partitionArticleConflicts).mockResolvedValue({
 			fallback: [],
-			inline: [{ path: "broken.md" }, { path: "article.md" }],
+			inline: [broken, good],
 		} as never);
-		const mutable = { mergeData: [{ path: "broken.md" }, { path: "article.md" }] };
+		const mutable = { mergeData: [broken, good] };
 
 		await repoEvents.emit("conflicts-detected", {
 			mutable: mutable as never,
@@ -238,15 +276,19 @@ describe("GitConflictRepositoryEvents", () => {
 		});
 
 		expect(resolveMerge).not.toHaveBeenCalled();
-		expect(mutable.mergeData).toEqual([{ path: "broken.md" }]);
+		expect(mutable.mergeData).toEqual([broken]);
+		expect(conflictManifest.apply).toHaveBeenCalledTimes(1);
+		expect(conflictManifest.apply).toHaveBeenCalledWith({
+			properties: [{ path: "article.md", properties: [] }],
+			upsert: [expect.objectContaining({ path: "article.md", unresolvedCount: 1 })],
+		});
 	});
 
-	test("keeps inline conflicts in the merge flow when their frozen data was not persisted", async () => {
-		const { catalog, repo, repoEvents } = await setup();
+	test("keeps inline conflicts in the merge flow when their frozen data is missing", async () => {
+		const { catalog, conflictManifest, repo, repoEvents } = await setup();
 		const inline = [{ path: "article.md" }];
 		const mutable = { mergeData: [...inline] };
 		jest.mocked(partitionArticleConflicts).mockResolvedValue({ fallback: [], inline } as never);
-		jest.mocked(persistArticleConflicts).mockResolvedValue(false);
 
 		await repoEvents.emit("conflicts-detected", {
 			mutable: mutable as never,
@@ -255,6 +297,7 @@ describe("GitConflictRepositoryEvents", () => {
 		});
 
 		expect(mutable.mergeData).toEqual(inline);
+		expect(conflictManifest.apply).not.toHaveBeenCalled();
 		expect(repo.getState).not.toHaveBeenCalled();
 		expect(repo.gvc.resetCachedStatus).not.toHaveBeenCalled();
 	});
@@ -352,33 +395,43 @@ describe("GitConflictRepositoryEvents", () => {
 			props: { description: "Theirs", title: "Mine" },
 			unionedProperties: [],
 		});
+		const file = inlineFile("article.md");
 		jest.mocked(partitionArticleConflicts).mockResolvedValue({
 			fallback: [],
-			inline: [{ path: "article.md" }],
+			inline: [file],
 		} as never);
 
 		await repoEvents.emit("conflicts-detected", {
-			mutable: { mergeData: [{ path: "article.md" }] } as never,
+			mutable: { mergeData: [file] } as never,
 			repo: catalog.repo,
 			sourceData: {} as never,
 		});
 
 		expect(article.setMergedProps).toHaveBeenCalledWith({ description: "Theirs", title: "Mine" });
-		// One block left in the body and one property left undecided make two things to decide.
+		expect(conflictManifest.apply).toHaveBeenCalledTimes(1);
 		expect(conflictManifest.apply).toHaveBeenCalledWith({
-			counts: [{ path: "article.md", unresolvedCount: 2 }],
 			properties: [{ path: "article.md", properties: disputes }],
+			upsert: [expect.objectContaining({ path: "article.md", properties: disputes, unresolvedCount: 2 })],
 		});
+		expect(conflictManifest.apply.mock.invocationCallOrder[0]).toBeLessThan(
+			article.updateContent.mock.invocationCallOrder[0],
+		);
 	});
 
-	test("takes the record away from an article it could not merge", async () => {
+	test("marks a pre-existing record resolved when a second round cannot be merged", async () => {
 		const { catalog, conflictManifest, repoEvents } = await setup();
+		conflictManifest.read.mockResolvedValue({
+			files: { "article.md": { path: "article.md", properties: [], unresolvedCount: 1 } },
+			operations: {},
+			version: 1,
+		});
 		(ingestArticleConflict as jest.Mock).mockResolvedValue(null);
+		const file = inlineFile("article.md");
 		jest.mocked(partitionArticleConflicts).mockResolvedValue({
 			fallback: [],
-			inline: [{ path: "article.md" }],
+			inline: [file],
 		} as never);
-		const mutable = { mergeData: [{ path: "article.md" }] };
+		const mutable = { mergeData: [file] };
 
 		await repoEvents.emit("conflicts-detected", {
 			mutable: mutable as never,
@@ -386,12 +439,147 @@ describe("GitConflictRepositoryEvents", () => {
 			sourceData: {} as never,
 		});
 
-		// It goes to the merge editor, which owns it from here: a record left behind would mark the
-		// article as conflicted in a catalog whose conflict is being resolved elsewhere.
-		// `resolved`, not `remove`: a dispute from an earlier round is still a decision the reader has
-		// not made, and the frozen base goes with the record.
+		expect(conflictManifest.apply).toHaveBeenCalledTimes(1);
 		expect(conflictManifest.apply).toHaveBeenCalledWith({ resolved: ["article.md"] });
-		expect(mutable.mergeData).toEqual([{ path: "article.md" }]);
+		expect(mutable.mergeData).toEqual([file]);
+	});
+
+	test("never writes a fresh conflict to the manifest when ingest falls back", async () => {
+		const { catalog, conflictManifest, repoEvents } = await setup();
+		(ingestArticleConflict as jest.Mock).mockResolvedValue(null);
+		const file = inlineFile("fresh.md");
+		jest.mocked(partitionArticleConflicts).mockResolvedValue({
+			fallback: [],
+			inline: [file],
+		} as never);
+		const mutable = { mergeData: [file] };
+
+		await repoEvents.emit("conflicts-detected", {
+			mutable: mutable as never,
+			repo: catalog.repo,
+			sourceData: {} as never,
+		});
+
+		expect(conflictManifest.apply).not.toHaveBeenCalled();
+		expect(mutable.mergeData).toEqual([file]);
+	});
+
+	test("preserves existing base and properties in memory on a second round before ingesting", async () => {
+		const { catalog, conflictManifest, repoEvents } = await setup();
+		const existingBase = { oid: "base-round-1", path: "article.md" };
+		const existingProperties = [{ incoming: "Theirs", key: "title", mine: "Mine" }];
+		conflictManifest.read.mockResolvedValue({
+			files: {
+				"article.md": {
+					base: existingBase,
+					incoming: { oid: "incoming-round-1", path: "article.md" },
+					incomingCommit: INCOMING_COMMIT,
+					mineFallback: { oid: "mine-round-1", path: "article.md" },
+					operationId: "op-1",
+					path: "article.md",
+					properties: existingProperties,
+					unresolvedCount: 1,
+				},
+			},
+			operations: {},
+			version: 1,
+		});
+		const file = inlineFile("article.md", {
+			base: { oid: "base-round-2", path: "article.md" },
+			incoming: { oid: "incoming-round-2", path: "article.md" },
+		});
+		jest.mocked(partitionArticleConflicts).mockResolvedValue({
+			fallback: [],
+			inline: [file],
+		} as never);
+
+		await repoEvents.emit("conflicts-detected", {
+			mutable: { mergeData: [file] } as never,
+			repo: catalog.repo,
+			sourceData: {} as never,
+		});
+
+		expect(ingestArticleConflict).toHaveBeenCalledWith(
+			file.content,
+			expect.objectContaining({
+				base: existingBase,
+				incoming: { oid: "incoming-round-2", path: "article.md" },
+				properties: existingProperties,
+			}),
+			conflictManifest,
+			expect.any(Function),
+			expect.anything(),
+			expect.any(Function),
+		);
+	});
+
+	test("reuses one repository subscription across catalog reloads and targets the latest catalog", async () => {
+		const { catalog: firstCatalog, fs, fsEvents, repo, repoEvents } = await setup();
+		const secondCatalog = {
+			...firstCatalog,
+			events: createEventEmitter<CatalogEvents>(),
+		} as unknown as Catalog;
+		jest.mocked(pruneResolvedArticleConflicts).mockClear();
+
+		await fsEvents.emit("catalog-read", { catalog: secondCatalog, fs });
+
+		expect(pruneResolvedArticleConflicts).toHaveBeenCalledTimes(1);
+		expect(pruneResolvedArticleConflicts).toHaveBeenCalledWith(secondCatalog, expect.anything());
+
+		jest.mocked(pruneResolvedArticleConflicts).mockClear();
+		const file = inlineFile("article.md");
+		jest.mocked(partitionArticleConflicts).mockResolvedValue({ fallback: [], inline: [file] } as never);
+
+		await repoEvents.emit("conflicts-detected", {
+			mutable: { mergeData: [file] } as never,
+			repo: repo as never,
+			sourceData: {} as never,
+		});
+
+		expect(partitionArticleConflicts).toHaveBeenCalledTimes(1);
+		expect(partitionArticleConflicts).toHaveBeenCalledWith(expect.anything(), secondCatalog, expect.anything());
+	});
+
+	test("detaches listeners from the previous repository when a catalog switches repositories", async () => {
+		const { catalog, catalogEvents, repoEvents: oldRepoEvents } = await setup();
+		const newRepoEvents = createEventEmitter<RepositoryEvents>();
+		const newGvcEvents = createEventEmitter<GitVersionControlEvents>();
+		const newRepo = {
+			conflictManifest: {
+				apply: jest.fn(),
+				getUnresolvedConflictRecords: jest.fn(),
+				read: jest.fn(async () => ({ files: {}, operations: {}, version: 1 })),
+				removeConflict: jest.fn(),
+				setUnresolvedCount: jest.fn(),
+			},
+			events: newRepoEvents,
+			getState: jest.fn(async () => ({
+				inner: { value: "default" },
+				resolveMerge: jest.fn(),
+				saveState: jest.fn(),
+			})),
+			gvc: { events: newGvcEvents, resetCachedStatus: jest.fn() },
+		};
+		Object.assign(catalog, { repo: newRepo });
+		await catalogEvents.emit("repository-set", { catalog });
+
+		jest.mocked(partitionArticleConflicts).mockClear();
+		const file = inlineFile("article.md");
+		jest.mocked(partitionArticleConflicts).mockResolvedValue({ fallback: [], inline: [file] } as never);
+
+		await oldRepoEvents.emit("conflicts-detected", {
+			mutable: { mergeData: [file] } as never,
+			repo: newRepo as never,
+			sourceData: {} as never,
+		});
+		expect(partitionArticleConflicts).not.toHaveBeenCalled();
+
+		await newRepoEvents.emit("conflicts-detected", {
+			mutable: { mergeData: [file] } as never,
+			repo: newRepo as never,
+			sourceData: {} as never,
+		});
+		expect(partitionArticleConflicts).toHaveBeenCalledTimes(1);
 	});
 
 	test("resolves every unresolved article conflict through the repository event", async () => {
@@ -447,5 +635,246 @@ describe("GitConflictRepositoryEvents", () => {
 		expect(article.updateContent).toHaveBeenCalledWith("resolved");
 		expect(parser.parse).toHaveBeenCalledWith("conflicted", parserContext);
 		expect(article.events.emit).toHaveBeenCalledWith("item-update-content", { item: article });
+	});
+
+	test("restores missing deletedByUs files before resolving articles so earlier files write to reloaded instances", async () => {
+		const { catalog, conflictManifest, repo, repoEvents } = await setup();
+		const oldFirst = {
+			events: { emit: jest.fn() },
+			getContent: async () => MERGED_MARKDOWN,
+			parsedContent: { write: jest.fn() },
+			setMergedProps: jest.fn(),
+			type: ItemType.article,
+			updateContent: jest.fn(),
+		};
+		const newFirst = {
+			events: { emit: jest.fn() },
+			getContent: async () => MERGED_MARKDOWN,
+			parsedContent: { write: jest.fn() },
+			setMergedProps: jest.fn(),
+			type: ItemType.article,
+			updateContent: jest.fn(),
+		};
+		const restoredSecond = {
+			events: { emit: jest.fn() },
+			type: ItemType.article,
+		};
+		let updated = false;
+		const write = jest.fn(async () => undefined);
+		Object.assign(repo, { fileProvider: { write }, path: new Path("repo") });
+		Object.assign(conflictManifest, {
+			readSnapshot: jest.fn(async () => ({ content: "# Restored\n", kind: "available" })),
+		});
+		Object.assign(catalog, {
+			findItemByItemPath: (p: Path) => {
+				if (p.value === "first.md") return updated ? newFirst : oldFirst;
+				if (p.value === "deleted.md") return updated ? restoredSecond : null;
+				return null;
+			},
+			update: jest.fn(async () => {
+				updated = true;
+				return catalog;
+			}),
+		});
+
+		const firstFile = inlineFile("first.md");
+		const deletedFile = inlineFile("deleted.md", { mineFallback: null });
+		jest.mocked(partitionArticleConflicts).mockResolvedValue({
+			fallback: [],
+			inline: [firstFile, deletedFile],
+		} as never);
+		jest.mocked(ingestArticleConflict).mockResolvedValue({
+			conflicts: 1,
+			doc: { type: "doc" },
+			mineFrom: "disk",
+			minePropsFrom: "disk",
+			properties: [],
+			props: { title: "First" },
+			unionedProperties: [],
+		} as never);
+
+		await repoEvents.emit("conflicts-detected", {
+			mutable: { mergeData: [firstFile, deletedFile] } as never,
+			repo: repo as never,
+			sourceData: {} as never,
+		});
+
+		expect(oldFirst.updateContent).not.toHaveBeenCalled();
+		expect(newFirst.updateContent).toHaveBeenCalledWith(MERGED_MARKDOWN);
+		expect(newFirst.setMergedProps).toHaveBeenCalledWith({ title: "First" });
+	});
+
+	test("restores pre-existing properties when rolling back a failed article write", async () => {
+		const { catalog, conflictManifest, repo, repoEvents } = await setup();
+		const failingArticle = {
+			events: { emit: jest.fn() },
+			getContent: async () => MERGED_MARKDOWN,
+			parsedContent: { write: jest.fn() },
+			setMergedProps: jest.fn(),
+			type: ItemType.article,
+			updateContent: jest.fn(async () => {
+				throw new Error("disk full");
+			}),
+		};
+		Object.assign(catalog, { findItemByItemPath: () => failingArticle });
+		const existingRecord = {
+			base: { oid: "base:doc.md", path: "doc.md" },
+			incoming: { oid: "inc:doc.md", path: "doc.md" },
+			incomingCommit: INCOMING_COMMIT,
+			mineFallback: { oid: "mine:doc.md", path: "doc.md" },
+			operationId: "op1",
+			path: "doc.md",
+			properties: [],
+			unresolvedCount: 1,
+		};
+		conflictManifest.read.mockResolvedValue({ files: { "doc.md": existingRecord }, operations: {}, version: 1 });
+		const file = inlineFile("doc.md");
+		jest.mocked(partitionArticleConflicts).mockResolvedValue({ fallback: [], inline: [file] } as never);
+		jest.mocked(ingestArticleConflict).mockResolvedValue({
+			conflicts: 1,
+			doc: { type: "doc" },
+			mineFrom: "disk",
+			minePropsFrom: "disk",
+			properties: [{ incoming: "B", key: "title", mine: "A" }],
+			props: { title: "A" },
+			unionedProperties: [],
+		} as never);
+
+		const mutable = { mergeData: [file] };
+		await repoEvents.emit("conflicts-detected", {
+			mutable: mutable as never,
+			repo: repo as never,
+			sourceData: {} as never,
+		});
+
+		expect(mutable.mergeData).toEqual([file]);
+		expect(conflictManifest.apply).toHaveBeenLastCalledWith({
+			properties: [{ path: "doc.md", properties: [] }],
+			resolved: ["doc.md"],
+		});
+	});
+
+	test("delegates discard reset to RepositoryStateProvider.discardConflicts", async () => {
+		const { gvcEvents, repo } = await setup();
+		const discardConflicts = jest.fn(async () => undefined);
+		repo.getState.mockResolvedValue({
+			discardConflicts,
+			inner: { data: { conflictFiles: [{ path: "agent.md" }] }, value: "stashConflict" },
+			resolveMerge: jest.fn(),
+			saveState: jest.fn(),
+		} as never);
+
+		const paths = [new Path("agent.md")];
+		await gvcEvents.emit("reset", { paths, reason: "discard" });
+
+		expect(discardConflicts).toHaveBeenCalledWith(paths);
+	});
+	test("keeps a conflict inline when its article appears during an unavailable snapshot read", async () => {
+		const { catalog, conflictManifest, repo, repoEvents } = await setup();
+		let present = false;
+		Object.assign(catalog, { findItemByItemPath: () => (present ? article : null) });
+		conflictManifest.readSnapshot.mockImplementation(async () => {
+			present = true;
+			return { kind: "unavailable" };
+		});
+		const file = inlineFile("article.md", { mineFallback: null });
+		jest.mocked(partitionArticleConflicts).mockResolvedValue({ fallback: [], inline: [file] } as never);
+		const mutable = { mergeData: [file] };
+		await repoEvents.emit("conflicts-detected", {
+			mutable: mutable as never,
+			repo: repo as never,
+			sourceData: {} as never,
+		});
+		expect(mutable.mergeData).toEqual([]);
+		expect(conflictManifest.apply).toHaveBeenCalledWith({
+			upsert: [expect.objectContaining({ path: file.path, unresolvedCount: 1 })],
+		});
+	});
+
+	test("uses the replacement catalog after restoring every missing article before ingest", async () => {
+		const { catalog, conflictManifest, repo, repoEvents } = await setup();
+		const files = [inlineFile("first.md", { mineFallback: null }), inlineFile("second.md", { mineFallback: null })];
+		conflictManifest.readSnapshot.mockResolvedValue({ kind: "available", content: MERGED_MARKDOWN });
+		const resolved = { ...catalog, findItemByItemPath: () => article } as unknown as Catalog;
+		const reload = jest.fn(async () => resolved);
+		const reloaded = { ...catalog, findItemByItemPath: () => null, update: reload } as unknown as Catalog;
+		const initialUpdate = jest.fn(async () => reloaded);
+		Object.assign(catalog, { findItemByItemPath: () => null, update: initialUpdate });
+		jest.mocked(partitionArticleConflicts).mockResolvedValue({ fallback: [], inline: [...files] } as never);
+		const mutable = { mergeData: files };
+		await repoEvents.emit("conflicts-detected", {
+			mutable: mutable as never,
+			repo: repo as never,
+			sourceData: {} as never,
+		});
+		expect(jest.mocked(partitionArticleConflicts).mock.lastCall?.[1]).toBe(reloaded);
+		expect(initialUpdate).toHaveBeenCalledTimes(1);
+		expect(reload).toHaveBeenCalledTimes(1);
+		expect(repo.fileProvider.write.mock.calls).toEqual(
+			files.map(({ path }) => [new Path("catalog").join(new Path(path)), MERGED_MARKDOWN]),
+		);
+		expect(conflictManifest.apply).toHaveBeenCalledWith({
+			upsert: files.map(({ path }) => expect.objectContaining({ path, unresolvedCount: 1 })),
+		});
+		expect(mutable.mergeData).toEqual([]);
+	});
+
+	test("creates a private parser context for each side of an ingested conflict", async () => {
+		const { catalog, parser, repoEvents } = await setup();
+		const file = inlineFile("article.md");
+		jest.mocked(partitionArticleConflicts).mockResolvedValue({ fallback: [], inline: [file] } as never);
+		jest.mocked(ingestArticleConflict).mockImplementation(async (_text, _record, _manifest, parse) => {
+			await parse("base");
+			await parse("mine");
+			await parse("incoming");
+			return null;
+		});
+		await repoEvents.emit("conflicts-detected", {
+			mutable: { mergeData: [file] } as never,
+			repo: catalog.repo,
+			sourceData: {} as never,
+		});
+		expect(parser.editParse).toHaveBeenCalledTimes(3);
+		expect(parser.editParse.mock.calls[0][1]).not.toBe(parser.editParse.mock.calls[1][1]);
+		expect(parser.editParse.mock.calls[1][1]).not.toBe(parser.editParse.mock.calls[2][1]);
+	});
+
+	test("resolves repository state when every inline conflict settles with zero unresolved markers", async () => {
+		const { catalog, formatter, repo, repoEvents } = await setup();
+		formatter.render.mockResolvedValue("Cleanly merged article body.");
+		const sourceData = { userName: "Test" } as never;
+		const resolveMerge = jest.fn();
+		const saveState = jest.fn();
+		repo.getState.mockResolvedValue({
+			inner: { data: { conflictFiles: [{ path: "article.md" }] }, value: "stashConflict" },
+			resolveMerge,
+			saveState,
+		} as never);
+		(ingestArticleConflict as jest.Mock).mockResolvedValue({
+			conflicts: 0,
+			doc: { content: [], type: "doc" },
+			mineFrom: "working-copy",
+			minePropsFrom: "working-copy",
+			properties: [],
+			props: {},
+			unionedProperties: [],
+		});
+		const file = inlineFile("article.md");
+		jest.mocked(partitionArticleConflicts).mockResolvedValue({
+			fallback: [],
+			inline: [file],
+		} as never);
+		const mutable = { mergeData: [file] };
+
+		await repoEvents.emit("conflicts-detected", {
+			mutable: mutable as never,
+			repo: catalog.repo,
+			sourceData,
+		});
+
+		expect(saveState).toHaveBeenCalledWith(expect.objectContaining({ data: { conflictFiles: [] } }));
+		expect(resolveMerge).toHaveBeenCalledWith([], sourceData);
+		expect(repo.gvc.resetCachedStatus).toHaveBeenCalledTimes(1);
+		expect(mutable.mergeData).toEqual([]);
 	});
 });

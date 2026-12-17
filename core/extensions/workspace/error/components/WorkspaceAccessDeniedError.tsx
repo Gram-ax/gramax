@@ -36,7 +36,7 @@ const WorkspaceAccessDeniedError = ({ error, onCancelClick }: GetErrorComponentP
 	const action: ErrorDialogAction | undefined = settingsUrl
 		? { text: t("errors.open-system-settings"), onClick: () => openNewTab(settingsUrl) }
 		: isDesktop && path
-			? { text: t("open-in.explorer"), onClick: () => resolveModule("openInExplorer")(path) }
+			? { text: t("open-in.explorer"), onClick: () => resolveModule("showInFolder")(path) }
 			: undefined;
 
 	return (

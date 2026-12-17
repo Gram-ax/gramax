@@ -6,7 +6,7 @@ import { releasePull, tryAcquirePull } from "@core/AutoPull/PullDebounce";
 import type Context from "@core/Context/Context";
 import GitError from "@ext/git/core/GitCommands/errors/GitError";
 import { LibGit2Error } from "@ext/git/core/GitCommands/errors/LibGit2Error";
-import getGitErrorText from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
+import getGitErrorText, { getGitErrorCode } from "@ext/git/core/GitCommands/errors/logic/getGitErrorText";
 import GitErrorCode from "@ext/git/core/GitCommands/errors/model/GitErrorCode";
 import t from "@ext/localization/locale/translate";
 import { InvalidSourceData } from "@ext/storage/logic/SourceDataProvider/error/InvalidSourceData";
@@ -94,9 +94,12 @@ const getAllSyncCount: Command<{ ctx: Context; shouldFetch?: boolean; resetSyncC
 
 					if (isFetchFailure(err)) {
 						res[name] = { errorMessage: getGitErrorText(err, t("unable-to-get-sync-count")) };
-					} else if (err instanceof LibGit2Error) {
-						if (err.code === GitErrorCode.HealthcheckFailed) {
+					} else if (err instanceof LibGit2Error || err instanceof GitError) {
+						const code = getGitErrorCode(err);
+						if (code === GitErrorCode.HealthcheckFailed) {
 							res[name] = { errorMessage: t("git.error.broken.healthcheck.title") };
+						} else if (code === GitErrorCode.NoMergeBaseError) {
+							res[name] = { errorMessage: t("git.error.no-merge-base.title") };
 						}
 					} else {
 						res[name] = { errorMessage: t("unable-to-get-sync-count") };

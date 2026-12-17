@@ -20,7 +20,13 @@ impl<H> WatcherRegistry<H> {
 	/// Registers watcher `id` of `window` and hands back the ones it replaces, for the caller to stop.
 	pub fn insert(&mut self, id: u64, window: &str, handle: H) -> Vec<H> {
 		let replaced = self.remove_window(window);
-		self.entries.insert(id, Entry { window: window.to_string(), handle });
+		self.entries.insert(
+			id,
+			Entry {
+				window: window.to_string(),
+				handle,
+			},
+		);
 		replaced
 	}
 

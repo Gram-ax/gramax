@@ -7,6 +7,48 @@ import { PropsEditorView as PropsEditor } from "./PropsEditor";
 
 let mockShowQuiz = false;
 
+jest.mock("@ext/settings/components/shared", () => {
+	const react = require("react");
+	const { useController, useFormContext } = require("react-hook-form");
+	const search = jest.requireActual("@ext/settings/components/shared/searchSettings");
+	const passThrough = ({ children }: { children: ReactNode }) => react.createElement("div", null, children);
+
+	const SettingsFormField = ({
+		name,
+		title,
+		render,
+	}: {
+		name: string;
+		title: string;
+		render: (field: unknown, fieldState: unknown) => ReactNode;
+	}) => {
+		const form = useFormContext();
+		const { field, fieldState } = useController({ name, control: form.control });
+		return react.createElement(
+			"label",
+			null,
+			title,
+			render(field, fieldState),
+			fieldState.error ? react.createElement("span", { role: "alert" }, fieldState.error.message) : null,
+		);
+	};
+
+	return {
+		...search,
+		SettingsFormField,
+		SettingsRow: ({ label, control }: { label: ReactNode; control: ReactNode }) =>
+			react.createElement("div", null, label, control),
+		SettingsLayout: ({ navigation, children }: { navigation: ReactNode; children: ReactNode }) =>
+			react.createElement("div", null, navigation, children),
+		SettingsScrollArea: react.forwardRef(passThrough),
+		SettingsSearchInput: () => null,
+		SettingsSearchResults: () => null,
+		SettingsWindowHeader: () => null,
+		settingsLabelClassName: "",
+		useRevealSetting: () => ({ rootRef: { current: null }, scrollRef: { current: null }, reveal: () => {} }),
+	};
+});
+
 jest.mock("@ext/localization/locale/translate", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,
@@ -15,6 +57,13 @@ jest.mock("@ext/localization/locale/translate", () => ({
 
 jest.mock("@ext/quiz/hooks/useShowQuizSettings", () => ({
 	useShowQuizSettings: () => mockShowQuiz,
+}));
+jest.mock("@ext/enterprise/notifications/subscriptions/useNotificationPermissions", () => ({
+	useNotificationPermissions: () => ({
+		canManagePersonalSubscription: false,
+		canManageSubscribers: false,
+		canBroadcast: false,
+	}),
 }));
 
 jest.mock("@core-ui/ApiServices/FetchService", () => ({
@@ -40,13 +89,6 @@ jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => 
 }));
 
 jest.mock("@core-ui/hooks/useEditorUrl", () => ({ useEditorUrl: () => "" }));
-
-jest.mock("@ext/settings/components/AppSettingsEditorLayout", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: ({ sidebarTabs, mainContent }: { sidebarTabs: ReactNode; mainContent: ReactNode }) =>
-		require("react").createElement("div", null, sidebarTabs, mainContent),
-}));
 
 type MockSidebarItem = { type: "button" | "title"; key: string; label: string; children?: MockSidebarItem[] };
 
@@ -92,16 +134,33 @@ jest.mock("@ext/localization/actions/OtherLanguagesPresentWarning", () => ({
 		require("react").cloneElement(children, { onClick: () => action() }),
 }));
 
-jest.mock("@ext/catalog/actions/propsEditor/components/Sections/SectionContainer", () => ({
-	SectionContainer: ({ children, header }: { children: ReactNode; header: ReactNode }) =>
-		require("react").createElement("section", null, header, children),
-}));
-
-jest.mock("@ext/settings/components/SectionHeader", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: ({ title }: { title: string }) => require("react").createElement("h2", null, title),
-}));
+jest.mock("@ui-kit/SettingsWindow", () => {
+	const react = require("react");
+	return {
+		SettingsWindow: ({ sidebarTabs, mainContent }: { sidebarTabs: ReactNode; mainContent: ReactNode }) =>
+			react.createElement("div", null, sidebarTabs, mainContent),
+		SettingsForm: ({
+			form,
+			onSubmit,
+			primaryButton,
+			children,
+		}: {
+			form: object;
+			onSubmit: () => void;
+			primaryButton: ReactNode;
+			children: ReactNode;
+		}) => {
+			const { FormProvider } = require("react-hook-form");
+			return react.createElement(
+				FormProvider,
+				form,
+				react.createElement("form", { onSubmit }, children, primaryButton),
+			);
+		},
+		SettingsSection: ({ title, children }: { title: string; children: ReactNode }) =>
+			react.createElement("section", null, react.createElement("h2", null, title), children),
+	};
+});
 
 jest.mock("@ui-kit/Form", () => {
 	const react = require("react");
@@ -156,13 +215,13 @@ jest.mock("@ext/item/actions/propsEditor/components/UrlInputControl", () => ({
 	),
 }));
 
-jest.mock("@ui-kit/TagInput", () => ({ TagInput: () => null }));
 jest.mock("@ui-kit/Switch", () => ({ SwitchField: () => null }));
 jest.mock("@ui-kit/Loader", () => ({ Loader: () => null }));
 jest.mock("@ui-kit/Icon", () => ({ Icon: () => null }));
 
 jest.mock("@ui-kit/Tooltip", () => ({
 	Tooltip: () => null,
+	TextOverflowTooltip: ({ children }: { children: ReactNode }) => children,
 	TooltipContent: () => null,
 	TooltipTrigger: () => null,
 }));
@@ -221,12 +280,15 @@ const ITEM = {
 
 const ITEM_LINK = { ref: { path: "catalog/old-title.md" } } as unknown as ItemLink;
 
-const renderEditor = async (submit = jest.fn(async (_data: PropsEditorFormValues) => {})) => {
+const renderEditor = async (
+	submit = jest.fn(async (_data: PropsEditorFormValues) => {}),
+	searchPhrases: string[] = [],
+) => {
 	render(
 		<PropsEditor
 			isCategory={false}
 			isCurrentItem
-			item={ITEM}
+			item={{ ...ITEM, searchPhrases }}
 			itemLink={ITEM_LINK}
 			onClose={jest.fn()}
 			setItemLink={jest.fn()}
@@ -312,5 +374,31 @@ describe("PropsEditor", () => {
 		const aliasesTab = screen.getByRole("button", { name: "forms.article-edit-props.tabs.aliases" });
 		expect(aliasesTab.getAttribute("aria-pressed")).toBe("true");
 		expect(submit).not.toHaveBeenCalled();
+	});
+});
+
+describe("PropsEditor search phrases", () => {
+	it.each([{ phrases: ["First", "Second", "Third"] }, { phrases: ["First"] }])(
+		"removes all phrases from %j and submits an empty list",
+		async ({ phrases }) => {
+			const submit = await renderEditor(undefined, phrases);
+			for (const phrase of phrases) {
+				fireEvent.click(screen.getAllByLabelText("Удалить")[0]);
+				expect(screen.queryByText(phrase)).toBeNull();
+			}
+			fireEvent.click(screen.getByRole("button", { name: "save" }));
+			await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({ searchPhrases: [] })));
+		},
+	);
+	it("keeps remaining phrases visible and saves them after removal", async () => {
+		const submit = await renderEditor(undefined, ["First", "Second", "Third"]);
+		fireEvent.click(screen.getAllByLabelText("Удалить")[1]);
+		expect(screen.queryByText("Second")).toBeNull();
+		expect(screen.getByText("First")).toBeTruthy();
+		expect(screen.getByText("Third")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "save" }));
+		await waitFor(() =>
+			expect(submit).toHaveBeenCalledWith(expect.objectContaining({ searchPhrases: ["First", "Third"] })),
+		);
 	});
 });

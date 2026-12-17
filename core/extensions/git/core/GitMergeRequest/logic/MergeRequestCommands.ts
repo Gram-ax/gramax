@@ -152,8 +152,13 @@ export default class MergeRequestProvider {
 			throw new DefaultError(
 				t("git.merge-requests.error.merge-with-conflicts.body", branches),
 				null,
-				{ messageTemplate: { key: "git.merge-requests.error.merge-with-conflicts.body", values: branches } },
-				null,
+				{
+					messageTemplate: { key: "git.merge-requests.error.merge-with-conflicts.body", values: branches },
+					// Expected: the message says how to resolve the conflicts, there is no failure to show.
+					showCause: false,
+				},
+				// A decision for the user, as the sync and branch merge conflicts are: no failure, no bug report.
+				true,
 				t("git.merge-requests.error.merge-with-conflicts.title"),
 			);
 		}

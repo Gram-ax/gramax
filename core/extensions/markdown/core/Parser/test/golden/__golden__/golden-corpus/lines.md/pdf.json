@@ -1,0 +1,758 @@
+[
+	{
+		"text": "Blocks inside lines",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Blocks_inside_lines"
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Text before",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": [
+						{
+							"text": "Included part",
+							"preserveLeadingSpaces": true
+						}
+					],
+					"id": "Blocks_inside_lines_includedpart"
+				}
+			],
+			"style": "H2",
+			"font": "RobotoRegular",
+			"lineHeight": 1.015,
+			"headlineLevel": 2
+		},
+		{
+			"text": "",
+			"margin": [
+				0,
+				20.002000000000002,
+				0,
+				0
+			]
+		},
+		{
+			"text": [
+				{
+					"text": [
+						{
+							"text": "Included heading",
+							"preserveLeadingSpaces": true
+						}
+					],
+					"id": "Blocks_inside_lines_includedheading"
+				}
+			],
+			"style": "H2",
+			"font": "RobotoRegular",
+			"lineHeight": 1.015,
+			"headlineLevel": 2
+		},
+		{
+			"text": "",
+			"margin": [
+				0,
+				13.002,
+				0,
+				0
+			]
+		},
+		[
+			{
+				"text": [
+					{
+						"text": "Included text with ",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					},
+					{
+						"text": "Gramax",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					},
+					{
+						"text": " variable and ",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					},
+					{
+						"text": "Esc",
+						"lineHeight": 1.4,
+						"fontSize": 10,
+						"color": "#111111",
+						"background": "#ededed"
+					},
+					{
+						"text": ".",
+						"lineHeight": 1.35,
+						"preserveLeadingSpaces": true,
+						"fontSize": 12
+					}
+				]
+			}
+		]
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "and after.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Text",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"stack": [
+			{
+				"fontSize": 12,
+				"margin": [
+					0,
+					0,
+					0,
+					8
+				],
+				"text": "Видео: missing.mp4"
+			},
+			{
+				"text": "Clip",
+				"margin": [
+					0,
+					-4,
+					0,
+					8
+				],
+				"fontSize": 10,
+				"italics": true
+			}
+		],
+		"alignment": "center"
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "end.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Before",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"widths": [
+				"*"
+			],
+			"body": [
+				[
+					{
+						"columns": [
+							{
+								"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#4366ad\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"M12 16v-4\"></path><path d=\"M12 8h.01\"></path></svg>",
+								"width": 14,
+								"height": 14
+							},
+							{
+								"text": [
+									{
+										"text": "inside",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									}
+								],
+								"margin": [
+									8,
+									0,
+									0,
+									0
+								]
+							}
+						]
+					}
+				]
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			13.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "after",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	{
+		"ul": [
+			{
+				"stack": [
+					[
+						{
+							"text": "​"
+						}
+					],
+					{
+						"text": "",
+						"margin": [
+							0,
+							10.002,
+							0,
+							0
+						]
+					},
+					[
+						{
+							"text": [
+								{
+									"text": [
+										{
+											"text": "Included part",
+											"preserveLeadingSpaces": true
+										}
+									],
+									"id": "Blocks_inside_lines_includedpart1"
+								}
+							],
+							"style": "H2",
+							"font": "RobotoRegular",
+							"lineHeight": 1.015,
+							"headlineLevel": 2
+						},
+						{
+							"text": "",
+							"margin": [
+								0,
+								20.002000000000002,
+								0,
+								0
+							]
+						},
+						{
+							"text": [
+								{
+									"text": [
+										{
+											"text": "Included heading",
+											"preserveLeadingSpaces": true
+										}
+									],
+									"id": "Blocks_inside_lines_includedheading1"
+								}
+							],
+							"style": "H2",
+							"font": "RobotoRegular",
+							"lineHeight": 1.015,
+							"headlineLevel": 2
+						},
+						{
+							"text": "",
+							"margin": [
+								0,
+								13.002,
+								0,
+								0
+							]
+						},
+						[
+							{
+								"text": [
+									{
+										"text": "Included text with ",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									},
+									{
+										"text": "Gramax",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									},
+									{
+										"text": " variable and ",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									},
+									{
+										"text": "Esc",
+										"lineHeight": 1.4,
+										"fontSize": 10,
+										"color": "#111111",
+										"background": "#ededed"
+									},
+									{
+										"text": ".",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									}
+								]
+							}
+						]
+					]
+				],
+				"margin": [
+					2,
+					0,
+					0,
+					0
+				]
+			},
+			{
+				"stack": [
+					[
+						{
+							"text": "​"
+						}
+					],
+					{
+						"text": "",
+						"margin": [
+							0,
+							10.002,
+							0,
+							0
+						]
+					},
+					[
+						{
+							"text": [
+								{
+									"text": [
+										{
+											"text": "Included part",
+											"preserveLeadingSpaces": true
+										}
+									],
+									"id": "Blocks_inside_lines_includedpart2"
+								}
+							],
+							"style": "H2",
+							"font": "RobotoRegular",
+							"lineHeight": 1.015,
+							"headlineLevel": 2
+						},
+						{
+							"text": "",
+							"margin": [
+								0,
+								20.002000000000002,
+								0,
+								0
+							]
+						},
+						{
+							"text": [
+								{
+									"text": [
+										{
+											"text": "Included heading",
+											"preserveLeadingSpaces": true
+										}
+									],
+									"id": "Blocks_inside_lines_includedheading2"
+								}
+							],
+							"style": "H2",
+							"font": "RobotoRegular",
+							"lineHeight": 1.015,
+							"headlineLevel": 2
+						},
+						{
+							"text": "",
+							"margin": [
+								0,
+								13.002,
+								0,
+								0
+							]
+						},
+						[
+							{
+								"text": [
+									{
+										"text": "Included text with ",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									},
+									{
+										"text": "Gramax",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									},
+									{
+										"text": " variable and ",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									},
+									{
+										"text": "Esc",
+										"lineHeight": 1.4,
+										"fontSize": 10,
+										"color": "#111111",
+										"background": "#ededed"
+									},
+									{
+										"text": ".",
+										"lineHeight": 1.35,
+										"preserveLeadingSpaces": true,
+										"fontSize": 12
+									}
+								]
+							}
+						]
+					],
+					{
+						"text": "",
+						"margin": [
+							0,
+							-4.997999999999999,
+							0,
+							0
+						]
+					},
+					[
+						{
+							"text": [
+								{
+									"text": "tail",
+									"lineHeight": 1.35,
+									"preserveLeadingSpaces": true,
+									"fontSize": 12
+								}
+							]
+						}
+					]
+				],
+				"margin": [
+					2,
+					6,
+					0,
+					0
+				]
+			}
+		],
+		"margin": [
+			1,
+			0,
+			0,
+			0
+		]
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			15.002,
+			0,
+			0
+		]
+	},
+	{
+		"table": {
+			"dontBreakRows": true,
+			"body": [
+				[
+					{
+						"stack": [
+							[
+								{
+									"text": [
+										{
+											"text": "Table",
+											"lineHeight": 1.35,
+											"preserveLeadingSpaces": true,
+											"fontSize": 12
+										}
+									]
+								}
+							]
+						],
+						"bold": true,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				],
+				[
+					{
+						"stack": [
+							{
+								"table": {
+									"dontBreakRows": true,
+									"widths": [
+										"*"
+									],
+									"body": [
+										[
+											{
+												"margin": [
+													12,
+													12,
+													12,
+													7.002000000000001
+												],
+												"fillColor": "#ffebeb",
+												"border": [
+													true,
+													true,
+													true,
+													true
+												],
+												"borderColor": [
+													"#ffc7c7",
+													"#ffc7c7",
+													"#ffc7c7",
+													"#ffc7c7"
+												],
+												"stack": [
+													{
+														"columns": [
+															{
+																"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#ba1c1c\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"></line><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"></line></svg>",
+																"width": 14,
+																"height": 14
+															},
+															{
+																"text": "Не удалось обработать компонент",
+																"lineHeight": 1.4,
+																"fontSize": 12,
+																"bold": true,
+																"color": "#ba1c1c",
+																"margin": [
+																	8,
+																	0,
+																	0,
+																	0
+																]
+															}
+														]
+													}
+												]
+											}
+										]
+									]
+								},
+								"margin": [
+									0,
+									0,
+									0,
+									8
+								]
+							}
+						],
+						"bold": false,
+						"margin": [
+							0,
+							6,
+							6,
+							1
+						],
+						"alignment": null
+					}
+				]
+			],
+			"widths": [
+				"auto"
+			]
+		},
+		"layout": {}
+	},
+	{
+		"text": "",
+		"margin": [
+			0,
+			-4.997999999999999,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Paragraph ",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": "Gramax",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				},
+				{
+					"text": " with a variable.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	],
+	{
+		"text": "",
+		"margin": [
+			0,
+			10.002,
+			0,
+			0
+		]
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Gramax",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	]
+]

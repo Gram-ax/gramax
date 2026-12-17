@@ -3,6 +3,7 @@ import CardError from "@components/HomePage/CardParts/CardError";
 import CardNotLoaded from "@components/HomePage/CardParts/CardNotLoaded";
 import CardUnpublished from "@components/HomePage/CardParts/CardUnpublished";
 import CardCloneProgress from "@components/HomePage/CardParts/CloneProgress";
+import CloneRetryButton from "@components/HomePage/CardParts/CloneRetryButton";
 import type { CardState } from "@components/HomePage/CardParts/getCardState";
 import CatalogFetchNotification from "@ext/git/actions/Fetch/CatalogFetchNotification";
 import type { RemoteProgressPercentage } from "@ext/git/core/GitCommands/model/GitCommandsModel";
@@ -20,7 +21,8 @@ export interface CardStateFooterProps {
 	onCloneClick?: () => void;
 	/** Whether the user may cancel the clone, drop its failure or remove the catalog; the server refuses the others. */
 	canManageClone: boolean;
-	onErrorClick: () => void;
+	onRemoveFailedClone: () => void;
+	onRetryStarted: () => void;
 }
 
 const CardStateFooter = ({
@@ -32,7 +34,8 @@ const CardStateFooter = ({
 	setIsCancel,
 	onCloneClick,
 	canManageClone,
-	onErrorClick,
+	onRemoveFailedClone,
+	onRetryStarted,
 }: CardStateFooterProps) => {
 	switch (state) {
 		case "ready":
@@ -62,7 +65,12 @@ const CardStateFooter = ({
 		case "clone-failed":
 			return canManageClone ? <CardBroken link={link} /> : <CardError />;
 		case "clone-error":
-			return <CardError onRemove={canManageClone ? onErrorClick : undefined} />;
+			return (
+				<CardError
+					onRemove={canManageClone ? onRemoveFailedClone : undefined}
+					retry={<CloneRetryButton link={link} onStarted={onRetryStarted} />}
+				/>
+			);
 		default: {
 			const unknown: never = state;
 			return unknown;

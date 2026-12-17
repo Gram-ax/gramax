@@ -28,6 +28,7 @@ class AgentConfig {
 	systemPrefix = "@system";
 	workspacePrefix = "@workspace";
 	skillPrefix = "@skills";
+	fragmentPrefix = "@fragments";
 	propertiesItemPath = "@properties";
 	propertyUsagesListMax = 20;
 	attachmentPrefix = "@attachments";
@@ -35,6 +36,10 @@ class AgentConfig {
 	secretsSettingsHref = "@settings/keys-passwords";
 	skillsDirectory = "agent/skills";
 	maxAttachments = 10;
+	fallbackVoiceMessageMb = 25;
+	get fallbackVoiceMessageBytes() {
+		return this.fallbackVoiceMessageMb * 1024 * 1024;
+	}
 	maxDownloadMb = 100;
 	get maxDownloadBytes() {
 		return this.maxDownloadMb * 1024 * 1024;
@@ -49,6 +54,7 @@ class AgentConfig {
 	imageAttachmentExtensions = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
 	spreadsheetAttachmentExtensions = ["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb"];
 	convertibleAttachmentExtensions = ["pdf", "docx", ...this.spreadsheetAttachmentExtensions];
+	diagramAttachmentExtensions = ["drawio"];
 	binaryAttachmentExtensions = [
 		"mp3",
 		"wav",
@@ -92,6 +98,7 @@ class AgentConfig {
 		"toml",
 		...this.imageAttachmentExtensions,
 		...this.convertibleAttachmentExtensions,
+		...this.diagramAttachmentExtensions,
 		...this.binaryAttachmentExtensions,
 	];
 }

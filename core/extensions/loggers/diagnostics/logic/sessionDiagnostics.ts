@@ -1,9 +1,9 @@
 import { getExecutingEnvironment } from "@app/resolveModule/env";
-import { getStoredLogLevel } from "@ext/loggers/opentelemetry/logLevel";
+import { applyLoggingPatch, getStoredLogLevel } from "@ext/loggers/opentelemetry/logLevel";
 import { Level } from "@ext/loggers/opentelemetry/span";
-import { feature } from "@ext/toggleFeatures/features";
+import { useSyncExternalStore } from "react";
 
-/** Present while recording; applied by reload so the level is decided once, at boot. */
+/** Present while recording: it survives a reload, and boot picks the level up from it. */
 const PREVIOUS_LEVEL_KEY = "gramax:diagnostics-previous-level";
 
 // Without storage (private mode, an embed) recording cannot start, and so cannot get stuck on.
@@ -15,10 +15,10 @@ const read = (): string | null => {
 	}
 };
 
-/** Only web and desktop boot through `bootLogging`; behind a flag until traces can be uploaded. */
+/** Only web and desktop boot through `bootLogging`. */
 export const canRecordDiagnostics = (): boolean => {
 	const environment = getExecutingEnvironment();
-	return (environment === "web" || environment === "tauri") && feature("session-diagnostics");
+	return environment === "web" || environment === "tauri";
 };
 
 /** True while a session recording is on. */
@@ -31,22 +31,37 @@ export const bootLogLevel = (): Level => {
 	return Level.Full;
 };
 
-/** Does not touch `logging.level`: recording is for one session, not ~200 MB/hour for good. */
-export const startDiagnostics = () => {
+const listeners = new Set<() => void>();
+
+const subscribe = (listener: () => void) => {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+};
+
+const applyLevelAndNotify = async (level: string) => {
+	await applyLoggingPatch({ "logging.level": level });
+	for (const listener of listeners) listener();
+};
+
+export const useIsRecordingDiagnostics = () => useSyncExternalStore(subscribe, isRecordingDiagnostics, () => false);
+
+/** Does not touch `logging.level`: recording is for one session, not for good. */
+export const startDiagnostics = async () => {
 	try {
 		localStorage.setItem(PREVIOUS_LEVEL_KEY, getStoredLogLevel());
 	} catch {
 		return;
 	}
-	window.location.reload();
+	await applyLevelAndNotify(Level.Full);
 };
 
-/** Drop the note and restart; boot then applies whatever the setting says. */
-export const stopDiagnostics = () => {
+export const stopDiagnostics = async () => {
+	const previous = read();
+	if (previous === null) return;
 	try {
 		localStorage.removeItem(PREVIOUS_LEVEL_KEY);
 	} catch {
 		return;
 	}
-	window.location.reload();
+	await applyLevelAndNotify(previous);
 };

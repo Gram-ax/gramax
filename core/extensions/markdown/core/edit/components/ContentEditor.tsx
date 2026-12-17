@@ -1,7 +1,9 @@
+import { useRouter } from "@core/Api/useRouter";
 import Path from "@core/FileProvider/Path/Path";
 import type { ClientArticleProps } from "@core/SitePresenter/SitePresenter";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import ButtonStateService from "@core-ui/ContextServices/ButtonStateService/ButtonStateService";
+import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import useWatch from "@core-ui/hooks/useWatch";
 import useGetArticleContextData from "@core-ui/ScopedContextWrapper/useGetArticleContextData";
 import { ApiUrlCreatorStoreProvider } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
@@ -38,12 +40,13 @@ import CopyArticles from "@ext/markdown/elements/copyArticles/copyArticles";
 import { InlineLinkMenu } from "@ext/markdown/elements/link/edit/components/LinkMenu/InlineLinkMenu";
 import Placeholder from "@ext/markdown/elements/placeholder/placeholder";
 import VideoFiles from "@ext/markdown/elements/video/edit/model/videoFiles";
+import { cancelMaterialUsageHighlight } from "@ext/materialUsages/logic/highlightMaterialUsage";
 import type { Range } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import type { Mark, Node } from "@tiptap/pm/model";
 import { EditorContent, EditorContext, type Extensions, type JSONContent, useEditor } from "@tiptap/react";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { highlightFragmentInEditorByUrl } from "../../../../../components/Article/SearchHandler/ArticleSearchFragmentHander";
+import { highlightFragmentInEditorByUrl } from "../../../../../components/Article/SearchHandler/logic/ArticleSearchFragmentHander";
 import PageDataContextService from "../../../../../ui-logic/ContextServices/PageDataContext";
 import OnAddMark from "../../../elements/onAdd/OnAddMark";
 import OnDeleteMark from "../../../elements/onDocChange/OnDeleteMark";
@@ -91,6 +94,9 @@ const ContentEditor = (props: ContentEditorProps) => {
 	} = props;
 
 	const catalogProps = useCatalogPropsStore((state) => state.data);
+	const workspacePath = WorkspaceService.current()?.path;
+	const router = useRouter();
+	const materialUsageQuery = router?.query?.materialUsage;
 	const pageDataContext = PageDataContextService.value;
 
 	const catalogPropsRef = useRef(catalogProps);
@@ -277,13 +283,18 @@ const ContentEditor = (props: ContentEditorProps) => {
 	useSyncEditorDocument(readOnly || hasForeignContent ? null : editor, articleId, content, extensionsList);
 
 	useEffect(() => {
+		if (!articleId || !editor || editor.isDestroyed || readOnly || hasForeignContent) return;
+		highlightFragmentInEditorByUrl(apiUrlCreatorRef.current, workspacePath, materialUsageQuery);
+		return cancelMaterialUsageHighlight;
+	}, [editor, articleId, apiUrlCreatorRef, readOnly, hasForeignContent, workspacePath, materialUsageQuery]);
+
+	useEffect(() => {
 		if (!editor || editor.isDestroyed || !editor.isEditable) return;
 		if (editor && !editor.state.doc.textContent) editor.commands.focus();
 		if (editor) {
 			bindEditor(editor, flushUpdate);
 			setEditorStore({ isSmallEditor: false });
 			if (typeof window !== "undefined" && window.debug) window.debug.editor = editor;
-			editor.on("create", () => highlightFragmentInEditorByUrl());
 		}
 
 		// The store is global and outlives this component: without this the last editor stays

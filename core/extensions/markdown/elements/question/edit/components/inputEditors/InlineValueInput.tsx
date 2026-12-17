@@ -7,6 +7,7 @@ interface InlineValueInputProps {
 	placeholder?: string;
 	invalid?: boolean;
 	className?: string;
+	wrap?: boolean;
 	onCommit: (text: string) => void;
 }
 
@@ -16,6 +17,7 @@ export const InlineValueInput = ({
 	placeholder,
 	invalid,
 	className,
+	wrap,
 	onCommit,
 }: InlineValueInputProps) => {
 	const [draft, setDraft] = useState<string | null>(null);
@@ -26,24 +28,52 @@ export const InlineValueInput = ({
 		setDraft(null);
 	};
 
-	const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-		if (event.key === "Enter") event.currentTarget.blur();
+	const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			event.currentTarget.blur();
+		}
 		if (event.key === "Escape") {
 			setDraft(null);
 			event.currentTarget.blur();
 		}
 	};
 
+	const fieldClassName = cn(
+		"text-fade-none min-w-[2ch] rounded-md border border-secondary-border bg-secondary-bg px-1.5 py-px leading-tight text-primary-fg outline-hidden transition-colors",
+		"placeholder:text-muted hover:border-primary-border focus:border-primary-border focus:ring-1 focus:ring-primary-border",
+		invalid && "border-status-error-secondary-border text-status-error",
+		className,
+	);
+
+	if (wrap)
+		return (
+			<span className="grid w-full">
+				<span
+					aria-hidden
+					className={cn(fieldClassName, "invisible col-start-1 row-start-1 whitespace-pre-wrap break-words")}
+				>
+					{`${text || placeholder || ""} `}
+				</span>
+				<textarea
+					aria-invalid={invalid}
+					aria-label={label}
+					className={cn(fieldClassName, "col-start-1 row-start-1 resize-none overflow-hidden")}
+					onBlur={commit}
+					onChange={(event) => setDraft(event.target.value)}
+					onKeyDown={onKeyDown}
+					placeholder={placeholder}
+					rows={1}
+					value={text}
+				/>
+			</span>
+		);
+
 	return (
 		<input
 			aria-invalid={invalid}
 			aria-label={label}
-			className={cn(
-				"min-w-[2ch] rounded-md border border-secondary-border bg-secondary-bg px-1.5 py-px leading-tight text-primary-fg outline-none transition-colors",
-				"placeholder:text-muted hover:border-primary-border focus:border-primary-border focus:ring-1 focus:ring-primary-border",
-				invalid && "border-status-error-border text-status-error",
-				className,
-			)}
+			className={fieldClassName}
 			onBlur={commit}
 			onChange={(event) => setDraft(event.target.value)}
 			onKeyDown={onKeyDown}

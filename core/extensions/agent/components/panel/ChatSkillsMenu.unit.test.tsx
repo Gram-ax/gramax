@@ -46,6 +46,7 @@ type Stand = {
 	inWorkspace?: ToolsTreeNode[];
 	inCatalog?: AgentSkill[];
 	selected?: SelectedSkill | null;
+	catalogName?: string | null;
 };
 
 const openSkillsMenu = async ({
@@ -53,6 +54,7 @@ const openSkillsMenu = async ({
 	inWorkspace = workspaceSkills,
 	inCatalog = catalogSkills,
 	selected = null,
+	catalogName = "docs",
 }: Stand = {}) => {
 	const server = serve(toolsRoutes({ state, skills: inWorkspace }));
 	const onSkillChange = jest.fn<void, [SelectedSkill | null]>();
@@ -63,6 +65,7 @@ const openSkillsMenu = async ({
 				<DropdownMenuTrigger />
 				<DropdownMenuContent>
 					<ChatSkillsMenu
+						catalogName={catalogName}
 						isLoading={false}
 						onClose={jest.fn()}
 						onSkillChange={onSkillChange}
@@ -96,6 +99,27 @@ const search = (query: string) =>
 	act(async () => {
 		fireEvent.change(screen.getByPlaceholderText("Search skills..."), { target: { value: query } });
 	});
+
+describe("the skills menu of the chat on the home page", () => {
+	test("lists only the workspace skills, with no groups and with skills management", async () => {
+		await openSkillsMenu({ catalogName: null });
+		await screen.findByRole("menuitem", { name: "Company style" });
+
+		expect(screen.queryByTestId("picker-group-catalog")).toBeNull();
+		expect(screen.queryByTestId("picker-group-workspace")).toBeNull();
+		expect(screen.queryByRole("menuitem", { name: "Bug analysis" })).toBeNull();
+		expect(screen.getByRole("menuitem", { name: "Manage skills" })).toBeTruthy();
+		expect(screen.getAllByRole("menuitem", { name: "Release note" })).toHaveLength(1);
+	});
+
+	test("attaches a workspace skill with its title and the id of its article", async () => {
+		const { onSkillChange } = await openSkillsMenu({ catalogName: null });
+
+		fireEvent.click(await screen.findByRole("menuitem", { name: "Company style" }));
+
+		expect(onSkillChange.mock.calls).toStrictEqual([[{ name: "Company style", workspaceId: "company-style" }]]);
+	});
+});
 
 describe("the skills menu of the chat in a workspace with shared materials", () => {
 	test("lists the skills of the catalog and of the workspace as two labelled groups", async () => {

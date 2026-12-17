@@ -6,7 +6,7 @@ import WebGetImageSizeFromImageData from "../../../apps/web/src/logic/WebGetImag
 import WebSvgToPng from "../../../apps/web/src/logic/WebSvgToPng";
 import { mermaidExtractText } from "../../../apps/web/src/mermaid/mermaidExtractText";
 import { getPdfjs } from "../../../apps/web/src/pdfjs/getPdfjs";
-import { WebWorkerResourceParseClient } from "../../../apps/web/src/search/modulith/WebResourceParseWorkerClient";
+import { OpfsResourceParseClient } from "../../../apps/web/src/search/modulith/WebResourceParseWorkerClient";
 import { WebWorkerModulithSearchClient } from "../../../apps/web/src/search/modulith/WebWorkerModulithSearchClient";
 import type { BackendDynamicModules } from "..";
 
@@ -29,11 +29,17 @@ export const getWebModules = async (): Promise<BackendDynamicModules> => {
 		pdfLoadFont: webLoadFont,
 		getImageByPath: WebGetImageByPath,
 		mermaidExtractText,
-		getModulithSearchClient: async ({ cacheFileProvider, articleStorageFileProvider }) =>
-			await WebWorkerModulithSearchClient.create({ cacheFileProvider, articleStorageFileProvider }),
-		getResourceParseClient: async () => await WebWorkerResourceParseClient.create(),
+		getModulithSearchClient: async (fileProviders) =>
+			await WebWorkerModulithSearchClient.create({ ...fileProviders, engine: "sqlite" }),
+		getResourceParseClient: async () => await OpfsResourceParseClient.create(deviceMemoryBytes()),
 		getPdfjs,
 	};
+};
+
+// Chromium tells the memory rounded down to a power of two and at most 8 GB; Firefox and Safari do not tell it.
+const deviceMemoryBytes = () => {
+	const gigabytes = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+	return gigabytes && gigabytes * 1024 ** 3;
 };
 
 let modules: BackendDynamicModules | null = null;

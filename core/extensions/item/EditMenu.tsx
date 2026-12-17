@@ -3,10 +3,10 @@ import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { useArticlePropsStore } from "@core-ui/stores/ArticlePropsStore/ArticlePropsStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import BugsnagTrigger from "@ext/bugsnag/components/BugsnagTrigger";
-import { NotificationSettingsButton } from "@ext/enterprise/components/NotificationSettingsButton";
-import { useIsEnterprise } from "@ext/enterprise/utils/useIsEnterprise";
-import { useIsAnyGes } from "@ext/enterpriseCommon/hooks/useIsAnyGes";
+import { useHasObjectNotifications } from "@ext/enterprise/notifications/subscriptions/objectNotificationsTab";
+import { SubscriptionMenuItem } from "@ext/enterprise/notifications/subscriptions/SubscriptionMenuItem";
 import { ArticleRevisionTrigger } from "@ext/git/actions/Revisions/components/ArticleRevisionTrigger";
+import { CopyArticleLinkTrigger } from "@ext/item/actions/CopyArticleLinkTrigger";
 import { DeleteItemTrigger } from "@ext/item/actions/DeleteArticleTrigger";
 import { SearchInScopeTrigger } from "@ext/item/actions/SearchInScopeTrigger";
 import t from "@ext/localization/locale/translate";
@@ -18,15 +18,12 @@ import {
 import { DropdownMenuLabel, DropdownMenuSeparator } from "@ui-kit/Dropdown";
 import React, { type Dispatch, type SetStateAction } from "react";
 import type { Environment } from "../../../app/resolveModule/env";
-import ExportToDocxOrPdf from "../../components/Actions/ExportToDocxOrPdf";
 import ShowInExplorer from "../../components/Actions/ShowInExplorer";
 import { usePlatform } from "../../ui-logic/hooks/usePlatform";
 import ArticleMoveAction from "../article/actions/move/ArticleMoveAction";
-import ShareAction from "../catalog/actions/share/components/ShareAction";
 import { ArticleFavoriteSettingsButton } from "../enterprise/components/ArticleFavoriteSettingsButton";
 import EnterpriseCheckStyleGuide from "../enterprise/components/EnterpriseCheckStyleGuide";
 import type { CategoryLink, ItemLink } from "../navigation/NavigationLinks";
-import ArticleLinks from "../properties/components/Helpers/ArticleLinks";
 import PropsEditorTrigger from "./actions/propsEditor/components/PropsEditorTrigger";
 
 interface EditMenuProps {
@@ -61,6 +58,7 @@ const isCategoryLink = (itemLink: ItemLink) =>
 	itemLink.type === ItemType.category && (itemLink as CategoryLink).items.length > 0;
 
 const ReadonlyEditMenu = ({ itemLink }: EditMenuProps) => {
+	const hasNotifications = useHasObjectNotifications();
 	const isCategory = isCategoryLink(itemLink);
 
 	if (itemLink.options?.isHasErrorCode) return null;
@@ -68,16 +66,15 @@ const ReadonlyEditMenu = ({ itemLink }: EditMenuProps) => {
 	return (
 		<>
 			<HeaderLabel />
-			<DropdownMenuSeparator />
+			{hasNotifications && (
+				<>
+					<SubscriptionMenuItem itemRefPath={itemLink.ref.path} />
+					<PropsEditorTrigger isCategory={isCategory} itemLink={itemLink} />
+					<DropdownMenuSeparator />
+				</>
+			)}
 			<SearchInScopeTrigger isCategory={isCategory} itemLink={itemLink} />
 			<ArticleFavoriteSettingsButton itemLinkPath={itemLink.ref.path} />
-			<DropdownMenuSeparator />
-			<ExportToDocxOrPdf
-				fileName={itemLink.fileName}
-				isCategory={isCategory}
-				itemRefPath={itemLink.ref.path}
-				title={itemLink.title}
-			/>
 		</>
 	);
 };
@@ -86,18 +83,20 @@ const AnyEditorEditMenu = (props: EditMenuProps) => {
 	const isReadOnly = PageDataContextService.value.conf.isReadOnly;
 	const limitedActions = useCatalogPropsStore((state) => !!state.data?.behavior.limitedActions);
 	if (isReadOnly) return <ReadonlyEditMenu {...props} />;
-	// Its items are only deleted, and their trigger deletes them itself: see `useIsDeleteOnlyItem`.
-	if (limitedActions) return null;
+	if (limitedActions) return <LimitedEditMenu {...props} />;
 	return <EditorEditMenu {...props} />;
 };
 
-/** A delete button in place of a menu of one item; `ReadonlyEditMenu` (read-only catalog, DocPortal) keeps its menu. */
-export const useIsDeleteOnlyItem = (): boolean => {
-	const { environment } = usePlatform();
-	const isReadOnly = PageDataContextService.value.conf.isReadOnly;
-	const limitedActions = useCatalogPropsStore((state) => !!state.data?.behavior.limitedActions);
-	const isEditor = environment === "web" || environment === "tauri";
-	return isEditor && !isReadOnly && limitedActions;
+const LimitedEditMenu = ({ itemLink }: EditMenuProps) => {
+	const isReadOnlyItem = useNavigationTreeStore((s) => isReadOnlyGroup(s, itemLink.ref.path));
+	if (isReadOnlyItem) return null;
+	return (
+		<>
+			<HeaderLabel />
+			<DropdownMenuSeparator />
+			<DeleteItemTrigger itemLink={itemLink} />
+		</>
+	);
 };
 
 export const useHasItemActions = (itemLink: ItemLink | null, topLevelLinks: ItemLink[]): boolean => {
@@ -111,19 +110,22 @@ const EditorEditMenu = ({ itemLink, setItemLink, onExpandedChange }: EditMenuPro
 	const isCategory = isCategoryLink(itemLink);
 	const isLinkToValidArticle = !itemLink.options?.isHasErrorCode;
 	const isCurrentItem = useArticlePropsStore((state) => state?.data.ref?.path === itemLink.ref.path);
-
-	const isEnterprise = useIsEnterprise();
-	const isAnyGes = useIsAnyGes();
-	// Same rule as the catalog's share action: an unpublished catalog has nothing to link to.
+	// Same rule as the catalog's share item: an unpublished catalog has nothing to link to.
 	const hasSource = useCatalogPropsStore((state) => !!state.data?.sourceName);
+
+	const hasNotifications = useHasObjectNotifications();
 	const isReadOnlyItem = useNavigationTreeStore((s) => isReadOnlyGroup(s, itemLink.ref.path));
 	const isUnnestable = useNavigationTreeStore((s) => isUnnestableArticle(s, itemLink.ref.path));
-	const canChange = isLinkToValidArticle && !isReadOnlyItem;
+	const canMove = !isReadOnlyItem && !isUnnestable;
+	const { isTauri } = usePlatform();
 
 	return (
 		<>
 			<HeaderLabel />
-			{canChange && (
+			{isLinkToValidArticle && hasNotifications && (
+				<SubscriptionMenuItem itemActions={{ onExpandedChange, setItemLink }} itemRefPath={itemLink.ref.path} />
+			)}
+			{isLinkToValidArticle && (!isReadOnlyItem || hasNotifications) && (
 				<PropsEditorTrigger
 					isCategory={isCategory}
 					itemLink={itemLink}
@@ -131,38 +133,20 @@ const EditorEditMenu = ({ itemLink, setItemLink, onExpandedChange }: EditMenuPro
 					setItemLink={setItemLink}
 				/>
 			)}
-			{!isReadOnlyItem && !isUnnestable && (
-				<ArticleMoveAction articlePath={itemLink.ref.path} itemLink={itemLink} />
-			)}
+			{canMove && <ArticleMoveAction articlePath={itemLink.ref.path} itemLink={itemLink} />}
 			{isLinkToValidArticle && <ArticleFavoriteSettingsButton itemLinkPath={itemLink.ref.path} />}
 			{isLinkToValidArticle && <SearchInScopeTrigger isCategory={isCategory} itemLink={itemLink} />}
-			<DropdownMenuSeparator />
-			{isLinkToValidArticle && (
+			{isLinkToValidArticle && <DropdownMenuSeparator />}
+			{isLinkToValidArticle && hasSource && (
 				<>
-					{hasSource && <ShareAction copyOnly={isAnyGes} isArticle path={itemLink.pathname} />}
-					<ArticleLinks itemRefPath={itemLink.ref.path} />
+					<CopyArticleLinkTrigger pathname={itemLink.pathname} />
 					<DropdownMenuSeparator />
 				</>
 			)}
 			{isLinkToValidArticle && isCurrentItem && <EnterpriseCheckStyleGuide />}
 			{isLinkToValidArticle && <ArticleRevisionTrigger itemLink={itemLink} />}
-			<DropdownMenuSeparator />
-			{isLinkToValidArticle && (
-				<ExportToDocxOrPdf
-					fileName={itemLink.fileName}
-					isCategory={isCategory}
-					itemRefPath={itemLink.ref.path}
-					title={itemLink.title}
-				/>
-			)}
-			{isEnterprise && (
-				<>
-					<DropdownMenuSeparator />
-					<NotificationSettingsButton itemRefPath={itemLink.ref.path} />
-				</>
-			)}
 			<ShowInExplorer item={itemLink} />
-			<DropdownMenuSeparator />
+			{(isLinkToValidArticle || canMove || isTauri) && <DropdownMenuSeparator />}
 			<BugsnagTrigger itemLogicPath={itemLink.ref.path} />
 			{!isReadOnlyItem && (
 				<>

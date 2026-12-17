@@ -25,8 +25,6 @@ import { type ExtendedWindow, InitialDataKeys } from "../../src/logic/initialDat
 import type { InitialData } from "../logic/ArticleTypes";
 import { getCatalogNameFromInitialData } from "../logic/initialDataUtils/getCatalogName";
 import { getVersionPrefix } from "../logic/initialDataUtils/getVersionPrefix";
-// biome-ignore lint/style/noRestrictedImports: CSS-only import for theme variables
-import "ics-ui-kit/theme.css";
 import "../../../../core/ui-kit/index.css";
 import "../../../../core/styles/main.css";
 import "../../../../core/styles/chain-icon.css";
@@ -44,9 +42,9 @@ const handle404 = async () => {
 		const article404 = new CustomArticlePresenter().getArticle("Article404", {
 			pathname: window.location.pathname,
 		});
-		initialData.data.articlePageData.content = JSON.stringify(
-			(await new MarkdownParser().parse(await article404.getContent())).renderTree,
-		);
+		const parser = new MarkdownParser();
+		const { tree } = await parser.parse(await article404.getContent());
+		initialData.data.articlePageData.content = JSON.stringify(tree) as never;
 		initialData.data.articlePageData.articleProps.title = article404.getTitle();
 	}
 };

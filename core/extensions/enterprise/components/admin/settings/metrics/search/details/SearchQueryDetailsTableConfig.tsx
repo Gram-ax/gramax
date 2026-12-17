@@ -1,7 +1,7 @@
 import type { SortOrder } from "@ext/enterprise/components/admin/settings/metrics/filters";
 import t from "@ext/localization/locale/translate";
 import type { ColumnDef } from "@ui-kit/DataTable";
-import { SortableHeader, TruncatedText } from "../../view/table/TableHelpers";
+import { SortableHeader, TruncatedLink, TruncatedText } from "../../view/table/TableHelpers";
 
 export interface SearchQueryDetailRow {
 	articleTitle: string;
@@ -54,7 +54,7 @@ export const createSearchQueryDetailsTableColumns = (
 		},
 		{
 			accessorKey: "articleTitle",
-			size: 250,
+			size: 200,
 			header: () => (
 				<SortableHeader<SearchQueryDetailSortByColumn>
 					align="left"
@@ -66,24 +66,15 @@ export const createSearchQueryDetailsTableColumns = (
 				/>
 			),
 			cell: ({ row }) => (
-				<div className="text-left">
-					<a
-						className="text-blue-600 hover:underline"
-						href={row.original.articleUrl}
-						rel="noopener noreferrer"
-						target="_blank"
-					>
-						<TruncatedText
-							className="text-left"
-							text={row.original.articleTitle || t("metrics.table.not-specified")}
-						/>
-					</a>
-				</div>
+				<TruncatedLink
+					href={row.original.articleUrl}
+					text={row.original.articleTitle || t("metrics.table.not-specified")}
+				/>
 			),
 		},
 		{
 			accessorKey: "isRecommended",
-			size: 100,
+			size: 104,
 			header: () => (
 				<SortableHeader<SearchQueryDetailSortByColumn>
 					align="left"
@@ -102,7 +93,7 @@ export const createSearchQueryDetailsTableColumns = (
 		},
 		{
 			accessorKey: "clicks",
-			size: 100,
+			size: 70,
 			header: () => (
 				<SortableHeader<SearchQueryDetailSortByColumn>
 					align="right"
@@ -117,7 +108,7 @@ export const createSearchQueryDetailsTableColumns = (
 		},
 		{
 			accessorKey: "ctr",
-			size: 100,
+			size: 60,
 			header: () => (
 				<SortableHeader<SearchQueryDetailSortByColumn>
 					align="right"
@@ -133,7 +124,7 @@ export const createSearchQueryDetailsTableColumns = (
 		},
 		{
 			accessorKey: "avgPosition",
-			size: 120,
+			size: 136,
 			header: () => (
 				<SortableHeader<SearchQueryDetailSortByColumn>
 					align="right"

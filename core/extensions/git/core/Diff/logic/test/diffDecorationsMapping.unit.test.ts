@@ -22,8 +22,8 @@ const link = (value: string, href: string): JSONContent => ({
 	marks: [{ type: "link", attrs: attrsOf(schema.marks.link.spec, { href }) }],
 });
 const component = (value: string): JSONContent => ({
-	type: "inlineMd_component",
-	attrs: { comment: {}, text: `[kbd:${value}]`, tag: [] },
+	type: "kbd",
+	attrs: { markupAttrs: { text: value }, text: value },
 });
 const p = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
 const docOf = (...content: JSONContent[]) => schema.nodeFromJSON({ type: "doc", content });
@@ -89,7 +89,7 @@ describe("inline component decorations", () => {
 		const typed = typeAbove(state);
 		const [moved] = decorated(plugin, typed);
 		expect(moved.from - frame.from).toBe("Новое. ".length);
-		expect(typed.doc.nodeAt(moved.from)?.type.name).toBe("inlineMd_component");
+		expect(typed.doc.nodeAt(moved.from)?.type.name).toBe("kbd");
 	});
 
 	it("does not throw when the doc shrank below a stale position", () => {

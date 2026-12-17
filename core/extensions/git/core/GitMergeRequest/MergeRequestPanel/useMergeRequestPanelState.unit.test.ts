@@ -12,9 +12,10 @@ jest.mock("@core-ui/ApiServices/FetchService", () => ({
 jest.mock("@core-ui/hooks/usePlatform", () => ({
 	usePlatform: () => ({ isDocportal: false }),
 }));
+let mockCatalogName = "docs";
 jest.mock("@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider", () => ({
 	useCatalogPropsStore: (select: (state: { data: { name: string } }) => unknown) =>
-		select({ data: { name: "docs" } }),
+		select({ data: { name: mockCatalogName } }),
 }));
 jest.mock("@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService", () => ({
 	__esModule: true,
@@ -33,6 +34,7 @@ jest.mock("@ext/git/actions/Sync/logic/SyncService", () => ({
 import FetchService from "@core-ui/ApiServices/FetchService";
 import BranchUpdaterService from "@ext/git/actions/Branch/BranchUpdaterService/logic/BranchUpdaterService";
 import type GitBranchData from "@ext/git/core/GitBranch/model/GitBranchData";
+import { mergeRequestStore } from "@ext/git/core/GitMergeRequest/logic/store/MergeRequestStore";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useMergeRequestPanelState } from "./useMergeRequestPanelState";
 
@@ -49,6 +51,7 @@ describe("useMergeRequestPanelState", () => {
 
 	afterEach(() => {
 		jest.clearAllMocks();
+		mockCatalogName = "docs";
 	});
 
 	// A branch update tells every listener, and some of them reload what they show: opening a catalog must not do that.
@@ -66,5 +69,18 @@ describe("useMergeRequestPanelState", () => {
 
 		await waitFor(() => expect(result.current.mergeRequest).toEqual(mergeRequest));
 		expect(result.current.isDraft).toBe(false);
+	});
+
+	it("forgets the branch of the previous catalog: a refresh after the switch reloads nothing of it", async () => {
+		const { rerender } = renderHook(() => useMergeRequestPanelState());
+		const onUpdateBranch = mockAddListener.mock.calls[0][0] as (branch: GitBranchData) => Promise<void>;
+		await act(() => onUpdateBranch({ name: "feature", mergeRequest } as unknown as GitBranchData));
+
+		mockCatalogName = "other";
+		rerender();
+		mockFetch.mockClear();
+		await act(() => mergeRequestStore.getState().refresh());
+
+		expect(mockFetch).not.toHaveBeenCalled();
 	});
 });

@@ -72,4 +72,12 @@ describe("GitIndexService", () => {
 		expect(fetch).toHaveBeenCalledTimes(2);
 		jest.useRealTimers();
 	});
+
+	it("refreshes statuses after versionControl/branch/mergeInto settles", () => {
+		const fetch = jest.spyOn(FetchService, "fetch").mockResolvedValue({ json: async () => [] } as never);
+
+		service._onSettledCommand({ command: "versionControl/branch/mergeInto" });
+
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
 });

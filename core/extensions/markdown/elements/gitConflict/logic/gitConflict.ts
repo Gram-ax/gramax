@@ -10,8 +10,10 @@ export interface GitConflictSides {
 	baseLabel?: string;
 }
 
+const matchesMarkerLabel = (label: string, name: string): boolean => label === name || label.startsWith(`${name}:`);
+
 export const isStashOrientation = (topLabel: string, bottomLabel: string): boolean =>
-	topLabel === "Updated upstream" && bottomLabel === "Stashed changes";
+	matchesMarkerLabel(topLabel, "Updated upstream") && matchesMarkerLabel(bottomLabel, "Stashed changes");
 
 /**
  * A stash replay writes the side that arrived on top and the reader's work below; a merge writes the

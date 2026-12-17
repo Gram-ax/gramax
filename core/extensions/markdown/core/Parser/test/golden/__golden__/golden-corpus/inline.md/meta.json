@@ -1,0 +1,21 @@
+{
+	"toc": [],
+	"questions": {},
+	"links": [],
+	"resources": [],
+	"dependencies": {
+		"list": [
+			{
+				"kind": "prop",
+				"key": "golden-corpus/inline.md\nvariables",
+				"fingerprint": "cdfb06e760542cca"
+			},
+			{
+				"kind": "prop",
+				"key": "golden-corpus/inline.md\nterms",
+				"fingerprint": "42156a1910d99ed6"
+			}
+		],
+		"complete": true
+	}
+}

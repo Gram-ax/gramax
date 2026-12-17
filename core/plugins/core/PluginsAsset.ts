@@ -24,21 +24,35 @@ export interface PluginsListResult {
 	errors: string[];
 }
 
+export class PluginSyncError extends AggregateError {
+	constructor(
+		readonly pluginIds: string[],
+		errors: unknown[],
+	) {
+		super(errors, errors.length === 1 ? String(errors[0]) : `Failed to sync ${errors.length} plugins`, {
+			cause: errors[0],
+		});
+	}
+}
+
 export class PluginsAsset extends Asset {
-	async listIds(): Promise<string[]> {
-		const names = await this._listDir(PLUGINS_PATH);
+	async listIds(onError?: (id: string, error: unknown) => void, excluded?: ReadonlySet<string>): Promise<string[]> {
+		const names = (await this._listDir(PLUGINS_PATH)).filter((id) => !excluded?.has(id));
 		const entries = await Promise.all(
 			names.map(async (name) => ({
 				name,
-				isFolder: await this._fp.isFolder(PLUGINS_PATH.join(new Path(name))).catch(() => false),
+				isFolder: await this._fp.isFolder(PLUGINS_PATH.join(new Path(name))).catch((error) => {
+					onError?.(name, error);
+					return false;
+				}),
 			})),
 		);
 		return entries.filter((entry) => entry.isFolder).map((entry) => entry.name);
 	}
 
-	async getAll(): Promise<PluginsListResult> {
-		const ids = await this.listIds();
+	async getAll(excludedIds: readonly string[] = []): Promise<PluginsListResult> {
 		const result: PluginsListResult = { plugins: [], errors: [] };
+		const ids = await this.listIds((id) => result.errors.push(id), new Set(excludedIds));
 
 		for (const id of ids) {
 			try {
@@ -110,20 +124,28 @@ export class PluginsAsset extends Asset {
 	}
 
 	async sync(plugins: PluginConfig[]): Promise<void> {
-		const existing = new Set(await this.listIds());
 		const newIds = new Set(plugins.map((p) => p.metadata.id));
+		const failures = new Map<string, unknown>();
+		const existing = await this.listIds((id, error) => {
+			if (!newIds.has(id)) failures.set(id, error);
+		});
+		const attempt = async (id: string, operation: () => Promise<void>) => {
+			try {
+				await operation();
+			} catch (error) {
+				failures.set(id, error);
+			}
+		};
 
 		for (const id of existing) {
-			if (!newIds.has(id)) await this.delete(id);
+			if (!newIds.has(id)) await attempt(id, () => this.delete(id));
 		}
 
-		// fetch().json() (from EnterpriceApi.getClientWorkspace()) in Jest can return arrays with different prototype
-		//   so Array.prototype.forEachAsync doesn't work
-		// Probably related to Node vm contexts, like fetch().json() runs in its own context
-		//   while we modify Array.prototype in our test script context (created by Jest)
-		await asyncUtils.forEachConcurrent(plugins, async (plugin) => {
-			await this.addFromConfig(plugin);
-		});
+		// Keep the worker pool running after a failed write so every plugin finishes before config-updated.
+		await asyncUtils.forEachConcurrent(plugins, (plugin) =>
+			attempt(plugin.metadata.id, () => this.addFromConfig(plugin)),
+		);
+		if (failures.size) throw new PluginSyncError([...failures.keys()], [...failures.values()]);
 	}
 	private async _readFolder(folder: Path): Promise<{ path: string; content: string }[]> {
 		const names = await this._fp.readdir(folder);

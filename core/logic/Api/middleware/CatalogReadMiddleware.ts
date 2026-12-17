@@ -36,6 +36,21 @@ const catalogNamesIn = (value: string): string[] =>
 		.flatMap((name) => [name, name.split("/")[0]])
 		.map((name) => BaseCatalog.parseName(name).name);
 
+export const namedCatalogs = (app: Application, req: ApiRequest): BaseCatalog[] => {
+	const body = parseBody(req.body);
+	const fromBody = (key: string) =>
+		body && typeof body === "object" ? (body as Record<string, unknown>)[key] : undefined;
+	const names = CATALOG_PARAMS.flatMap((key) => [req.query?.[key], fromBody(key)])
+		.flat()
+		.filter((value): value is string => typeof value === "string" && !!value)
+		.flatMap(catalogNamesIn);
+	if (!names.length) return [];
+
+	const entries = app.wm.maybeCurrent()?.getAllCatalogs();
+	if (!entries) return [];
+	return names.map((name) => entries.get(name)).filter((catalog) => !!catalog);
+};
+
 /** A command's own way in for a request that names catalogs its user may not read: `unreadable` lists them. */
 export type CatalogReadAlternative = (
 	app: Application,
@@ -56,7 +71,7 @@ export class CatalogReadMiddleware extends Middleware {
 	async Process(req: ApiRequest, res: ApiResponse): Promise<void> {
 		if (!isServerMode()) return this._next.Process(req, res);
 
-		const catalogs = this._namedCatalogs(req);
+		const catalogs = namedCatalogs(this._app, req);
 		if (!catalogs.length) return this._next.Process(req, res);
 
 		const ctx = await this._app.contextFactory.fromNode({ req, res, query: req.query as Query });
@@ -73,20 +88,5 @@ export class CatalogReadMiddleware extends Middleware {
 	private _refuse(res: ApiResponse, ctx: Context) {
 		if (!ctx.user.isLogged) return apiUtils.sendRefusal(res, t("app.error.sign-in-required", ctx.ui), 401);
 		return apiUtils.sendRefusal(res, t("app.error.no-permission", ctx.ui), 403);
-	}
-
-	private _namedCatalogs(req: ApiRequest): BaseCatalog[] {
-		const body = parseBody(req.body);
-		const fromBody = (key: string) =>
-			body && typeof body === "object" ? (body as Record<string, unknown>)[key] : undefined;
-		const names = CATALOG_PARAMS.flatMap((key) => [req.query?.[key], fromBody(key)])
-			.flat()
-			.filter((value): value is string => typeof value === "string" && !!value)
-			.flatMap(catalogNamesIn);
-		if (!names.length) return [];
-
-		const entries = this._app.wm.maybeCurrent()?.getAllCatalogs();
-		if (!entries) return [];
-		return names.map((name) => entries.get(name)).filter((catalog) => !!catalog);
 	}
 }

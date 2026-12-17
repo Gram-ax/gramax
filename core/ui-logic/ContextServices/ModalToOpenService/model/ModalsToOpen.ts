@@ -23,6 +23,7 @@ enum ModalToOpen {
 	DiagramEditor = "DiagramEditor",
 	BpmnEditor = "BpmnEditor",
 	HTMLEditor = "HTMLEditor",
+	HTMLPreview = "HTMLPreview",
 
 	Merge = "Merge",
 	CreateMergeRequest = "CreateMergeRequest",
@@ -30,7 +31,6 @@ enum ModalToOpen {
 	InitStorage = "InitStorage",
 
 	EnterpriseLogout = "EnterpriseLogout",
-	RepositoryPermission = "RepositoryPermission",
 
 	TemplateContentWarning = "TemplateContentWarning",
 	PropertySettings = "PropertySettings",
@@ -47,16 +47,12 @@ enum ModalToOpen {
 	MarkdownEditor = "MarkdownEditor",
 	BugsnagModal = "BugsnagModal",
 	UnsupportedElements = "UnsupportedElements",
-	Share = "Share",
 	NotificationSettings = "NotificationSettings",
 
 	// Catalog dropdown modals
 	Healthcheck = "Healthcheck",
 
 	ActionConfirm = "ActionConfirm",
-
-	ExportPdf = "ExportPdf",
-	ExportDocx = "ExportDocx",
 
 	GesAdmin = "GesAdmin",
 
@@ -76,18 +72,20 @@ enum ModalToOpen {
 	GesCloudLegalEntitySwitch = "GesCloudLegalEntitySwitch",
 	GesCloudInviteMismatch = "GesCloudInviteMismatch",
 	GesCloudOrganizationAccessDenied = "GesCloudOrganizationAccessDenied",
+	GesCloudStaticSiteCopy = "GesCloudStaticSiteCopy",
 	GesCloudLinkOrganizationSwitch = "GesCloudLinkOrganizationSwitch",
 	GesCloudOrganizationSwitchRefusal = "GesCloudOrganizationSwitchRefusal",
+	CreateOrganizationFormModal = "CreateOrganizationFormModal",
 	GesCloudOrganizationSettings = "GesCloudOrganizationSettings",
 	GesCloudSignOut = "GesCloudSignOut",
 	GesAppSettings = "GesAppSettings",
 	GesCloudRecoverPaymentInfo = "GesCloudRecoverPaymentInfo",
 	CancelSubscription = "CancelSubscription",
-	GesCloudRepositoryPermission = "GesCloudRepositoryPermission",
 
 	AlertConfirm = "AlertConfirm",
 	LfsMigration = "LfsMigration",
 	LfsAutoAttachments = "LfsAutoAttachments",
+	PublishCatalogSettings = "PublishCatalogSettings",
 	VideoProblem = "VideoProblem",
 
 	AppSettings = "AppSettings",

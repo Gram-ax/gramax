@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { PRINT_PREVIEW } from "@utils/budgets";
+import { setDarkTheme } from "@utils/theme";
 import { editorTest } from "@web/fixtures/editor.fixture";
 
 const MOCKUP = "UI mockup";
@@ -104,8 +105,9 @@ editorTest.describe("UI mockup", () => {
 
 		const classOf = (text: string) => code.getByText(text).first().getAttribute("class");
 		const plain = await classOf("Имя");
-		expect(await classOf("[Отмена]")).not.toBe(plain);
-		expect(await classOf('"Иван')).not.toBe(plain);
+		// Monaco shows the text first and paints it a moment later: on a loaded machine the first read is unpainted.
+		await expect.poll(() => classOf("[Отмена]")).not.toBe(plain);
+		await expect.poll(() => classOf('"Иван')).not.toBe(plain);
 
 		await basePage.modal.getByRole("button", { name: "Save" }).click();
 		await expect(basePage.modal).not.toBeVisible();
@@ -381,26 +383,19 @@ editorTest.describe("UI mockup", () => {
 		},
 	);
 
-	editorTest("follows the dark theme", async ({ editor, sharedPage, basePage }) => {
+	editorTest("follows the dark theme", async ({ editor, sharedPage }) => {
 		await editor.setMarkdown("```salt\n[Готово]\n```");
 		const label = sharedPage.getByRole("figure", { name: MOCKUP }).getByText("Готово");
 		await expect(label).toBeVisible();
 		const color = () => label.evaluate((node) => getComputedStyle(node).color);
+		await setDarkTheme(sharedPage, false);
 		const light = await color();
-		await editor.forceSave();
 
-		await sharedPage.evaluate(() => {
-			const key = "app-settings-cache";
-			const cache = JSON.parse(window.localStorage.getItem(key) ?? '{"state":{"values":{}},"version":1}');
-			cache.state = cache.state ?? {};
-			cache.state.values = cache.state.values ?? {};
-			cache.state.values.general = { ...cache.state.values.general, theme: "dark" };
-			window.localStorage.setItem(key, JSON.stringify(cache));
-		});
-		await sharedPage.reload();
-		await basePage.waitForLoad();
-		await expect(label).toBeVisible();
-		expect(await color()).not.toBe(light);
+		await setDarkTheme(sharedPage, true);
+		const dark = await color();
+		await setDarkTheme(sharedPage, false);
+
+		expect(dark).not.toBe(light);
 	});
 
 	editorTest(
@@ -445,10 +440,12 @@ editorTest.describe("UI mockup on paper", () => {
 			await expect(mockups.getByText("Кнопка номер 12")).toBeVisible();
 			await editor.forceSave();
 
-			await sharedPage.getByTestId("catalog-actions").click();
-			await sharedPage.getByRole("menuitem", { name: /Export/i }).click();
-			await sharedPage.getByRole("menuitem", { name: /Catalog to PDF/i }).click();
-			await sharedPage.getByRole("button", { name: /Open print dialog/i }).click();
+			await sharedPage.getByRole("button", { name: "Share", exact: true }).click();
+			const exportPopover = sharedPage.getByRole("dialog");
+			await exportPopover.getByRole("radio", { name: "Export", exact: true }).click();
+			await exportPopover.getByRole("tab", { name: "Catalog", exact: true }).click();
+			await exportPopover.getByRole("radio", { name: "PDF", exact: true }).click();
+			await sharedPage.getByRole("button", { name: /^Download PDF$/ }).click();
 			const preview = printPreview(sharedPage);
 			await expect(preview).toBeVisible({ timeout: PRINT_PREVIEW });
 

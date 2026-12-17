@@ -15,7 +15,7 @@ import {
 	FormSectionTitle,
 	FormStack,
 } from "@ui-kit/Form";
-import { SecretInput, TextInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -44,7 +44,7 @@ interface EditGitProps {
 
 const getSourceDataByFormData = (formData: Partial<GitFormData>, isToken: boolean): GitSourceData => {
 	const hasProtocol = formData.url.includes("://");
-	const { domain, protocol } = parseStorageUrl(hasProtocol ? formData.url : "https://" + formData.url);
+	const { domain, protocol } = parseStorageUrl(hasProtocol ? formData.url : `https://${formData.url}`);
 
 	return {
 		sourceType: SourceType.git,
@@ -83,13 +83,14 @@ const GitForm = ({ data, onSubmit }: EditGitProps) => {
 
 	const formSubmit = (e) => {
 		e.preventDefault();
-		form.handleSubmit((data) => {
+		void form.handleSubmit((data) => {
 			const sourceData = getSourceDataByFormData(data, isTokenRef.current);
 
 			onSubmit(sourceData);
 		})(e);
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the button keeps the handler of the render it was set in
 	useLayoutEffect(() => {
 		const primaryButton = (
 			<Button onClick={formSubmit} type="submit">
@@ -110,7 +111,7 @@ const GitForm = ({ data, onSubmit }: EditGitProps) => {
 				<FormStack>
 					<FormField
 						control={({ field }) => (
-							<TextInput {...field} placeholder={t("forms.git-source-data.props.url.placeholder")} />
+							<Input {...field} placeholder={t("forms.git-source-data.props.url.placeholder")} />
 						)}
 						description={t("forms.git-source-data.props.url.description")}
 						layout="vertical"
@@ -138,7 +139,7 @@ const GitForm = ({ data, onSubmit }: EditGitProps) => {
 						{!isToken && (
 							<FormField
 								control={({ field }) => (
-									<TextInput
+									<Input
 										{...field}
 										placeholder={t("forms.git-source-data.props.gitServerUsername.placeholder")}
 									/>
@@ -153,7 +154,8 @@ const GitForm = ({ data, onSubmit }: EditGitProps) => {
 						{isToken && (
 							<FormField
 								control={({ field }) => (
-									<SecretInput
+									<Input
+										secret
 										{...field}
 										placeholder={t("forms.git-source-data.props.token.placeholder")}
 										showClearIcon
@@ -169,7 +171,8 @@ const GitForm = ({ data, onSubmit }: EditGitProps) => {
 						{!isToken && (
 							<FormField
 								control={({ field }) => (
-									<SecretInput
+									<Input
+										secret
 										{...field}
 										placeholder={t("forms.git-source-data.props.password.placeholder")}
 										showClearIcon
@@ -184,10 +187,7 @@ const GitForm = ({ data, onSubmit }: EditGitProps) => {
 
 						<FormField
 							control={({ field }) => (
-								<TextInput
-									{...field}
-									placeholder={t("forms.git-source-data.props.userName.placeholder")}
-								/>
+								<Input {...field} placeholder={t("forms.git-source-data.props.userName.placeholder")} />
 							)}
 							description={t("forms.git-source-data.props.userName.description")}
 							layout="vertical"
@@ -197,7 +197,7 @@ const GitForm = ({ data, onSubmit }: EditGitProps) => {
 
 						<FormField
 							control={({ field }) => (
-								<TextInput
+								<Input
 									{...field}
 									placeholder={t("forms.git-source-data.props.userEmail.placeholder")}
 								/>

@@ -213,6 +213,7 @@ export const useBulkRepoCard = (args: UseBulkRepoCardArgs) => {
 		() => [
 			userColumn<BulkAccessRow<UserMember, GesRepo>>({
 				getName: (row) => row.ent.value,
+				getFullName: (row) => row.ent.name ?? "",
 				isEditor: (row) => row.ent.isEditor,
 				isWorkspaceOwner: (row) => row.ent.isWorkspaceOwner,
 			}),

@@ -47,11 +47,11 @@ export const FolderCatalogThumbs = ({ folder, linkByName }: FolderCatalogThumbsP
 							<AvatarFallback style={{ background: neutralThumbBackground }}>+{moreCount}</AvatarFallback>
 						</Avatar>
 					</TooltipTrigger>
-					<TooltipContent className="px-3 pb-3 pt-2.5" collisionPadding={8} side="top" sideOffset={8}>
-						<div className="text-sm font-medium text-inverse-primary-fg">
+					<TooltipContent className="px-3 pb-3 pt-2.5" collisionPadding={8} side="top">
+						<div className="text-sm font-medium text-primary-fg">
 							{t("folder-more-catalogs")} {catalogsLabel(hidden.length)}
 						</div>
-						<div className="mt-1 max-w-72 text-xs leading-5 text-inverse-secondary-fg">
+						<div className="mt-1 max-w-72 text-xs leading-5 text-secondary-fg">
 							{hidden.map((name) => linkByName[name]?.title || name).join(", ")}
 						</div>
 					</TooltipContent>

@@ -7,6 +7,7 @@ import type { Router } from "@core/Api/Router";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
 import type ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import type { SignInErrorCode } from "@ext/enterpriseCommon/components/signIn/GesCloudSignInError";
+import type { DocxFileSaver } from "@ext/export/DocxFileSaver";
 import type Logger from "@ext/loggers/Logger";
 import type {
 	GetImageByPathOptions,
@@ -35,8 +36,10 @@ export interface DynamicModules {
 	useImage: typeof useUrlImage | typeof useUrlObjectImage;
 	FileInput: FileInput;
 	DiffFileInput: DiffFileInput;
-	openInExplorer: (path: string) => void | Promise<void>;
+	openInDefaultApp: (path: string) => void | Promise<void>;
+	showInFolder: (path: string) => void | Promise<void>;
 	pdfFileSaver: () => PdfFileSaver | null;
+	docxFileSaver: () => DocxFileSaver | null;
 	openInWeb: (url: string) => void | Promise<void> | Window;
 	enterpriseLogin: (url: string, apiUrlCreator: ApiUrlCreator, router: Router) => Promise<void>;
 	gesCloudLogin: (

@@ -7,6 +7,7 @@ import CanvasVisualizator from "@ext/ai/components/Audio/Visualizer/CanvasVisual
 import { AiToolbarButton } from "@ext/ai/components/Helpers/AiToolbarButton";
 import type { AudioHistoryItem } from "@ext/ai/models/types";
 import t from "@ext/localization/locale/translate";
+import { logError } from "@ext/loggers/opentelemetry";
 import { GlassToolbarIcon, GlassToolbarToggleButton } from "@ui-kit/GlassToolbar";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -168,7 +169,7 @@ const Visualizer = (props: VisualizerProps) => {
 			const sessionStart = Date.now();
 			setSessionStartTime(sessionStart);
 		} catch (error) {
-			console.error("Error starting recording visualization:", error);
+			logError("audio-visualization-failed", error);
 		}
 	}, [getCurrentAudioLevel, micState.stream]);
 

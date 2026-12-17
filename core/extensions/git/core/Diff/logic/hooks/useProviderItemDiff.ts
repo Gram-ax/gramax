@@ -1,51 +1,56 @@
+import Path from "@core/FileProvider/Path/Path";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
+import useGetArticleContextData from "@core-ui/ScopedContextWrapper/useGetArticleContextData";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
+import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import alignResourceHrefs from "@ext/git/core/Diff/logic/alignResourceHrefs";
+import { getReactNodeRenderers } from "@ext/git/core/Diff/logic/getReactNodeRenderers";
 import useDiff from "@ext/git/core/Diff/logic/hooks/useDiff";
 import { useDiffStyles } from "@ext/git/core/Diff/logic/hooks/useDiffStyles";
 import shutdownDiff from "@ext/git/core/Diff/logic/shutdownDiff";
 import type { DiffItemContentData } from "@ext/git/core/GitDiffItemCreator/DiffItemContent/DiffItemContent";
-import getArticleWithTitle from "@ext/markdown/elements/article/edit/logic/getArticleWithTitle";
 import type { DiffOptions } from "@gaurussel/tiptap-diff-utility";
-import type { Editor } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
 import type { Node } from "prosemirror-model";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface ProviderItemDiffProps {
 	editor: Editor | null;
 	enabled: boolean;
 	/** In the repository; without it there is nothing to compare with. */
 	path?: string;
-	title: string;
 	updateDiffOptions: (patch: Partial<DiffOptions>) => void;
 }
 
-/**
- * A skill, a template or a fragment has no route to carry `diff=1`: its changes are compared with the
- * published version while `enabled`. An item not yet published comes back without an edit tree and is
- * compared with an empty article; a failed read leaves the comparison off.
- */
-const useProviderItemDiff = ({ editor, enabled, path, title, updateDiffOptions }: ProviderItemDiffProps) => {
+interface ProviderComparison {
+	editor: Editor;
+	path: string;
+	baseline: JSONContent;
+	doc: Node;
+}
+
+const useProviderItemDiff = ({ editor, enabled, path, updateDiffOptions }: ProviderItemDiffProps) => {
 	const apiUrlCreator = useApiUrlCreator();
-	const [comparison, setComparison] = useState<{ editor: Editor; path: string; doc: Node } | null>(null);
+	const catalogName = useCatalogPropsStore((state) => state.data?.name);
+	const catalogBasePath = useCatalogPropsStore((state) => state.data?.basePath);
+	const [comparison, setComparison] = useState<ProviderComparison | null>(null);
 	useDiffStyles(enabled && !!path);
-	const titleRef = useRef(title);
-	titleRef.current = title;
 	const isOn = useRef(false);
 
 	useEffect(() => {
 		const turnOff = () => {
 			if (!isOn.current) return;
 			isOn.current = false;
-			setComparison(null);
 			shutdownDiff(editor, updateDiffOptions);
 		};
+		setComparison(null);
 		if (!enabled || !path || !editor || editor.isDestroyed) return turnOff();
 		turnOff();
 
 		const controller = new AbortController();
-		const url = apiUrlCreator.getVersionControlDiffItemContentUrl("HEAD", path);
+		const url = apiUrlCreator.getVersionControlDiffItemContentUrl("HEAD", path, false);
 		FetchService.fetch<DiffItemContentData>(
 			url,
 			undefined,
@@ -58,28 +63,69 @@ const useProviderItemDiff = ({ editor, enabled, path, title, updateDiffOptions }
 			.then(async (res) => {
 				if (controller.signal.aborted || !res.ok) return;
 				const published = await res.json();
-				if (controller.signal.aborted) return;
-				if (editor.isDestroyed) return;
-				const baseline = published?.editTree ?? getArticleWithTitle(titleRef.current, null);
+				if (controller.signal.aborted || editor.isDestroyed) return;
+				if (!published?.tree) {
+					setComparison(null);
+					turnOff();
+					return;
+				}
+				const baseline = alignResourceHrefs(published.tree, editor);
 				const doc = editor.schema.nodeFromJSON(baseline);
-				isOn.current = true;
-				editor.commands.updateDiffContext({ articlePath: path, oldScope: "HEAD", newScope: null });
-				updateDiffOptions({
-					enabled: true,
-					baseline,
-				});
-				setComparison({ editor, path, doc });
+				setComparison({ editor, path, baseline, doc });
 			})
 			.catch(() => {
-				if (!controller.signal.aborted) turnOff();
+				if (!controller.signal.aborted) {
+					setComparison(null);
+					turnOff();
+				}
 			});
 		return () => controller.abort();
 	}, [editor, enabled, path, apiUrlCreator, updateDiffOptions]);
 
-	const baselineDoc = comparison?.editor === editor && comparison?.path === path ? comparison.doc : null;
+	const activeComparison = comparison?.editor === editor && comparison?.path === path ? comparison : null;
+	const needsOldContext = Boolean(enabled && path && activeComparison && catalogName);
+	const oldArticlePath = needsOldContext ? Path.join(catalogBasePath || catalogName, path) : null;
+
+	const {
+		apiUrlCreator: oldApiUrlCreator,
+		catalogProps: oldCatalogProps,
+		isLoading: isOldContextLoading,
+		loadFailed: oldContextLoadFailed,
+	} = useGetArticleContextData({
+		articlePath: oldArticlePath,
+		catalogName: needsOldContext ? catalogName : null,
+		scope: needsOldContext ? "HEAD" : undefined,
+	});
+
+	const oldContextReady = needsOldContext && !isOldContextLoading && !oldContextLoadFailed;
+	const oldContext = useMemo(
+		() => (oldContextReady ? { apiUrlCreator: oldApiUrlCreator, catalogProps: oldCatalogProps } : undefined),
+		[oldContextReady, oldApiUrlCreator, oldCatalogProps],
+	);
+
+	const ready =
+		Boolean(enabled && path && editor && !editor.isDestroyed && activeComparison) &&
+		(!needsOldContext || !isOldContextLoading || oldContextLoadFailed);
+
+	useEffect(() => {
+		if (!ready || !editor || editor.isDestroyed || !activeComparison) return;
+		isOn.current = true;
+		editor.commands.updateDiffContext({
+			articlePath: oldArticlePath ?? path,
+			oldScope: "HEAD",
+			newScope: null,
+		});
+		updateDiffOptions({
+			enabled: true,
+			baseline: activeComparison.baseline,
+			react: getReactNodeRenderers({ oldContext }),
+		});
+	}, [ready, editor, activeComparison, oldArticlePath, path, oldContext, updateDiffOptions]);
+
+	const baselineDoc = ready ? activeComparison.doc : null;
 	const baseline = useCallback(() => baselineDoc, [baselineDoc]);
 	useDiff({
-		newEditor: enabled && path && baselineDoc ? editor : null,
+		newEditor: ready && baselineDoc ? editor : null,
 		baseline,
 		newApiUrlCreator: apiUrlCreator,
 		oldApiUrlCreator: null,

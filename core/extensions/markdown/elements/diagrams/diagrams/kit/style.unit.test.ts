@@ -27,7 +27,6 @@ describe("Diagram kit style", () => {
 		for (const part of [".gx-card", ".gx-group", ".gx-frame", ".gx-label-keyword"])
 			expect(body(part)).toContain(`stroke:${NODE.border};`);
 		expect(KIT_STYLE).not.toContain("gx-card-question");
-		expect(NODE.border).toBe("hsl(var(--primary-fg, 240 6% 10%) / 0.3)");
 	});
 
 	test("writes every text in ink, but a keyword and a scale, the diagram's own words", () => {

@@ -86,8 +86,8 @@ let errorSeq = 0;
 const blocksTools = (error: ToolsError | undefined): boolean => !!error && error.kind !== "fetch";
 
 const toolsError = (kind: ToolsErrorKind, failure: string | ToolsFailure): ToolsError => {
-	const { message, code } = typeof failure === "string" ? { message: failure, code: undefined } : failure;
-	return { kind, message, seq: ++errorSeq, ...(code ? { code } : {}) };
+	const { message, code, details } = typeof failure === "string" ? { message: failure } : failure;
+	return { kind, message, seq: ++errorSeq, ...(code ? { code } : {}), ...(details ? { details } : {}) };
 };
 
 const failIn = (folder: FolderState, kind: ToolsErrorKind, failure: string | ToolsFailure): void => {
@@ -171,6 +171,7 @@ export default class ToolsRuntime {
 		this.workspace.getFileStructure().articleScopes.register(TOOLS_SCOPE, {
 			title: inEveryLanguage("workspace-tools.scope-title"),
 			resolve: (type, id) => this.reader.resolve(type, id),
+			resolveByPath: (type, path) => this.reader.resolveByPath(type, path),
 			notReady: () => this._notReady(),
 		});
 	}
@@ -239,8 +240,8 @@ export default class ToolsRuntime {
 		failIn(this._folder, kind, failure);
 	}
 
-	failOnce(kind: ToolsErrorKind, message: string): void {
-		if (this._folder.error?.kind !== kind) this.fail(kind, message);
+	failOnce(kind: ToolsErrorKind, failure: string | ToolsFailure): void {
+		if (this._folder.error?.kind !== kind) this.fail(kind, failure);
 	}
 
 	clearError(kind?: ToolsErrorKind): void {

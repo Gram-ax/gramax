@@ -11,7 +11,7 @@ editorTest.use({
 	files: {
 		"ml-rename": {
 			"doc-root.yml": "title: ML Rename\nlanguage: ru\nsupportedLanguages:\n  - ru\n  - en\n",
-			// placeholder: only a freshly created article is renamed by its title
+			// placeholder: only a freshly created article is renamed by its title; no `en/untitled.md`
 			"untitled.md": "",
 			en: {
 				"_index.md": "",
@@ -20,10 +20,9 @@ editorTest.use({
 	},
 });
 
-// A title rename in a multilingual catalog never carries the address to the new name: the file becomes
-// `fresh-article.md` while the url stays `…/untitled`. Skipped until that is fixed; the fix takes the fixme off.
-// https://app.gram.ax/gitlab.ics-it.ru/dr/gramax-board/master/-/uncategorized/multilingual-rename-url
-editorTest.fixme(
+// The article has no English file yet: the translation is created on the rename, already under the new name.
+// Regression test for preserving the URL on article rename across languages.
+editorTest(
 	"switching the language after a rename follows the new file name",
 	async ({ editor, basePage, sharedPage }) => {
 		expect(basePage.url).toContain("untitled");

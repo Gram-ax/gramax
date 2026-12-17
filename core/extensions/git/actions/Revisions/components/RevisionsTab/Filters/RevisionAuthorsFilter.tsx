@@ -3,7 +3,7 @@ import useGitCommitAuthors from "@ext/git/actions/Branch/components/useGitCommit
 import t from "@ext/localization/locale/translate";
 import { Checkbox, type CheckedState } from "@ui-kit/Checkbox";
 import { Icon } from "@ui-kit/Icon";
-import { PopoverInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { Label } from "@ui-kit/Label";
 import { MenuItem } from "@ui-kit/MenuItem";
 import { ScrollShadowContainer } from "@ui-kit/ScrollShadowContainer";
@@ -80,12 +80,13 @@ export const RevisionAuthorsFilter = ({ selectedEmails, onChange, pathspecs }: R
 		<div className="space-y-1.5">
 			<div>
 				<Label className="text-xs text-muted ml-2">{t("git.history.filters.authors.title")}</Label>
-				<PopoverInput
+				<Input
 					className="h-8 text-sm"
-					onChange={(value) => setSearch(value)}
+					onChange={(event) => setSearch(event.target.value)}
 					placeholder={t("git.history.filters.authors.placeholder")}
 					startIcon={<Icon className="text-muted" icon="search" />}
 					value={search}
+					variant="panel"
 				/>
 			</div>
 			<ScrollShadowContainer className="max-h-48 space-y-0.5">

@@ -87,7 +87,7 @@ export default class BaseSharedPage {
 		// biome-ignore lint/plugin: the first child of the mount point, there is nothing to name
 		await expect(appRoot.locator("> *").first()).toBeAttached({ timeout });
 
-		// The publish button always carries a progressbar (hidden while idle); it is not a loader.
+		// The publish button shows a progressbar while it publishes; that bar is not a loader.
 		// biome-ignore lint/plugin: loaders are spinners without a name; they are exactly what is waited out
 		const loaders = this.page.locator(LOADERS);
 		await expect(loaders).toHaveCount(0, { timeout: Math.max(0, deadline - Date.now()) });

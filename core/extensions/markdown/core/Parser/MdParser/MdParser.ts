@@ -121,7 +121,7 @@ export default class MdParser {
 		);
 		this._includeRegExp = this._createIgnoreRegExp(String.raw`^ *(#*) *\[include:([^\n\]]*)\]`);
 		this._formulaRegExp = this._createIgnoreRegExp(
-			String.raw`{\s?.*?\s?}|(\$[^\$\r\n][^\$\r\n]*?\$(?!${substitutionBody}))|(\$\$[^\$\r\n].*?\$\$)`,
+			String.raw`{\s?.*?\s?}|(\$[^\$\r\n][^\$\r\n]*?\$(?!\d|${substitutionBody}))|(\$\$[^\$\r\n].*?\$\$)`,
 			substitution,
 		);
 		this._squareRegExp = this._createIgnoreRegExp(String.raw`\[(.*?)\](\()?`);
@@ -206,6 +206,11 @@ export default class MdParser {
 				.filter((match) => groups.every((group) => match[group]))
 				.map((match) => ({ start: match.index, end: match.index + match[0].length })),
 		);
+	}
+
+	getCodeRanges(content: string): HiddenRange[] {
+		const code = new RegExp([this._findInlineCodeToIgnore, this._findBlockCodeToIgnore].join("|"), "gm");
+		return [...content.matchAll(code)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
 	}
 
 	private _detectPreParseSyntax(content: string): number {

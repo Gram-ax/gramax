@@ -2,14 +2,14 @@ import ConfluenceServerAPI from "@ext/confluence/core/api/ConfluenceServerAPI";
 import convertHTMLUnsupportedNode from "@ext/confluence/core/server/logic/convertHTMLUnsupportedNode";
 import type ConfluenceServerSourceData from "@ext/confluence/core/server/model/ConfluenceServerSourceData.schema";
 import type HTMLNodeConverter from "@ext/confluence/core/server/model/HTMLNodeConverter";
-import t from "@ext/localization/locale/translate";
+import { logWarn } from "@ext/loggers/opentelemetry";
 
 const image: HTMLNodeConverter = async (imageNode, ctx) => {
 	const title = imageNode?.getAttribute("ac:title");
 	const pageTitle = imageNode.querySelector("ri\\:page")?.getAttribute("ri:content-title");
 	const fileName = imageNode?.querySelector("ri\\:attachment")?.getAttribute("ri:filename");
 	if (!fileName) {
-		console.error(t("confluence.error.couldnt-find-file", { fileName: imageNode?.outerHTML }));
+		logWarn("confluence-image-not-found");
 		return convertHTMLUnsupportedNode(imageNode, ctx.confluencePageUrl);
 	}
 	const pageData = pageTitle

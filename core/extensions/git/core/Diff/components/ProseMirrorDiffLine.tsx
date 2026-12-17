@@ -66,7 +66,7 @@ const DiffLine = ({
 	return (
 		<DiffLineContainer
 			placement={placement}
-			tooltipOffset={isComment ? [-4, 8] : undefined}
+			tooltipAlignOffset={isComment ? -4 : undefined}
 			tooltipText={isComment ? generateCommentTooltip(diffLine.comments) : t(`diff.type.${diffLine.type}`)}
 			type={diffLine.type}
 		>

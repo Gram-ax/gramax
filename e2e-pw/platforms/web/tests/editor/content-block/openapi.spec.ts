@@ -1174,6 +1174,8 @@ editorTest.describe("OpenApi RU interface", () => {
 					// biome-ignore lint/plugin: the search field is named in the UI language, which this file switches; the data hook does not depend on it
 					const searchInput = openApiBlock.locator("[data-search-input]");
 					await expect.soft(searchInput).toHaveAttribute("placeholder", "Поиск по операциям...");
+					const fieldMask = await searchInput.evaluate((element) => getComputedStyle(element).maskImage);
+					expect.soft(fieldMask, "a query that fits does not fade").toBe("none");
 
 					await searchInput.fill("zzznotfound");
 					await expect.soft(openApiBlock.getByText("Ничего не найдено")).toBeVisible();

@@ -2,7 +2,9 @@ import type PageDataContext from "@core/Context/PageDataContext";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
 import { PageDataContextContext } from "@core-ui/ContextServices/PageDataContext";
+import type EnterpriseManager from "@ext/enterprise/EnterpriseManager";
 import EnterpriseRouterPathEvents from "@ext/enterprise/pathname/EnterpriseRouterPathEvents";
+import type { GesCloudManager } from "@ext/enterprise-cloud/GesCloudManager";
 import type WorkspaceManager from "@ext/workspace/WorkspaceManager";
 import { renderHook } from "@testing-library/react";
 import { createElement, type PropsWithChildren } from "react";
@@ -23,8 +25,15 @@ jest.mock("@core-ui/ContextServices/ModalToOpenService/ModalToOpenService", () =
 }));
 jest.mock("@ext/localization/locale/translate", () => (key: string) => key);
 
+const createHandler = (workspaceManager: Partial<WorkspaceManager> = {}) =>
+	new EnterpriseRouterPathEvents(
+		{ maybeCurrent: () => undefined, workspaces: () => [], ...workspaceManager } as WorkspaceManager,
+		{ isEnabled: () => false } as GesCloudManager,
+		{ getConfig: () => ({}) } as EnterpriseManager,
+	);
+
 describe("usePathnameCloneHandler", () => {
-	const handler = new EnterpriseRouterPathEvents();
+	const handler = createHandler();
 
 	afterEach(() => {
 		handler.unmount();
@@ -58,7 +67,7 @@ describe("usePathnameCloneHandler", () => {
 				yaml: () => ({ inner: () => ({ enterprise: { gesUrl: "https://ges.example" } }) }),
 			}),
 		} as unknown as WorkspaceManager;
-		const managedHandler = new EnterpriseRouterPathEvents(wm);
+		const managedHandler = createHandler(wm);
 		managedHandler.mount();
 		const context = {
 			conf: { isReadOnly: false },

@@ -100,11 +100,14 @@ test.describe("Restrictions of the tools catalog", () => {
 		const url = await toolLink(sharedPage, "fragment", TOOLS.disclaimer.id);
 		await catalogPage.goto(url);
 
-		// Delete is all a tool offers, so its row and its page offer a Delete button rather than a menu of one item.
 		const row = navItem(sharedPage, TOOLS.disclaimer.title);
 		await row.hover();
-		await expect(row.getByRole("button", { name: "Delete" })).toBeVisible();
-		await expect(sharedPage.getByRole("button", { name: "Article actions" })).toHaveCount(0);
+		await expect(sharedPage.getByRole("button", { name: "Delete" })).toHaveCount(0);
+		const actions = articleActionsButton(sharedPage, TOOLS.disclaimer.title);
+		await actions.click();
+		await expect(sharedPage.getByRole("menuitem")).toHaveText(["Delete"]);
+		await sharedPage.keyboard.press("Escape");
+		await expect(actions).toBeFocused();
 
 		await editor.body.getByText(TOOLS.disclaimer.title, { exact: true }).first().click();
 		await editor.press("End");

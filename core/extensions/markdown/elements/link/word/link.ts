@@ -6,8 +6,11 @@ import type { TitleInfo, WordInlineChild } from "../../../../wordExport/options/
 
 export const linkWordLayout: WordInlineChild = async ({ state, tag, addOptions, wordRenderContext }) => {
 	const { ExternalHyperlink, InternalHyperlink } = await docx();
-	if (tag.attributes.resourcePath !== "") {
-		const { title, order, anchor } = extractNameAndAnchor(tag.attributes, wordRenderContext.titlesMap);
+	if (tag.attrs.resourcePath !== "") {
+		const { title, order, anchor } = extractNameAndAnchor(
+			tag.attrs as { href: string; hash?: string },
+			wordRenderContext.titlesMap,
+		);
 		return title
 			? [
 					new InternalHyperlink({
@@ -21,7 +24,7 @@ export const linkWordLayout: WordInlineChild = async ({ state, tag, addOptions, 
 	return [
 		new ExternalHyperlink({
 			children: await state.renderInline(tag, { ...addOptions, style: WordFontStyles.link }),
-			link: escapeLinkForPatcher(tag.attributes.href),
+			link: escapeLinkForPatcher(tag.attrs.href),
 		}),
 	];
 };

@@ -31,6 +31,20 @@ const hostOf = (url: string | undefined): string | undefined => {
 	}
 };
 
+const serverSourceName = (runtime: ToolsRuntime) => hostOf(gesUrlOf(runtime.workspace));
+const hasServerCredentials = (sourceName: string) => !!getWebhookSourceData(sourceName, SourceType.gitLab);
+
+const missingServerTokenFailure = (): ToolsFailure => ({
+	message: t("workspace-tools.error-no-server-token"),
+	code: "no-access",
+});
+
+export const probeServerSource = (runtime: ToolsRuntime): ToolsFailure | null => {
+	const sourceName = serverSourceName(runtime);
+	if (!sourceName) return { message: t("workspace-tools.error-no-server-source") };
+	return hasServerCredentials(sourceName) ? null : missingServerTokenFailure();
+};
+
 const needsClone = async (runtime: ToolsRuntime): Promise<boolean> => {
 	for (;;) {
 		await runtime.reloadSettled();
@@ -90,9 +104,13 @@ const cloneForUser = async (
 
 /** GES serves its repositories from its own host, and the server clones with its own token, as a webhook pulls. */
 export const cloneOnServer = async (runtime: ToolsRuntime, lease?: FolderLease): Promise<void> => {
-	const sourceName = hostOf(gesUrlOf(runtime.workspace));
+	const sourceName = serverSourceName(runtime);
 	if (!sourceName) {
 		runtime.failOnce("clone", t("workspace-tools.error-no-server-source"));
+		return;
+	}
+	if (!hasServerCredentials(sourceName)) {
+		runtime.failOnce("clone", missingServerTokenFailure());
 		return;
 	}
 	await clone(runtime, sourceName, SourceType.gitLab, { server: true }, undefined, lease);
@@ -132,7 +150,11 @@ export const probeTools = async (
 	rp: RepositoryProvider,
 	ctx: Context,
 ): Promise<ToolsFailure | null> => {
-	if (getExecutingEnvironment() !== "docportal") {
+	const isDocportal = getExecutingEnvironment() === "docportal";
+	if (isDocportal) {
+		const unavailable = probeServerSource(runtime);
+		if (unavailable) return unavailable;
+	} else {
 		const source = userSource(runtime, rp, ctx);
 		if (!source || source.isInvalid) return { message: t("storage-not-connected") };
 	}
@@ -143,11 +165,11 @@ export const probeTools = async (
 	if (!(await runtime.isOnDisk())) return null;
 
 	const sourceName = await storage.getSourceName();
-	const data =
-		getExecutingEnvironment() === "docportal"
-			? getWebhookSourceData(sourceName, await storage.getType())
-			: rp.getSourceData<GitSourceData>(ctx, sourceName);
-	if (!data || data.isInvalid) return { message: t("storage-not-connected") };
+	const data = isDocportal
+		? getWebhookSourceData(sourceName, await storage.getType())
+		: rp.getSourceData<GitSourceData>(ctx, sourceName);
+	if (!data || data.isInvalid)
+		return isDocportal ? missingServerTokenFailure() : { message: t("storage-not-connected") };
 
 	try {
 		await storage.fetch(data, false, false);

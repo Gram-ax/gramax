@@ -13,6 +13,8 @@ export interface BuildOptions {
 	docxTemplates: string;
 	pdfTemplates: string;
 	baseUrl: string;
+	copySiteUrl: string;
+	siteFiles: string;
 	Versions: boolean;
 }
 
@@ -97,6 +99,15 @@ const buildOptions: { [K in keyof BuildOptions]: OptionProps } = {
 	baseUrl: {
 		description: "Base site URL for sitemap.xml and robots.txt.",
 		type: "url",
+	},
+	copySiteUrl: {
+		description: "URL where a reader of the site takes a copy of it (set by GES Cloud)",
+		type: "url",
+	},
+	siteFiles: {
+		description:
+			"Path of a JSON file to write the catalog files the site takes to, by their paths in the catalog (set by GES Cloud)",
+		type: "path",
 	},
 	Versions: {
 		description:

@@ -3,6 +3,7 @@ import { tryCopyToClipboard } from "@core-ui/utils/clipboard";
 import { cn } from "@core-ui/utils/cn";
 import { isTouchClick, keepTooltipOpen } from "@core-ui/utils/copyTooltip";
 import t from "@ext/localization/locale/translate";
+import { CopiedCheckIcon } from "@ui-kit/AnimatedIcon";
 import { IconButton } from "@ui-kit/Button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import { type MouseEvent, useCallback, useState } from "react";
@@ -37,7 +38,7 @@ export const CopyButton = ({ className, text }: CopyButtonProps) => {
 					// The tooltip is a sibling element, not the button's accessible name.
 					aria-label={copied ? t("copied") : t("click-to-copy")}
 					className={cn("p-1", className)}
-					icon={copied ? "check" : "copy"}
+					icon={copied ? CopiedCheckIcon : "copy"}
 					iconClassName="size-4"
 					onClick={onClick}
 					onFocus={resetCopied}

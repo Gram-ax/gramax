@@ -1,5 +1,5 @@
 import docx from "@dynamicImports/docx";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { readChildren } from "@ext/markdown/core/render/logic/readContent";
 import getGalleryItemRatio, { type GalleryItemAttrs } from "@ext/markdown/elements/gallery/logic/getGalleryItemRatio";
 import getMosaicRegions, { type MosaicRegion } from "@ext/markdown/elements/gallery/logic/getMosaicRegions";
 import layoutMosaic from "@ext/markdown/elements/gallery/logic/layoutMosaic";
@@ -10,13 +10,13 @@ import { getWordBordersType, MAX_WIDTH, WordBlockType } from "@ext/wordExport/op
 import type { FileChild } from "@ext/wordExport/types";
 import type { JSONContent } from "@tiptap/core";
 
-type GalleryChild = Tag | JSONContent;
+type GalleryChild = JSONContent;
 
 const CELL_GAP_PX = 4;
 const CELL_MARGIN_TWIPS = CELL_GAP_PX * TWIPS_PER_PIXEL;
 
-const childrenOf = (tag: GalleryChild) => (("children" in tag ? tag.children : tag.content) ?? []) as GalleryChild[];
-const attrsOf = (tag: GalleryChild) => ("attributes" in tag ? tag.attributes : tag.attrs) ?? {};
+const childrenOf = (tag: GalleryChild) => readChildren(tag) as GalleryChild[];
+const attrsOf = (tag: GalleryChild) => tag.attrs ?? {};
 
 export const galleryWordLayout: WordBlockChild = async ({ state, tag, addOptions }) => {
 	const { Paragraph, Table, TableCell, TableRow, WidthType } = await docx();

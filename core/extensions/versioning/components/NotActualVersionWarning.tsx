@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import { classNames } from "@components/libs/classNames";
 import { useRouter } from "@core/Api/useRouter";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
@@ -7,6 +6,7 @@ import styled from "@emotion/styled";
 import t from "@ext/localization/locale/translate";
 import Alert, { AlertType } from "@ext/markdown/elements/alert/render/component/Alert";
 import { addScopeToPath } from "@ext/versioning/addScopeToPath";
+import { Icon } from "@ui-kit/Icon";
 import type { HTMLAttributes } from "react";
 
 export type NotActualRevisionWarningProps = HTMLAttributes<HTMLDivElement>;
@@ -27,7 +27,7 @@ const NotActualRevisionWarning = (props: NotActualRevisionWarningProps) => {
 					<div>
 						{t("versions.not-actual-warning.1")}
 						<code>
-							<Icon code="tag" />
+							<Icon icon="tag" size="em" />
 							<span>{resolvedVersion?.name}</span>
 						</code>
 					</div>

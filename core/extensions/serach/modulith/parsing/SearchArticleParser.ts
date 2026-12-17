@@ -6,8 +6,11 @@ import {
 	type Dependency,
 	fileDependency,
 	fragmentDependency,
+	materialDependencyEvidence,
 	replayDependencies,
 	stableJson,
+	templateDependency,
+	templateKeyParts,
 	vouchesFor,
 } from "@core/ContentCache/Dependency";
 import type FileProvider from "@core/FileProvider/model/FileProvider";
@@ -17,28 +20,33 @@ import type { Article, ArticleProps, Content } from "@core/FileStructue/Article/
 import { leadingHeader } from "@core/FileStructue/Article/leadingHeader";
 import type { ReadonlyCatalog } from "@core/FileStructue/Catalog/ReadonlyCatalog";
 import { XxHash } from "@core/Hash/Hasher";
+import { type ArticleLinks, lastingLinksOfParse } from "@core/Resource/ArticleRelations";
 import type ResourceManager from "@core/Resource/ResourceManager";
 import DbDiagram from "@core-ui/DbDiagram";
 import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
-import type { ResolvedArticle } from "@ext/articleProvider/logic/ArticleScopes";
+import { hasNotReadyScope, type ResolvedArticle } from "@ext/articleProvider/logic/ArticleScopes";
 import type UiLanguage from "@ext/localization/core/model/Language";
 import { resolveLanguage } from "@ext/localization/core/model/Language";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContext from "@ext/markdown/core/Parser/ParserContext/ParserContext";
+import type { ParsingPurpose } from "@ext/markdown/core/Parser/ParserContext/ParserContext";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
 import { createPrivateParserContext } from "@ext/markdown/core/Parser/ParserContext/PrivateParserContext";
 import type { FragmentReference } from "@ext/markdown/elements/fragment/edit/model/types";
 import { getFragmentLegacyPath } from "@ext/markdown/elements/fragment/logic/getFragmentLegacyPath";
 import getFragmentScope from "@ext/markdown/elements/fragment/logic/getFragmentScope";
+import { parseFragment } from "@ext/markdown/elements/fragment/logic/resolveFragment";
+import linkCreator from "@ext/markdown/elements/link/render/logic/linkCreator";
 import type { PropertyValue } from "@ext/properties/models";
-import { type CachedSearchArticle, itemsOf, type ParseCache, toCached } from "@ext/serach/modulith/cache/SearchCaches";
+import { type CachedSearchArticle, type ParseCache, toCached } from "@ext/serach/modulith/cache/SearchCaches";
 import { extractTextsSvg } from "@ext/serach/modulith/parsing/extractTextsSvg";
 import { getArticleId, getResourceArticleId } from "@ext/serach/modulith/parsing/getArticleId";
 import type { PdfIndexPass } from "@ext/serach/modulith/parsing/PdfIndexPass";
 import { pullLfsObjectForParse } from "@ext/serach/modulith/parsing/pullLfsObjectForParse";
 import RemoteSearchArticleContentParser from "@ext/serach/modulith/parsing/RemoteSearchArticleContentParser";
 import SearchArticleContentParser from "@ext/serach/modulith/parsing/SearchArticleContentParser";
+import { collectFragmentUsageChains } from "@ext/serach/modulith/parsing/SearchArticleContentParserJSONBase";
 import {
 	getResourceParseFormat,
 	RESOURCE_PARSE_PARALLEL_LIMIT,
@@ -60,11 +68,13 @@ import type { FoundArticle } from "@ext/serach/modulith/search/ModulithSearchCli
 import { getLang } from "@ext/serach/modulith/utils/getLang";
 import { getTransferableBuffer } from "@ext/serach/modulith/utils/getTransferableBuffer";
 import { releaseBuffer } from "@ext/serach/modulith/utils/releaseBuffer";
+import type { MaterialUsageTarget } from "@ext/serach/Searcher";
 import type { TableDB } from "@ext/tableDB/table";
 import type { WorkspacePath } from "@ext/workspace/WorkspaceConfig";
 import { ArticleItemCollector, type Article as ModulithArticle } from "@ics/article-search/article";
 import { AggregateProgress, type MultiLock, type ProgressCallback, SemaphoreLock } from "@ics/article-search-utils";
 import { getPluginParseSignature } from "@plugins/store";
+import type { JSONContent } from "@tiptap/core";
 import { LRUCache } from "lru-cache";
 import type { SemVer } from "semver";
 
@@ -85,6 +95,8 @@ type ArticleForSearch = {
 	remoteSearchArticle?: RemoteSearchArticle;
 	resources: Path[];
 	resourceManager: () => Promise<ResourceManager>;
+	/** The parse could not read everything it rests on: the article is indexed as far as it could be. */
+	incomplete?: boolean;
 };
 
 type DrawioResource = { dependency: Dependency; texts: string[]; incomplete: boolean };
@@ -114,8 +126,8 @@ const retryCount = (storedHash: string | undefined) =>
 	storedHash?.startsWith(RETRY_PREFIX) ? Number(storedHash.slice(RETRY_PREFIX.length)) || 0 : 0;
 
 // Bump a version when its parser starts producing different items, so unchanged files are parsed again.
-// PDF and DOCX keep the bare content hash that indexes built before versioning already store.
-const PARSER_VERSION: Record<ResourceParseFormat, number> = { pdf: 0, docx: 0, spreadsheet: 1, presentation: 1 };
+// PDF keeps the bare content hash that indexes built before versioning already store.
+const PARSER_VERSION: Record<ResourceParseFormat, number> = { pdf: 0, docx: 1, spreadsheet: 1, presentation: 1 };
 
 const hashPrefix = (format: ResourceParseFormat) =>
 	PARSER_VERSION[format] ? `${format}@${PARSER_VERSION[format]}:` : "";
@@ -132,30 +144,8 @@ const toContentHash = (format: ResourceParseFormat, storedHash: string | undefin
 
 export class SearchArticleParser {
 	private readonly _mainThreadResourceLock = new SemaphoreLock(RESOURCE_PARSE_PARALLEL_LIMIT);
-	private _resourceParsingPause: Promise<void> | undefined;
-	private _resourceParsesInFlight = 0;
-	private _onResourceParsesDone: (() => void) | undefined;
 
 	constructor(private readonly _options: SearchArticleParserOptions) {}
-
-	/**
-	 * Runs `task` once the attachments being parsed are done, and starts no new one until it ends. A save of a large
-	 * index takes 1-2 GB on top of the index for a few seconds, a parse of a large file hundreds of MB; at the same
-	 * time they add up.
-	 */
-	async withResourceParsingPaused<T>(task: () => Promise<T>): Promise<T> {
-		let resume = () => {};
-		const pause = new Promise<void>((resolve) => (resume = resolve));
-		this._resourceParsingPause = pause;
-		try {
-			if (this._resourceParsesInFlight > 0)
-				await new Promise<void>((resolve) => (this._onResourceParsesDone = resolve));
-			return await task();
-		} finally {
-			if (this._resourceParsingPause === pause) this._resourceParsingPause = undefined;
-			resume();
-		}
-	}
 
 	async getSearchArticles(
 		wsPath: WorkspacePath,
@@ -170,9 +160,13 @@ export class SearchArticleParser {
 		searchArticles: SearchArticle[];
 		resourcesInfo: ResourcesInfo[];
 		remoteSearchArticles?: RemoteSearchArticle[];
+		incomplete: boolean;
 	}> {
+		let incomplete = false;
+		const resourcesEnabled = withResources && cache?.purpose !== "material-usages";
+		const remoteEnabled = withRemote && cache?.purpose !== "material-usages";
 		const searchArticlesByPath: Map<string, SearchArticle> = new Map();
-		const remoteSearchArticlesByPath: Map<string, RemoteSearchArticle> | undefined = withRemote
+		const remoteSearchArticlesByPath: Map<string, RemoteSearchArticle> | undefined = remoteEnabled
 			? new Map()
 			: undefined;
 		const resourcesInfo: ResourcesInfo[] = [];
@@ -192,24 +186,26 @@ export class SearchArticleParser {
 		});
 
 		await articles.mapAsync(async (article, i) => {
-			const { searchArticle, remoteSearchArticle, resources, resourceManager } = await this._articleForSearch(
+			const forSearch = await this._articleForSearch(
 				wsPath,
 				fp,
 				catalog,
 				article,
-				withResources && this._options.resourceParseClient != null,
-				withRemote,
+				resourcesEnabled && this._options.resourceParseClient != null,
+				remoteEnabled,
 				aggProgress.getProgressCallback(i),
 				cache,
 				drawio,
 			);
+			const { searchArticle, remoteSearchArticle, resources, resourceManager } = forSearch;
+			if (forSearch.incomplete) incomplete = true;
 
 			searchArticlesByPath.set(article.logicPath, searchArticle);
 			if (remoteSearchArticle) {
 				remoteSearchArticlesByPath?.set(article.logicPath, remoteSearchArticle);
 			}
 
-			if (withResources) {
+			if (resourcesEnabled) {
 				resourcesInfo[i] = {
 					fp,
 					article,
@@ -221,7 +217,7 @@ export class SearchArticleParser {
 		});
 
 		const searchArticles: SearchArticle[] = [];
-		const remoteSearchArticles: RemoteSearchArticle[] | undefined = withRemote ? [] : undefined;
+		const remoteSearchArticles: RemoteSearchArticle[] | undefined = remoteEnabled ? [] : undefined;
 
 		articles.forEach((article) => {
 			const searchArticle = searchArticlesByPath.get(article.logicPath);
@@ -238,7 +234,7 @@ export class SearchArticleParser {
 			else remoteSearchArticlesByPath?.get(article.parent.logicPath)?.children.push(remoteSearchArticle);
 		});
 
-		return { searchArticles, resourcesInfo, remoteSearchArticles };
+		return { searchArticles, resourcesInfo, remoteSearchArticles, incomplete };
 	}
 
 	async parseResourceArticles(
@@ -307,20 +303,18 @@ export class SearchArticleParser {
 									const readable = (await rm.resolveStored(x))?.absolutePath ?? rm.getAbsolutePath(x);
 									// HOTFIX STOPGAP (release/2026.11), see pullLfsObjectForParse: develop resolves LFS in the resource layer
 									await pullLfsObjectForParse(catalog, fp, readable);
-									return this._whileResourceParsingAllowed(() =>
-										client.parseResourceFile!(
-											{
-												source: resolveResourceReadSource(
-													fp,
-													fallbackPath ? [readable, fallbackPath] : [readable],
-												),
-												articleId: id,
-												title: x.nameWithExtension,
-												format,
-												knownHash,
-											},
-											pc,
-										),
+									return client.parseResourceFile!(
+										{
+											source: resolveResourceReadSource(
+												fp,
+												fallbackPath ? [readable, fallbackPath] : [readable],
+											),
+											articleId: id,
+											title: x.nameWithExtension,
+											format,
+											knownHash,
+										},
+										pc,
 									);
 								};
 								const result =
@@ -409,6 +403,8 @@ export class SearchArticleParser {
 	async recipe(withResources: boolean, withRemote: boolean, language: UiLanguage): Promise<string> {
 		return [
 			this._options.buildIdentity ?? PROCESS_RUN,
+			"search-article@5",
+			"tab-properties:1",
 			language,
 			getPluginParseSignature(),
 			(await this._options.parserContextFactory.getDiagramRendererServerUrl()) ?? "",
@@ -417,21 +413,25 @@ export class SearchArticleParser {
 		].join("\n");
 	}
 
-	async terminate(): Promise<void> {
-		await this._options.resourceParseClient?.terminate();
+	async linksStillMatch(
+		catalog: ReadonlyCatalog,
+		article: Article,
+		language: UiLanguage,
+		links?: ArticleLinks,
+	): Promise<boolean> {
+		// Cross-catalog tree targets require a fresh parse before their resources can be reused.
+		if (!links) return false;
+		if (!links.treeTargets?.length) return true;
+		const context = await this._options.parserContextFactory.fromArticle(article, catalog, language);
+		for (const target of links.treeTargets) {
+			const current = await linkCreator.getLink(target.href, context);
+			if (current.resourcePath?.value !== target.path || Boolean(current.isFile) !== target.file) return false;
+		}
+		return true;
 	}
 
-	private async _whileResourceParsingAllowed<T>(parse: () => Promise<T>): Promise<T> {
-		while (this._resourceParsingPause) await this._resourceParsingPause;
-		this._resourceParsesInFlight++;
-		try {
-			return await parse();
-		} finally {
-			if (--this._resourceParsesInFlight === 0) {
-				this._onResourceParsesDone?.();
-				this._onResourceParsesDone = undefined;
-			}
-		}
+	async terminate(): Promise<void> {
+		await this._options.resourceParseClient?.terminate();
 	}
 
 	// The slot is taken before the read: a file read ahead of a free worker waits for it in memory.
@@ -444,26 +444,24 @@ export class SearchArticleParser {
 	): Promise<ResourceParseFileResult | null> {
 		const release = await this._mainThreadResourceLock.lock();
 		try {
-			return await this._whileResourceParsingAllowed(async () => {
-				const data = await rm.getContent(resource);
-				if (!data) return null;
-				const hash = String(XxHash.single(data));
-				if (knownHash === hash) {
-					// After a reload the unchanged files are read back to back: each one goes as soon as it is hashed
-					const buffer = getTransferableBuffer(data);
-					if (buffer) releaseBuffer(buffer);
-					return { hash, items: undefined };
-				}
+			const data = await rm.getContent(resource);
+			if (!data) return null;
+			const hash = String(XxHash.single(data));
+			if (knownHash === hash) {
+				// After a reload the unchanged files are read back to back: each one goes as soon as it is hashed
+				const buffer = getTransferableBuffer(data);
+				if (buffer) releaseBuffer(buffer);
+				return { hash, items: undefined };
+			}
 
-				try {
-					const items = await client.parseResource(articleId, title, format, data, progressCallback);
-					return { hash, items: items ?? undefined };
-				} catch (error) {
-					if (error instanceof ResourceParseError && !error.contentHash)
-						throw new ResourceParseError(error.message, { cause: error }, hash);
-					throw error;
-				}
-			});
+			try {
+				const items = await client.parseResource(articleId, title, format, data, progressCallback);
+				return { hash, items: items ?? undefined };
+			} catch (error) {
+				if (error instanceof ResourceParseError && !error.contentHash)
+					throw new ResourceParseError(error.message, { cause: error }, hash);
+				throw error;
+			}
 		} finally {
 			release();
 		}
@@ -487,8 +485,24 @@ export class SearchArticleParser {
 	): Promise<ArticleForSearch> {
 		const id = getArticleId(wsPath, article.logicPath);
 		const language = cache?.language ?? resolveLanguage();
-		const cached = cache && !cache.fromScratch && (await cache.entries.take(id, cache.check));
-		if (cached && !cache.verifies()) {
+		const purpose = cache?.purpose ?? "fulltext";
+		const existing = cache && !cache.fromScratch && (await cache.entries.take(id, cache.check));
+		const hasCapability = Boolean(
+			existing?.capability && (purpose === "material-usages" || existing.capability === "fulltext"),
+		);
+		// The index, not the cache, says what it holds: one built anew, one that fell back to memory, holds nothing.
+		const targetChanged =
+			purpose === "fulltext" &&
+			hasCapability &&
+			!(await this.linksStillMatch(catalog, article, language, existing.links));
+		const cached =
+			hasCapability &&
+			!targetChanged &&
+			(purpose === "material-usages" ||
+				(existing.itemsHash !== undefined && cache.indexed?.get(id) === existing.itemsHash))
+				? existing
+				: undefined;
+		if (cached && !cache.watchdogChecks(id)) {
 			progressCallback(1);
 			return this._fromCache(wsPath, catalog, article, cached, withRemote, language);
 		}
@@ -502,26 +516,54 @@ export class SearchArticleParser {
 			withRemote,
 			progressCallback,
 			language,
-			Boolean(cached) || Boolean(cache?.fromScratch),
+			Boolean(cached || targetChanged || cache?.fromScratch),
+			purpose,
 			drawio,
 		);
-		const { searchArticle, remoteSearchArticle, resources, parsedContent, dependencies } = created;
-		const parsed = toCached(searchArticle.title, searchArticle.items, remoteSearchArticle?.items, resources);
-		if (cached) {
+		const {
+			searchArticle,
+			remoteSearchArticle,
+			resources,
+			parsedContent,
+			dependencies,
+			fragmentErrors,
+			materialChains,
+			materialUsagesAvailable,
+		} = created;
+		const links = purpose === "fulltext" ? lastingLinksOfParse(parsedContent) : undefined;
+		const parsed = toCached(
+			searchArticle.title,
+			searchArticle.items,
+			remoteSearchArticle?.items,
+			resources,
+			fragmentErrors,
+			materialChains,
+			purpose,
+			links,
+		);
+		searchArticle.itemsHash = parsed.itemsHash;
+		cache?.onParsed?.(id, { value: parsed, dependencies, materialUsagesAvailable });
+		if (cached && cached.capability === purpose) {
 			// A check that could not read everything, a diagram server that did not answer, proves nothing.
-			if (!dependencies.complete) return this._fromCache(wsPath, catalog, article, cached, withRemote, language);
+			if (!dependencies.complete)
+				return { ...this._fromCache(wsPath, catalog, article, cached, withRemote, language), incomplete: true };
 			if (stableJson(parsed) !== stableJson(cached)) {
 				// A source that changed after the pass checked the entry, a pull mid-pass, is no lie of the cache.
 				if (!changedSince(cache.entries.dependenciesOf(id) ?? [], dependencies.list)) cache.stale.push(id);
 				cache.entries.put(id, parsed, dependencies);
 			}
-		} else cache?.entries.put(id, parsed, dependencies);
+		} else if (
+			cached?.capability !== "fulltext" &&
+			(dependencies.complete || existing?.capability !== "material-usages")
+		)
+			cache?.entries.put(id, parsed, dependencies);
 		const parsedResources = parsedContent?.parsedContext.getResourceManager();
 		return {
 			searchArticle,
 			remoteSearchArticle,
 			resources,
 			resourceManager: async () => parsedResources ?? (await this._resourceManagerOf(catalog, article, language)),
+			incomplete: !dependencies.complete,
 		};
 	}
 
@@ -537,7 +579,7 @@ export class SearchArticleParser {
 		const metadata = articleMetadata(wsPath, catalog, article);
 		const remote = withRemote && this._options.remoteVersion && cached.remoteItems;
 		return {
-			searchArticle: { id, title: cached.title, children: [], items: itemsOf(cached), metadata },
+			searchArticle: { id, title: cached.title, children: [], keepIndexed: true, metadata },
 			remoteSearchArticle: remote
 				? { id, title: cached.title, children: [], items: remote, metadata }
 				: undefined,
@@ -566,6 +608,7 @@ export class SearchArticleParser {
 		progressCallback?: ProgressCallback,
 		language: UiLanguage = resolveLanguage(),
 		fromScratch = false,
+		purpose: ParsingPurpose = "fulltext",
 		drawio?: DrawioResources,
 	): Promise<{
 		searchArticle: ModulithArticle<SearchArticleArticleMetadata, SearchArticleItemMetadata>;
@@ -573,29 +616,86 @@ export class SearchArticleParser {
 		parsedContent: Content;
 		resources: Path[];
 		dependencies: Dependencies;
+		fragmentErrors: string[];
+		materialChains: MaterialUsageTarget["chain"][];
+		materialUsagesAvailable: boolean;
 	}> {
+		const parseFromScratch = fromScratch || purpose === "material-usages";
 		// From scratch, nothing comes from memory: fragments are parsed again, table schemas read again.
-		const context = await this._options.parserContextFactory.fromArticle(article, catalog, language, fromScratch);
-		const parsedContent = await this._parseArticleContent(article, context);
+		const context = await this._options.parserContextFactory.fromArticle(
+			article,
+			catalog,
+			language,
+			parseFromScratch,
+			purpose,
+		);
+		let materialUsagesAvailable = true;
+		const markUnavailable = () => {
+			materialUsagesAvailable = false;
+		};
+		const parsedContent = await this._parseArticleContent(article, context, catalog, false, markUnavailable);
+		const fragmentErrors = new Set(fragmentErrorReasons(parsedContent?.tree));
 		context.dependOn(catalogSettingsDependency(catalog));
 		const title = parsedContent ? (leadingHeader(parsedContent) ?? article.getTitle()) : article.getTitle();
 
 		const resources: Path[] = [];
+		const materialChains = new Map<string, MaterialUsageTarget["chain"]>();
+		const rememberChain = (chain: MaterialUsageTarget["chain"]) => {
+			const key = JSON.stringify(chain.at(-1).material);
+			if (!materialChains.has(key)) materialChains.set(key, chain);
+		};
+		const templateRead = context
+			.dependencies()
+			.list.find(
+				(dependency) =>
+					dependency.kind === "template" &&
+					templateKeyParts(dependency.key).catalogName === catalog.name &&
+					templateKeyParts(dependency.key).id === article.props.template,
+			);
+		const template = templateRead && materialDependencyEvidence(templateRead);
+		const templateChain = template ? [template] : [];
+		if (template) rememberChain(templateChain);
 
 		const getFragmentItems = async ({ id, type }: FragmentReference, within?: ReadonlyCatalog) => {
 			const lookedUpIn = within ?? catalog;
 			const scope = getFragmentScope(type);
-			const resolved = await ArticleProvider.resolve(lookedUpIn, "fragment", id, scope);
-			context.dependOn(fragmentDependency(lookedUpIn, scope, id, resolved));
-			if (!resolved) return undefined;
+			const queriedScopes: string[] = [];
+			const { resolved, unavailable } = await ArticleProvider.lookup(lookedUpIn, "fragment", id, scope, (name) =>
+				queriedScopes.push(name),
+			);
+			const notReady = await hasNotReadyScope(
+				lookedUpIn.articleScopes,
+				resolved ? queriedScopes.slice(0, -1) : queriedScopes,
+			);
+			const dependency = fragmentDependency(lookedUpIn, scope, id, resolved);
+			if (changedSince(context.dependencies().list, [dependency])) markUnavailable();
+			context.dependOn(dependency);
+			if (unavailable.length || notReady) {
+				context.markIncomplete();
+				markUnavailable();
+			}
+			if (!resolved) {
+				if (purpose === "material-usages") context.markIncomplete();
+				return undefined;
+			}
 
-			const fragmentContent = fromScratch
-				? await this._parseFragment(resolved, language)
+			// A fragment shown only through a link has no parse in memory: without one of its own the article stays uncached.
+			let fragmentContent = parseFromScratch
+				? await this._parseFragment(resolved, language, true, purpose, markUnavailable, context)
 				: await resolved.article.parsedContent.read();
+			if (
+				!parseFromScratch &&
+				(!fragmentContent?.dependencies.complete ||
+					!vouchesFor(fragmentContent.dependencies, resolved.article) ||
+					resolved.article.isParseStale())
+			) {
+				fragmentContent = await this._parseFragment(resolved, language, false);
+			}
+			for (const reason of fragmentErrorReasons(fragmentContent?.tree)) fragmentErrors.add(reason);
 			if (fragmentContent) replayDependencies(context, fragmentContent.dependencies);
 			if (!fragmentContent || !vouchesFor(fragmentContent.dependencies, resolved.article))
 				context.markIncomplete();
-			const items = fragmentContent?.editTree?.content;
+			const items = fragmentContent?.tree?.content ?? (purpose === "material-usages" ? [] : undefined);
 			return items ? { items, owner: resolved.owner, path: resolved.article.ref.path.value } : undefined;
 		};
 
@@ -673,25 +773,26 @@ export class SearchArticleParser {
 
 		const articleId = getArticleId(wsPath, article.logicPath);
 
-		const localItems = parsedContent
-			? await parseNotingFailures(
-					context,
-					new SearchArticleContentParser({
-						articleId,
-						title,
-						items: parsedContent.editTree.content,
-						getFragmentItems,
-						getPropertyValue,
-						getLinkId,
-						readResource,
-						getDrawioTexts: drawio ? getDrawioTexts : undefined,
-						getDbDiagramTexts,
-						getDiagramRendererServerUrl: () =>
-							this._options.parserContextFactory.getDiagramRendererServerUrl(),
-						lang: articleLang,
-					}),
-				)
-			: undefined;
+		const localItems =
+			purpose === "fulltext" && parsedContent
+				? await parseNotingFailures(
+						context,
+						new SearchArticleContentParser({
+							articleId,
+							title,
+							items: parsedContent.tree.content,
+							getFragmentItems,
+							getPropertyValue,
+							getLinkId,
+							readResource,
+							getDrawioTexts: drawio ? getDrawioTexts : undefined,
+							getDbDiagramTexts,
+							getDiagramRendererServerUrl: () =>
+								this._options.parserContextFactory.getDiagramRendererServerUrl(),
+							lang: articleLang,
+						}),
+					)
+				: undefined;
 
 		const searchArticle: ModulithArticle<SearchArticleArticleMetadata, SearchArticleItemMetadata> = {
 			id: articleId,
@@ -702,12 +803,12 @@ export class SearchArticleParser {
 		};
 
 		let remoteSearchArticle: RemoteSearchArticle | undefined;
-		if (withRemote && this._options.remoteVersion) {
+		if (purpose === "fulltext" && withRemote && this._options.remoteVersion) {
 			const remoteItems = parsedContent
 				? await parseNotingFailures(
 						context,
 						new RemoteSearchArticleContentParser({
-							items: parsedContent.editTree.content,
+							items: parsedContent.tree.content,
 							getFragmentItems,
 							getPropertyValue,
 							readResource,
@@ -726,32 +827,134 @@ export class SearchArticleParser {
 			};
 		}
 
+		if (parsedContent) {
+			const complete = await collectFragmentUsageChains(
+				parsedContent.tree.content,
+				getFragmentItems,
+				(fragments) =>
+					rememberChain([
+						...templateChain,
+						...fragments.map(({ fragment, reference }, index) => ({
+							material: {
+								kind: "fragment" as const,
+								owner: fragment.owner.name,
+								path: new Path(fragment.path).removeExtraSymbols.value,
+							},
+							reference: {
+								kind: "fragment" as const,
+								id: reference.id,
+								scope: getFragmentScope(reference.type),
+								lookedUpIn: (index ? fragments[index - 1].fragment.owner : catalog).name,
+							},
+						})),
+					]),
+			);
+			if (!complete) context.markIncomplete();
+		}
+		if (purpose === "material-usages" && fragmentErrors.size) context.markIncomplete();
+
 		progressCallback?.(1);
 
-		return { searchArticle, remoteSearchArticle, parsedContent, resources, dependencies: context.dependencies() };
+		const dependencies = context.dependencies();
+		if (dependencies.conflicted) markUnavailable();
+		return {
+			searchArticle,
+			remoteSearchArticle,
+			parsedContent,
+			resources,
+			dependencies,
+			fragmentErrors: [...fragmentErrors],
+			materialChains: [...materialChains.values()],
+			materialUsagesAvailable,
+		};
 	}
 
-	/** A fragment parsed anew, as a reader opening it would parse it. */
 	private async _parseFragment(
 		{ article, owner }: ResolvedArticle,
 		language: UiLanguage,
+		fromScratch = true,
+		purpose: ParsingPurpose = "fulltext",
+		onUnavailable?: () => void,
+		parentContext?: ParserContext,
 	): Promise<Content | undefined> {
-		const context = await this._options.parserContextFactory.fromArticle(article, owner, language, true);
-		return await this._parseArticleContent(article, context);
+		const context = await this._options.parserContextFactory.fromArticle(
+			article,
+			owner,
+			language,
+			fromScratch,
+			purpose,
+		);
+		const content = await this._parseArticleContent(article, context, owner, !fromScratch, onUnavailable);
+		if (parentContext) {
+			const dependencies = context.dependencies();
+			if (changedSince(parentContext.dependencies().list, dependencies.list)) onUnavailable?.();
+			replayDependencies(parentContext, dependencies);
+		}
+		return content;
 	}
 
-	/** Not the parse a reader left in the article: there is no telling which text that one was made from. */
-	private async _parseArticleContent(article: Article, context: ParserContext): Promise<Content | undefined> {
+	private async _parseArticleContent(
+		article: Article,
+		context: ParserContext,
+		catalog: ReadonlyCatalog,
+		useFragmentCache = false,
+		onUnavailable?: () => void,
+	): Promise<Content | undefined> {
 		try {
+			if (useFragmentCache) return await parseFragment(article, context);
+			if (article.props.template) {
+				const queriedScopes: string[] = [];
+				const { resolved, unavailable } = await ArticleProvider.lookup(
+					catalog,
+					"template",
+					article.props.template,
+					undefined,
+					(name) => queriedScopes.push(name),
+				);
+				const notReady = await hasNotReadyScope(
+					catalog.articleScopes,
+					resolved ? queriedScopes.slice(0, -1) : queriedScopes,
+				);
+				context.dependOn(templateDependency(catalog, article.props.template, resolved));
+				if (unavailable.length || notReady || !resolved) context.markIncomplete();
+				if (unavailable.length || notReady) onUnavailable?.();
+				if (resolved)
+					context.dependOn(articleDependency(resolved.article, await resolved.article.getContent()));
+			}
 			const text = await article.getContent();
 			context.dependOn(articleDependency(article, text));
 			return await this._options.parser.parse(text, context);
 		} catch {
 			context.markIncomplete();
+			onUnavailable?.();
 			return;
 		}
 	}
 }
+
+const addFragmentErrorReason = (reasons: Set<string>, error: unknown) => {
+	const reason = (error as { reason?: string } | undefined)?.reason;
+	if (reason) reasons.add(reason.startsWith("not-found") ? `missing:${reason}` : reason);
+};
+
+export const fragmentErrorReasons = (tree: JSONContent | undefined): string[] => {
+	const reasons = new Set<string>();
+	const visit = (node: JSONContent | undefined) => {
+		if (!node || typeof node !== "object") return;
+		if (node.type === "fragment") {
+			addFragmentErrorReason(reasons, node.attrs?.error);
+			if (Array.isArray(node.attrs?.content)) {
+				for (const child of node.attrs.content) visit(child);
+			}
+		}
+		for (const mark of node.marks ?? []) {
+			if (mark.type === "fragment-link") addFragmentErrorReason(reasons, mark.attrs?.error);
+		}
+		for (const child of node.content ?? []) visit(child);
+	};
+	visit(tree);
+	return [...reasons];
+};
 
 const parseNotingFailures = async <T>(
 	context: ParserContext,

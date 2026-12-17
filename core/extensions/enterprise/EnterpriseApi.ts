@@ -6,20 +6,67 @@ import type {
 } from "@ext/enterprise/components/admin/settings/quiz/types/QuizComponentTypes";
 import { GesError, gesErrorCodeByStatus, requestGes } from "@ext/enterprise/errors/GesError";
 import { EnterpriseErrorCode } from "@ext/enterprise/errors/getEnterpriseErrors";
-import type { AvailableCatalog } from "@ext/enterprise/types/AvailableCatalog";
+import type {
+	HistoryTab,
+	NotificationsFilterOptions,
+	NotificationsFilters,
+	NotificationsPage,
+	NotificationsSummary,
+} from "@ext/enterprise/notifications/center/types";
+import type {
+	AvailableCatalog,
+	CatalogTitleCheckRequest,
+	CatalogTitleCheckResult,
+} from "@ext/enterprise/types/AvailableCatalog";
 import type UserSettings from "@ext/enterprise/types/UserSettings";
 import type { EnterpriseWorkspaceConfig } from "@ext/enterprise/types/UserSettings";
 import type { CatalogRepositoryNameResponse } from "@ext/enterpriseCommon/logic/Catalog/InitNewCatalogResult";
+import RepositoryAlreadyExistsError from "@ext/enterpriseCommon/logic/Catalog/RepositoryAlreadyExistsError";
 import DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import httpCause from "@ext/errorHandlers/logic/httpCause";
 import t from "@ext/localization/locale/translate";
-import type { QuizUser } from "@ext/markdown/elements/answer/types";
+import { logError, logWarn } from "@ext/loggers/opentelemetry";
+import type { CheckAnswer, QuizUser } from "@ext/markdown/elements/answer/types";
+import { QuizRequestError, quizServerErrorCodes } from "@ext/quiz/logic/QuizRequestError";
+import {
+	quizAnswersSchema,
+	quizAttemptSchema,
+	quizLatestSchema,
+	quizSubmissionSchema,
+} from "@ext/quiz/logic/quizResponseSchemas";
+import type {
+	QuizAttemptState,
+	QuizLatestState,
+	QuizSubmissionResult,
+	StoredQuizSettings,
+} from "@ext/quiz/models/types";
 import type UserInfo from "@ext/security/logic/User/UserInfo";
 import type Theme from "@ext/Theme/Theme";
 import type { WorkspaceLayoutItem } from "@ext/workspace/WorkspaceConfig";
 import type { CheckChunk, CheckSuggestion } from "@ics/gx-vector-search";
+import { z } from "zod";
 import type { AccessTokenItem } from "../enterpriseCommon/components/accessTokens/types/AccessTokensComponentTypes";
+import type {
+	BroadcastDraft,
+	BroadcastGroup,
+	BroadcastPreview,
+	BroadcastStatus,
+	SendBroadcastRequest,
+	SendBroadcastResult,
+} from "./notifications/broadcast/types";
+import type {
+	PersonalSubscriptionChannels,
+	Subscriber,
+	SubscriberCandidate,
+	SubscriptionChannelChange,
+	SubscriptionSelection,
+	SubscriptionState,
+	SubscriptionTarget,
+} from "./notifications/subscriptions/types";
+import { databaseNotConfigured } from "./notifications/subscriptions/types";
 import { EnterpriseAuthResult } from "./types/EnterpriseAuthResult";
+
+export type QuizAnswerSaveStatus = "saved" | "exists" | QuizSubmissionResult;
 
 export type CatalogRepositoryNameQuery = { group?: string } & ({ catalogTitle: string } | { repositoryName: string });
 
@@ -35,6 +82,37 @@ export type AiAgentHealthcheckVerdict = "available" | "unavailable" | "failed";
 
 const AI_AGENT_REFUSED_STATUSES = [401, 402, 403];
 
+export interface ScheduleDto {
+	targetBranch: string;
+	mrCreatedAt: string;
+	mrCreator: string;
+	runAt: string;
+	message: string | null;
+	status: "scheduled" | "running" | "done" | "failed" | "cancelled";
+	result: string | null;
+	/** The branch commit the server checked before publishing. */
+	sourceSha: string | null;
+	/** Asked with a head: whether the publication holds that head (it is the checked commit or an ancestor). */
+	headPublished?: boolean | null;
+}
+
+/** Another branch's waiting publication into the main branch. */
+export interface SchedulePlanDto {
+	sourceBranch: string;
+	runAt: string;
+	/** The name of the plan's author. */
+	author: string;
+}
+
+export interface ScheduleView {
+	schedule: ScheduleDto | null;
+	/** Plans go only into the catalog's protected main branch; `null` when it has none. */
+	mainBranch: string | null;
+	/** IANA zone of the server: the date and time of a schedule are entered and shown in it. */
+	timeZone: string;
+	plans: SchedulePlanDto[];
+}
+
 type EnterpriseUserData = {
 	info?: UserInfo;
 	expiresAt?: number;
@@ -47,9 +125,189 @@ type EnterpriseUserData = {
 };
 
 const AVAILABLE_CATALOGS_TIMEOUT_MS = 10000;
+const NOTIFICATIONS_TIMEOUT_MS = 10_000;
+const NOTIFICATIONS_PAGE_SIZE = 30;
 
 class EnterpriseApi {
 	constructor(private _gesUrl: string) {}
+
+	async previewSubscribers(
+		token: string,
+		target: SubscriptionTarget,
+		subscribers: Subscriber[],
+	): Promise<Subscriber[]> {
+		return (await this._postNotifications(token, "subscriptions/preview", { ...target, subscribers })).json();
+	}
+
+	async subscriptionSettingsLoadFailure(error: unknown): Promise<{ reason: typeof databaseNotConfigured }> {
+		if (error instanceof GesError && error.code === "not-found") {
+			const response = await fetch(`${this._gesUrl}/enterprise/data-provider-health`, {
+				signal: AbortSignal.timeout(NOTIFICATIONS_TIMEOUT_MS),
+			}).catch(() => null);
+			if (response?.status === 503 && (await response.json().catch(() => null))?.reason === databaseNotConfigured)
+				return { reason: databaseNotConfigured };
+		}
+		throw error;
+	}
+
+	getSubscriptionState(token: string, target: SubscriptionTarget): Promise<SubscriptionState> {
+		return this._getNotifications(token, `subscriptions/state?${new URLSearchParams(target)}`);
+	}
+
+	async saveSubscription(
+		token: string,
+		target: SubscriptionTarget,
+		selection: SubscriptionSelection,
+	): Promise<SubscriptionState> {
+		return (await this._postNotifications(token, "subscriptions/save", { ...target, ...selection })).json();
+	}
+
+	getSubscriberCandidates(
+		token: string,
+		target: SubscriptionTarget,
+		q: string,
+		kind?: Subscriber["kind"],
+	): Promise<SubscriberCandidate[]> {
+		return this._getNotifications(
+			token,
+			`subscriptions/search?${new URLSearchParams({ ...target, q, ...(kind && { kind }) })}`,
+		);
+	}
+
+	getPersonalChannels(token: string): Promise<PersonalSubscriptionChannels> {
+		return this._getNotifications(token, "subscriptions/channels");
+	}
+	async setPersonalChannel(token: string, change: SubscriptionChannelChange): Promise<void> {
+		await this._postNotifications(token, "subscriptions/channels", change);
+	}
+	getBroadcastGroups(token: string, resourceId: string, query: string): Promise<BroadcastGroup[]> {
+		return this._getNotifications(token, `groups?${new URLSearchParams({ resourceId, q: query })}`);
+	}
+
+	getBroadcastUsers(token: string, resourceId: string, query: string): Promise<SubscriberCandidate[]> {
+		return this._getNotifications(token, `users?${new URLSearchParams({ resourceId, q: query })}`);
+	}
+
+	getBroadcastStatus(token: string, resourceId: string, operationId: string): Promise<BroadcastStatus> {
+		return this._getNotifications(token, `broadcasts/status?${new URLSearchParams({ resourceId, operationId })}`);
+	}
+
+	async previewBroadcast(token: string, draft: BroadcastDraft): Promise<BroadcastPreview> {
+		return this._postBroadcast(token, "broadcasts/preview", draft);
+	}
+	async sendBroadcast(
+		token: string,
+		draft: BroadcastDraft &
+			Pick<SendBroadcastRequest, "operationId" | "confirmedRecipients" | "publicationSnapshot">,
+	): Promise<SendBroadcastResult> {
+		return this._postBroadcast(token, "broadcasts", draft, [412]);
+	}
+
+	private async _postBroadcast<T>(
+		token: string,
+		endpoint: string,
+		draft: BroadcastDraft,
+		handledStatuses: number[] = [],
+	): Promise<T> {
+		const response = await this._postNotifications(
+			token,
+			endpoint,
+			draft,
+			[409, 422, 503, ...handledStatuses],
+			120_000,
+		);
+		if (response.status === 409) {
+			const conflict = await response.json().catch(() => null);
+			if (conflict?.publicationChanged) return conflict;
+			throw new DefaultError(t("notifications.broadcast.error.branch-changed"));
+		}
+		if (response.status === 503) {
+			const body = await response.json().catch(() => null);
+			if (body?.error === "broadcast_groups_unavailable") {
+				const key = "notifications.broadcast.error.group-provider";
+				throw new DefaultError(t(key), httpCause("POST", response), { messageTemplate: { key } });
+			}
+			throw new GesError("unavailable", { cause: httpCause("POST", response) });
+		}
+		if (response.status === 422) {
+			const { error, unpublished, accessDenied } = await response.json();
+			if (accessDenied) return { accessDenied } as T;
+			if (error === "group_no_access") throw new DefaultError(t("notifications.broadcast.error.group-access"));
+			throw new DefaultError(t("notifications.broadcast.error.unpublished", { titles: unpublished.join(", ") }));
+		}
+		return response.json();
+	}
+	getNotificationsSummary(token: string): Promise<NotificationsSummary> {
+		return this._getNotifications(token, "summary");
+	}
+
+	getNotificationsHistory(
+		token: string,
+		tab: HistoryTab,
+		cursor?: string,
+		filters: NotificationsFilters = {},
+		id?: string,
+	): Promise<NotificationsPage> {
+		const params = new URLSearchParams({ tab, limit: String(NOTIFICATIONS_PAGE_SIZE) });
+		if (id) params.set("id", id);
+		if (cursor) params.set("cursor", cursor);
+		if (filters.from) params.set("from", filters.from);
+		if (filters.to) params.set("to", filters.to);
+		if (filters.actors) params.set("actors", filters.actors.join(","));
+		if (filters.catalogs) params.set("catalogs", filters.catalogs.join(","));
+		return this._getNotifications(token, `history?${params}`);
+	}
+
+	getNotificationFilterOptions(token: string): Promise<NotificationsFilterOptions> {
+		return this._getNotifications(token, "filters");
+	}
+
+	async markNotificationsRead(token: string, ids: number[], read: boolean): Promise<void> {
+		await this._postNotifications(token, "mark-read", { ids, read });
+	}
+
+	async markAllNotificationsRead(token: string): Promise<void> {
+		await this._postNotifications(token, "mark-all-read", {});
+	}
+
+	async readNotificationsByObject(token: string, resourceId: string, path: string): Promise<void> {
+		await this._postNotifications(token, "read-by-object", { resourceId, path });
+	}
+
+	private async _getNotifications<T>(
+		token: string,
+		endpoint: string,
+		timeoutMs = NOTIFICATIONS_TIMEOUT_MS,
+	): Promise<T> {
+		const res = await requestGes("GET", () =>
+			fetch(`${this._gesUrl}/enterprise/notifications/v2/${endpoint}`, {
+				headers: { Authorization: `Bearer ${token}` },
+				signal: AbortSignal.timeout(timeoutMs),
+			}),
+		);
+		return (await res.json()) as T;
+	}
+
+	private _postNotifications(
+		token: string,
+		endpoint: string,
+		body: object,
+		handledStatuses?: readonly number[],
+		timeoutMs = NOTIFICATIONS_TIMEOUT_MS,
+	): Promise<Response> {
+		const signal = AbortSignal.timeout(timeoutMs);
+		return requestGes(
+			"POST",
+			() =>
+				fetch(`${this._gesUrl}/enterprise/notifications/v2/${endpoint}`, {
+					method: "POST",
+					headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+					body: JSON.stringify(body),
+					signal,
+				}),
+			handledStatuses,
+		);
+	}
 
 	async check() {
 		try {
@@ -159,7 +417,10 @@ class EnterpriseApi {
 		const url = `${this._gesUrl}/enterprise/config/check`;
 		try {
 			const res = await fetch(url, { headers, credentials: "include" });
-			return res.status === 200 ? EnterpriseAuthResult.Permitted : EnterpriseAuthResult.Forbidden;
+			if (res.status === 200) return EnterpriseAuthResult.Permitted;
+			return gesErrorCodeByStatus(res.status) === "unauthorized"
+				? EnterpriseAuthResult.Forbidden
+				: EnterpriseAuthResult.Error;
 		} catch {
 			return EnterpriseAuthResult.Error;
 		}
@@ -168,16 +429,45 @@ class EnterpriseApi {
 	async saveWorkspaceLayout(
 		token: string,
 		items: WorkspaceLayoutItem[],
-		widgets?: import("@ext/workspace/layout/widgetDocuments").WidgetDocument[],
+		widgetManifests?: import("@ext/workspace/layout/widgetDocuments").WidgetDocument[],
 	): Promise<void> {
 		await requestGes("POST", () =>
 			fetch(`${this._gesUrl}/enterprise/config/workspace/layout/set`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-				body: JSON.stringify(widgets?.length ? { items, widgets } : items),
+				body: JSON.stringify(widgetManifests ? { items, widgetManifests } : items),
 				credentials: "include",
 			}),
 		);
+	}
+
+	widgetResourceUrl(id: string, name: string): string {
+		const url = new URL(`${this._gesUrl}/enterprise/config/workspace/layout/get-widget-resource`);
+		url.searchParams.set("id", id);
+		url.searchParams.set("name", name);
+		return url.toString();
+	}
+
+	async getWidgetResource(id: string, name: string, signal?: AbortSignal): Promise<Buffer | null> {
+		const response = await fetch(this.widgetResourceUrl(id, name), { signal, credentials: "include" });
+		if (response.status === 404) return null;
+		if (!response.ok) throw new Error(`GES widget resource read failed (${response.status})`);
+		return Buffer.from(await response.arrayBuffer());
+	}
+
+	async stageWidgetResource(token: string, id: string, name: string, data: Buffer): Promise<string> {
+		const url = new URL(`${this._gesUrl}/enterprise/config/workspace/layout/upload-widget-resource`);
+		url.searchParams.set("id", id);
+		url.searchParams.set("name", name);
+		const response = await requestGes("POST", () =>
+			fetch(url, {
+				method: "POST",
+				headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/octet-stream" },
+				body: data as unknown as BodyInit,
+				credentials: "include",
+			}),
+		);
+		return (await response.json()).token;
 	}
 
 	async getUsers(search: string, token: string): Promise<{ name: string; email: string }[]> {
@@ -189,7 +479,7 @@ class EnterpriseApi {
 			credentials: "include",
 		});
 		if (!res.ok) {
-			console.error(await res.json());
+			logError("enterprise-user-search-failed", undefined, { status: res.status });
 			return [];
 		}
 		return res.json();
@@ -220,7 +510,7 @@ class EnterpriseApi {
 			credentials: "include",
 		});
 		if (!res.ok) {
-			console.error(await res.json());
+			logError("enterprise-group-search-failed", undefined, { status: res.status });
 			return [];
 		}
 		return res.json();
@@ -267,7 +557,7 @@ class EnterpriseApi {
 		if (res.ok) return;
 
 		if (res.status === 404 || res.status >= 500) {
-			console.warn(`Enterprise logout fallback for ${url}: ${res.status} ${res.statusText}`);
+			logWarn("enterprise-logout-fallback", undefined, { status: res.status });
 			return;
 		}
 
@@ -306,7 +596,7 @@ class EnterpriseApi {
 			if (!res.ok) return { code: status, message: t("style-guide.failed-to-check") };
 			return await res.json();
 		} catch (e) {
-			console.error(e);
+			logError("enterprise-style-guide-check-failed", e);
 			return { code: 500, message: t("style-guide.failed-to-check") };
 		}
 	}
@@ -332,10 +622,7 @@ class EnterpriseApi {
 				throw new DefaultError(t("enterprise.init-repo.forbidden"), httpCause("POST", res), {
 					titleTemplate: { key: "enterprise.init-repo.forbidden-title", values: {} },
 				});
-			if (res.status === 409)
-				throw new DefaultError(t("enterprise.init-repo.already-exists"), httpCause("POST", res), {
-					titleTemplate: { key: "enterprise.init-repo.already-exists-title", values: {} },
-				});
+			if (res.status === 409) throw new RepositoryAlreadyExistsError(httpCause("POST", res));
 
 			return res.ok ? { data: true } : { cause: httpCause("POST", res) };
 		} catch (e) {
@@ -408,6 +695,28 @@ class EnterpriseApi {
 		return data.catalogs ?? [];
 	}
 
+	async checkCatalogTitle(token: string, body: CatalogTitleCheckRequest): Promise<CatalogTitleCheckResult> {
+		const res = await requestGes(
+			"POST",
+			() =>
+				fetch(`${this._gesUrl}/enterprise/catalogs/check-title`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+					body: JSON.stringify(body),
+					credentials: "include",
+					signal: AbortSignal.timeout(AVAILABLE_CATALOGS_TIMEOUT_MS),
+				}),
+			[404],
+		);
+		if (res.status === 404) return { supported: false };
+		const data: unknown = await res.json().catch((cause) => {
+			throw new GesError("malformed", { cause });
+		});
+		if (!data || typeof data !== "object" || typeof (data as { taken?: unknown }).taken !== "boolean")
+			throw new GesError("malformed");
+		return { taken: (data as { taken: boolean }).taken };
+	}
+
 	async getCatalogRepositoryName(
 		token: string,
 		body: CatalogRepositoryNameRequest,
@@ -440,13 +749,13 @@ class EnterpriseApi {
 				},
 			);
 			if (!res.ok || res.status !== 200) {
-				console.warn(`Failed to get catalog logo for ${repo}: ${res.status}`);
+				logWarn("enterprise-catalog-logo-failed", undefined, { repo, status: res.status });
 				return null;
 			}
 
 			return await res.blob();
 		} catch (e) {
-			console.error(`Failed to get catalog logo for ${repo}:`, e);
+			logError("enterprise-catalog-logo-failed", e, { repo });
 			return null;
 		}
 	}
@@ -483,11 +792,10 @@ class EnterpriseApi {
 
 		try {
 			const url = new URL(`${this._gesUrl}/enterprise/config/get-workspace-config`);
-			if (configHash) {
-				url.searchParams.append("hash", configHash);
-				// Tells GES the hash counts the dictionary of search synonyms, which older clients do not know.
-				if (withSynonyms) url.searchParams.append("synonyms", "1");
-			}
+			if (configHash) url.searchParams.append("hash", configHash);
+			url.searchParams.set("widgetResources", "1");
+			// Tells GES the client uses the dictionary of search synonyms, which older clients do not know.
+			if (withSynonyms) url.searchParams.append("synonyms", "1");
 
 			const res = await fetch(url.toString(), { credentials: "include" });
 
@@ -495,7 +803,7 @@ class EnterpriseApi {
 
 			return await res.json();
 		} catch (e) {
-			console.error("Failed to get workspace config:", e);
+			logError("enterprise-workspace-config-failed", e);
 			return;
 		}
 	}
@@ -526,45 +834,156 @@ class EnterpriseApi {
 		return await res.json();
 	}
 
-	async existsQuizTest(token: string, testId: number): Promise<boolean> {
+	private async _requestQuiz(
+		path: string,
+		token: string,
+		body?: unknown,
+		handledStatuses: number[] = [],
+	): Promise<Response> {
+		const method = body === undefined ? "GET" : "POST";
+		const url = `${this._gesUrl}/enterprise/modules/quiz/${path}`;
+		const request: RequestInit = {
+			method,
+			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+			...(body !== undefined && { body: JSON.stringify(body) }),
+		};
+		let res: Response;
 		try {
-			const res = await fetch(
-				`${this._gesUrl}/enterprise/modules/quiz/test/exist?id=${encodeURIComponent(testId)}`,
-				{
-					headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-				},
-			);
+			res = await requestGes(method, () => fetch(url, request), [...handledStatuses, 400, 409]);
+		} catch (error) {
+			if (!(error instanceof GesError)) throw error;
+			const code =
+				error.code === "offline" ? "offline" : error.code === "unauthorized" ? "unauthorized" : "unavailable";
+			throw new QuizRequestError(code, error);
+		}
+		if (res.ok || handledStatuses.includes(res.status)) return res;
+		const payload = this._tryParseJsonText(await res.text());
 
-			if (!res.ok) return false;
+		for (const code of quizServerErrorCodes) {
+			if (payload && typeof payload === "object" && "code" in payload && payload.code === code)
+				throw new QuizRequestError(code, httpCause(method, res));
+		}
+		throw new QuizRequestError("invalid", httpCause(method, res));
+	}
 
-			return await res.json();
-		} catch {
-			return false;
+	private _tryParseJsonText(text: string): unknown {
+		if (!text.trim()) return null;
+		try {
+			return JSON.parse(text);
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) throw error;
+			return null;
 		}
 	}
 
-	async addQuizTest(token: string, test: QuizTestCreate): Promise<boolean> {
-		const res = await fetch(`${this._gesUrl}/enterprise/modules/quiz/test/add`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-			body: JSON.stringify(test),
-		});
-
-		if (!res.ok) return false;
-
-		return await res.json();
+	private _parseJsonText(text: string): unknown {
+		try {
+			return JSON.parse(text);
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) throw error;
+			throw new QuizRequestError("malformed", error);
+		}
 	}
 
-	async addQuizAnswer(token: string, answer: QuizAnswerCreate): Promise<boolean> {
-		const res = await fetch(`${this._gesUrl}/enterprise/modules/quiz/answer/add`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-			body: JSON.stringify(answer),
-		});
+	private async _readQuizJson(res: Response): Promise<unknown> {
+		return this._parseJsonText(await res.text());
+	}
 
-		if (!res.ok) return false;
+	private async _parseQuiz<T>(res: Response, schema: z.ZodType<T>): Promise<T> {
+		const parsed = schema.safeParse(await this._readQuizJson(res));
+		if (!parsed.success) throw new QuizRequestError("malformed", parsed.error);
+		return parsed.data;
+	}
 
-		return await res.json();
+	async existsQuizTest(token: string, testId: number): Promise<boolean> {
+		return this._parseQuiz(
+			await this._requestQuiz(`test/exist?id=${encodeURIComponent(testId)}`, token),
+			z.boolean(),
+		);
+	}
+
+	async addQuizTest(token: string, test: QuizTestCreate): Promise<boolean> {
+		return this._parseQuiz(await this._requestQuiz("test/add", token, test), z.literal(true));
+	}
+
+	async addQuizAnswer(token: string, answer: QuizAnswerCreate): Promise<QuizAnswerSaveStatus> {
+		const res = await this._requestQuiz("answer/add", token, answer, [409]);
+		if (res.status === 409) {
+			const text = (await res.text()).trim();
+			if (!text || text === "Conflict") return "exists";
+			const body = this._parseJsonText(text);
+			if (body && typeof body === "object" && "code" in body) {
+				const code = quizServerErrorCodes.find((item) => item === body.code);
+				if (code) throw new QuizRequestError(code);
+				throw new QuizRequestError("invalid");
+			}
+			return "exists";
+		}
+		const parsed = await this._parseQuiz(res, z.union([z.literal(true), quizSubmissionSchema]));
+		return parsed === true ? "saved" : parsed;
+	}
+
+	async startQuizAttempt(token: string, testId: number): Promise<QuizAttemptState> {
+		const res = await this._requestQuiz("attempt/start", token, { testId }, [404]);
+		if (res.status === 404) throw new QuizRequestError("unsupported");
+		return this._parseQuiz(res, quizAttemptSchema);
+	}
+
+	async saveQuizAttempt(token: string, attemptId: number, answers: CheckAnswer[]): Promise<QuizAttemptState> {
+		return this._parseQuiz(
+			await this._requestQuiz("attempt/save", token, { attemptId, answers }),
+			quizAttemptSchema,
+		);
+	}
+
+	/** `null` from a server that does not schedule: no route (no database) or no answer. */
+	async getSchedule(
+		token: string,
+		resourceId: string,
+		sourceBranch: string,
+		head?: string,
+	): Promise<ScheduleView | null> {
+		const query = new URLSearchParams({ resourceId, sourceBranch, ...(head ? { head } : {}) });
+		try {
+			const res = await fetch(`${this._gesUrl}/enterprise/schedule/get?${query}`, {
+				headers: { Authorization: `Bearer ${token}` },
+			});
+			return res.ok ? await res.json() : null;
+		} catch {
+			return null;
+		}
+	}
+
+	/** A refusal comes back as its code: the panel shows its own text for each. */
+	async setSchedule(
+		token: string,
+		body: { resourceId: string; sourceBranch: string; runAt: string; message: string | null },
+	): Promise<{ schedule?: ScheduleDto; error?: string }> {
+		return this._sendSchedule(token, "set", body);
+	}
+
+	async cancelSchedule(
+		token: string,
+		body: { resourceId: string; sourceBranch: string },
+	): Promise<{ error?: string }> {
+		return this._sendSchedule(token, "cancel", body);
+	}
+
+	private async _sendSchedule<T>(token: string, action: string, body: object): Promise<T & { error?: string }> {
+		try {
+			const res = await fetch(`${this._gesUrl}/enterprise/schedule/${action}`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+				body: JSON.stringify(body),
+			});
+			if (res.status === 204) return {} as T;
+			// No route: a server without a database, which schedules nothing.
+			if (res.status === 404) return { error: "no-route" } as T & { error: string };
+			const json = await res.json().catch(() => ({}));
+			return res.ok ? json : { ...json, error: json.error ?? "unavailable" };
+		} catch {
+			return { error: "unavailable" } as T & { error: string };
+		}
 	}
 
 	async healthcheckAccessTokens(token: string): Promise<boolean> {
@@ -575,6 +994,24 @@ class EnterpriseApi {
 			return res.status === 204;
 		} catch {
 			return false;
+		}
+	}
+
+	async checkShareNotificationsEnabled(token: string): Promise<boolean | null> {
+		try {
+			const res = await requestGes(
+				"GET",
+				() =>
+					fetch(`${this._gesUrl}/enterprise/share/notifications/enabled`, {
+						headers: { Authorization: `Bearer ${token}` },
+					}),
+				[204, 503, 403],
+			);
+			if (res.status === 204) return true;
+			if (res.status === 503 || res.status === 403) return false;
+			return null;
+		} catch {
+			return null;
 		}
 	}
 
@@ -615,23 +1052,48 @@ class EnterpriseApi {
 		);
 	}
 
-	async getQuizTestByUser(token: string, testId: number, userMail: string): Promise<QuizAnswerCreate["answers"]> {
-		try {
-			const res = await fetch(
-				`${this._gesUrl}/enterprise/modules/quiz/answer/get-by-user?test_id=${encodeURIComponent(
-					testId,
-				)}&user_mail=${encodeURIComponent(userMail)}`,
-				{
-					headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-				},
-			);
-
-			if (!res.ok) return [];
-
-			return (await res.json())?.data;
-		} catch {
-			return [];
+	async getLatestQuizAnswer(
+		token: string,
+		articleId: number,
+		questions: QuizTestCreate["questions"],
+		userMail: string,
+		settings?: StoredQuizSettings,
+	): Promise<QuizLatestState> {
+		const res = await this._requestQuiz(
+			"answer/latest",
+			token,
+			{ articleId, questions, userMail, settings },
+			[404],
+		);
+		const unsupported: QuizLatestState = {
+			supportsAttempts: false,
+			data: null,
+			result: null,
+			attempt: null,
+			attemptsLeft: null,
+		};
+		if (res.status === 404) return unsupported;
+		const body = await this._readQuizJson(res);
+		if (body && typeof body === "object" && Object.hasOwn(body, "attemptsLeft")) {
+			const parsed = quizLatestSchema.safeParse(body);
+			if (!parsed.success) throw new QuizRequestError("malformed", parsed.error);
+			return { ...parsed.data, supportsAttempts: true };
 		}
+		const old = z.object({ data: quizAnswersSchema.nullable() }).safeParse(body);
+		if (!old.success) throw new QuizRequestError("malformed", old.error);
+		return { ...unsupported, data: old.data.data };
+	}
+
+	async getQuizTestByUser(
+		token: string,
+		testId: number,
+		userMail: string,
+	): Promise<QuizAnswerCreate["answers"] | null> {
+		const res = await this._requestQuiz(
+			`answer/get-by-user?test_id=${encodeURIComponent(testId)}&user_mail=${encodeURIComponent(userMail)}`,
+			token,
+		);
+		return (await this._parseQuiz(res, z.object({ data: quizAnswersSchema.nullable() }))).data;
 	}
 }
 

@@ -10,14 +10,14 @@ import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import type SitePresenter from "@core/SitePresenter/SitePresenter";
 import type { ClientArticleProps, ClientCatalogProps } from "@core/SitePresenter/SitePresenter";
 import { resolveRootCategory } from "@ext/localization/core/catalogExt";
-import type { RenderableTreeNode } from "@ext/markdown/core/render/logic/Markdoc";
+import type { JSONContent } from "@tiptap/core";
 import assert from "assert";
 import type { ExtendedArticlePageData, InitialArticleData } from "./ArticleTypes";
 import { getItemLinks, replacePathIfNeeded } from "./NavigationUtils";
 
 export type StaticArticlePageData = {
 	mode: "read";
-	content: RenderableTreeNode;
+	content: JSONContent;
 	articleProps: ClientArticleProps;
 };
 
@@ -41,36 +41,39 @@ export class ArticleDataService {
 		defaultArticleLogicPath: string,
 	): Promise<InitialArticleData> {
 		const sitePresenter = this._app.sitePresenterFactory.fromContext(context);
-		const articlesPageData: ExtendedArticlePageData[] = [];
+		const articlePageDataContext = await this._getAnonymizedPageDataContext(context);
+		const catalogProps = await this._getCatalogProps(sitePresenter, catalog);
+		const articlesPageData = this._generateArticlesPageData(
+			context,
+			catalog,
+			sitePresenter,
+			defaultArticle,
+			defaultArticleLogicPath,
+		);
 
-		const getArticle404InitialData = async () => {
+		return { catalogProps, articlesPageData, articlePageDataContext };
+	}
+
+	// Lazy: every page carries the whole navigation, so all pages at once outgrow memory on large catalogs.
+	private async *_generateArticlesPageData(
+		context: Context,
+		catalog: Catalog,
+		sitePresenter: SitePresenter,
+		defaultArticle: Article,
+		defaultArticleLogicPath: string,
+	): AsyncGenerator<ExtendedArticlePageData> {
+		const nav = await sitePresenter.getCatalogNav(catalog, "");
+
+		if (!catalog.props.resolvedView) {
 			const itemLinks = await getItemLinks(catalog, "", sitePresenter);
-
 			const article404 = this._app.customArticlePresenter.getArticle("Article404", {});
 			const article404PageData = {
 				...(await this._getStaticArticlePageData(article404, catalog, context)),
 				itemLinks,
 			};
 			article404PageData.articleProps.logicPath = defaultArticleLogicPath;
-			articlesPageData.push(article404PageData);
-		};
-
-		const processArticleForPageData = async (pathname: string) => {
-			const logicPath = RouterPathProvider.getLogicPath(pathname);
-			const article = catalog.findArticle(logicPath, []);
-
-			articlesPageData.push(await this._createArticlePageData(article, catalog, sitePresenter, context));
-
-			if ((article as Category).items) {
-				for (const item of (article as Category).items) {
-					await processArticleForPageData(item.logicPath);
-				}
-			}
-		};
-
-		const nav = await sitePresenter.getCatalogNav(catalog, "");
-
-		if (!catalog.props.resolvedView) await getArticle404InitialData();
+			yield article404PageData;
+		}
 
 		const defaultArticlePageData = await this._createArticlePageData(
 			defaultArticle,
@@ -79,17 +82,25 @@ export class ArticleDataService {
 			context,
 		);
 		defaultArticlePageData.articleProps.logicPath = defaultArticleLogicPath;
-		articlesPageData.push(defaultArticlePageData);
+		yield defaultArticlePageData;
 
 		for (const item of nav) {
-			await processArticleForPageData(item.pathname);
+			yield* this._generateArticleWithItemsPageData(item.pathname, catalog, sitePresenter, context);
 		}
+	}
 
-		const articlePageDataContext = await this._getAnonymizedPageDataContext(context);
+	private async *_generateArticleWithItemsPageData(
+		pathname: string,
+		catalog: Catalog,
+		sitePresenter: SitePresenter,
+		context: Context,
+	): AsyncGenerator<ExtendedArticlePageData> {
+		const article = catalog.findArticle(RouterPathProvider.getLogicPath(pathname), []);
+		yield await this._createArticlePageData(article, catalog, sitePresenter, context);
 
-		const catalogProps = await this._getCatalogProps(sitePresenter, catalog);
-
-		return { catalogProps, articlesPageData, articlePageDataContext };
+		for (const item of (article as Category).items ?? []) {
+			yield* this._generateArticleWithItemsPageData(item.logicPath, catalog, sitePresenter, context);
+		}
 	}
 
 	async getMultiLangArticlesPageData(catalog: Catalog): Promise<InitialArticleData[]> {
@@ -112,22 +123,6 @@ export class ArticleDataService {
 
 			return await this.getArticlesPageData(ctx, catalog, article, articleLogicPath);
 		});
-	}
-
-	async getArticle404InitialData(
-		catalog: Catalog,
-		sitePresenter: SitePresenter,
-		context: Context,
-		logicPath: string,
-	): Promise<ExtendedArticlePageData> {
-		const itemLinks = await getItemLinks(catalog, "", sitePresenter);
-
-		const article404 = this._app.customArticlePresenter.getArticle("Article404", { logicPath });
-
-		return {
-			...(await this._getStaticArticlePageData(article404, catalog, context)),
-			itemLinks,
-		};
 	}
 
 	private async _getCatalogProps(sitePresenter: SitePresenter, catalog: Catalog) {
@@ -189,7 +184,7 @@ export class ArticleDataService {
 		articleProps.ref.path = replacePathIfNeeded(articleProps.ref.path, catalog);
 		return {
 			mode: "read",
-			content: await article.parsedContent.read((p) => p.renderTree),
+			content: await article.parsedContent.read((p) => p.tree),
 			articleProps,
 		};
 	}

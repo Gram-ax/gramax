@@ -52,7 +52,7 @@ describe("MergeNotificationHandler", () => {
 			events: { on: (_: string, handler: typeof onMerge) => (onMerge = handler) },
 			getGesUrl: () => "https://ges",
 		} as unknown as EnterpriseWorkspace;
-		const parser = { parse: async () => ({ editTree: null }) } as unknown as MarkdownParser;
+		const parser = { parse: async () => ({ tree: null }) } as unknown as MarkdownParser;
 		const contextFactory = { fromArticle: async () => ({}) } as unknown as ParserContextFactory;
 
 		new MergeNotificationHandler(workspace, parser, contextFactory).mount();

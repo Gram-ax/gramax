@@ -1,4 +1,5 @@
 import { conflictPreviewCompareOptions } from "@ext/git/core/Diff/logic/conflicts/previewCompareOptions";
+import normalizeForDiff from "@ext/git/core/Diff/logic/normalizeForDiff";
 import { DiffExtension } from "@gaurussel/tiptap-diff-utility";
 import { Editor, Node } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
@@ -92,5 +93,9 @@ describe("the conflict preview", () => {
 		const edited = "Каталог собирается из папок и статей, порядок задаётся в файле настроек.";
 
 		expect(highlighted(SENTENCE, edited)).toEqual(["настроек"]);
+	});
+
+	test("normalizes runtime mark attributes via normalizeForDiff", () => {
+		expect(conflictPreviewCompareOptions().normalize).toBe(normalizeForDiff);
 	});
 });

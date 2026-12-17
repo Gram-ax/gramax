@@ -7,8 +7,8 @@ import type {
 import type SideBarData from "@ext/git/actions/Publish/model/SideBarData";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type { SourceLine } from "@ext/markdown/core/Parser/Error/parseErrorSnippet";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 import type { ItemLink } from "@ext/navigation/NavigationLinks";
+import type { JSONContent } from "@tiptap/core";
 
 export type ArticlePageMode = "edit" | "markdown" | "read";
 
@@ -110,6 +110,7 @@ export type MarkdownArticlePageData = BaseArticlePageData & {
 	mode: "markdown";
 	/** `content` is the whole file, frontmatter included, and is written back as one. */
 	isWholeFile?: boolean;
+	frontmatterErrorLine?: number;
 	/**
 	 * 1-based line of the file where `content` begins — `1` when the whole file is shown. The view
 	 * numbers its lines from it, so what the reader sees in the gutter is the line of the file, and
@@ -123,7 +124,7 @@ type MarkdownArticlePageOptions = BaseArticlePageOptions & {
 
 export type ReadonlyArticlePageData = BaseArticlePageData & {
 	openGraphData: OpenGraphData;
-	content: RenderableTreeNodes;
+	content: JSONContent;
 	mode: "read";
 };
 type ReadonlyArticlePageOptions = BaseArticlePageOptions & {

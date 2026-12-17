@@ -1,5 +1,5 @@
+import { isTextNode, readChildren, readNode } from "@ext/markdown/core/render/logic/readContent";
 import type { JSONContent } from "@tiptap/core";
-import type { RenderableTreeNode } from "../../../markdown/core/render/logic/Markdoc";
 import getChildTextId from "../../../markdown/elements/heading/logic/getChildTextId";
 
 export interface TocItem {
@@ -58,27 +58,26 @@ const getTocItems = (tocItems: LevelTocItem[]): TocItem[] => {
 	return result;
 };
 
-const recursiveGetText = (tag: RenderableTreeNode | JSONContent): string[] => {
-	if (typeof tag === "string") return [tag];
-	if ("children" in tag) return tag.children.flatMap((c) => recursiveGetText(c));
-	if ("content" in tag) return tag.content.flatMap((c) => recursiveGetText(c));
+const recursiveGetText = (tag: JSONContent): string[] => {
+	if (isTextNode(tag)) return [tag.text];
+	if (tag.content) return readChildren(tag).flatMap((c) => recursiveGetText(c));
 	return [""];
 };
 
 const getEmbeddedLevelItems = (navigation: TocItem[]): LevelTocItem[] =>
 	navigation.map((item) => ({ ...item, level: 0, isEmbedded: true }));
 
-export const getLevelTocItemsByRenderableTree = (tags: RenderableTreeNode[] | JSONContent[]): LevelTocItem[] => {
+export const getLevelTocItemsByContent = (content: JSONContent[]): LevelTocItem[] => {
 	const items: LevelTocItem[] = [];
 
-	const recursiveTraversal = (tag: RenderableTreeNode | JSONContent) => {
-		if (typeof tag !== "object") return;
+	const recursiveTraversal = (tag: JSONContent) => {
+		if (!tag || isTextNode(tag)) return;
 
-		const name = "name" in tag ? tag.name : tag.type;
-		const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+		const name = tag.type;
+		const attrs = tag.attrs;
 		const level = attrs?.level === 1 ? 2 : attrs?.level;
 
-		if (name === "Heading" && (level === 4 || level === 3 || level === 2)) {
+		if ((name === "heading" || name === "Heading") && (level === 4 || level === 3 || level === 2)) {
 			const text = recursiveGetText(tag).join("");
 
 			items.push({
@@ -93,12 +92,12 @@ export const getLevelTocItemsByRenderableTree = (tags: RenderableTreeNode[] | JS
 
 		const fragmentContent =
 			(name === "Fragment" || name === "fragment") && Array.isArray(attrs?.content) ? attrs.content : undefined;
-		const children = fragmentContent ?? ("children" in tag ? tag.children : tag.content);
-		if (children) children.forEach((child) => recursiveTraversal(child));
+		const children = fragmentContent ? fragmentContent.flatMap((child) => readNode(child)) : readChildren(tag);
+		children.forEach((child) => recursiveTraversal(child));
 	};
 
-	if (!tags || !Array.isArray(tags)) return items;
-	tags?.forEach((tag) => recursiveTraversal(tag));
+	if (!content || !Array.isArray(content)) return items;
+	content.flatMap((node) => readNode(node)).forEach((node) => recursiveTraversal(node));
 
 	return items;
 };

@@ -25,15 +25,18 @@ pub(crate) fn yaml_to_json_or_empty(bytes: &[u8]) -> Result<serde_json::Value> {
 	}
 }
 
-pub(crate) fn find_docroot(fp: &dyn Fs, dir: &Path, opts: &ScanOpts) -> Option<PathBuf> {
+pub(crate) fn find_docroot(fp: &dyn Fs, dir: &Path, opts: &ScanOpts) -> (Option<PathBuf>, bool) {
 	let mut queue: VecDeque<(PathBuf, u8)> = VecDeque::new();
+	let mut complete = true;
 	queue.push_back((dir.to_path_buf(), 0));
 
 	while let Some((dir, depth)) = queue.pop_front() {
 		for name in &opts.docroot_filenames {
 			let candidate = dir.join(name);
-			if fp.exists(&candidate).unwrap_or(false) {
-				return Some(candidate);
+			match fp.exists(&candidate) {
+				Ok(true) => return (Some(candidate), complete),
+				Ok(false) => {}
+				Err(_) => complete = false,
 			}
 		}
 
@@ -43,7 +46,10 @@ pub(crate) fn find_docroot(fp: &dyn Fs, dir: &Path, opts: &ScanOpts) -> Option<P
 
 		let entries = match fp.read_dir_stats(&dir) {
 			Ok(e) => e,
-			Err(_) => continue,
+			Err(_) => {
+				complete = false;
+				continue;
+			}
 		};
 
 		let mut subdirs: Vec<_> = entries
@@ -57,19 +63,22 @@ pub(crate) fn find_docroot(fp: &dyn Fs, dir: &Path, opts: &ScanOpts) -> Option<P
 		}
 	}
 
-	None
+	(None, complete)
 }
 
-pub(crate) fn read_docroot_props(fp: &dyn Fs, docroot_abs: Option<&Path>) -> serde_json::Value {
-	let Some(p) = docroot_abs else { return empty_object() };
+pub(crate) fn read_docroot_props(fp: &dyn Fs, docroot_abs: Option<&Path>) -> (serde_json::Value, bool) {
+	let Some(p) = docroot_abs else { return (empty_object(), true) };
 	match fp.read(p) {
-		Ok(bytes) => yaml_to_json_or_empty(&bytes).unwrap_or_else(|e| {
-			warn!(path = %p.display(), error = %e, "docroot yaml parse failed");
-			empty_object()
-		}),
+		Ok(bytes) => (
+			yaml_to_json_or_empty(&bytes).unwrap_or_else(|e| {
+				warn!(path = %p.display(), error = %e, "docroot yaml parse failed");
+				empty_object()
+			}),
+			true,
+		),
 		Err(e) => {
 			warn!(path = %p.display(), error = ?e, "docroot read failed");
-			empty_object()
+			(empty_object(), false)
 		}
 	}
 }

@@ -134,9 +134,8 @@ export const baseTest = test.extend<TestBaseFixture, WorkerBaseFixture>({
 				await gotoWhenReady(page, startUrl!);
 			}
 
+			// The worker's sharedContext closes all its pages during teardown.
 			await use(page);
-
-			await page.close();
 		},
 		{ scope: "worker" },
 	],

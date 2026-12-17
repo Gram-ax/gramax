@@ -57,7 +57,7 @@ export const Search = (props: SearchProps) => {
 				className={cn(
 					"top-[10%] lg:top-[10%] h-auto w-[calc(100vw-2rem)] max-w-[840px] lg:max-w-[840px]",
 					"max-h-[85%] lg:max-h-[85%] translate-y-0 lg:translate-y-0 overflow-visible",
-					"focus-visible:outline-none font-sans [&_ol]:list-none",
+					"focus-visible:outline-hidden font-sans [&_ol]:list-none",
 				)}
 				onEscapeKeyDown={(event) => {
 					// The first Escape closes the suggestions; the dialog stays for the second.
@@ -66,7 +66,6 @@ export const Search = (props: SearchProps) => {
 					state.suggestions.dismiss();
 				}}
 				onKeyDown={keyboard.onKeyDown}
-				overlayType="dimmed"
 				showCloseButton={false}
 			>
 				<DialogHeader className="sr-only absolute !p-0">

@@ -19,11 +19,6 @@ export default class GiteaSourceAPI extends GitSourceApi {
 		super(data, _onError, defaultPerPage);
 	}
 
-	async healthcheck(): Promise<boolean> {
-		const res = await this.getUser();
-		return !!res;
-	}
-
 	async refreshAccessToken(): Promise<GitSourceData> {
 		assert(this._authServiceUrl, "authServiceUrl is required");
 
@@ -64,7 +59,7 @@ export default class GiteaSourceAPI extends GitSourceApi {
 
 		return Promise.all(
 			responses.map(async (res, idx): Promise<GitRepsPageData> => {
-				const totalPathsCount = parseInt(res.headers.get("x-total-count"));
+				const totalPathsCount = parseInt(res.headers.get("x-total-count"), 10);
 				return {
 					repDatas: (await res.json()).map(
 						(p): GitRepData => ({ path: p.full_name, lastActivity: p.updated_at }),
@@ -139,7 +134,7 @@ export default class GiteaSourceAPI extends GitSourceApi {
 
 		result.push(res);
 
-		const responseTotalPages = parseInt(res.headers.get("x-total-count"));
+		const responseTotalPages = parseInt(res.headers.get("x-total-count"), 10);
 		if (responseTotalPages < 2) return result;
 
 		result.push(...(await this._paginationFromTo(url, 2, responseTotalPages, perPage)));

@@ -193,6 +193,17 @@ const route = (socket: FakeSocket, request: HttpRequest) => {
 	if (key === "GET /plugins") return sendJson(socket, 200, [AI_AGENT_PLUGIN]);
 	if (key === "GET /aiagent/info") return sendJson(socket, 200, { models: E2E_AI_MODEL_LIST.map(catalogModel) });
 	if (key === "GET /aiagent/healthcheck") return sendJson(socket, 200, { type: "ok" });
+	if (key === "GET /aiagent/healthcheck/models") {
+		const models = E2E_AI_MODEL_LIST.map(({ id, name }) => ({
+			id,
+			name,
+			type: "openai",
+			healthcheckType: "passive",
+			status: "healthy",
+			health: [{ type: "passive", status: "ok" }],
+		}));
+		return sendJson(socket, 200, { status: "healthy", models });
+	}
 	if (key === "POST /aiagent/chat/chat/completions") return chat(socket, request);
 	if (key === "GET /e2e/chat-requests") return sendJson(socket, 200, chatRequests);
 	return sendJson(socket, 404, { error: "not_found" });

@@ -35,7 +35,7 @@ const getPath: Command<
 		}
 
 		const article = providerType
-			? ArticleProvider.getProvider(catalog, providerType).getArticle(articlePath.value)
+			? await ArticleProvider.getProvider(catalog, providerType).getArticle(articlePath.value)
 			: catalog.findItemByItemPath<Article>(articlePath);
 
 		if (!article) return;

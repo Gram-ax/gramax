@@ -1,6 +1,7 @@
 import SourceDataService from "@core-ui/ContextServices/SourceDataService";
 import { useConfigLoaders } from "@ext/enterprise/components/admin/hooks/useConfigLoaders";
 import { type UpdatePayloads, useConfigUpdaters } from "@ext/enterprise/components/admin/hooks/useConfigUpdaters";
+import { type FeedbackReports, useFeedbackReports } from "@ext/enterprise/components/admin/hooks/useFeedbackReports";
 import { useSearchMetrics } from "@ext/enterprise/components/admin/hooks/useSearchMetrics";
 import { useStorageAwareUpdaters } from "@ext/enterprise/components/admin/hooks/useStorageAwareUpdaters";
 import type { AccessSave } from "@ext/enterprise/components/admin/settings/members/model/AccessSave";
@@ -23,10 +24,11 @@ import type {
 import { filterOutBuiltInPlugins } from "@ext/enterprise/components/admin/settings/plugins/filterOutBuiltInPlugins";
 import type { QuizTableFilters } from "@ext/enterprise/components/admin/settings/quiz/components/QuizTableControls";
 import type {
+	QuizAttemptData,
+	QuizFormAnswers,
+	QuizFormSummary,
 	QuizTest,
-	QuizTestData,
 	SearchedAnsweredUsers,
-	SearchedQuizTest,
 } from "@ext/enterprise/components/admin/settings/quiz/types/QuizComponentTypes";
 import type { GitGroup } from "@ext/enterprise/components/admin/settings/workspace/types/WorkspaceComponent";
 import type {
@@ -48,14 +50,15 @@ import { type LoadableTab, type Settings, type TabKey, tabKeys } from "@ext/ente
 import type { Page } from "@ext/enterprise/types/Page";
 import { getAdminPageTitle } from "@ext/enterprise/utils/getAdminPageTitle";
 import { getEnterpriseSourceData } from "@ext/enterpriseCommon/logic/storage/getEnterpriseSourceData";
+import { logError } from "@ext/loggers/opentelemetry";
 import type { CheckChunk, CheckOverrideSettings, CheckSuggestion } from "@ics/gx-vector-search";
 import type { PluginConfig } from "@plugins/types";
 import type { LoadOptionsParams } from "@ui-kit/AsyncSearchSelect";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 type SettingsState = Partial<Settings>;
 
-type BuiltInModulesSettings = Pick<SettingsState, "styleGuide" | "quiz">;
+type BuiltInModulesSettings = Pick<SettingsState, "styleGuide" | "quiz" | "scheduledPublish">;
 interface BuiltInPluginDefinition {
 	id: string;
 	icon: string;
@@ -76,6 +79,12 @@ export const BUILT_IN_PLUGIN_DEFINITIONS: BuiltInPluginDefinition[] = [
 		navigateTo: "quiz",
 		getSettings: (settings: SettingsState) => settings?.quiz,
 	},
+	{
+		id: "scheduledPublish",
+		icon: "clock",
+		navigateTo: "",
+		getSettings: (settings: SettingsState) => settings?.scheduledPublish,
+	},
 ];
 
 const makeTabKeyMap = <T,>(val: T) => Object.fromEntries(tabKeys.map((t) => [t, val])) as Record<TabKey, T>;
@@ -92,13 +101,14 @@ const loadAllGitResources = async (enterpriseService: EnterpriseService, token: 
 	}
 };
 
-export type SettingsContextType = {
+export type SettingsContextType = FeedbackReports & {
 	settings: Readonly<SettingsState>;
 	global: { allGitResources: string[] };
 	gesUrl: string;
 	globalError: GesErrorCode | null;
 	reloadGlobal: () => Promise<void>;
-	ssoUsersEnabled: boolean;
+	/** Null until GES confirms the connector status. */
+	ssoUsersEnabled: boolean | null;
 	ssoUsersEagerList: boolean;
 	/** Users come from the registry of SSO sign-ins: one not in it has nowhere to be kept without an access. */
 	ssoUsersRegistry: boolean;
@@ -128,9 +138,10 @@ export type SettingsContextType = {
 		limit: number,
 		filters: QuizTableFilters,
 	) => Promise<RequestData<QuizTest>>;
-	getQuizDetailedUserAnswers: (testId: number) => Promise<QuizTestData>;
+	getQuizDetailedUserAnswers: (testId: number) => Promise<QuizAttemptData>;
 	exportQuizResults: (params: QuizResultsExportParams, signal?: AbortSignal) => Promise<Blob>;
-	searchQuizTests: (query: string) => Promise<SearchedQuizTest[]>;
+	getQuizForms: () => Promise<QuizFormSummary[]>;
+	getQuizFormAnswers: (articleId: number, range: { from?: Date; to?: Date }) => Promise<QuizFormAnswers>;
 	searchAnsweredUsers: (query: string) => Promise<SearchedAnsweredUsers[]>;
 	getMetricsTableData: (
 		cursor?: number,
@@ -150,6 +161,14 @@ export type SettingsContextType = {
 		anonymousFilter?: AnonymousFilter,
 		catalogFilter?: string[],
 	) => Promise<ChartDataPoint[] | null>;
+	getMetricsVisitorsCount: (
+		startDate: string,
+		endDate: string,
+		articleIds?: number[],
+		userEmails?: string[],
+		anonymousFilter?: AnonymousFilter,
+		catalogFilter?: string[],
+	) => Promise<number | null>;
 	getMetricsUsers: (search?: string, limit?: number, cursor?: number) => Promise<MetricsUsersResponse | null>;
 	getMetricsCatalogs: (search?: string, limit?: number, cursor?: number) => Promise<MetricsCatalogsResponse | null>;
 	exportViewHistory: (params: ViewHistoryExportParams, signal?: AbortSignal) => Promise<Blob>;
@@ -183,6 +202,7 @@ export type SettingsContextType = {
 		userEmails?: string[],
 	) => Promise<ArticleRatingsResponse | null>;
 	getLicenseInfo: () => Promise<LicenseInfo>;
+	getSystemStatus: (signal?: AbortSignal) => Promise<import("@ext/enterprise/types/SystemStatus").SystemStatus>;
 	isInitialLoading: (tab: TabKey) => boolean;
 	isRefreshing: (tab: TabKey) => boolean;
 	getTabError: (tab: TabKey) => GesErrorCode | null;
@@ -201,7 +221,8 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 
 	const [settings, setSettings] = useState<SettingsState>({});
 	const [globalError, setGlobalError] = useState<GesErrorCode | null>(null);
-	const [usersConnector, setUsersConnector] = useState<UsersConnector>("none");
+	const [usersConnector, setUsersConnector] = useState<UsersConnector | null>(null);
+	const usersConnectorRequest = useRef(0);
 	const [hasGroups, setHasGroups] = useState(false);
 	const [allGitResources, setAllGitResources] = useState<string[]>([]);
 	const [initialLoading, setInitialLoading] = useState<Record<TabKey, boolean>>(makeTabKeyMap(true));
@@ -232,6 +253,7 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 	const {
 		getMetricsTableData,
 		loadFilteredChartData,
+		getMetricsVisitorsCount,
 		getSearchTableData,
 		getSearchQueryDetails,
 		getArticleRatings,
@@ -246,15 +268,21 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 		token,
 	});
 
+	const feedbackReports = useFeedbackReports({ enterpriseService, token });
+
 	const isInitialLoading = useCallback((tab: TabKey) => initialLoading[tab], [initialLoading]);
 	const isRefreshing = useCallback((tab: TabKey) => refreshing[tab], [refreshing]);
 	const getTabError = useCallback((tab: TabKey) => tabErrors[tab], [tabErrors]);
 
 	const loadGlobal = useCallback(async () => {
+		const request = ++usersConnectorRequest.current;
+		setUsersConnector(null);
 		setGlobalError(null);
 		const onError = (e: unknown) => setGlobalError(toGesErrorCode(e));
 		await Promise.all([
-			enterpriseService.checkConnector().then(setUsersConnector, onError),
+			enterpriseService.checkConnector().then((connector) => {
+				if (request === usersConnectorRequest.current) setUsersConnector(connector);
+			}, onError),
 			enterpriseService.checkGroupsConnector().then(setHasGroups, onError),
 			loadAllGitResources(enterpriseService, token).then(setAllGitResources, onError),
 		]);
@@ -289,7 +317,7 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 					signal,
 				);
 			} catch (e) {
-				console.error("Failed to check style guide example", e);
+				logError("style-guide-example-check-failed", e);
 				throw e;
 			}
 		},
@@ -304,15 +332,19 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 		return await enterpriseService.getQuizUsersAnswers(token, limit, cursor, filters);
 	};
 
-	const searchQuizTests = async (query: string): Promise<SearchedQuizTest[]> => {
-		return await enterpriseService.searchQuizTest(token, query);
-	};
+	const getQuizForms = useCallback(() => enterpriseService.getQuizForms(token), [enterpriseService, token]);
+
+	const getQuizFormAnswers = useCallback(
+		(articleId: number, range: { from?: Date; to?: Date }) =>
+			enterpriseService.getQuizFormAnswers(token, articleId, range),
+		[enterpriseService, token],
+	);
 
 	const searchAnsweredUsers = async (query: string): Promise<SearchedAnsweredUsers[]> => {
 		return await enterpriseService.searchQuizAnsweredUsers(token, query);
 	};
 
-	const getQuizDetailedUserAnswers = async (testId: number): Promise<QuizTestData> => {
+	const getQuizDetailedUserAnswers = async (testId: number): Promise<QuizAttemptData> => {
 		return await enterpriseService.getQuizDetailedUserAnswers(token, testId);
 	};
 
@@ -359,6 +391,10 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 		[enterpriseService, token],
 	);
 
+	const getSystemStatus = useCallback(
+		(signal?: AbortSignal) => enterpriseService.getSystemStatus(token, signal),
+		[enterpriseService, token],
+	);
 	const searchGitGroups = useCallback(
 		({ searchQuery, signal }: LoadOptionsParams) => enterpriseService.getGitGroups(token, searchQuery, signal),
 		[enterpriseService, token],
@@ -399,7 +435,7 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 					disabled: !isEnabled,
 					isBuiltIn: true,
 					onSave: async (newSettings: BuiltInModulesSettings[keyof BuiltInModulesSettings]) => {
-						await update(def.id as "styleGuide" | "quiz", newSettings);
+						await update(def.id as keyof BuiltInModulesSettings, newSettings);
 					},
 				},
 				script: "",
@@ -423,7 +459,7 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 				gesUrl: enterpriseService.getGesUrl(),
 				globalError,
 				reloadGlobal: loadGlobal,
-				ssoUsersEnabled: usersConnector !== "none",
+				ssoUsersEnabled: usersConnector === null ? null : usersConnector !== "none",
 				ssoUsersEagerList: usersConnector === "registry",
 				ssoUsersRegistry: usersConnector === "registry",
 				ssoGroupsEnabled: hasGroups,
@@ -448,16 +484,20 @@ export function SettingsProvider({ children, enterpriseService, token }: Setting
 				exportQuizResults,
 				getMetricsTableData,
 				loadFilteredChartData,
+				getMetricsVisitorsCount,
 				getSearchTableData,
 				getSearchQueryDetails,
 				getArticleRatings,
+				...feedbackReports,
 				getLicenseInfo,
+				getSystemStatus,
 				getMetricsUsers,
 				getMetricsCatalogs,
 				exportViewHistory,
 				exportSearchStatistics,
 				getSearchMetricsCatalogs,
-				searchQuizTests,
+				getQuizForms,
+				getQuizFormAnswers,
 				isInitialLoading,
 				isRefreshing,
 				getTabError,

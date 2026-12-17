@@ -56,3 +56,12 @@ describe("withoutAdminLink", () => {
 		expect(hasAdminLink({ view: "board" })).toBe(false);
 	});
 });
+
+describe("About links", () => {
+	test("opens the status page for an About link", () => {
+		expect(parseAdminLink({ admin: "about" })).toEqual({ page: Page.ABOUT, params: undefined });
+	});
+	test("keeps existing license links on the license tab", () => {
+		expect(parseAdminLink({ admin: "license" })).toEqual({ page: Page.ABOUT, params: { tab: "license" } });
+	});
+});

@@ -24,7 +24,7 @@ const wordNoteTitleTypeMap: Record<string, WordBlockType> = {
 };
 
 export const noteWordLayout: WordBlockChild = async ({ state, tag, addOptions }) => {
-	const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
+	const attrs = tag.attrs;
 	if (!attrs?.type) return [];
 
 	const moduleType = wordNoteTitleTypeMap[attrs?.type];

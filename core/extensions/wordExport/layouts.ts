@@ -29,6 +29,7 @@ import { ulListWordLayout } from "@ext/markdown/elements/list/word/bulletList";
 import { listItemWordLayout } from "@ext/markdown/elements/list/word/listItem";
 import { orderListWordLayout } from "@ext/markdown/elements/list/word/orderListWordLayout";
 import { taskListWordLayout } from "@ext/markdown/elements/list/word/taskList";
+import { withMarkdocNodeComponents } from "@ext/markdown/elements/md/model/markdocNodes";
 import { moduleWordLayout } from "@ext/markdown/elements/module/word/module";
 import { noteWordLayout } from "@ext/markdown/elements/note/word/note";
 import { paragraphWordLayout } from "@ext/markdown/elements/paragraph/word/paragraph";
@@ -52,88 +53,88 @@ import { diagramsWordLayout } from "../markdown/elements/diagrams/word/diagrams"
 import { formulaWordBlockLayout, formulaWordInlineLayout } from "../markdown/elements/formula/word/formula";
 import { tabledbWordlayout } from "../markdown/elements/tabledb/word/tabledb";
 import { videoWordLayout } from "../markdown/elements/video/word/video";
-import type { WordBlockChild, WordInlineChild } from "./options/WordTypes";
 
-const mdInlineWordLayout: WordInlineChild = async ({ state, tag, addOptions }) => {
-	const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
-	const tags = Array.isArray(attrs?.tag) ? attrs.tag : attrs?.tag ? [attrs.tag] : [];
+export const inlineLayouts = withMarkdocNodeComponents(
+	{
+		strong: strongWordLayout,
+		em: emWordLayout,
+		Link: linkWordLayout,
+		link: linkWordLayout,
+		file: linkWordLayout,
+		Code: codeWordLayout,
+		code: codeWordLayout,
+		Br: brWordLayout,
+		br: brWordLayout,
+		hard_break: brWordLayout,
+		Color: colorWordLayout,
+		color: colorWordLayout,
+		highlight: highlightWordLayout,
+		Alfa: alfaWordLayout,
+		Beta: betaWordLayout,
+		Who: whoWordLayout,
+		When: whenWordLayout,
+		Issue: issueWordLayout,
+		Kbd: kbdWordLayout,
+		Cmd: cmdWordLayout,
+		Module: moduleWordLayout,
+		Cut: cutInlineWordLayout,
+		cut: cutInlineWordLayout,
+		Term: termWordLayout,
+		icon: iconWordLayout,
+		s: strikeWordLayout,
+		"inline-property": inlinePropertyWordLayout,
+		"inline-source-comment": sourceCommentWordInlineLayout,
+		inlineImage: renderInlineImageWordLayout,
+		comment: commentWordLayout,
+		Formula: formulaWordInlineLayout,
+		"Fragment-link": fragmentLinkWordLayout,
+		"fragment-link": fragmentLinkWordLayout,
+		//Fn
+	},
+	"inline",
+);
 
-	return state.renderInline({ children: tags } as never, addOptions);
-};
-
-const mdBlockWordLayout: WordBlockChild = async ({ state, tag, addOptions }) => {
-	const attrs = "attributes" in tag ? tag.attributes : tag.attrs;
-	const tags = Array.isArray(attrs?.tag) ? attrs.tag : attrs?.tag ? [attrs.tag] : [];
-	const blocks = await Promise.all(tags.map((tag) => state.renderBlock(tag, addOptions)));
-
-	return blocks.flat().filter(Boolean);
-};
-
-export const inlineLayouts = {
-	// biome-ignore lint/style/useNamingConvention: expected
-	inlineMd_component: mdInlineWordLayout,
-	strong: strongWordLayout,
-	em: emWordLayout,
-	Link: linkWordLayout,
-	Code: codeWordLayout,
-	Br: brWordLayout,
-	br: brWordLayout,
-	Color: colorWordLayout,
-	highlight: highlightWordLayout,
-	Alfa: alfaWordLayout,
-	Beta: betaWordLayout,
-	Who: whoWordLayout,
-	When: whenWordLayout,
-	Issue: issueWordLayout,
-	Kbd: kbdWordLayout,
-	Cmd: cmdWordLayout,
-	Module: moduleWordLayout,
-	Cut: cutInlineWordLayout,
-	Term: termWordLayout,
-	icon: iconWordLayout,
-	s: strikeWordLayout,
-	"inline-property": inlinePropertyWordLayout,
-	"inline-source-comment": sourceCommentWordInlineLayout,
-	inlineImage: renderInlineImageWordLayout,
-	comment: commentWordLayout,
-	Formula: formulaWordInlineLayout,
-	"Fragment-link": fragmentLinkWordLayout,
-	//Fn
-};
-
-export const blockLayouts = {
-	blockMd: mdBlockWordLayout,
-	"source-comment": sourceCommentWordBlockLayout,
-	p: paragraphWordLayout,
-	orderedList: orderListWordLayout,
-	bulletList: ulListWordLayout,
-	taskList: taskListWordLayout,
-	listItem: listItemWordLayout,
-	Heading: headingWordLayout,
-	table: tableWordLayout,
-	note: noteWordLayout,
-	code_block: fenceWordLayout,
-	Cut: cutBlockWordLayout,
-	blockquote: blockquoteWordLayout,
-	Include: includeWordLayout,
-	drawio: drawioWordLayout,
-	hr: hrWordLayout,
-	tabs: tabsWordLayout,
-	scenario: scenarioWordLayout,
-	gallery: galleryWordLayout,
-	fragment: fragmentWordLayout,
-	Video: videoWordLayout,
-	Image: renderImageWordLayout,
-	"Db-diagram": diagramdbWordLayout,
-	"Db-table": tabledbWordlayout,
-	"block-property": blockPropertyWordLayout,
-	diagrams: diagramsWordLayout,
-	view: viewWordLayout,
-	Formula: formulaWordBlockLayout,
-	// "Img-v": imagesWordLayout,
-	// "Img-h": imagesWordLayout,
-	// See: seeWordLayout,
-};
+export const blockLayouts = withMarkdocNodeComponents(
+	{
+		"source-comment": sourceCommentWordBlockLayout,
+		p: paragraphWordLayout,
+		paragraph: paragraphWordLayout,
+		orderedList: orderListWordLayout,
+		bulletList: ulListWordLayout,
+		taskList: taskListWordLayout,
+		listItem: listItemWordLayout,
+		Heading: headingWordLayout,
+		heading: headingWordLayout,
+		table: tableWordLayout,
+		note: noteWordLayout,
+		code_block: fenceWordLayout,
+		Cut: cutBlockWordLayout,
+		cut: cutBlockWordLayout,
+		blockquote: blockquoteWordLayout,
+		Include: includeWordLayout,
+		drawio: drawioWordLayout,
+		hr: hrWordLayout,
+		horizontal_rule: hrWordLayout,
+		tabs: tabsWordLayout,
+		scenario: scenarioWordLayout,
+		gallery: galleryWordLayout,
+		fragment: fragmentWordLayout,
+		Video: videoWordLayout,
+		video: videoWordLayout,
+		Image: renderImageWordLayout,
+		image: renderImageWordLayout,
+		"Db-diagram": diagramdbWordLayout,
+		"Db-table": tabledbWordlayout,
+		"block-property": blockPropertyWordLayout,
+		diagrams: diagramsWordLayout,
+		view: viewWordLayout,
+		Formula: formulaWordBlockLayout,
+		// "Img-v": imagesWordLayout,
+		// "Img-h": imagesWordLayout,
+		// See: seeWordLayout,
+	},
+	"block",
+);
 
 export const getExportedKeys = () => {
 	return new Set<string>([

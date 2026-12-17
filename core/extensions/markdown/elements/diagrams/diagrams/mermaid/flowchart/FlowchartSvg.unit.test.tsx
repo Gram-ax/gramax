@@ -77,7 +77,7 @@ describe("Flowchart picture", () => {
 		const points = (id: string) => shapeOf(root, id).querySelector("polygon").getAttribute("points").split(" ");
 
 		expect(Number(rect("stadium").getAttribute("rx"))).toBe(Number(rect("stadium").getAttribute("height")) / 2);
-		expect(Number(rect("diamond").getAttribute("rx"))).toBe(Number(rect("diamond").getAttribute("height")) / 2);
+		expect(shapeOf(root, "diamond").querySelector("path.gx-card").getAttribute("d").match(/Q/g)).toHaveLength(6);
 		expect(Number(rect("rect").getAttribute("rx"))).toBe(8);
 		expect(shapeOf(root, "subroutine").querySelector(".gx-card-rim").getAttribute("d")).toMatch(
 			/^M[^M]+V[^M]+M[^M]+V/,

@@ -1,3 +1,4 @@
+import { logWarn } from "@ext/loggers/opentelemetry";
 import {
 	type CollectedProperty,
 	type NotionProperty,
@@ -103,7 +104,7 @@ export class NotionPropertyManager {
 		for (const { key, value, articleTitle } of allProperties) {
 			const handler = this._typeHandlers[value.type];
 			if (!handler) {
-				console.warn(`Unsupported property type: ${value.type}`);
+				logWarn("notion-property-type-unsupported", undefined, { type: value.type });
 				continue;
 			}
 
@@ -194,7 +195,7 @@ export class NotionPropertyManager {
 				const catalogProperty = this._findCatalogProperty(value.id);
 				if (!catalogProperty) {
 					if (!this._unsupportedTypes.includes(value.type)) {
-						console.warn(`Property "${key}" not found in catalog properties.`);
+						logWarn("notion-property-not-found", undefined, { key });
 					}
 					return;
 				}
@@ -238,7 +239,7 @@ export class NotionPropertyManager {
 		if (!dateString) return;
 
 		if (typeof dateString !== "string") {
-			console.warn(`Invalid date value: ${dateString}`);
+			logWarn("notion-date-invalid", undefined, { date: dateString });
 			return;
 		}
 

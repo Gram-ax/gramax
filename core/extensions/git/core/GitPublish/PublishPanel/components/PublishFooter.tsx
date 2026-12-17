@@ -1,13 +1,12 @@
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { cn } from "@core-ui/utils/cn";
-import { BRANCH_PANEL_ID } from "@ext/git/actions/Branch/BranchPanel/constants";
+import { useStartBranchCreation } from "@ext/git/actions/Branch/BranchPanel/logic/useStartBranchCreation";
 import SyncService from "@ext/git/actions/Sync/logic/SyncService";
 import { useDiffExtendedMode } from "@ext/git/core/Diff/components/store/DiffExtendedModeStore";
 import t from "@ext/localization/locale/translate";
 import useIsSourceDataValid from "@ext/storage/components/useIsSourceDataValid";
 import { Button } from "@ui-kit/Button";
-import { usePanelToggle } from "@ui-kit/FloatingPanel";
-import { PopoverInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { AutogrowTextarea } from "@ui-kit/Textarea";
 import { type ReactNode, Suspense } from "react";
 import { ConnectStorageButton } from "./ConnectStorageButton";
@@ -48,7 +47,7 @@ export const PublishFooter = ({
 }: PublishFooterProps) => {
 	const apiUrlCreator = useApiUrlCreator();
 	const canPush = useIsSourceDataValid();
-	const { open: openBranchPanel } = usePanelToggle(BRANCH_PANEL_ID);
+	const startBranchCreation = useStartBranchCreation();
 	// New users stall on the commit message box, so it lives in advanced mode; without it the offered message is published.
 	const extendedMode = useDiffExtendedMode();
 
@@ -57,7 +56,7 @@ export const PublishFooter = ({
 
 		if (isProtectedBranch)
 			return (
-				<Button className="w-full shadow-none" onClick={() => openBranchPanel()} startIcon="plus">
+				<Button className="w-full shadow-none" onClick={startBranchCreation} startIcon="plus">
 					{t("add-new-branch")}
 				</Button>
 			);
@@ -92,21 +91,17 @@ export const PublishFooter = ({
 			{extendedMode && (
 				<Suspense
 					fallback={
-						<PopoverInput
+						<Input
 							disabled={isInputDisabled}
-							onChange={(value) => onMessageChange(value)}
+							onChange={(event) => onMessageChange(event.target.value)}
 							placeholder={`${t("commit-message")}...`}
 							value={message ?? ""}
+							variant="panel"
 						/>
 					}
 				>
 					<AutogrowTextarea
-						className={cn(
-							"!shadow-none hover:!shadow-none active:!shadow-none focus:!shadow-none focus-visible:!shadow-none",
-							"invalid:!shadow-none invalid:hover:!shadow-none invalid:focus:!shadow-none",
-							"aria-[invalid=true]:!shadow-none aria-[invalid=true]:hover:!shadow-none aria-[invalid=true]:focus:!shadow-none",
-							"read-only:!shadow-none disabled:!shadow-none",
-						)}
+						className={cn("!shadow-none hover:!shadow-none focus-within:!shadow-none")}
 						disabled={isInputDisabled}
 						maxRows={3}
 						minRows={1}

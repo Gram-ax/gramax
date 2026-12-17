@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 
-import { AgentError } from "../../core/agentError";
+import { AgentError, AgentErrorType } from "../../core/agentError";
 import { OpenAiResponsesStreamHandler } from "./agentLlmOpenAiResponsesStreamHandler";
 
 const createStream = (...events: unknown[]) =>
@@ -134,6 +134,89 @@ describe("OpenAiResponsesStreamHandler", () => {
 	it("throws a stream error event", async () => {
 		const { result } = collect(createStream({ type: "error", code: "rate_limit_exceeded", message: "Slow down" }));
 
-		await expect(result).rejects.toEqual(expect.objectContaining({ message: "Slow down" }));
+		await expect(result).rejects.toMatchObject({
+			errorType: AgentErrorType.RateLimited,
+			message: "Slow down",
+		});
+	});
+
+	it("classifies a nested OpenAI balance-exhausted error event as BalanceExhausted", async () => {
+		const message =
+			"You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.";
+		const { result } = collect(
+			createStream({
+				type: "error",
+				sequence_number: 2,
+				error: {
+					message,
+					type: "insufficient_quota",
+					param: null,
+					code: "credit_balance_exhausted",
+				},
+			}),
+		);
+
+		await expect(result).rejects.toBeInstanceOf(AgentError);
+		await expect(result).rejects.toMatchObject({
+			errorType: AgentErrorType.BalanceExhausted,
+			message,
+		});
+	});
+
+	it("classifies a flat OpenAI balance-exhausted error event as BalanceExhausted", async () => {
+		const { result } = collect(
+			createStream({ type: "error", code: "credit_balance_exhausted", message: "No credits" }),
+		);
+
+		await expect(result).rejects.toMatchObject({
+			errorType: AgentErrorType.BalanceExhausted,
+			message: "No credits",
+		});
+	});
+
+	it("classifies a flat OpenAI insufficient_quota error event as BalanceExhausted", async () => {
+		const { result } = collect(
+			createStream({ type: "error", code: "insufficient_quota", message: "You exceeded your current quota." }),
+		);
+
+		await expect(result).rejects.toMatchObject({
+			errorType: AgentErrorType.BalanceExhausted,
+			message: "You exceeded your current quota.",
+		});
+	});
+
+	it("classifies a nested OpenAI rate-limit error event as RateLimited", async () => {
+		const { result } = collect(
+			createStream({
+				type: "error",
+				sequence_number: 2,
+				error: { code: "rate_limit_exceeded", message: "Too many requests" },
+			}),
+		);
+
+		await expect(result).rejects.toMatchObject({
+			errorType: AgentErrorType.RateLimited,
+			message: "Too many requests",
+		});
+	});
+
+	it("classifies a failed response with insufficient_quota code as BalanceExhausted", async () => {
+		const { result } = collect(
+			createStream({
+				type: "response.failed",
+				response: {
+					status: "failed",
+					error: {
+						code: "insufficient_quota",
+						message: "You have no credits remaining.",
+					},
+				},
+			}),
+		);
+
+		await expect(result).rejects.toMatchObject({
+			errorType: AgentErrorType.BalanceExhausted,
+			message: "You have no credits remaining.",
+		});
 	});
 });

@@ -7,7 +7,7 @@ import type { Node } from "@tiptap/pm/model";
 import type { NodeViewProps } from "@tiptap/react";
 import { Field } from "@ui-kit/Field";
 import { GlassToolbarButton, GlassToolbarIcon } from "@ui-kit/GlassToolbar";
-import { PopoverInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-kit/Popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-kit/Tooltip";
 import {
@@ -76,20 +76,21 @@ const VideoLinkPopover = ({ path, onChange }: { path: string; onChange: (value: 
 						</GlassToolbarButton>
 					</PopoverTrigger>
 				</TooltipTrigger>
-				<TooltipContent sideOffset={2}>{linkTooltip}</TooltipContent>
+				<TooltipContent>{linkTooltip}</TooltipContent>
 			</Tooltip>
 			<PopoverContent align="start" className="w-80 max-w-[calc(100vw-1rem)] p-3" side="top" sideOffset={8}>
 				<Field
 					control={({ id }) => (
-						<PopoverInput
+						<Input
 							autoCapitalize="none"
 							defaultValue={path}
 							id={id}
-							onChange={onInput}
+							onChange={(event) => onInput(event.target.value)}
 							onKeyDown={onKeyDown}
 							placeholder="https://youtu.be/..."
 							spellCheck={false}
 							type="url"
+							variant="panel"
 						/>
 					)}
 					description={t("editor.video.link-description")}

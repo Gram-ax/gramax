@@ -13,8 +13,8 @@ const reload: Command<{ ctx: Context; confirmed?: string }, ReloadResult> = Comm
 
 	async do({ ctx, confirmed }) {
 		const { wm, rp, conf } = this._app;
-		if (conf.isReadOnly && !workspaceToolsServer.canEditTools(wm.current(), ctx.user))
-			throw new Error("Only someone who can edit the workspace tools reloads them in a read-only app");
+		if (conf.isReadOnly && !workspaceToolsServer.canReloadTools(wm.current(), ctx.user))
+			throw new Error("Only a workspace administrator can reload the workspace tools in a read-only app");
 		return await workspaceToolsServer.reload(wm.current(), rp, ctx, confirmed, conf.isReadOnly);
 	},
 

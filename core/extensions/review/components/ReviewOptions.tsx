@@ -21,7 +21,7 @@ export const ReviewOptions = () => {
 	return (
 		<PanelHeaderButton
 			count={unreadCount}
-			icon="big-check2"
+			icon="check-check"
 			label={t("editor.modes.mark-as-read")}
 			onClick={markAsRead}
 			size="sm"

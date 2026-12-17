@@ -1,6 +1,7 @@
-import Icon from "@components/Atoms/Icon";
 // biome-ignore lint/style/noRestrictedImports: wait ui-kit alert component
 import styled from "@emotion/styled";
+import { BlockFrame } from "@ext/markdown/core/element/BlockFrame";
+import { Icon } from "@ui-kit/Icon";
 import { type ReactNode, useEffect, useRef } from "react";
 
 export enum AlertType {
@@ -28,21 +29,19 @@ const Alert = styled((props: AlertProps) => {
 	}, []);
 
 	return (
-		<div
-			className={`${className} admonition alert-${toStyledType(type)} admonition-column`}
-			data-focusable="true"
-			ref={alertRef}
-		>
-			<div className={"admonition-heading"}>
-				<div className="admonition-icon">
-					<Icon code={"circle-alert"} strokeWidth="2" />
+		<BlockFrame asChild>
+			<div className={`${className} admonition alert-${toStyledType(type)} admonition-column`} ref={alertRef}>
+				<div className={"admonition-heading"}>
+					<div className="admonition-icon">
+						<Icon icon="circle-alert" size="em" />
+					</div>
+					<div className={"titleWrapper"} suppressContentEditableWarning={true}>
+						<div className={"title"}>{title}</div>
+					</div>
 				</div>
-				<div className={"titleWrapper"} suppressContentEditableWarning={true}>
-					<div className={"title"}>{title}</div>
-				</div>
+				<div className="admonition-content">{children}</div>
 			</div>
-			<div className="admonition-content">{children}</div>
-		</div>
+		</BlockFrame>
 	);
 })`
 	&.alert-warning {
@@ -83,7 +82,8 @@ const Alert = styled((props: AlertProps) => {
 		font-weight: 400;
 	}
 
-	.admonition-content .admonition-icon i {
+	.admonition-content .admonition-icon i,
+	.admonition-content .admonition-icon svg {
 		margin-inline: -2px;
 	}
 `;

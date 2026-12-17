@@ -26,16 +26,22 @@ catalogTest.setTimeout(240_000);
 
 const TOKEN = "e2e-print-token";
 
+const printPreview = (page: Page) => page.getByRole("region", { name: "Print preview" });
+const closePreviewButton = (page: Page) => printPreview(page).getByRole("button", { name: "Close", exact: true });
+
 const authorize = async (page: Page) => {
-	const block = page.locator('[data-testid="open-api"]');
+	const block = page.getByTestId("open-api");
 	await expect(block).toBeVisible();
 	// The header opens the dialog for every scheme; each operation carries its own lock button with the same name.
+	// biome-ignore lint/plugin: the block header of @gramax/openapi-viewer has no role; operations carry their own Authorize buttons
 	await block.locator("header").getByRole("button", { name: "Authorize", exact: true }).click();
 	// Page-wide: the dialog is a modal the viewer draws through the host's portal, outside the article — inside
 	// the editor's contenteditable the kit's `aria-hidden` on the article's own paragraphs made ProseMirror
 	// re-read the document, and the node view died with the dialog in it.
+	// biome-ignore lint/plugin: the auth dialog of @gramax/openapi-viewer has no dialog role
 	const dialog = page.locator(".auth-dialog");
 	await expect(dialog).toBeVisible();
+	// biome-ignore lint/plugin: the token field of @gramax/openapi-viewer has no label
 	await dialog.locator('[data-auth-scheme="bearerAuth"][data-auth-field="token"]').fill(TOKEN);
 	await dialog.getByRole("button", { name: "Save" }).click();
 	await expect(dialog).toHaveCount(0);
@@ -47,29 +53,33 @@ const exportCatalogToPdf = async (page: Page) => {
 		await expect(target).toBeVisible({ timeout: 30_000 });
 		await target.click();
 	};
-	await page.getByTestId("catalog-actions").click();
-	await open(/Export/i);
-	await open(/Catalog to PDF/i);
-	await open(/Open print dialog/i, "button");
+	await page.getByRole("button", { name: "Share", exact: true }).click();
+	const exportPopover = page.getByRole("dialog");
+	await exportPopover.getByRole("radio", { name: "Export", exact: true }).click();
+	await exportPopover.getByRole("tab", { name: "Catalog", exact: true }).click();
+	await exportPopover.getByRole("radio", { name: "PDF", exact: true }).click();
+	await open(/^Download PDF$/, "button");
 	// `.print-body` appears on the first frame of pagination; the close button is rendered from `handleDone`
 	// (PrintView.tsx), only once every page has been dealt out.
-	await expect(page.locator(".print-debug-close")).toBeVisible({ timeout: 180_000 });
+	await expect(closePreviewButton(page)).toBeVisible({ timeout: 180_000 });
 };
 
 const operationCards = (page: Page) =>
-	page.locator(".print-body").evaluate((body: HTMLElement) =>
-		[...body.querySelectorAll<HTMLElement>(".op-card")].map((card) => {
+	printPreview(page).evaluate((preview: HTMLElement) => {
+		const body = preview.querySelector(".print-body") as HTMLElement;
+		return [...body.querySelectorAll<HTMLElement>(".op-card")].map((card) => {
 			const content = card.querySelector<HTMLElement>(".op-body");
 			return {
 				// The head opens a card once; a continuation the paginator makes of it carries the body on alone.
 				head: !!card.querySelector(".op-head"),
 				bodyShown: !!content && getComputedStyle(content).display !== "none" && content.offsetHeight > 0,
 			};
-		}),
-	);
+		});
+	});
 
 const screenThingsOnPaper = (page: Page) =>
-	page.locator(".print-body").evaluate((body: HTMLElement, token: string) => {
+	printPreview(page).evaluate((preview: HTMLElement, token: string) => {
+		const body = preview.querySelector(".print-body") as HTMLElement;
 		const docs = [...body.querySelectorAll<HTMLElement>("openapi-doc")];
 		const count = (selector: string) => docs.reduce((n, doc) => n + doc.querySelectorAll(selector).length, 0);
 		return {
@@ -85,8 +95,9 @@ const screenThingsOnPaper = (page: Page) =>
 // in the package is still a control.
 const controlsOnPaper = async (page: Page) => {
 	await page.emulateMedia({ media: "print" });
-	const controls = await page.locator(".print-body").evaluate((body: HTMLElement) =>
-		[
+	const controls = await printPreview(page).evaluate((preview: HTMLElement) => {
+		const body = preview.querySelector(".print-body") as HTMLElement;
+		return [
 			...body.querySelectorAll<HTMLElement>(
 				"openapi-doc :is(button, [role='tab'], [role='combobox'], input, select, textarea)",
 			),
@@ -96,14 +107,15 @@ const controlsOnPaper = async (page: Page) => {
 			.map(
 				(node) =>
 					`${node.tagName.toLowerCase()}.${String(node.className).slice(0, 40)} «${(node.textContent ?? "").trim().slice(0, 30)}»`,
-			),
-	);
+			);
+	});
 	await page.emulateMedia({ media: null });
 	return controls;
 };
 
 const pagination = (page: Page) =>
-	page.locator(".print-body").evaluate((body: HTMLElement) => {
+	printPreview(page).evaluate((preview: HTMLElement) => {
+		const body = preview.querySelector(".print-body") as HTMLElement;
 		const boxes = [...body.querySelectorAll<HTMLElement>(".page")];
 		// Measured on `.page-content`: `.page` is a flex column whose content child clips first, so the outer box
 		// never reports the overflow.
@@ -139,7 +151,8 @@ const pagination = (page: Page) =>
 	});
 
 const printedBodies = (page: Page) =>
-	page.locator(".print-body").evaluate((body: HTMLElement) => {
+	printPreview(page).evaluate((preview: HTMLElement) => {
+		const body = preview.querySelector(".print-body") as HTMLElement;
 		const texts = (selector: string) =>
 			[...body.querySelectorAll(selector)].map((node) => (node.textContent ?? "").trim());
 		const pages = [...body.querySelectorAll(":scope > .page")];
@@ -157,9 +170,9 @@ const printedBodies = (page: Page) =>
 
 catalogTest.describe("An OpenAPI block with a reader's token in the PDF export", () => {
 	catalogTest.afterEach(async ({ sharedPage }) => {
-		const close = sharedPage.locator(".print-debug-close");
+		const close = closePreviewButton(sharedPage);
 		if (await close.count()) await close.click();
-		await expect(sharedPage.locator(".print-body")).toHaveCount(0, { timeout: 30_000 });
+		await expect(printPreview(sharedPage)).toHaveCount(0, { timeout: 30_000 });
 	});
 
 	// One export, read every way the print can go wrong. Each step checks softly, so the report names every
@@ -188,6 +201,7 @@ catalogTest.describe("An OpenAPI block with a reader's token in the PDF export",
 			expect.soft(await controlsOnPaper(sharedPage)).toEqual([]);
 
 			// The reader's own copy keeps what was typed: the export never touched it.
+			// biome-ignore lint/plugin: the auth dialog of @gramax/openapi-viewer has no dialog role
 			await expect.soft(sharedPage.locator(".auth-dialog")).toHaveCount(0);
 		});
 

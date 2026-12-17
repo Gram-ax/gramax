@@ -1,10 +1,10 @@
-import Icon from "@components/Atoms/Icon";
 import FetchService from "@core-ui/ApiServices/FetchService";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
 import { ContentLanguage } from "@ext/localization/core/model/Language";
 import t from "@ext/localization/locale/translate";
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 
 export type AddContentLanguageProps = {
 	setIsLoading: (flag: boolean) => void;
@@ -28,7 +28,7 @@ const AddContentLanguage = ({ onChange, setIsLoading }: AddContentLanguageProps)
 	return (
 		<DropdownMenuSub>
 			<DropdownMenuSubTrigger>
-				<Icon code="plus" />
+				<Icon icon="plus" />
 				{t("multilang.add-localization")}
 			</DropdownMenuSubTrigger>
 			<DropdownMenuSubContent>

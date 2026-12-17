@@ -2,34 +2,31 @@
  * @jest-environment node
  */
 
-import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 import MountFileProvider from "@core/FileProvider/MountFileProvider/MountFileProvider";
 import Path from "@core/FileProvider/Path/Path";
 import { makeBackend } from "@core/FileStructue/backend/testBackends";
 import type { Catalog } from "@core/FileStructue/Catalog/Catalog";
 import FileStructure from "@core/FileStructue/FileStructure";
 import ArticleProvider from "@ext/articleProvider/logic/ArticleProvider";
+import articleProviders from "@ext/articleProvider/logic/articleProviders";
 import { mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
-setFlagsFromString("--expose-gc");
-const collectGarbage = runInNewContext("gc") as () => void;
-
 const PROVIDER_TYPES = ["agentSkill", "fragment", "prompt", "template"];
 
-describe("catalog-read on the catalog events", () => {
+describe("provider directories of a catalog", () => {
 	const fp = MountFileProvider.fromDefault(new Path(mkdtempSync(join(tmpdir(), "gx-provider-read-"))));
 	const fs = new FileStructure(fp, false, [], makeBackend("js", fp));
 	let reads: { catalog: string; type: string }[];
 
 	const typesRead = (catalog: string) =>
 		Array.from(new Set(reads.filter((r) => r.catalog === catalog).map((r) => r.type))).sort();
+	const askEvery = (catalog: Catalog) =>
+		Promise.all(articleProviders(catalog).map((provider) => provider.getArticle("missing")));
 
 	beforeAll(async () => {
-		for (const name of ["first", "second", "third", "fourth"])
-			await fp.write(new Path(`${name}/doc-root.yaml`), "");
+		for (const name of ["first", "second", "third", "fifth"]) await fp.write(new Path(`${name}/doc-root.yaml`), "");
 	});
 	beforeEach(() => {
 		reads = [];
@@ -42,36 +39,36 @@ describe("catalog-read on the catalog events", () => {
 	afterAll(() => fp.delete(Path.empty));
 	afterEach(() => jest.restoreAllMocks());
 
-	test("loading a catalog reads its own providers and leaves the providers of the other catalogs alone", async () => {
+	// The search pass and the backlinks build every catalog of the workspace and ask no provider anything.
+	test("are not read when the catalog is built", async () => {
 		await fs.getCatalogByPath(new Path("first"));
-		const readsOfFirst = reads.length;
 		await fs.getCatalogByPath(new Path("second"));
 
-		expect(typesRead("first")).toEqual(PROVIDER_TYPES);
-		expect(reads.filter((r) => r.catalog === "first")).toHaveLength(readsOfFirst);
+		expect(reads).toEqual([]);
+	});
+
+	test("are read on the first question, once, and only for the catalog asked", async () => {
+		const catalog = await fs.getCatalogByPath(new Path("second"));
+		await fs.getCatalogByPath(new Path("first"));
+
+		await Promise.all([askEvery(catalog), askEvery(catalog)]);
+		await askEvery(catalog);
+
 		expect(typesRead("second")).toEqual(PROVIDER_TYPES);
+		expect(typesRead("first")).toEqual([]);
+		// The fragments read the legacy directory too.
+		expect(reads).toHaveLength(PROVIDER_TYPES.length + 1);
 	});
 
-	test("the providers read when their catalog announces catalog-read", async () => {
-		const catalog = await fs.getCatalogByPath(new Path("third"));
+	test("are read again after a failed read", async () => {
+		const catalog = await fs.getCatalogByPath(new Path("fifth"));
+		const { templateProvider } = catalog.customProviders;
+		jest.mocked(ArticleProvider.prototype.readArticles).mockRejectedValueOnce(new Error("disk went away"));
+
+		await expect(templateProvider.getArticle("missing")).rejects.toThrow("disk went away");
 		reads = [];
+		await templateProvider.getArticle("missing");
 
-		await catalog.events.emit("catalog-read", { catalog });
-
-		expect(typesRead("third")).toEqual(PROVIDER_TYPES);
-	});
-
-	test("the providers keep reading once the emitter sheds listeners whose tokens were collected", async () => {
-		const catalog = await fs.getCatalogByPath(new Path("fourth"));
-		reads = [];
-		await new Promise((done) => setImmediate(done));
-		collectGarbage();
-		// Subscribing is what makes the emitter drop listeners whose tokens are gone.
-		const another = catalog.events.on("catalog-read", () => {});
-
-		await catalog.events.emit("catalog-read", { catalog });
-
-		catalog.events.off(another);
-		expect(typesRead("fourth")).toEqual(PROVIDER_TYPES);
+		expect(typesRead("fifth")).toEqual(["template"]);
 	});
 });

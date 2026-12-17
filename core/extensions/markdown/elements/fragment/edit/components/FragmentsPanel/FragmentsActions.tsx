@@ -8,6 +8,7 @@ import type { FragmentAlreadyUseWarnProps } from "@ext/markdown/elements/fragmen
 import FragmentUpdateService from "@ext/markdown/elements/fragment/edit/components/FragmentUpdateService";
 import FragmentService from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentService";
 import FragmentUsages from "@ext/markdown/elements/fragment/edit/components/Tab/FragmentUsages";
+import { useCloseCustomArticleView } from "@ext/materialUsages/logic/useCloseCustomArticleView";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ui-kit/Dropdown";
 import { PanelListItemActionsTrigger } from "@ui-kit/FloatingPanel";
 import { Icon } from "@ui-kit/Icon";
@@ -21,6 +22,7 @@ type FragmentsActionsProps = {
 export const FragmentsActions = ({ fragment, onRefresh }: FragmentsActionsProps) => {
 	const apiUrlCreator = useApiUrlCreator();
 	const { selectedID } = FragmentService.value;
+	const closeCustomArticleView = useCloseCustomArticleView();
 
 	const loadContent = async () => {
 		const response = await FetchService.fetch(apiUrlCreator.getFileContentInGramaxDir(fragment.id, "fragment"));
@@ -78,6 +80,7 @@ export const FragmentsActions = ({ fragment, onRefresh }: FragmentsActionsProps)
 				<FragmentUsages
 					fragmentId={fragment.id}
 					isSubmenu
+					onSelect={closeCustomArticleView}
 					trigger={
 						<>
 							<Icon icon="file-symlink" />

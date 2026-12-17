@@ -50,7 +50,7 @@ interface RepoGuestAccessRaw {
 export const emptyAggregate = (): MemberAggregate => {
 	return {
 		editors: [],
-		editorsCount: 0,
+		editorLimit: { count: 0, unlimited: false },
 		groupAccesses: new Map(),
 		groupToUsers: new Map(),
 		groups: [],
@@ -303,7 +303,7 @@ export const buildMemberAggregate = async (args: BuildMemberAggregateArgs): Prom
 		groupToUsers,
 		userToGroups,
 		editors: [...users.values()].filter((x) => x.isEditor),
-		editorsCount: editors?.count ?? 0,
+		editorLimit: { count: editors?.count ?? 0, unlimited: editors?.unlimited ?? false },
 	};
 };
 

@@ -10,6 +10,7 @@ import {
 	DropdownMenuContent,
 	DropdownMenuGroup,
 	DropdownMenuItem,
+	DropdownMenuSeparator,
 	DropdownMenuTriggerButton,
 } from "@ui-kit/Dropdown";
 import { Icon } from "@ui-kit/Icon";
@@ -18,7 +19,7 @@ import { type ComponentProps, useCallback, useState } from "react";
 import { topMenuItemClassName } from "../../../components/HomePage/TopMenu/const";
 import { classNames } from "../../../components/libs/classNames";
 import isMobileService from "../../../ui-logic/ContextServices/isMobileService";
-import { isOrganizationSwitchRefusal, type OrganizationSwitchRefusalModal } from "./OrganizationSwitchRefusalModal";
+import type { CreateOrganizationFormModal } from "./CreateOrganizationFormModal";
 import useSwitchOrganization from "./useSwitchOrganization";
 
 interface OrganizationListProps {
@@ -117,10 +118,11 @@ const SwitchWorkspaceTrigger = ({ currentOrganization, isLoading }: SwitchWorksp
 
 export const GesCloudSwitchOrganization = () => {
 	const [dropdownOpen, setDropdownOpen] = useState(false);
-	const { organizations, isLoading, error } = useGesCloudOrganizationStore((state) => ({
+	const { organizations, isLoading, error, upsertOrganization } = useGesCloudOrganizationStore((state) => ({
 		organizations: state.organizations,
 		isLoading: state.isLoading,
 		error: state.error,
+		upsertOrganization: state.upsertOrganization,
 	}));
 
 	const currentOrganization = organizations.find(
@@ -128,24 +130,11 @@ export const GesCloudSwitchOrganization = () => {
 	);
 
 	const { environment } = usePlatform();
-	const { switchOrganization, isSwitching } = useSwitchOrganization();
-
-	const selectOrganization = useCallback(
-		async (organization: OrganizationListItem) => {
-			const result = await switchOrganization(organization);
-			if (!isOrganizationSwitchRefusal(result)) return;
-
-			ModalToOpenService.setValue<ComponentProps<typeof OrganizationSwitchRefusalModal>>(
-				ModalToOpen.GesCloudOrganizationSwitchRefusal,
-				{ reason: result, onClose: () => ModalToOpenService.resetValue() },
-			);
-		},
-		[switchOrganization],
-	);
+	const { switchOrganization, isSwitching } = useSwitchOrganization({ showRefusalModal: true });
 
 	const onOrganizationSelect = useCallback(
-		(organization: OrganizationListItem) => void selectOrganization(organization),
-		[selectOrganization],
+		(organization: OrganizationListItem) => void switchOrganization(organization),
+		[switchOrganization],
 	);
 
 	const onInviteSelect = useCallback(
@@ -160,6 +149,25 @@ export const GesCloudSwitchOrganization = () => {
 		[onOrganizationSelect, environment],
 	);
 
+	const handleOrganizationCreated = useCallback(
+		(organization: OrganizationListItem) => {
+			upsertOrganization(organization);
+			void switchOrganization(organization);
+		},
+		[upsertOrganization, switchOrganization],
+	);
+
+	const openCreateOrganizationModal = useCallback(() => {
+		setDropdownOpen(false);
+		ModalToOpenService.setValue<ComponentProps<typeof CreateOrganizationFormModal>>(
+			ModalToOpen.CreateOrganizationFormModal,
+			{
+				onClose: () => ModalToOpenService.resetValue(),
+				onOrganizationCreated: handleOrganizationCreated,
+			},
+		);
+	}, [handleOrganizationCreated]);
+
 	return (
 		<DropdownMenu onOpenChange={setDropdownOpen} open={dropdownOpen}>
 			<SwitchWorkspaceTrigger currentOrganization={currentOrganization} isLoading={isLoading || isSwitching} />
@@ -173,6 +181,17 @@ export const GesCloudSwitchOrganization = () => {
 						organizations={organizations}
 						setDropdownOpen={setDropdownOpen}
 					/>
+				</DropdownMenuGroup>
+				<DropdownMenuSeparator />
+				<DropdownMenuGroup>
+					<DropdownMenuItem
+						data-qa="qa-clickable"
+						disabled={isLoading || isSwitching || Boolean(error)}
+						onClick={openCreateOrganizationModal}
+					>
+						<Icon icon="plus" />
+						{t("enterprise-cloud.create-organization.menu-item")}
+					</DropdownMenuItem>
 				</DropdownMenuGroup>
 			</DropdownMenuContent>
 		</DropdownMenu>

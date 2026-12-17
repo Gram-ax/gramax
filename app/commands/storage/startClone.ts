@@ -16,6 +16,9 @@ import t from "@ext/localization/locale/translate";
 import { configureCatalogPermission, configureWorkspacePermission } from "@ext/security/logic/Permission/Permissions";
 import cloneSubject from "@ext/storage/logic/cloneSubject";
 import isGitSourceType from "@ext/storage/logic/SourceDataProvider/logic/isGitSourceType";
+import getStorageNameByData from "@ext/storage/logic/utils/getStorageNameByData";
+import type CloneArgs from "@ext/storage/models/CloneArgs";
+import type { CloneOptions } from "@ext/storage/models/CloneArgs";
 import type StorageData from "@ext/storage/models/StorageData";
 import RefusedCatalogNameError from "@ext/workspace/error/RefusedCatalogNameError";
 import { Command } from "../../types/Command";
@@ -37,17 +40,24 @@ const clonesFromRemoteOf = async (catalog: BaseCatalog, data: unknown): Promise<
 	);
 };
 
+/** Only a git clone can be re-run from the card, so only it keeps its arguments. */
+const makeCloneArgs = (data: StorageData, options: CloneOptions): CloneArgs | undefined => {
+	if (!isGitSourceType(data.source?.sourceType)) return undefined;
+	return {
+		url: getUrlFromGitStorageData(data as GitStorageData),
+		sourceName: getStorageNameByData(data.source),
+		...options,
+	};
+};
+
 const startClone: Command<
 	{
 		ctx: Context;
 		path: Path;
 		data: StorageData;
-		branch?: string;
-		isBare?: boolean;
 		redirectOnClone?: string;
 		deleteIfExists?: boolean;
-		skipLfsPull?: boolean;
-	},
+	} & CloneOptions,
 	{ alreadyExist: boolean }
 > = Command.create({
 	path: "storage/startClone",
@@ -73,9 +83,11 @@ const startClone: Command<
 
 		const fs = workspace.getFileStructure();
 
-		workspace.getAllCatalogs().forEach((c) => delete c.props.redirectOnClone);
+		if (redirectOnClone) workspace.getAllCatalogs().forEach((c) => delete c.props.redirectOnClone);
 
-		const readEntry = (path: Path) => fs.getCatalogEntryByPath(path, false, { isCloning: true, redirectOnClone });
+		const cloneArgs = makeCloneArgs(data, { branch, isBare, skipLfsPull });
+		const readEntry = (path: Path) =>
+			fs.getCatalogEntryByPath(path, false, { isCloning: true, redirectOnClone, cloneArgs });
 		const requested = await readEntry(requestedPath);
 		const baseCatalog = await workspace.getBaseCatalog(requested.name);
 
@@ -92,7 +104,10 @@ const startClone: Command<
 
 		// The request joins a clone of the catalog that is going: nothing of it is deleted, no second one starts.
 		const subject = cloneSubject(workspace.path(), entry.name);
-		if (rp.findGoingClone(subject)) return { alreadyExist: false };
+		if (rp.findGoingClone(subject)) {
+			if (redirectOnClone && baseCatalog) baseCatalog.props.redirectOnClone = redirectOnClone;
+			return { alreadyExist: false };
+		}
 
 		if (!deleteIfExists && baseCatalog) {
 			const storage = baseCatalog.repo.storage;
@@ -128,11 +143,12 @@ const startClone: Command<
 					return true;
 				}
 
-				const catalog = await fs.getCatalogByPath(path);
-				delete catalog.props.isCloning;
-				delete catalog.props.cloneCancelDisabled;
-				delete catalog.props.redirectOnClone;
-				await workspace.addCatalog(catalog);
+				await workspace.loadCatalogByPath(path, (catalog) => {
+					delete catalog.props.isCloning;
+					delete catalog.props.cloneCancelDisabled;
+					delete catalog.props.redirectOnClone;
+					delete catalog.props.cloneArgs;
+				});
 			},
 			authServiceUrl,
 		);

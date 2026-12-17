@@ -16,5 +16,12 @@ nanoid = { workspace = true }
 url = { workspace = true }
 rust-i18n = { workspace = true }
 
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+hex = "0.4"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+rustls-platform-verifier = "0.7"
+sha2 = "0.10"
+
 [build-dependencies]
 tauri-plugin = { workspace = true }

@@ -1,5 +1,6 @@
 import type { DynamicModules } from "@app/resolveModule";
 import resolveFrontendModule from "@app/resolveModule/frontend";
+import { logError } from "@ext/loggers/opentelemetry";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { IPDFLinkService } from "pdfjs-dist/types/web/interfaces";
 
@@ -305,7 +306,7 @@ export class PDFRenderer {
 
 				await this._navigateToPage(pageIndex);
 			} catch (err) {
-				console.error("Error navigating to destination:", err);
+				logError("pdf-preview-navigate-failed", err);
 			}
 		};
 	}

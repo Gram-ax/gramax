@@ -150,6 +150,13 @@ const parseFieldAttrs = (questionType: QuestionType, attrs: Record<string, unkno
 	};
 };
 
+const getTokenTitle = (tokens: Token[], openIndex: number): string => {
+	if (tokens[openIndex + 1]?.type !== "paragraph_open") return "";
+	const textToken = tokens[openIndex + 2];
+	if (textToken?.type !== "inline" && textToken?.type !== "text") return "";
+	return typeof textToken.content === "string" ? textToken.content : "";
+};
+
 const quizTokensTransformer: TokenTransformerFunc = ({ token, tokens, id }) => {
 	if (token.type.startsWith("questionColumn_") || getQuizTokenIndex(tokens).columnTokens.has(id)) return [];
 
@@ -161,7 +168,6 @@ const quizTokensTransformer: TokenTransformerFunc = ({ token, tokens, id }) => {
 		if (questionIndex === undefined) return;
 		const parent = tokens[questionIndex];
 		const parentAttrs = getAttrs(parent);
-		const textToken = tokens[id + 2];
 		const questionType = parentAttrs.type as QuestionType;
 		const type = getAnswerType(questionType, parentAttrs.multiple === "true");
 		const withOptions = hasOptions(questionType);
@@ -174,7 +180,7 @@ const quizTokensTransformer: TokenTransformerFunc = ({ token, tokens, id }) => {
 			attrs: {
 				...attrs,
 				answerId: quizTokenIndex.uniqueIdByToken.get(id),
-				title: hasEditableAnswers(questionType) ? textToken?.content : "",
+				title: hasEditableAnswers(questionType) ? getTokenTitle(tokens, id) : "",
 				type,
 				questionId: quizTokenIndex.uniqueIdByToken.get(questionIndex),
 				correct: correctValue,
@@ -191,7 +197,6 @@ const quizTokensTransformer: TokenTransformerFunc = ({ token, tokens, id }) => {
 
 	if (token.type === "question_open") {
 		const attrs = getAttrs(token);
-		const textToken = tokens[id + 2];
 
 		const quizTokenIndex = getQuizTokenIndex(tokens);
 		const answerIndexes = quizTokenIndex.answerIndexesByQuestion.get(id) ?? [];
@@ -221,7 +226,7 @@ const quizTokensTransformer: TokenTransformerFunc = ({ token, tokens, id }) => {
 			attrs: {
 				...attrs,
 				id: questionId,
-				title: textToken?.content,
+				title: getTokenTitle(tokens, id),
 				isNullAnswers: !hasCorrectAnswers,
 				required: attrs.required === "true",
 				multiple: attrs.multiple === "true",

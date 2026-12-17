@@ -8,6 +8,7 @@ import { AgentChatPanel } from "@ext/agent/components/panel/AgentChatPanel";
 import { AgentSkillsPanel } from "@ext/agent/components/skills/panel/AgentSkillsPanel";
 import { CatalogReportPanel } from "@ext/catalog/report/components/CatalogReportPanel";
 import { CatalogViewPanel } from "@ext/catalog/views/components/CatalogViewPanel";
+import { ReaderCommentsPanel } from "@ext/enterprise/feedback/components/ReaderCommentsPanel";
 import { BranchPanel } from "@ext/git/actions/Branch/BranchPanel/BranchPanel";
 import { HistoryPanel } from "@ext/git/actions/Revisions/HistoryPanel/HistoryPanel";
 import { MergeRequestPanel } from "@ext/git/core/GitMergeRequest/MergeRequestPanel/MergeRequestPanel";
@@ -59,6 +60,7 @@ export const CatalogFloatingPanels = () => {
 			{isDocportal && <AgentChatPanel />}
 			{!isDocportal && <CatalogViewPanel />}
 			{!isDocportal && <HistoryPanel />}
+			{!isDocportal && <ReaderCommentsPanel />}
 			{(isDocportal || (canEditCatalogContent && hasRepository)) && <BranchPanel />}
 		</>
 	);

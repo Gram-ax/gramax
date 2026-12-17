@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallbackRef } from "@core-ui/hooks/useCallbackRef";
+import { useEffect, useRef, useState } from "react";
 
 const DEBOUNCE_MS = 250;
 
@@ -20,27 +21,25 @@ export const useQuerySearch = <T>(args: UseQuerySearchArgs<T>) => {
 
 	const requestIdRef = useRef(0);
 
-	const search = useCallback(
-		(q: string) => {
-			const requestId = ++requestIdRef.current;
-			setIsLoading(true);
-			setIsError(false);
+	// Only a new query searches: a parent re-rendering with new callbacks emptied the list and closed what was open in it.
+	const search = useCallbackRef((q: string) => {
+		const requestId = ++requestIdRef.current;
+		setIsLoading(true);
+		setIsError(false);
 
-			searchFn(q)
-				.then((result) => {
-					if (requestId !== requestIdRef.current) return;
-					setData(result);
-					onLoad?.(result);
-					setIsLoading(false);
-				})
-				.catch(() => {
-					if (requestId !== requestIdRef.current) return;
-					setIsError(true);
-					setIsLoading(false);
-				});
-		},
-		[searchFn, onLoad],
-	);
+		searchFn(q)
+			.then((result) => {
+				if (requestId !== requestIdRef.current) return;
+				setData(result);
+				onLoad?.(result);
+				setIsLoading(false);
+			})
+			.catch(() => {
+				if (requestId !== requestIdRef.current) return;
+				setIsError(true);
+				setIsLoading(false);
+			});
+	});
 
 	useEffect(() => {
 		if (!enabled) {

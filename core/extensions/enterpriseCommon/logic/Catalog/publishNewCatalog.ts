@@ -1,10 +1,20 @@
 import type { CommandTree } from "@app/commands";
 import type Application from "@app/types/Application";
+import { initCatalogStorage } from "@app/utils/initCatalogStorage";
+import isWorkspaceCatalogTitleTaken from "@app/utils/isWorkspaceCatalogTitleTaken";
 import type Context from "@core/Context/Context";
+import { CATALOG_TITLE_ALREADY_EXISTS, CATALOG_TITLE_CHECK_FAILED } from "@core/FileStructue/Catalog/catalogTitle";
 import type GitSourceData from "@ext/git/core/model/GitSourceData.schema";
 import type GitStorageData from "@ext/git/core/model/GitStorageData";
+import CatalogExistsError from "@ext/storage/models/CatalogExistsError";
 import assert from "assert";
-import type { InitNewCatalogResult, PreparedGitStorageData, PrepareNewCatalogResult } from "./InitNewCatalogResult";
+import {
+	INIT_NEW_CATALOG_REPOSITORY_ALREADY_EXISTS,
+	type InitNewCatalogResult,
+	type PreparedGitStorageData,
+	type PrepareNewCatalogResult,
+} from "./InitNewCatalogResult";
+import RepositoryAlreadyExistsError from "./RepositoryAlreadyExistsError";
 
 interface PublishScope {
 	app: Application;
@@ -17,62 +27,70 @@ export const getLocalCatalogRepositoryNames = (app: Application, oldCatalogName:
 		.filter((catalog) => catalog.name !== oldCatalogName)
 		.map((catalog) => catalog.name);
 
-export const renameNewCatalog = async ({
+export const validateNewCatalog = async ({
 	app,
-	commands,
 	ctx,
 	oldCatalogName,
 	newCatalogTitle,
-	newRepositoryName,
 	data,
-}: PublishScope & {
+}: Pick<PublishScope, "app" | "ctx"> & {
 	oldCatalogName: string;
 	newCatalogTitle: string;
-	newRepositoryName: string;
 	data: PreparedGitStorageData;
-}): Promise<Extract<PrepareNewCatalogResult, { success: true }>> => {
-	const catalog = await app.wm.current().getCatalog(oldCatalogName, ctx);
+}): Promise<PrepareNewCatalogResult> => {
+	const workspace = app.wm.current();
+	const catalog = await workspace.getCatalog(oldCatalogName, ctx);
 	assert(catalog, `Catalog not found: ${oldCatalogName}`);
 
-	if (catalog.props.title !== newCatalogTitle || oldCatalogName !== newRepositoryName) {
-		const catalogProps = await commands.catalog.updateProps.do({
-			ctx,
-			catalogName: oldCatalogName,
-			props: { title: newCatalogTitle, url: newRepositoryName },
-		});
-		assert(catalogProps, `Catalog not found: ${oldCatalogName}`);
-		return { success: true, catalogProps, data };
-	}
+	const titleTaken = await isWorkspaceCatalogTitleTaken(app, ctx, catalog.name, newCatalogTitle, true);
+	if (titleTaken === undefined) return { success: false, errorCode: CATALOG_TITLE_CHECK_FAILED };
+	if (titleTaken) return { success: false, errorCode: CATALOG_TITLE_ALREADY_EXISTS };
 
-	return {
-		success: true,
-		catalogProps: await app.sitePresenterFactory.fromContext(ctx).serializeCatalogProps(catalog),
-		data,
-	};
+	return { success: true, data: { ...data, title: newCatalogTitle } };
 };
 
 export const initNewCatalog = async ({
 	app,
 	commands,
 	ctx,
-	repositoryName,
+	oldCatalogName,
 	data,
 	source,
 }: PublishScope & {
-	repositoryName: string;
+	oldCatalogName: string;
 	data: PreparedGitStorageData;
 	source: GitSourceData;
 }): Promise<InitNewCatalogResult> => {
-	if (!repositoryName) throw new Error("repositoryName is required");
+	if (!oldCatalogName) throw new Error("oldCatalogName is required");
 
 	const { wm, sitePresenterFactory } = app;
-	const catalog = await wm.current().getCatalog(repositoryName, ctx);
-	assert(catalog, `Catalog not found: ${repositoryName}`);
+	const workspace = wm.current();
+	const catalog = await workspace.getCatalog(oldCatalogName, ctx);
+	assert(catalog, `Catalog not found: ${oldCatalogName}`);
 
-	const storageData: GitStorageData = { ...data, source };
-	await commands.versionControl.init.do({ ctx, data: storageData, catalogName: repositoryName });
+	const { name, group, title } = data;
+	const storageData: GitStorageData = { name, group, source };
+	try {
+		await initCatalogStorage(app, { ctx, data: storageData, catalogName: oldCatalogName }, async () => {
+			const newTitle = title ?? catalog.props.title;
+			if (catalog.props.title === newTitle && oldCatalogName === name) return oldCatalogName;
 
-	const currentCatalog = await wm.current().getCatalog(repositoryName, ctx);
+			const catalogProps = await commands.catalog.updateProps.do({
+				ctx,
+				catalogName: oldCatalogName,
+				props: { title: newTitle, url: name },
+			});
+			assert(catalogProps, `Catalog not found: ${oldCatalogName}`);
+			return name;
+		});
+	} catch (error) {
+		if (error instanceof RepositoryAlreadyExistsError || error instanceof CatalogExistsError)
+			return { success: false, errorCode: INIT_NEW_CATALOG_REPOSITORY_ALREADY_EXISTS };
+		throw error;
+	}
+
+	const currentCatalog = await workspace.getCatalog(name, ctx);
+	assert(currentCatalog, `Catalog not found: ${name}`);
 	return {
 		success: true,
 		catalogProps: await sitePresenterFactory.fromContext(ctx).serializeCatalogProps(currentCatalog),

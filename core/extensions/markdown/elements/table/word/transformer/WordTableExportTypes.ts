@@ -1,15 +1,15 @@
-import type { ITableRowPropertiesOptions } from "docx";
+import type { JSONContent } from "@tiptap/core";
+import type { ITableRowPropertiesOptions, TableCell, TableRow } from "docx";
 import type { AddOptionsWord } from "../../../../../wordExport/options/WordTypes";
 import type { WordSerializerState } from "../../../../../wordExport/WordExportState";
-import type { Tag } from "../../../../core/render/logic/Markdoc";
 import type { WordTableExport } from "./WordTableExport";
 
 export type WordTableChild = (
 	state: WordSerializerState,
-	tag: Tag,
+	tag: JSONContent,
 	wordTableExport: WordTableExport,
 	addOptions?: TableAddOptionsWord,
-) => Promise<any>;
+) => Promise<TableRow | TableRow[] | TableCell>;
 
 export type TableAddOptionsWord = AddOptionsWord & ITableRowPropertiesOptions;
 

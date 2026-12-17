@@ -1,0 +1,614 @@
+{
+	"version": "search-parse:1",
+	"items": {
+		"entries": [
+			{
+				"id": "9096fbb8403bc76697e3b90f916e5bad",
+				"isTitle": true,
+				"order": 0,
+				"text": "Причал"
+			},
+			{
+				"id": "7de9c935e6b6caa44a12d86564737be3",
+				"isTitle": true,
+				"order": 1,
+				"parentId": "9096fbb8403bc76697e3b90f916e5bad",
+				"text": "Причал"
+			},
+			{
+				"id": "fcca9daa1872a4746d341f078de8882b",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "7de9c935e6b6caa44a12d86564737be3",
+				"text": "Швартовка ведется по команде капитана, кранцы вывешивают заранее, а трос проверяют."
+			},
+			{
+				"id": "7a7d960b45e9954a02adb99438c8405c",
+				"isTitle": true,
+				"order": 2,
+				"parentId": "7de9c935e6b6caa44a12d86564737be3",
+				"text": "Порядок"
+			},
+			{
+				"id": "5bd2121b283d95d1c9755746cdafa177",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Подойти к причалу малым ходом."
+			},
+			{
+				"id": "b4f4f3016056608da78990441bf74162",
+				"isTitle": false,
+				"order": 2,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Подать носовой конец."
+			},
+			{
+				"id": "0ff7cccf82ce335448215b515d405824",
+				"isTitle": false,
+				"order": 3,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Проверить кнехт."
+			},
+			{
+				"id": "c93cf1df4abbb250f638929e4bde9b25",
+				"isTitle": false,
+				"order": 4,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Выбрать слабину."
+			},
+			{
+				"id": "dd249a726227a6b01483c3a2d80fa8f7",
+				"isTitle": false,
+				"order": 5,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Отметить время"
+			},
+			{
+				"id": "c21a1333fbdb3ad593273a3ceaa94dd3",
+				"isTitle": false,
+				"order": 6,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Доложить вахтенному"
+			},
+			{
+				"id": "d77420a85719411a4f8c4db91f7b57fe",
+				"isTitle": false,
+				"order": 7,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Нажми , чтобы отменить. Ссылка на соседний раздел и на статью без расширения. Иконка  в строке."
+			},
+			{
+				"id": "cd65cabf1c910840cd433abbd7349332",
+				"isTitle": false,
+				"order": 8,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Параметр"
+			},
+			{
+				"id": "f2520881551a7bac7343b86dc903da63",
+				"isTitle": false,
+				"order": 9,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Значение"
+			},
+			{
+				"id": "6852776b867b7119fb86f91bd9668a4e",
+				"isTitle": false,
+				"order": 10,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Скорость"
+			},
+			{
+				"id": "cddc31d385fad40753652c6a27e82fa1",
+				"isTitle": false,
+				"order": 11,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "два узла"
+			},
+			{
+				"id": "021f0c81f8494fd6e74f56dc6fdad1b2",
+				"isTitle": false,
+				"order": 12,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Ветер"
+			},
+			{
+				"id": "ffcde3fda18c47a72b19397988e1e6c0",
+				"isTitle": false,
+				"order": 13,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "до 12 м/с"
+			},
+			{
+				"id": "251ea606931cba42da8e716ea2b9d41c",
+				"isTitle": false,
+				"order": 14,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Текст предупреждения о течении."
+			},
+			{
+				"id": "e0624d77f52f2cc9054cb151ce4c28e3",
+				"isTitle": true,
+				"order": 15,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Заметка лоцмана"
+			},
+			{
+				"id": "56fb31c304752ed44352db9fee4c5837",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "e0624d77f52f2cc9054cb151ce4c28e3",
+				"text": "Лоцман поднимается на борт у буя."
+			},
+			{
+				"id": "4fc3e3d1e7cf9af846a08e64fd8a3420",
+				"isTitle": false,
+				"order": 16,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "echo \"швартовы отданы\""
+			},
+			{
+				"id": "e7af7421e0969797c91528d0fb0f366a",
+				"isTitle": true,
+				"order": 17,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Днем"
+			},
+			{
+				"id": "ee73dc12ca0209b65a3973c0e144d8c9",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "e7af7421e0969797c91528d0fb0f366a",
+				"text": "Дневные огни."
+			},
+			{
+				"id": "a5ca0537dd03895526a7c61190290e9a",
+				"isTitle": true,
+				"order": 18,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Ночью"
+			},
+			{
+				"id": "4849ab92fb33ae1a9d841f09b0935a5c",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "a5ca0537dd03895526a7c61190290e9a",
+				"text": "Ночные огни."
+			},
+			{
+				"id": "055040104efb6d40861382065905a8c8",
+				"isTitle": false,
+				"order": 19,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Текст фрагмента."
+			},
+			{
+				"id": "1293d0d188edfdd8cda406f29bd6cdb2",
+				"isTitle": false,
+				"order": 20,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Подробнее в заметке лоцмана, бланк — акт швартовки."
+			},
+			{
+				"id": "607b16b9afdcd551821242b1eb4bea31",
+				"isTitle": true,
+				"order": 21,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": ""
+			},
+			{
+				"id": "097c54b47590281717c11430710774b1",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "607b16b9afdcd551821242b1eb4bea31",
+				"text": "Текст фрагмента."
+			},
+			{
+				"id": "f20ba376138d11d92d085cb94b872073",
+				"isTitle": false,
+				"order": 22,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Статус причала: Свободен, ждёт буксир"
+			},
+			{
+				"id": "6bbf7d91cf0a6c317179dac285f87b26",
+				"isTitle": true,
+				"order": 23,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Швартовка"
+			},
+			{
+				"id": "e78498fd7df91566bab2194e5689fdbc",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "6bbf7d91cf0a6c317179dac285f87b26",
+				"text": "Подать носовой конец."
+			},
+			{
+				"id": "53f0bd48bc79a6665f3bae10cdda56e2",
+				"isTitle": true,
+				"order": 24,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Выгрузка"
+			},
+			{
+				"id": "522eff198d250ea6ed6138798bd1434a",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "53f0bd48bc79a6665f3bae10cdda56e2",
+				"text": "Открыть трюм."
+			},
+			{
+				"id": "111d1da07ce3e5b7cde5e349f68f6fa1",
+				"isTitle": false,
+				"order": 25,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "orders"
+			},
+			{
+				"id": "95058fa6a115c530a6659299229e64e1",
+				"isTitle": false,
+				"order": 26,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Заказы"
+			},
+			{
+				"id": "1910596e28858e63a050d465470c94b2",
+				"isTitle": false,
+				"order": 27,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Заказы на швартовку"
+			},
+			{
+				"id": "fab8328d69f462a6c71d308e72d8f8b3",
+				"isTitle": false,
+				"order": 28,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "berth"
+			},
+			{
+				"id": "c4c209795c637668f07b3d5b6674dc3d",
+				"isTitle": false,
+				"order": 29,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "int"
+			},
+			{
+				"id": "7a7f37f2915f679cec3088b1a01a6a2c",
+				"isTitle": false,
+				"order": 30,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Причал Номер причала"
+			},
+			{
+				"id": "6cc3fd7fa3fe79f11eca9df36caf3240",
+				"isTitle": false,
+				"order": 31,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "vessel"
+			},
+			{
+				"id": "44c90a8db74ab38d5a3bbdfc5e523d57",
+				"isTitle": false,
+				"order": 32,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "text"
+			},
+			{
+				"id": "5f0c0f30284a25f818416bbd71ca00b1",
+				"isTitle": false,
+				"order": 33,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Судно Имя судна"
+			},
+			{
+				"id": "73a015516285721600432254edb0c139",
+				"isTitle": true,
+				"metadata": {
+					"diagramType": "Db-diagram",
+					"type": "diagram"
+				},
+				"order": 34,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": ""
+			},
+			{
+				"id": "3e26106c93a528d410e99ff6b8f5c8dc",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "73a015516285721600432254edb0c139",
+				"text": "Заказы на швартовку"
+			},
+			{
+				"id": "01b6b360a68b588c93c790568a718cfd",
+				"isTitle": false,
+				"order": 2,
+				"parentId": "73a015516285721600432254edb0c139",
+				"text": "orders"
+			},
+			{
+				"id": "6ad726e5b527b58f437af9f336342ecd",
+				"isTitle": false,
+				"order": 3,
+				"parentId": "73a015516285721600432254edb0c139",
+				"text": "Номер причала"
+			},
+			{
+				"id": "452d853b15dc604a716d6a3d1af82389",
+				"isTitle": false,
+				"order": 4,
+				"parentId": "73a015516285721600432254edb0c139",
+				"text": "berth*"
+			},
+			{
+				"id": "76d9ca59f06e49332c974d03b370dd2a",
+				"isTitle": false,
+				"order": 5,
+				"parentId": "73a015516285721600432254edb0c139",
+				"text": "int"
+			},
+			{
+				"id": "dcb7c494ab0ca2578cf155523f1c0414",
+				"isTitle": false,
+				"order": 6,
+				"parentId": "73a015516285721600432254edb0c139",
+				"text": ","
+			},
+			{
+				"id": "b3fdbcb1ab7618877defe8ee403e9d95",
+				"isTitle": false,
+				"order": 7,
+				"parentId": "73a015516285721600432254edb0c139",
+				"text": "Имя судна"
+			},
+			{
+				"id": "1535991ffa1f87328da95d10f2edbe90",
+				"isTitle": false,
+				"order": 8,
+				"parentId": "73a015516285721600432254edb0c139",
+				"text": "vessel*"
+			},
+			{
+				"id": "62e0b27eb135ebfb75a918f2bb7bb3e1",
+				"isTitle": false,
+				"order": 9,
+				"parentId": "73a015516285721600432254edb0c139",
+				"text": "text"
+			},
+			{
+				"id": "1c7698c08b97347f6345c4f95772f002",
+				"isTitle": true,
+				"metadata": {
+					"diagramType": "Bpmn",
+					"type": "diagram"
+				},
+				"order": 35,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": ""
+			},
+			{
+				"id": "43940d9b2b26444656faa5369ed02098",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "1c7698c08b97347f6345c4f95772f002",
+				"text": "Судно подошло"
+			},
+			{
+				"id": "4b9b6e0c61fb027c2e44a79d8149fe72",
+				"isTitle": false,
+				"order": 2,
+				"parentId": "1c7698c08b97347f6345c4f95772f002",
+				"text": "Принять швартовы"
+			},
+			{
+				"id": "6890334c1c1bc1217080c2ba789f19da",
+				"isTitle": false,
+				"order": 3,
+				"parentId": "1c7698c08b97347f6345c4f95772f002",
+				"text": "Судно у причала"
+			},
+			{
+				"id": "dfc87c8b104414f173eecce534fae4a8",
+				"isTitle": true,
+				"metadata": {
+					"diagramType": "Plant-uml",
+					"type": "diagram"
+				},
+				"order": 36,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": ""
+			},
+			{
+				"id": "86309d37108adc6bba481e32fc5f3de7",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "dfc87c8b104414f173eecce534fae4a8",
+				"text": "Причал"
+			},
+			{
+				"id": "2a095037ad1b6c0e6ed9109352a382aa",
+				"isTitle": false,
+				"order": 2,
+				"parentId": "dfc87c8b104414f173eecce534fae4a8",
+				"text": "Принять"
+			},
+			{
+				"id": "e90d89f6e584070594a293449cce234c",
+				"isTitle": false,
+				"order": 3,
+				"parentId": "dfc87c8b104414f173eecce534fae4a8",
+				"text": "Буксир"
+			},
+			{
+				"id": "99c47a97271d51b4a9b8993c09485688",
+				"isTitle": false,
+				"order": 4,
+				"parentId": "dfc87c8b104414f173eecce534fae4a8",
+				"text": "Вызвать"
+			},
+			{
+				"id": "8a1cd2055fe42a4f950072a1d9bd2b7e",
+				"isTitle": true,
+				"metadata": {
+					"diagramType": "drawio",
+					"type": "diagram"
+				},
+				"order": 37,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": ""
+			},
+			{
+				"id": "6c746840d9c53bf227c368fcb58b0a8b",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "8a1cd2055fe42a4f950072a1d9bd2b7e",
+				"text": "схема"
+			},
+			{
+				"id": "62d0dcc035a29a880c1cf41fe4f7ecb1",
+				"isTitle": true,
+				"metadata": {
+					"diagramType": "Mermaid",
+					"type": "diagram"
+				},
+				"order": 38,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": ""
+			},
+			{
+				"id": "4ed5dea890f7520bb6b32d836df3fd44",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "62d0dcc035a29a880c1cf41fe4f7ecb1",
+				"text": "Подход"
+			},
+			{
+				"id": "baa9002ce1726be004e1e8b53a5664e1",
+				"isTitle": false,
+				"order": 2,
+				"parentId": "62d0dcc035a29a880c1cf41fe4f7ecb1",
+				"text": "Швартовка"
+			},
+			{
+				"id": "e456b1bb6b7403b3345f3e1ac9450108",
+				"isTitle": false,
+				"order": 3,
+				"parentId": "62d0dcc035a29a880c1cf41fe4f7ecb1",
+				"text": "Выгрузка"
+			},
+			{
+				"id": "7b3f15a9271b7fdc29a19a607259cb65",
+				"isTitle": true,
+				"metadata": {
+					"diagramType": "Plant-uml",
+					"type": "diagram"
+				},
+				"order": 39,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": ""
+			},
+			{
+				"id": "6a47ea5c94f52be6f66dba37717d3c21",
+				"isTitle": false,
+				"order": 1,
+				"parentId": "7b3f15a9271b7fdc29a19a607259cb65",
+				"text": "Alice -> Bob: привет"
+			},
+			{
+				"id": "a1fd277e6d2d5d6915e415bc5f72d246",
+				"isTitle": false,
+				"order": 40,
+				"parentId": "7a7d960b45e9954a02adb99438c8405c",
+				"text": "Последний абзац."
+			}
+		],
+		"ids": [
+			"9096fbb8403bc76697e3b90f916e5bad",
+			"7de9c935e6b6caa44a12d86564737be3",
+			"fcca9daa1872a4746d341f078de8882b",
+			"7a7d960b45e9954a02adb99438c8405c",
+			"5bd2121b283d95d1c9755746cdafa177",
+			"b4f4f3016056608da78990441bf74162",
+			"0ff7cccf82ce335448215b515d405824",
+			"c93cf1df4abbb250f638929e4bde9b25",
+			"dd249a726227a6b01483c3a2d80fa8f7",
+			"c21a1333fbdb3ad593273a3ceaa94dd3",
+			"d77420a85719411a4f8c4db91f7b57fe",
+			"cd65cabf1c910840cd433abbd7349332",
+			"f2520881551a7bac7343b86dc903da63",
+			"6852776b867b7119fb86f91bd9668a4e",
+			"cddc31d385fad40753652c6a27e82fa1",
+			"021f0c81f8494fd6e74f56dc6fdad1b2",
+			"ffcde3fda18c47a72b19397988e1e6c0",
+			"251ea606931cba42da8e716ea2b9d41c",
+			"e0624d77f52f2cc9054cb151ce4c28e3",
+			"56fb31c304752ed44352db9fee4c5837",
+			"4fc3e3d1e7cf9af846a08e64fd8a3420",
+			"e7af7421e0969797c91528d0fb0f366a",
+			"ee73dc12ca0209b65a3973c0e144d8c9",
+			"a5ca0537dd03895526a7c61190290e9a",
+			"4849ab92fb33ae1a9d841f09b0935a5c",
+			"055040104efb6d40861382065905a8c8",
+			"1293d0d188edfdd8cda406f29bd6cdb2",
+			"607b16b9afdcd551821242b1eb4bea31",
+			"097c54b47590281717c11430710774b1",
+			"f20ba376138d11d92d085cb94b872073",
+			"6bbf7d91cf0a6c317179dac285f87b26",
+			"e78498fd7df91566bab2194e5689fdbc",
+			"53f0bd48bc79a6665f3bae10cdda56e2",
+			"522eff198d250ea6ed6138798bd1434a",
+			"111d1da07ce3e5b7cde5e349f68f6fa1",
+			"95058fa6a115c530a6659299229e64e1",
+			"1910596e28858e63a050d465470c94b2",
+			"fab8328d69f462a6c71d308e72d8f8b3",
+			"c4c209795c637668f07b3d5b6674dc3d",
+			"7a7f37f2915f679cec3088b1a01a6a2c",
+			"6cc3fd7fa3fe79f11eca9df36caf3240",
+			"44c90a8db74ab38d5a3bbdfc5e523d57",
+			"5f0c0f30284a25f818416bbd71ca00b1",
+			"73a015516285721600432254edb0c139",
+			"3e26106c93a528d410e99ff6b8f5c8dc",
+			"01b6b360a68b588c93c790568a718cfd",
+			"6ad726e5b527b58f437af9f336342ecd",
+			"452d853b15dc604a716d6a3d1af82389",
+			"76d9ca59f06e49332c974d03b370dd2a",
+			"dcb7c494ab0ca2578cf155523f1c0414",
+			"b3fdbcb1ab7618877defe8ee403e9d95",
+			"1535991ffa1f87328da95d10f2edbe90",
+			"62e0b27eb135ebfb75a918f2bb7bb3e1",
+			"1c7698c08b97347f6345c4f95772f002",
+			"43940d9b2b26444656faa5369ed02098",
+			"4b9b6e0c61fb027c2e44a79d8149fe72",
+			"6890334c1c1bc1217080c2ba789f19da",
+			"dfc87c8b104414f173eecce534fae4a8",
+			"86309d37108adc6bba481e32fc5f3de7",
+			"2a095037ad1b6c0e6ed9109352a382aa",
+			"e90d89f6e584070594a293449cce234c",
+			"99c47a97271d51b4a9b8993c09485688",
+			"8a1cd2055fe42a4f950072a1d9bd2b7e",
+			"6c746840d9c53bf227c368fcb58b0a8b",
+			"62d0dcc035a29a880c1cf41fe4f7ecb1",
+			"4ed5dea890f7520bb6b32d836df3fd44",
+			"baa9002ce1726be004e1e8b53a5664e1",
+			"e456b1bb6b7403b3345f3e1ac9450108",
+			"7b3f15a9271b7fdc29a19a607259cb65",
+			"6a47ea5c94f52be6f66dba37717d3c21",
+			"a1fd277e6d2d5d6915e415bc5f72d246"
+		],
+		"links": {
+			"fragments": ["frag"],
+			"links": ["other.md", "berth/mooring", "act.pdf", "tables.yaml", "../tables.yaml"],
+			"treeTargets": [
+				{
+					"file": false,
+					"href": "./berth/mooring",
+					"path": "./berth/mooring"
+				}
+			]
+		},
+		"resources": [],
+		"rootId": "9096fbb8403bc76697e3b90f916e5bad",
+		"title": "Причал"
+	}
+}

@@ -50,7 +50,7 @@ const gitErrorLocalization: GitErrorLocalization = {
 					message: t("git.publish.error.non-fast-forward.body"),
 					title: t("git.publish.error.non-fast-forward.title"),
 				}
-			: { message: t("git.publish.error.unknown"), title: t("git.error.title.publish-failed") },
+			: { message: t("git.publish.error.unknown"), title: t("git.error.title.publish-failed"), kind: "failure" },
 	PushDeclinedByRemoteError: () => ({
 		message: t("git.publish.error.declined.body"),
 		title: t("git.publish.error.declined.title"),
@@ -97,7 +97,7 @@ const gitErrorLocalization: GitErrorLocalization = {
 		if (props.caller === "push")
 			return { title: t("git.error.no-permission.title"), message: t("git.publish.error.no-permission-storage") };
 
-		return { title: t("git.error.http.title"), message: t("git.error.http.message") };
+		return { title: t("git.error.http.title"), message: t("git.error.http.message"), kind: "failure" };
 	},
 	// A sync conflicts with the same branch in the storage, so the merge sentence (another branch) does not fit.
 	MergeConflictError: (props) =>
@@ -135,6 +135,7 @@ const gitErrorLocalization: GitErrorLocalization = {
 			return {
 				...templated("git.error.not-found.remote.message", { branch }),
 				title: t("git.error.not-found.remote.title"),
+				kind: "user-action",
 			};
 		}
 
@@ -147,6 +148,7 @@ const gitErrorLocalization: GitErrorLocalization = {
 							what: branchName(props.error.data.what),
 						}),
 						title: t("git.error.title.branch-not-found"),
+						kind: "user-action",
 					};
 				return generic;
 			case "fetch": {
@@ -155,24 +157,32 @@ const gitErrorLocalization: GitErrorLocalization = {
 				return {
 					...templated("git.error.not-found.remote-branch", { what: branchName(ref) }),
 					title: t("git.error.title.branch-not-found"),
+					kind: "user-action",
 				};
 			}
 			case "checkout": {
 				const branch: string = props.error?.props?.what ?? missingReference.exec(props.error.message)?.[1];
+				// A sentence with no branch in it names nothing: the details stay the only clue.
+				if (!branch) return generic;
 				return {
 					...templated("git.error.not-found.branch", { what: branchName(branch) }),
 					title: t("git.error.title.branch-not-found"),
+					kind: "user-action",
 				};
 			}
 			case "branch":
+				if (!props.error.props.what) return generic;
 				return {
 					...templated("git.error.not-found.branch", { what: branchName(props.error.props.what) }),
 					title: t("git.error.title.branch-not-found"),
+					kind: "user-action",
 				};
 			case "clone":
+				if (!props.error.props.branchName) return generic;
 				return {
 					...templated("git.clone.error.branch-not-found", { branch: props.error.props.branchName }),
 					title: t("git.error.title.branch-not-found"),
+					kind: "user-action",
 				};
 			default:
 				return generic;
@@ -213,9 +223,19 @@ const gitErrorLocalization: GitErrorLocalization = {
 	InvalidPathError: (props) => {
 		const title = t("git.error.checkout.invalid-path.title");
 		const path = invalidPath.exec(props.error.message ?? "")?.[1];
-		if (!path) return { message: t("git.error.checkout.invalid-path.message-generic"), title };
+		if (!path) return { message: t("git.error.checkout.invalid-path.message-generic"), title, kind: "failure" };
 		return { ...templated("git.error.checkout.invalid-path.message", { path }), title };
 	},
+	NoMergeBaseError: (props) =>
+		props.caller === "merge"
+			? {
+					message: t("git.error.no-merge-base.merge-message"),
+					title: t("git.error.no-merge-base.merge-title"),
+				}
+			: {
+					message: t("git.error.no-merge-base.message"),
+					title: t("git.error.no-merge-base.title"),
+				},
 };
 
 export default gitErrorLocalization;

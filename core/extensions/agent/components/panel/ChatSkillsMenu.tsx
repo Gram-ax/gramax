@@ -4,7 +4,7 @@ import { AGENT_SKILLS_PANEL_ID } from "@ext/agent/components/types/constants";
 import { isAttachedSkill } from "@ext/agent/components/utils/selectedSkill";
 import type { AgentSkill, UserAgentSkill } from "@ext/agent/core/agentResourcesProvider";
 import t from "@ext/localization/locale/translate";
-import { useToolsEnabled, WorkspaceToolsPicker } from "@ext/workspaceTools/components"; // workspace-tools seam
+import { useToolsEnabled, WorkspaceOnlyToolsPicker, WorkspaceToolsPicker } from "@ext/workspaceTools/components"; // workspace-tools seam
 import {
 	DropdownEmpty,
 	DropdownMenuEmptyItem,
@@ -25,6 +25,7 @@ import { useMemo } from "react";
 import { ChatSkillActions } from "./ChatSkillActions";
 
 type ChatSkillsMenuProps = {
+	catalogName: string | null;
 	skills: (AgentSkill | UserAgentSkill)[];
 	isLoading: boolean;
 	selectedSkill: SelectedSkill | null;
@@ -37,6 +38,7 @@ type ChatSkillsMenuProps = {
 const isCatalogSkill = (skill: AgentSkill | UserAgentSkill): skill is UserAgentSkill => typeof skill.id === "string";
 
 export const ChatSkillsMenu = ({
+	catalogName,
 	skills,
 	isLoading,
 	selectedSkill,
@@ -107,7 +109,7 @@ export const ChatSkillsMenu = ({
 				{t("agent.skills.menu-name")}
 			</DropdownMenuSubTrigger>
 			<DropdownMenuSubContent
-				className={toolsEnabled ? "flex flex-col" : undefined}
+				className={toolsEnabled || !catalogName ? "flex flex-col" : undefined}
 				onKeyDown={handleContentKeyDown}
 				ref={contentRef}
 				sideOffset={8}
@@ -121,7 +123,13 @@ export const ChatSkillsMenu = ({
 					value={search}
 				/>
 				<DropdownMenuSeparator />
-				{toolsEnabled ? (
+				{!catalogName ? (
+					<WorkspaceOnlyToolsPicker
+						onSelect={(tool, title) => toggleSkill({ name: title, workspaceId: tool.id })}
+						query={search}
+						type="skill"
+					/>
+				) : toolsEnabled ? (
 					/* workspace-tools seam */
 					<WorkspaceToolsPicker
 						catalogEmpty={!isLoadingSkills && skills.length === 0}
@@ -153,11 +161,15 @@ export const ChatSkillsMenu = ({
 						)}
 					</div>
 				)}
-				<DropdownMenuSeparator />
-				<DropdownMenuItem onSelect={handleManageSkills}>
-					<Icon icon="settings" />
-					{t("agent.skills.manage")}
-				</DropdownMenuItem>
+				{(catalogName || toolsEnabled) && (
+					<>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem onSelect={handleManageSkills}>
+							<Icon icon="settings" />
+							{t("agent.skills.manage")}
+						</DropdownMenuItem>
+					</>
+				)}
 			</DropdownMenuSubContent>
 		</DropdownMenuSub>
 	);

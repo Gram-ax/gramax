@@ -14,6 +14,6 @@ declare module "@ext/articleProvider/logic/ArticleProvider" {
 export default class PromptProvider extends ArticleProvider {
 	constructor(fp: FileProvider, fs: FileStructure, catalog: Catalog) {
 		super("prompt", fp, fs, catalog, new Path(PROMPT_DIRECTORY));
-		this._readOnCatalogRead();
+		this._readWhenAsked();
 	}
 }

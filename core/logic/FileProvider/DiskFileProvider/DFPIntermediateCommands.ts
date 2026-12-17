@@ -2,6 +2,7 @@ import resolveModule from "@app/resolveModule/backend";
 import rustCall from "@app/resolveModule/rustcall";
 import type CompressOptions from "@core/FileProvider/model/CompressOptions";
 import type FileInfo from "@core/FileProvider/model/FileInfo";
+import type { FileReadOptions } from "@core/FileProvider/model/ReadOnlyFileProvider";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import { Buffer } from "buffer";
 import { isWrittenInChunks, writeFileInChunks } from "./writeFileInChunks";
@@ -50,8 +51,8 @@ export class RustFs {
 		return this.stat(path, true);
 	}
 
-	async readFile(path: string): Promise<Buffer> {
-		return Buffer.from(await rustCall("fs.read_file", { scope: this._scope, path }));
+	async readFile(path: string, options?: FileReadOptions): Promise<Buffer> {
+		return Buffer.from(await rustCall("fs.read_file", { scope: this._scope, path }, options));
 	}
 
 	/** The web only: the OPFS `File` itself, which the wasm worker posts without reading it. */

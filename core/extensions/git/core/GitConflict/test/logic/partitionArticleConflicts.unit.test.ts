@@ -8,7 +8,19 @@ const catalog = (type: ItemType | null = ItemType.article) =>
 	({
 		customProviders: {},
 		getItemRefPath: (path: { value: string }) => path,
-		findItemByItemPath: () => (type ? { type } : null),
+		findItemByItemPath: (path: { value: string }) => {
+			if (!type) return null;
+			const isIndex = path.value.endsWith("/_index.md") || path.value === "_index.md";
+			if (type === ItemType.category) return isIndex ? { type } : null;
+			return isIndex ? null : { type };
+		},
+	}) as never;
+
+const catalogWith = (items: Record<string, ItemType>) =>
+	({
+		customProviders: {},
+		getItemRefPath: (path: { value: string }) => path,
+		findItemByItemPath: (path: { value: string }) => (items[path.value] ? { type: items[path.value] } : null),
 	}) as never;
 
 describe("partitionArticleConflicts", () => {
@@ -149,6 +161,68 @@ describe("partitionArticleConflicts", () => {
 			fallback: [],
 		});
 		expect(startedBeforeRelease).toBe(3);
+	});
+
+	test("routes an article conflict to fallback when a sibling category exists", async () => {
+		const input = file("docs/guide.md", "<<<<<<< HEAD\nMine\n=======\nIncoming\n>>>>>>> main\n");
+		const editParse = jest.fn().mockResolvedValue({ type: "doc", content: [{ type: "gitConflict" }] });
+		const targetCatalog = catalogWith({
+			"docs/guide.md": ItemType.article,
+			"docs/guide/_index.md": ItemType.category,
+		});
+
+		const result = await partitionArticleConflicts([input], targetCatalog, (_article, markdown) =>
+			editParse(markdown),
+		);
+
+		expect(result).toEqual({ inline: [], fallback: [input] });
+		expect(editParse).not.toHaveBeenCalled();
+	});
+
+	test("routes a category conflict to fallback when a sibling article exists", async () => {
+		const input = file("docs/guide/_index.md", "<<<<<<< HEAD\nMine\n=======\nIncoming\n>>>>>>> main\n");
+		const editParse = jest.fn().mockResolvedValue({ type: "doc", content: [{ type: "gitConflict" }] });
+		const targetCatalog = catalogWith({
+			"docs/guide.md": ItemType.article,
+			"docs/guide/_index.md": ItemType.category,
+		});
+
+		const result = await partitionArticleConflicts([input], targetCatalog, (_article, markdown) =>
+			editParse(markdown),
+		);
+
+		expect(result).toEqual({ inline: [], fallback: [input] });
+		expect(editParse).not.toHaveBeenCalled();
+	});
+
+	test("routes a deleted-by-me article to fallback when a sibling category exists", async () => {
+		const input = {
+			base: { oid: "base", path: "docs/guide.md" },
+			content: "",
+			incoming: { oid: "incoming", path: "docs/guide.md" },
+			mineFallback: null,
+			path: "docs/guide.md",
+		} as unknown as GitMergeResultContent;
+		const targetCatalog = catalogWith({ "docs/guide/_index.md": ItemType.category });
+
+		const result = await partitionArticleConflicts([input], targetCatalog, jest.fn());
+
+		expect(result).toEqual({ inline: [], fallback: [input] });
+	});
+
+	test("routes a deleted-by-me category index to fallback when a sibling article exists", async () => {
+		const input = {
+			base: { oid: "base", path: "docs/guide/_index.md" },
+			content: "",
+			incoming: { oid: "incoming", path: "docs/guide/_index.md" },
+			mineFallback: null,
+			path: "docs/guide/_index.md",
+		} as unknown as GitMergeResultContent;
+		const targetCatalog = catalogWith({ "docs/guide.md": ItemType.article });
+
+		const result = await partitionArticleConflicts([input], targetCatalog, jest.fn());
+
+		expect(result).toEqual({ inline: [], fallback: [input] });
 	});
 });
 

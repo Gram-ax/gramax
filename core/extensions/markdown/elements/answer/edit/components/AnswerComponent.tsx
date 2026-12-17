@@ -154,7 +154,7 @@ const AnswerComponent = (props: NodeViewProps) => {
 	}
 
 	return (
-		<NodeViewContextableWrapper props={props}>
+		<NodeViewContextableWrapper aria-label={node.textContent} props={props} role="group">
 			<Answer
 				answerId={answerId}
 				correct={isSurvey ? null : correct}

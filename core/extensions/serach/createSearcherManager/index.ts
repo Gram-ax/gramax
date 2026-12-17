@@ -1,4 +1,5 @@
 import type { AppConfig } from "@app/config/AppConfig";
+import type ArticleRelations from "@core/Resource/ArticleRelations";
 import type { HealthcheckRegistry } from "@ext/healthcheck/HealthCheckRegistry";
 import type MarkdownParser from "@ext/markdown/core/Parser/Parser";
 import type ParserContextFactory from "@ext/markdown/core/Parser/ParserContext/ParserContextFactory";
@@ -15,4 +16,6 @@ export interface CreateSearcherManagerArgs {
 	parserContextFactory: ParserContextFactory;
 	tablesManager: TableDB;
 	healthcheckRegistry?: HealthcheckRegistry;
+	/** Takes the links of the articles the search has parsed. */
+	relations: ArticleRelations;
 }

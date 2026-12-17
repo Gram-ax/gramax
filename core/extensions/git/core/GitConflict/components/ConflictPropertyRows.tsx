@@ -78,8 +78,8 @@ const Row = ({ emptyLabel, onPick, panelPreview, pickLabel, row }: RowProps) => 
 
 	return (
 		// The answer reloads the article and re-renders the chips under a still pointer: no leave reaches them.
-		<li className="flex min-w-0 items-start gap-3 px-3 py-2.5" onMouseLeave={() => setPreview(null)}>
-			<span className="flex h-6 w-28 shrink-0 items-center gap-1.5 text-sm text-muted">
+		<li className="flex min-w-0 items-start gap-3 p-2" onMouseLeave={() => setPreview(null)}>
+			<span className="flex h-6 w-44 shrink-0 items-center gap-1.5 text-sm text-muted">
 				{row.icon && <Icon className="shrink-0" icon={row.icon} size="sm" />}
 				<TextOverflowTooltip>{row.label}</TextOverflowTooltip>
 			</span>

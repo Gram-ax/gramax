@@ -1,4 +1,4 @@
-import { type Schema, Tag } from "../../../../core/render/logic/Markdoc";
+import type { Schema } from "../../../../core/render/logic/Markdoc";
 
 export const color: Schema = {
 	render: "Color",
@@ -6,7 +6,4 @@ export const color: Schema = {
 		color: { type: String },
 	},
 	selfClosing: false,
-	transform: async (node, config) => {
-		return new Tag("Color", node.attributes, await node.transformChildren(config));
-	},
 };

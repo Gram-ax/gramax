@@ -136,14 +136,14 @@ describe("fragments and templates resolved through a registered scope", () => {
 	const ctx = {} as Context;
 	const open = (target: Article, catalog: Catalog) =>
 		parseContent(target, catalog, ctx, parser, parserContextFactory);
-	const cachedText = (target: Article) => target.parsedContent.read((p) => (p ? JSON.stringify(p.editTree) : ""));
+	const cachedText = (target: Article) => target.parsedContent.read((p) => (p ? JSON.stringify(p.tree) : ""));
 
 	const ownArticle = (name: string) => own.getContentItems().find((item) => item.getFileName() === name);
 
 	const parseFragment = async (markup: string) => {
 		const target = ownArticle("article");
-		const { editTree } = await parser.parse(markup, contextFor(own, target));
-		return editTree.content[0].attrs as {
+		const { tree } = await parser.parse(markup, contextFor(own, target));
+		return tree.content[0].attrs as {
 			content: unknown;
 			error?: FragmentError;
 			title: string;
@@ -218,7 +218,7 @@ describe("fragments and templates resolved through a registered scope", () => {
 				await clear("race");
 
 				expect(await ownArticle("article").parsedContent.read()).toBe(unrelated);
-				expect(JSON.stringify((await open(dependent, own)).editTree)).toContain("Edited body");
+				expect(JSON.stringify((await open(dependent, own)).tree)).toContain("Edited body");
 			} finally {
 				writeFileSync(join(root, "own/.gramax/fragments/race.md"), FIXTURE["own/.gramax/fragments/race.md"]);
 			}
@@ -293,7 +293,7 @@ describe("fragments and templates resolved through a registered scope", () => {
 			expect(renderedText(attrs.content)).toContain("Deep text");
 			expect(renderedText(attrs.content)).toContain("Owner inner");
 			expect(renderedText(attrs.content)).toContain(
-				'"content":[{"$$mdtype":"Tag","name":"p","attributes":{},"children":["Owner inner"]}],"error":null,"owner":"tools"',
+				'"content":[{"type":"paragraph","content":[{"type":"text","text":"Owner inner"}]}],"error":null,"owner":"tools"',
 			);
 			expect(renderedText(attrs.content)).not.toContain("Wrong inner");
 		});
@@ -414,23 +414,60 @@ describe("fragments and templates resolved through a registered scope", () => {
 		const within = (ms: number) =>
 			new Promise((_, reject) => setTimeout(() => reject(new Error(`still waiting after ${ms} ms`)), ms));
 
+		test("a parse keeps its returned tree when another root updates the shared cache", async () => {
+			fs.articleScopes.register("workspace", groupScope(tools));
+			const a = findById(tools.getRootCategory(), "mutual-a");
+			const b = findById(tools.getRootCategory(), "mutual-b");
+			let entered: () => void;
+			let release: () => void;
+			const started = new Promise<void>((resolve) => {
+				entered = resolve;
+			});
+			const gate = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			const parse = MarkdownParser.prototype.parse.bind(parser);
+			const spy = jest.spyOn(parser, "parse").mockImplementation(async (content, context, url) => {
+				if (context?.getArticle() === b && context.getEmbeddingChain().length === 1) {
+					entered();
+					await gate;
+				}
+				return parse(content, context, url);
+			});
+			const openingB = open(b, tools);
+			try {
+				await Promise.race([started, within(5000)]);
+				const openedA = await open(a, tools);
+				release();
+				const openedB = await openingB;
+				expect(JSON.stringify(openedA.tree)).toContain("Mutual B text");
+				expect(JSON.stringify(openedB.tree)).toContain("Mutual A text");
+			} finally {
+				release();
+				spy.mockRestore();
+			}
+		});
+
 		test("two scope fragments that include each other, opened at once, both open", async () => {
 			fs.articleScopes.register("workspace", groupScope(tools));
 			const a = findById(tools.getRootCategory(), "mutual-a");
 			const b = findById(tools.getRootCategory(), "mutual-b");
 
-			await Promise.race([Promise.all([open(a, tools), open(b, tools)]), within(5000)]);
+			const [openedA, openedB] = (await Promise.race([
+				Promise.all([open(a, tools), open(b, tools)]),
+				within(5000),
+			])) as [Awaited<ReturnType<typeof open>>, Awaited<ReturnType<typeof open>>];
 
-			expect(await cachedText(a)).toContain("Mutual B text");
-			expect(await cachedText(b)).toContain("Mutual A text");
+			expect(JSON.stringify(openedA.tree)).toContain("Mutual B text");
+			expect(JSON.stringify(openedB.tree)).toContain("Mutual A text");
 		});
 
 		test("two catalog fragments that include each other, opened in the fragment editor at once, both open", async () => {
 			const provider = own.customProviders.fragmentProvider;
-			const editTree = (id: string) => provider.getEditTree(id, parser, parserContextFactory, ctx);
+			const tree = (id: string) => provider.getTree(id, parser, parserContextFactory, ctx);
 
 			const [c, d] = (await Promise.race([
-				Promise.all([editTree("cross-c"), editTree("cross-d")]),
+				Promise.all([tree("cross-c"), tree("cross-d")]),
 				within(5000),
 			])) as JSONContent[];
 
@@ -439,7 +476,7 @@ describe("fragments and templates resolved through a registered scope", () => {
 		});
 
 		test("a fragment changed on disk while an article parses it is not cached from the old text", async () => {
-			const race = own.customProviders.fragmentProvider.getArticle("race");
+			const race = await own.customProviders.fragmentProvider.getArticle("race");
 			const racePath = join(root, "own/.gramax/fragments/race.md");
 			const readOld = race.getContent.bind(race);
 			let reached: () => void;
@@ -512,7 +549,7 @@ describe("fragments and templates resolved through a registered scope", () => {
 
 			await self.parsedContent.write(async () => parser.parse(await self.getContent(), contextFor(tools, self)));
 
-			const content = await self.parsedContent.read((p) => JSON.stringify(p.editTree));
+			const content = await self.parsedContent.read((p) => JSON.stringify(p.tree));
 			expect(content).toContain(cycleOf("self", "fragments/self.md"));
 		});
 
@@ -586,7 +623,7 @@ describe("fragments and templates resolved through a registered scope", () => {
 		test("a change of the scope marks stale the parses that took from it, directly or through a fragment", async () => {
 			fs.articleScopes.register("workspace", groupScope(tools));
 			await openAll();
-			const via = own.customProviders.fragmentProvider.getArticle("via");
+			const via = await own.customProviders.fragmentProvider.getArticle("via");
 
 			expect(fs.articleScopes.invalidate("workspace")).toBe(DEPENDENTS.length + 1);
 
@@ -606,11 +643,11 @@ describe("fragments and templates resolved through a registered scope", () => {
 				fs.articleScopes.invalidate("workspace");
 
 				for (const name of ["uses-changing", "uses-via", "uses-via-too"]) {
-					const shown = JSON.stringify((await open(ownArticle(name), own)).editTree);
+					const shown = JSON.stringify((await open(ownArticle(name), own)).tree);
 					expect(shown).toContain("Changing v2");
 					expect(shown).not.toContain("Changing v1");
 				}
-				expect(JSON.stringify((await open(ownArticle("uses-changing-template"), own)).editTree)).toContain(
+				expect(JSON.stringify((await open(ownArticle("uses-changing-template"), own)).tree)).toContain(
 					"Template v2",
 				);
 				expect(await open(ownArticle("article"), own)).toBe(plain);
@@ -731,7 +768,7 @@ describe("fragments and templates resolved through a registered scope", () => {
 
 		test("a fragment that fails to render shows its real path", async () => {
 			fs.articleScopes.register("workspace", groupScope(tools));
-			const local = own.customProviders.fragmentProvider.getArticle("local");
+			const local = await own.customProviders.fragmentProvider.getArticle("local");
 			jest.spyOn(local, "getContent").mockRejectedValueOnce(new Error("unreadable"));
 			const deep = findById(tools.getRootCategory(), "deep");
 			jest.spyOn(deep, "getContent").mockRejectedValueOnce(new Error("unreadable"));
@@ -806,6 +843,65 @@ describe("fragments and templates resolved through a registered scope", () => {
 				}),
 			).resolves.toEqual([]);
 			expect(renderBlock).toHaveBeenCalledWith({ type: "paragraph" }, { fragment: null });
+		});
+
+		test("marks parse and material usages incomplete when an earlier scope is not ready and a later scope resolves the fragment", async () => {
+			const loading = { state: "loading" as const, text: { ru: "{{id}} появится", en: "{{id}} will appear" } };
+			fs.articleScopes.register("early", {
+				title: SCOPE_TITLE,
+				resolve: async () => null,
+				notReady: async () => loading,
+			});
+			fs.articleScopes.register("workspace", groupScope(tools));
+
+			const target = ownArticle("article");
+			const parsed = await parser.parse('<fragment id="deep"/>', contextFor(own, target));
+			expect(parsed.dependencies.complete).toBe(false);
+
+			const search = new SearchArticleParser({
+				parser,
+				parserContextFactory,
+				resourceParseClient: undefined,
+				tablesManager: null,
+			});
+			const created = await search.createSearchArticle(
+				"workspace",
+				fs.fp,
+				own,
+				ownArticle("uses-missing"),
+				false,
+				false,
+				undefined,
+				UiLanguage.ru,
+				true,
+				"material-usages",
+			);
+			expect(created.materialUsagesAvailable).toBe(false);
+			expect(created.dependencies.complete).toBe(false);
+
+			const usesFallback = new Article({
+				ref: { path: new Path("own/uses-fallback.md"), storageId: "" },
+				parent: null,
+				props: { title: "Uses fallback" },
+				content: '<fragment id="deep"/>',
+				logicPath: "own/uses-fallback",
+				fs: null,
+				lastModified: 0,
+			});
+			const fallbackCreated = await search.createSearchArticle(
+				"workspace",
+				fs.fp,
+				own,
+				usesFallback,
+				false,
+				false,
+				undefined,
+				UiLanguage.ru,
+				true,
+				"material-usages",
+			);
+			expect(fallbackCreated.materialUsagesAvailable).toBe(false);
+			expect(fallbackCreated.dependencies.complete).toBe(false);
 		});
 	});
 });

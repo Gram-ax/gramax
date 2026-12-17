@@ -91,12 +91,12 @@ export const InboxPanel = () => {
 							editing ? (
 								<InboxNoteForm
 									draft={editing.draft}
-									editTree={editing.editTree}
 									id={editing.id ?? "new-inbox-note"}
 									isSaving={isSaving}
-									onChange={(draft, editTree) => setEditing({ ...editing, draft, editTree })}
+									onChange={(draft, tree) => setEditing({ ...editing, draft, tree })}
 									onDiscard={discard}
 									onSave={saveAndClose}
+									tree={editing.tree}
 								/>
 							) : null
 						}

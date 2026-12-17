@@ -3,6 +3,8 @@ import { useRouter } from "@core/Api/useRouter";
 import Path from "@core/FileProvider/Path/Path";
 import ArticleViewService from "@core-ui/ContextServices/views/articleView/ArticleViewService";
 import useWatch from "@core-ui/hooks/useWatch";
+import { extractCatalogName } from "@core-ui/utils/extractCatalogName";
+import { catalogOfPath } from "@core-ui/utils/stickyQueryParams";
 import getSideBarData from "@ext/git/actions/Publish/logic/getSideBarData";
 import getSideBarElementByModelIdx, {
 	type SideBarElementData,
@@ -10,8 +12,10 @@ import getSideBarElementByModelIdx, {
 import { useResourceView } from "@ext/git/actions/Publish/logic/useResourceView";
 import type SideBarData from "@ext/git/actions/Publish/model/SideBarData";
 import type SideBarResourceData from "@ext/git/actions/Publish/model/SideBarResourceData";
+import getCommitOidFromPathname from "@ext/git/actions/Revisions/logic/utils/getCommitOidFromPathname";
 import { parsePathnameScope } from "@ext/git/actions/Revisions/logic/utils/parsePathnameScope";
 import ProviderArticleDiffView from "@ext/git/core/Diff/components/ProviderArticleDiffView";
+import { getPreferredDiffEnabled, setLiveDiffState } from "@ext/git/core/Diff/components/store/DiffPreferenceStore";
 import { useDiffMode } from "@ext/git/core/Diff/logic/hooks/useDiffMode";
 import type { TreeReadScope } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import type { DiffFlattenTreeAnyItem } from "@ext/git/core/GitDiffItemCreator/RevisionDiffPresenter";
@@ -63,12 +67,27 @@ const setArticleView = (props: SetArticleViewProps) => {
 		ArticleViewService.useArticleDefaultStyles = useDefaultStyles;
 		ArticleViewService.setDefaultView();
 
+		const diffEnabled = getPreferredDiffEnabled();
+		const commitScoped = Boolean(scope || getCommitOidFromPathname(cleanPath));
 		router.setPreventNextPushRefresh(false);
+		if (!commitScoped) {
+			setLiveDiffState(
+				diffEnabled,
+				diffEnabled ? GitTreeScopeParser.toString(effectiveDeleteScope) : undefined,
+				diffEnabled ? extractCatalogName(catalogOfPath(cleanPath)) : undefined,
+			);
+			if (router.path === cleanPath) {
+				if (typeof refreshPage === "function") void refreshPage();
+				return;
+			}
+			void router.pushPath(cleanPath, {});
+			return;
+		}
 		void router.pushPath(cleanPath, {
-			diff: "1",
+			diff: diffEnabled ? "1" : undefined,
 			mode,
 			scope: GitTreeScopeParser.toString(scope),
-			oldScope: GitTreeScopeParser.toString(effectiveDeleteScope),
+			oldScope: diffEnabled ? GitTreeScopeParser.toString(effectiveDeleteScope) : undefined,
 		});
 	}
 };
@@ -98,13 +117,18 @@ const SetArticleDiffView = (props: SetArticleDiffViewProps) => {
 };
 
 const useSetArticleDiffView = (scope?: TreeReadScope, deleteScope?: TreeReadScope, mode?: "markdown") => {
-	const { isWysiwyg } = useDiffMode();
+	const { isWysiwyg, isMarkdown } = useDiffMode();
 	const useDefaultStylesRef = useRef(isWysiwyg);
+	const isMarkdownRef = useRef(isMarkdown);
 	const router = useRouter();
 
 	useWatch(() => {
 		useDefaultStylesRef.current = isWysiwyg;
 	}, [isWysiwyg]);
+
+	useWatch(() => {
+		isMarkdownRef.current = isMarkdown;
+	}, [isMarkdown]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	const SetArticleDiffViewMemo = useCallback(
@@ -113,7 +137,7 @@ const useSetArticleDiffView = (scope?: TreeReadScope, deleteScope?: TreeReadScop
 				diff,
 				scope,
 				deleteScope,
-				mode,
+				mode: mode ?? (isMarkdownRef.current ? "markdown" : undefined),
 				router,
 				useDefaultStyles: useDefaultStylesRef.current,
 			});

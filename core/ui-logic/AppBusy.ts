@@ -23,6 +23,7 @@ export type BusyKind =
 	| "editor-init"
 	| "scroll-restore"
 	| "source-auth"
+	| "catalog-title-check"
 	| "repository-name-check";
 
 type KindState = { count: number; created: number };

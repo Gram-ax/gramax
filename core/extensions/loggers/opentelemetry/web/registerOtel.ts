@@ -4,34 +4,18 @@ import assert from "assert";
 import { ConsoleLogExporter } from "../exporters/debug";
 import IndexedDbExporter from "../exporters/indexed-db";
 import TauriEventExporter from "../exporters/tauri-event";
-import { isConsoleLoggingEnabled } from "../index";
 import { getActiveLogLevel, pushLogLevelToRust } from "../logLevel";
 import BufferedSpanProcessor from "../proccessors/buffered";
 import DetectHangSpanProcessor from "../proccessors/detect-hang";
-import type { Span } from "../span";
+import { AsyncContextManager } from "./AsyncContextManager";
 
-const disableZonePatches = () => {
-	const g = globalThis as Record<string, unknown>;
-	g.__Zone_disable_MessageChannel = true;
-	g.__Zone_disable_requestAnimationFrame = true;
-	g.__Zone_disable_MutationObserver = true;
-	g.__Zone_disable_IntersectionObserver = true;
-	g.__Zone_disable_geolocation = true;
-	g.__Zone_disable_canvas = true;
-	g.__Zone_disable_blocking = true;
-};
-
-const listenForRustSpans = async () => {
-	const { listen } = await import("@tauri-apps/api/event");
-	void listen<Span>("otel-rust", (event) => {
-		if (isConsoleLoggingEnabled()) console.debug(event.payload);
-	});
+const flushWhenThePageMayDie = (processor: BufferedSpanProcessor) => {
+	const flush = () => void processor.forceFlush();
+	for (const event of ["pagehide", "error", "unhandledrejection"]) window.addEventListener(event, flush);
 };
 
 const registerWeb = async (): Promise<void> => {
 	const platform = getExecutingEnvironment();
-
-	disableZonePatches();
 
 	const [
 		{ trace: traceWeb },
@@ -39,14 +23,12 @@ const registerWeb = async (): Promise<void> => {
 		{ LongTaskInstrumentation },
 		{ SimpleSpanProcessor },
 		{ WebTracerProvider },
-		{ ZoneContextManager },
 	] = await Promise.all([
 		import("@opentelemetry/api"),
 		import("@opentelemetry/instrumentation"),
 		import("@opentelemetry/instrumentation-long-task"),
 		import("@opentelemetry/sdk-trace-base"),
 		import("@opentelemetry/sdk-trace-web"),
-		import("@opentelemetry/context-zone"),
 	]);
 
 	globalThis.otel.traceApi = traceWeb;
@@ -76,14 +58,14 @@ const registerWeb = async (): Promise<void> => {
 		],
 	});
 
-	provider.register({ contextManager: new ZoneContextManager() });
+	provider.register({ contextManager: new AsyncContextManager() });
+	flushWhenThePageMayDie(globalThis.otel.bufferedSpanProcessor);
 	registerInstrumentations({ instrumentations: [new LongTaskInstrumentation()] });
 
 	globalThis.otel.tracerApi = provider.getTracer("app", env("GRAMAX_VERSION"));
 
 	globalThis.otel.logLevel = getActiveLogLevel();
 	if (platform === "tauri") {
-		await listenForRustSpans();
 		void pushLogLevelToRust(globalThis.otel.logLevel);
 	}
 };

@@ -7,7 +7,7 @@ import useOperation, { useOperationsStore } from "@core-ui/Operations/useOperati
 import { extractCatalogName } from "@core-ui/utils/extractCatalogName";
 import type DefaultError from "@ext/errorHandlers/logic/DefaultError";
 import type { RemoteProgress, RemoteProgressPercentage } from "@ext/git/core/GitCommands/model/GitCommandsModel";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type CloneOperation = OperationState<RemoteProgress>;
 
@@ -59,6 +59,7 @@ const useRemoteProgress = (
 	const [isCloning, setIsCloning] = useState<boolean>(false);
 	const [firstReceived, setFirstReceived] = useState(0);
 	const [ended, setEnded] = useState<CloneOperation>(null);
+	const redirectedOperationId = useRef<string | null>(null);
 
 	const workspacePath = Workspace.current()?.path;
 	const subject = isCloning ? watchedCloneSubject(workspacePath, catalogName) : null;
@@ -101,6 +102,8 @@ const useRemoteProgress = (
 	}, [isCloning]);
 
 	useEffect(() => {
+		// A clone the network dropped starts over: its count of objects received starts from zero again.
+		if (watched?.progress?.type === "waiting-server" && firstReceived) return setFirstReceived(0);
 		const transfer = watched?.progress?.type === "chunkedTransfer" ? watched.progress.data.transfer : null;
 		if (transfer?.type === "receivingObjects" && !firstReceived) setFirstReceived(transfer.data.received);
 	}, [watched, firstReceived]);
@@ -113,8 +116,12 @@ const useRemoteProgress = (
 
 		const isCancelled = watched.status === "cancelled";
 		if (cloneCancelDisabled && isCancelled) setIsCancel(true);
-		if (redirectOnClone && !isCancelled) void router.pushPath(redirectOnClone);
-		else void refreshPage();
+		if (redirectOnClone && !isCancelled) {
+			// Navigation can rerun the effect before the clone state update is committed.
+			if (redirectedOperationId.current === watched.id) return;
+			redirectedOperationId.current = watched.id;
+			void router.pushPath(redirectOnClone);
+		} else void refreshPage();
 		onDone?.();
 	}, [isCloning, watched, cloneCancelDisabled, redirectOnClone, setIsCancel, onDone, router]);
 

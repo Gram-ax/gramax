@@ -85,7 +85,7 @@ export const CatalogCardPreview = ({ form }: CatalogCardPreviewProps) => {
 			<TabsContent value={theme}>
 				<div
 					className={cn(
-						"bg-primary-bg flex items-center justify-center py-4 rounded-xl mt-4",
+						"bg-primary-bg flex items-center justify-center py-3 rounded-xl mt-2",
 						theme === Theme.dark ? "dark" : "light",
 					)}
 					data-theme={theme}

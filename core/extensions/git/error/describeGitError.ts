@@ -17,6 +17,7 @@ const userActionCodes = new Set<GitErrorCode>([
 	GitErrorCode.MergeConflictError,
 	GitErrorCode.NetworkConntectionError,
 	GitErrorCode.NetworkTimeoutError,
+	GitErrorCode.NoMergeBaseError,
 	GitErrorCode.NotAuthorizedError,
 	GitErrorCode.NotEnoughDiskSpace,
 	GitErrorCode.PushDeclinedByRemoteError,
@@ -50,13 +51,16 @@ export const describeGitError = (error: {
 		error: { data: props.errorData, message: error?.cause?.message ?? "", props: props as GitErrorProps },
 	});
 
+	const kind = described.kind ?? kindOf(props.errorCode as GitErrorCode);
+
 	return {
 		message: described.message,
 		template: described.template,
 		title: error?.title ?? described.title,
-		// A `GitError` always carries a cause: the libgit2 failure or the raise site.
-		showCause: true,
-		kind: kindOf(props.errorCode as GitErrorCode),
+		// Every `GitError` has a cause (the libgit2 failure or the raise site), so the sentence decides:
+		// one that names what to do needs no stack; a failure, or a sentence that names nothing, keeps it.
+		showCause: props.showCause ?? kind === "failure",
+		kind,
 	};
 };
 

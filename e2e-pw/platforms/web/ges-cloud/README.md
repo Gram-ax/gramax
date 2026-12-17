@@ -79,9 +79,10 @@ the command rejects other database names. Repeating it with the same configurati
 or subscription. Conflicting identities or namespaces fail instead of overwriting existing data. The seed is not
 a reset of changes made by tests.
 
-Teardown deletes the run's group with every organization in it, those signed up during the run included. GitLab
-only schedules a group for deletion, renaming it to `...-deletion_scheduled-<id>`, and removes it later. A cancelled job
-never reaches teardown, so each run also deletes the groups of runs older than `GES_E2E_GITLAB_MAX_AGE_HOURS` (default 6).
+Teardown deletes the run's group with every organization in it, those signed up during the run included. A plain
+`DELETE` only schedules a group for deletion, renaming it to `...-deletion_scheduled-<id>`, so teardown then removes it
+permanently by that new path. A cancelled job never reaches teardown, so each run also deletes the groups of runs older
+than `GES_E2E_GITLAB_MAX_AGE_HOURS` (default 6). Groups already scheduled for deletion are left to GitLab.
 
 The `seed-member <json>` and `session <email>` DB commands are used internally by fixtures and enforce the same
 disposable database-name guard. `session` accepts only an existing member of the worker's prepared organization; its cookie

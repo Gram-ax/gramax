@@ -1,7 +1,12 @@
 import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import { useIsSurvey } from "@ext/quiz/hooks/useIsSurvey";
-import { formatNumericValue, parseNumberInput, resolveNumericSettings } from "@ext/quiz/logic/numericAnswer";
+import {
+	formatNumericValue,
+	numericValueSchema,
+	parseNumberInput,
+	resolveNumericSettings,
+} from "@ext/quiz/logic/numericAnswer";
 import { Slider, SliderRange, SliderThumb, SliderTrack } from "@ui-kit/Slider";
 import { useState } from "react";
 import { InlineValueInput } from "./InlineValueInput";
@@ -24,14 +29,21 @@ export const SliderCardEditor = (props: QuestionInputEditorProps) => {
 		if (value !== null) update({ [key]: value });
 	};
 	const correct = isSurvey ? undefined : (draft ?? attrs.correctValue ?? undefined);
-	const label =
-		correct === undefined
+	const isOutOfRange = correct !== undefined && !numericValueSchema({ min, max, step }).safeParse(correct).success;
+	const label = isOutOfRange
+		? t("editor.question.numeric.correct-out-of-range")
+		: correct === undefined
 			? t(isSurvey ? "quiz.slider.not-selected" : "editor.question.numeric.drag-correct")
 			: `${t("editor.question.numeric.correct")}: ${formatNumericValue(correct, attrs.unit ?? undefined)}`;
 
 	return (
 		<div className="flex flex-col gap-1.5">
-			<span className={cn("self-center text-sm", correct === undefined ? "text-muted" : "text-status-success")}>
+			<span
+				className={cn(
+					"self-center text-sm",
+					isOutOfRange ? "text-status-error" : correct === undefined ? "text-muted" : "text-status-success",
+				)}
+			>
 				{label}
 			</span>
 			<div className="flex items-center gap-3">

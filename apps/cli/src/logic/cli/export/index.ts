@@ -7,7 +7,7 @@ import RouterPathProvider from "@core/RouterPath/RouterPathProvider";
 import type { UnsupportedElements } from "@ext/import/model/UnsupportedElements";
 import UiLanguage, { ContentLanguage } from "@ext/localization/core/model/Language";
 import t from "@ext/localization/locale/translate";
-import { ExportFormat } from "@ext/wordExport/components/ItemExport";
+import { ExportFormat } from "@ext/wordExport/ExportFormat";
 import chalk from "chalk";
 import { exists, mkdir, readFile, writeFileSync } from "fs-extra";
 import { basename, dirname, resolve } from "path";

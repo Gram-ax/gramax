@@ -83,7 +83,7 @@ export default class TestContext implements ParserContext {
 	getUserByMail(): Promise<UserInfo> {
 		return Promise.resolve({
 			name: "Test UserName",
-			mail: "testusermail@ics-it.ru",
+			mail: "testusermail@example.com",
 			id: "testId",
 		});
 	}

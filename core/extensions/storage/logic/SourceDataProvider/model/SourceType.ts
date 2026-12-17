@@ -10,6 +10,8 @@ enum SourceType {
 	confluenceServer = "Confluence self-hosted server",
 
 	notion = "Notion",
+
+	gesCloudSite = "GES Cloud site",
 }
 
 export default SourceType;

@@ -1,7 +1,7 @@
-import Icon from "@components/Atoms/Icon";
 import WorkspaceService from "@core-ui/ContextServices/Workspace";
 import type { ClientWorkspaceConfig } from "@ext/workspace/WorkspaceConfig";
 import { DropdownMenuItem } from "@ui-kit/Dropdown";
+import { Icon } from "@ui-kit/Icon";
 
 interface SelectTargetWorkspace {
 	onClick: (workspace: ClientWorkspaceConfig) => void;
@@ -27,7 +27,7 @@ const SelectTargetWorkspace = ({ onClick: onSelect, excludeCurrent = true }: Sel
 						onSelect(workspace);
 					}}
 				>
-					<Icon code={workspace.icon || "layers"} />
+					<Icon icon={workspace.icon || "layers"} />
 					{workspace.name}
 				</DropdownMenuItem>
 			))}

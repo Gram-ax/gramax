@@ -6,14 +6,23 @@ import { PageDataContextContext } from "@core-ui/ContextServices/PageDataContext
 import useRemoteProgress, { watchedCloneSubject } from "@ext/git/actions/Clone/logic/useRemoteProgress";
 import type { RemoteProgress } from "@ext/git/core/GitCommands/model/GitCommandsModel";
 import { act, renderHook } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 
 const mockPushPath = jest.fn();
+const mockLocation = new EventTarget();
+let mockPath = "/";
+
+const mockSubscribe = (callback: () => void) => {
+	mockLocation.addEventListener("change", callback);
+	return () => mockLocation.removeEventListener("change", callback);
+};
+
+const mockUseRouter = () => ({ path: useSyncExternalStore(mockSubscribe, () => mockPath), pushPath: mockPushPath });
 
 jest.mock("@core/Api/useRouter", () => ({
 	// biome-ignore lint/style/useNamingConvention: jest module-factory flag
 	__esModule: true,
-	useRouter: () => ({ pushPath: mockPushPath }),
+	useRouter: () => mockUseRouter(),
 }));
 jest.mock("@core-ui/ApiServices/FetchService", () => ({
 	// biome-ignore lint/style/useNamingConvention: jest module-factory flag
@@ -121,7 +130,8 @@ describe("useRemoteProgress", () => {
 
 	beforeEach(() => {
 		connections = [];
-		mockPushPath.mockClear();
+		mockPath = "/";
+		mockPushPath.mockReset();
 		setIsCancel = jest.fn();
 		refreshPage = jest.fn().mockResolvedValue(undefined);
 		(globalThis as unknown as { refreshPage: unknown }).refreshPage = refreshPage;
@@ -242,6 +252,22 @@ describe("useRemoteProgress", () => {
 			unmount();
 		});
 
+		test("a clone the network dropped counts its percent again from the first one its retry received", async () => {
+			const { result, unmount } = await renderStarted();
+
+			await update(cloneOf("docs", { seq: 1, cancellable: true, progress: receiving(20, 100) }));
+			await update(
+				cloneOf("docs", { seq: 2, cancellable: true, progress: { type: "waiting-server", data: {} } }),
+			);
+			expect(result.current.progress).toMatchObject({ type: "waiting-server" });
+
+			await update(cloneOf("docs", { seq: 3, cancellable: true, progress: receiving(5, 100) }));
+			await update(cloneOf("docs", { seq: 4, cancellable: true, progress: receiving(50, 100) }));
+
+			expect(result.current.progress.percentage).toBe(Math.round(((50 * 1.1 - 5) / (100 - 5)) * 100));
+			unmount();
+		});
+
 		test("a clone with no percent to show is told apart from one that only started", async () => {
 			const { result, unmount } = await renderStarted();
 
@@ -299,6 +325,19 @@ describe("useRemoteProgress", () => {
 			expect(result.current.isCloning).toBe(false);
 			expect(mockPushPath).toHaveBeenCalledWith("/docs");
 			expect(refreshPage).not.toHaveBeenCalled();
+		});
+
+		test("redirects only once when navigation updates the router before the clone state settles", async () => {
+			mockPushPath.mockImplementation((path: string) => {
+				mockPath = path;
+				mockLocation.dispatchEvent(new Event("change"));
+			});
+			await renderStarted({ redirectOnClone: "/docs" });
+			await update(cloneOf("docs"));
+
+			await update(cloneOf("docs", { seq: 1, status: "done" }));
+
+			expect(mockPushPath).toHaveBeenCalledTimes(1);
 		});
 
 		test("a cancelled clone refreshes the page instead of opening the catalog", async () => {

@@ -1,56 +1,38 @@
-import type { RenderableTreeNode, RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
-import Tag from "@ext/markdown/core/render/logic/Markdoc/src/ast/tag";
+import { isTextNode } from "@ext/markdown/core/render/logic/readContent";
 import { formatSecretName } from "@ext/markdown/elements/secret/edit/logic/secretFields";
 import { findSecretMatches, SECRET_HIGHLIGHT_CLASS } from "@ext/markdown/elements/secret/edit/logic/secretMatch";
+import type { JSONContent } from "@tiptap/core";
 
-const SKIP_TAG_NAMES = new Set(["pre", "code"]);
+const SKIP_TYPES = new Set(["pre", "code"]);
 
-const isTag = (node: RenderableTreeNode): node is Tag =>
-	typeof node === "object" && node !== null && (node as Tag).$$mdtype === "Tag";
+const text = (value: string): JSONContent => ({ type: "text", text: value });
 
-/** Returns the split parts if `text` contains a secret, or null if it does not. */
-export const splitSecrets = (text: string, knownNames: readonly string[]): RenderableTreeNode[] | null => {
-	const parts: RenderableTreeNode[] = [];
+/** Returns the split parts if `value` contains a secret, or null if it does not. */
+export const splitSecrets = (value: string, knownNames: readonly string[]): JSONContent[] | null => {
+	const parts: JSONContent[] = [];
 	let lastIndex = 0;
 
-	for (const match of findSecretMatches(text, knownNames)) {
-		if (match.index > lastIndex) parts.push(text.slice(lastIndex, match.index));
-		parts.push(new Tag("span", { class: SECRET_HIGHLIGHT_CLASS }, [formatSecretName(match.name)]));
+	for (const match of findSecretMatches(value, knownNames)) {
+		if (match.index > lastIndex) parts.push(text(value.slice(lastIndex, match.index)));
+		parts.push({
+			type: "span",
+			attrs: { class: SECRET_HIGHLIGHT_CLASS },
+			content: [text(formatSecretName(match.name))],
+		});
 		lastIndex = match.index + match.length;
 	}
 
 	if (lastIndex === 0) return null;
-	if (lastIndex < text.length) parts.push(text.slice(lastIndex));
+	if (lastIndex < value.length) parts.push(text(value.slice(lastIndex)));
 	return parts;
 };
 
-const transformSecretNode = (
-	node: RenderableTreeNode,
-	knownNames: readonly string[],
-): RenderableTreeNode | RenderableTreeNode[] => {
-	if (typeof node === "string") return splitSecrets(node, knownNames) ?? node;
-	if (!isTag(node)) return node;
-	if (SKIP_TAG_NAMES.has(node.name)) return node;
-
-	const children = node.children.flatMap((child) => {
-		const result = transformSecretNode(child, knownNames);
-		return Array.isArray(result) ? result : [result];
-	});
-
-	return new Tag(node.name, node.attributes, children);
+const transformSecretNode = (node: JSONContent, knownNames: readonly string[]): JSONContent[] => {
+	if (isTextNode(node)) return splitSecrets(node.text, knownNames) ?? [node];
+	if (SKIP_TYPES.has(node.type) || !node.content) return [node];
+	return [{ ...node, content: node.content.flatMap((child) => transformSecretNode(child, knownNames)) }];
 };
 
-/** Walks an already-parsed Markdoc render tree and highlights `${NAME.field}` secret references for display in chat. */
-export const highlightSecretsInChatMessage = (
-	node: RenderableTreeNodes,
-	knownNames: readonly string[],
-): RenderableTreeNodes => {
-	if (Array.isArray(node)) {
-		return node.flatMap((child) => {
-			const result = transformSecretNode(child, knownNames);
-			return Array.isArray(result) ? result : [result];
-		});
-	}
-
-	return transformSecretNode(node, knownNames);
-};
+/** Walks an already-parsed chat message and highlights `${NAME.field}` secret references for display in chat. */
+export const highlightSecretsInChatMessage = (node: JSONContent, knownNames: readonly string[]): JSONContent =>
+	transformSecretNode(node, knownNames)[0];

@@ -4,8 +4,8 @@ import { article, commitCatalog, GES_ROUND_TRIP, inQuizReport, READER_CATALOG } 
 
 const CATALOG = READER_CATALOG;
 
-const CITY = `<question id="city" type="one" required="true">
-  Город
+const cityQuestion = (run: number) => `<question id="city" type="one" required="true">
+  Город ${run}
 
   <questionAnswer answerId="msk">
     Москва
@@ -69,12 +69,13 @@ test.describe("Quiz conditions on a DocPortal", () => {
 
 	test.beforeAll(async () => {
 		test.setTimeout(120_000);
-		title = `Quiz conditions ${Date.now()}`;
+		const run = Date.now();
+		title = `Quiz conditions ${run}`;
 		server = await startDocportal(
 			{
 				[CATALOG]: {
 					".doc-root.yaml": "title: E2E Quiz Conditions\nsyntax: xml\n",
-					"quiz-conditions.md": article(title, CITY, OFFICE, WHY),
+					"quiz-conditions.md": article(title, cityQuestion(run), OFFICE, WHY),
 				},
 			},
 			{},
@@ -125,19 +126,20 @@ test.describe("Quiz conditions on a DocPortal", () => {
 		await expect(why(page)).toHaveCount(0);
 
 		const submitted = page.waitForResponse(
-			(res) => res.url().includes("/api/quiz/answers/get") && res.request().method() === "POST",
+			(res) => res.url().includes("/api/enterprise/quiz/answers/get") && res.request().method() === "POST",
 			{ timeout: GES_ROUND_TRIP },
 		);
 		await page.getByRole("button", { name: "Send answers" }).click();
 		expect((await submitted).ok()).toBe(true);
 	});
 
-	test("leaves the hidden question out of the admin report", async ({ browser }) => {
-		await inQuizReport(browser, title, async (page) => {
-			await expect(page.getByText("Офис", { exact: true })).toBeVisible();
-			await expect(page.getByText("Москва, Тверская 1", { exact: true })).toBeVisible();
-			await expect(page.getByText("Почему Казань?", { exact: true })).toHaveCount(0);
-			await expect(page.getByText("Казань, Баумана 10", { exact: true })).toHaveCount(0);
+	test("marks the hidden question as not shown in the admin report", async ({ browser }) => {
+		await inQuizReport(browser, title, async (sheet) => {
+			await expect(sheet.getByText("Офис", { exact: true })).toBeVisible();
+			await expect(sheet.getByText("Москва, Тверская 1", { exact: true })).toBeVisible();
+			await expect(sheet.getByText("Почему Казань?", { exact: true })).toBeVisible();
+			await expect(sheet.getByText("Not shown", { exact: true })).toBeVisible();
+			await expect(sheet.getByText("Казань, Баумана 10", { exact: true })).toHaveCount(0);
 		});
 	});
 });

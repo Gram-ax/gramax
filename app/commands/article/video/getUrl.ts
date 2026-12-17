@@ -145,8 +145,9 @@ const getUrl: Command<{ ctx: Context; catalogName: string } & ResourceRequest, V
 		const pointer = file.kind === "pointer" ? { oid: file.oid, size: file.size } : null;
 		const video = { ctx, catalogName, request, resource, pointer };
 
-		const { portalMedia, inAppMedia } = this._app;
+		const { portalMedia, getInAppMedia } = this._app;
 		if (portalMedia) return portalSource(this._app, portalMedia, video);
+		const inAppMedia = await getInAppMedia?.();
 		if (inAppMedia) return desktopSource(this._app, inAppMedia, video);
 		return webSource(this._app, video);
 	},

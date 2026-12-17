@@ -1,10 +1,10 @@
 import Date from "@components/Atoms/Date";
-import Icon from "@components/Atoms/Icon";
 import Tooltip from "@components/Atoms/Tooltip";
 import UserCircle from "@components/Atoms/UserCircle";
 import type { DateType } from "@core-ui/utils/dateUtils";
 // biome-ignore lint/style/noRestrictedImports: pre-existing @emotion/styled import; the Tailwind migration is not this change's scope
 import styled from "@emotion/styled";
+import { Icon } from "@ui-kit/Icon";
 
 interface UserProps {
 	name: string;
@@ -25,7 +25,7 @@ const InlineUser = ({ name, mail, date, className }: UserProps) => {
 			{date && (
 				<>
 					<span className="dot-divider">
-						<Icon code="dot" />
+						<Icon icon="dot" size="em" />
 					</span>
 					<Date date={date} tooltipDelay="long" />
 				</>

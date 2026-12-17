@@ -97,6 +97,7 @@ export type MergeOptions = Credentials & {
 	validateMerge?: boolean;
 	squash?: boolean;
 	isMergeRequest?: boolean;
+	mergeTargetOnConflict?: boolean;
 };
 
 export type IsShouldSyncOptions = Credentials & { shouldFetch?: boolean; onFetch?: () => void; lockFetch?: boolean };
@@ -202,7 +203,7 @@ export default abstract class Repository implements ToSpan {
 	pauseGitStaging() {}
 
 	/** Waits for writes that have been made to reach the index. Only the working-copy repository stages. */
-	async flushGitStaging(): Promise<void> {}
+	async flushGitStaging(_options?: { resume?: boolean }): Promise<void> {}
 
 	async resumeGitStaging() {}
 

@@ -51,6 +51,31 @@ export const toBootErrorInfo = (error: unknown): BootErrorInfo => {
 	return { name: "Error", message: String(error) };
 };
 
+export const storageRefusalReport = (error: unknown): BootTrackerReport => ({
+	reason: "storage",
+	stage: "preflight",
+	durations: {},
+	downloaded: 0,
+	error: toBootErrorInfo(error),
+	output: [],
+});
+
+export const prepareBrowserStorage = async (
+	page: Pick<Window, "navigator" | "localStorage">,
+	onPersistenceError: (error: unknown) => void,
+) => {
+	page.localStorage.key(0);
+	const { storage } = page.navigator;
+	await storage.getDirectory();
+
+	// Storage can work without a guarantee that it survives eviction.
+	try {
+		if (!(await storage.persisted())) await storage.persist();
+	} catch (error) {
+		onPersistenceError(error);
+	}
+};
+
 const httpError = (problem: string) => {
 	const error = new Error(`wasm download failed: ${problem}`);
 	error.name = HTTP_ERROR_NAME;

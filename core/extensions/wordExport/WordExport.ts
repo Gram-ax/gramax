@@ -4,7 +4,7 @@ import type { CatalogProps } from "@core/FileStructue/Catalog/CatalogProps";
 import type ContextualCatalog from "@core/FileStructue/Catalog/ContextualCatalog";
 import docx from "@dynamicImports/docx";
 import type { ExportParams } from "@ext/export/ExportParams";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { isTextNode, readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { createParagraph } from "@ext/wordExport/createParagraph";
 import type DocumentTree from "@ext/wordExport/DocumentTree/DocumentTree";
 import { generateBookmarkName } from "@ext/wordExport/generateBookmarkName";
@@ -71,9 +71,7 @@ abstract class WordExport {
 			const withTitle = currentNode !== rootNode || this._options.articleTitle !== false;
 			if (!skipFirstNode) content.push(...(await this._parseArticle(currentNode, withTitle)));
 
-			const isEmptyArticle =
-				(currentNode.content === "" || (currentNode.content as Tag).children.length < 1) &&
-				currentNode.children.length > 0;
+			const isEmptyArticle = (currentNode.content?.content?.length ?? 0) < 1 && currentNode.children.length > 0;
 
 			if (isEmptyArticle) {
 				await processNode(currentNode.children[0], content);
@@ -99,7 +97,7 @@ abstract class WordExport {
 
 	private async _parseArticle(article: DocumentTree, withTitle: boolean) {
 		const title = withTitle ? [await this._createTitle(article)] : [];
-		if (!article.content || typeof article.content === "string") return title;
+		if (!article.content) return title;
 		const state = new WordSerializerState(
 			getInlineChildren(),
 			getBlockChildren(),
@@ -116,8 +114,8 @@ abstract class WordExport {
 			this._ctx,
 		);
 
-		const contentPromises = article.content.children.map(async (child) => {
-			if (child && typeof child !== "string") {
+		const contentPromises = readChildren(article.content).map(async (child) => {
+			if (child && !isTextNode(child)) {
 				const renderedBlock = await state.renderBlock(child);
 				return renderedBlock ? [].concat(renderedBlock) : [];
 			}

@@ -37,7 +37,7 @@ describe("parseContentLinkUrl", () => {
 });
 
 describe("toReadOnlyTarget", () => {
-	const editorPath = "/gitlab.ics-it.ru/dr/gramax-board/master/-/epic/home-widgets";
+	const editorPath = "/gitlab.example.com/dr/gramax-board/master/-/epic/home-widgets";
 
 	test("a path of the editor becomes the path of the read-only site", () => {
 		expect(toReadOnlyTarget({ kind: "internal", path: editorPath })).toEqual({

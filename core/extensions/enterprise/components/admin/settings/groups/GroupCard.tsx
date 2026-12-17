@@ -19,7 +19,7 @@ import t from "@ext/localization/locale/translate";
 import { LoadingButtonTemplate } from "@ui-kit/Button";
 import { Divider } from "@ui-kit/Divider";
 import { Field } from "@ui-kit/Field";
-import { TextInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { FieldLabel } from "@ui-kit/Label";
 import { SwitchField } from "@ui-kit/Switch";
 
@@ -83,10 +83,10 @@ export const GroupCard = (props: GroupCardProps) => {
 						<div className="flex flex-col gap-4">
 							<Field
 								control={(ctrlProps) => (
-									<TextInput
+									<Input
 										disabled={data.nameReadonly}
 										onBlur={data.onNameBlur}
-										onChange={data.setName}
+										onChange={(event) => data.setName(event.target.value)}
 										placeholder={t("enterprise.admin.groups.name-placeholder")}
 										value={data.name}
 										{...ctrlProps}

@@ -8,7 +8,6 @@ import { Syntax } from "@ext/markdown/core/edit/logic/Formatter/Formatters/typeF
 import { getSchema } from "@ext/markdown/core/edit/logic/Prosemirror/schema";
 import { getTokens } from "@ext/markdown/core/edit/logic/Prosemirror/tokens";
 import getTagElementRenderModels from "@ext/markdown/core/render/logic/getRenderElements/getTagElementRenderModels";
-import { fence } from "@ext/markdown/elements/codeBlockLowlight/render/model/codeBlock";
 import DIAGRAM_DESCRIPTORS, {
 	getDiagramDescriptor,
 	getDiagramTypeByExtension,
@@ -74,21 +73,6 @@ describe("BPMN is stored only as a file, never inside the article text", () => {
 		const node = { type: "code_block", attrs: { language: "bpmn" }, content: [{ text: "<bpmn:definitions/>" }] };
 
 		expect(diagramsNodeTransformer(node as never, null, null)).toBeNull();
-	});
-
-	test("reading an article leaves a bpmn code block as a code block too", async () => {
-		const tag = fence.transform(
-			{ attributes: { language: "bpmn", content: "<bpmn:definitions/>" } } as never,
-			null,
-		);
-
-		expect(tag).toMatchObject({ name: "Fence" });
-	});
-
-	test("reading an article still turns a mermaid code block into a diagram", async () => {
-		const tag = fence.transform({ attributes: { language: "mermaid", content: "graph TD" } } as never, null);
-
-		expect(tag).toMatchObject({ name: DiagramType.mermaid, attributes: { content: "graph TD" } });
 	});
 
 	test("a mermaid code block still becomes a diagram", async () => {

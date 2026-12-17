@@ -20,6 +20,7 @@ import * as otel from "@ext/loggers/opentelemetry";
 import type IPermission from "@ext/security/logic/Permission/IPermission";
 import Permission from "@ext/security/logic/Permission/Permission";
 import {
+	configureWorkspacePermission,
 	editCatalogContentPermission,
 	editWorkspaceToolsPermission,
 	readPermission,
@@ -255,21 +256,45 @@ describe("Loading the workspace tools again in a read-only app, as on a portal",
 		});
 
 	test("refuses someone who can only read the tools, and leaves the folder as it is", async () => {
-		await expect(reload.do({ ctx: signedIn(new Permission([])) })).rejects.toThrow("can edit the workspace tools");
+		await expect(reload.do({ ctx: signedIn(new Permission([])) })).rejects.toThrow("workspace administrator");
 		expect(existsSync(marker())).toBe(true);
 	});
 
-	test("refuses someone who can edit the tools catalog but whom the workspace does not let edit the tools", async () => {
+	test("refuses someone who can edit the tools catalog but cannot configure the workspace", async () => {
 		await expect(reload.do({ ctx: signedIn(new Permission([]), editCatalogContentPermission) })).rejects.toThrow(
-			"can edit the workspace tools",
+			"workspace administrator",
 		);
 		expect(existsSync(marker())).toBe(true);
 	});
 
-	test("clones again for an editor of the tools, without asking about what the folder holds", async () => {
+	test("refuses someone who can edit the workspace tools without workspace administrator rights", async () => {
+		await expect(reload.do({ ctx: signedIn(editWorkspaceToolsPermission) })).rejects.toThrow(
+			"workspace administrator",
+		);
+		expect(existsSync(marker())).toBe(true);
+	});
+
+	test("refuses reload and keeps the folder when neither server token is configured", async () => {
+		jest.spyOn(AutoPull, "getWebhookSourceData").mockReturnValue(null);
+		const remove = jest.spyOn(Workspace.prototype, "removeCatalogByPath");
+
+		expect(await reload.do({ ctx: signedIn(configureWorkspacePermission) })).toMatchObject({
+			kind: "done",
+			state: { status: "ready", onDisk: true },
+			refusal: {
+				kind: "reload",
+				code: "no-access",
+				message: t("workspace-tools.error-no-server-token"),
+			},
+		});
+		expect(remove).not.toHaveBeenCalled();
+		expect(existsSync(marker())).toBe(true);
+	});
+
+	test("clones again for a workspace administrator, without asking about what the folder holds", async () => {
 		writeFiles(fixture.tools, { "fragments/stray.md": md("Stray", "text") });
 
-		expect(await reload.do({ ctx: signedIn(editWorkspaceToolsPermission) })).toMatchObject({
+		expect(await reload.do({ ctx: signedIn(configureWorkspacePermission) })).toMatchObject({
 			kind: "done",
 			state: { status: "ready", onDisk: true },
 		});
@@ -452,7 +477,7 @@ describe("Loading the workspace tools again asks first", () => {
 		expect(result).toMatchObject({
 			kind: "done",
 			state: { onDisk: true },
-			refusal: { kind: "reload", message: t("workspace-tools.error-no-access"), code: "no-access" },
+			refusal: { kind: "reload", message: t("workspace-tools.error-server-no-access"), code: "no-access" },
 		});
 		expect(remove).not.toHaveBeenCalled();
 		expect(existsSync(join(fixture.tools, unpublishedFile))).toBe(true);
@@ -490,7 +515,11 @@ describe("Loading the workspace tools again asks first", () => {
 		expect(result).toMatchObject({
 			kind: "done",
 			state: { onDisk: true },
-			refusal: { kind: "reload", message: expect.stringContaining("SSH session") },
+			refusal: {
+				kind: "reload",
+				message: t("workspace-tools.error-unexpected"),
+				details: expect.stringContaining("SSH session"),
+			},
 		});
 		expect(remove).not.toHaveBeenCalled();
 		const [, , attributes] = events.mock.calls.find(([name]) => name === "workspace-tools-probe-failed");
@@ -527,7 +556,11 @@ describe("Loading the workspace tools again asks first", () => {
 		expect(result).toMatchObject({
 			kind: "done",
 			state: { onDisk: true },
-			refusal: { kind: "reload", message: expect.stringContaining("unexpected internal state") },
+			refusal: {
+				kind: "reload",
+				message: t("workspace-tools.error-unexpected"),
+				details: expect.stringContaining("unexpected internal state"),
+			},
 		});
 		expect(remove).not.toHaveBeenCalled();
 		expect(existsSync(join(fixture.tools, unpublishedFile))).toBe(true);

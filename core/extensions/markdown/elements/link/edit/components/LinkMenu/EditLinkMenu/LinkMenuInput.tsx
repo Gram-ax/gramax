@@ -1,6 +1,7 @@
 import t from "@ext/localization/locale/translate";
 import type { LinkMenuMode } from "@ext/markdown/elements/link/edit/components/LinkMenu/LinkMenu";
 import { IconButton } from "@ui-kit/Button";
+import { Input } from "@ui-kit/Input";
 import { type FormEvent, useEffect, useRef } from "react";
 
 interface LinkMenuInputProps {
@@ -22,14 +23,15 @@ export const LinkMenuInput = ({ value, onValueChange, setMode, isSearchCatalogs,
 
 	return (
 		<div className="flex items-center border-b border-secondary-border pl-2 pr-1">
-			<input
-				className="flex h-9 w-full rounded-md bg-transparent py-1 pl-1 outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-50 text-xs"
+			<Input
+				className="flex h-9 w-full rounded-md py-1 pl-1 disabled:cursor-not-allowed disabled:opacity-50 text-xs"
 				onBlur={onConfirm}
 				onInput={onValueChange}
 				placeholder={isSearchCatalogs ? `${t("list.search-catalogs")}...` : `${t("list.search-articles")}...`}
 				ref={inputRef}
 				type="text"
 				value={value}
+				variant="plain"
 			/>
 			<IconButton
 				className="h-7 w-7 rounded-sm shadow-none"

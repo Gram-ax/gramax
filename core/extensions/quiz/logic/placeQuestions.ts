@@ -2,17 +2,13 @@ type TreeNode = unknown;
 
 const getQuestionId = (node: TreeNode): string | undefined => {
 	if (typeof node !== "object" || node === null) return undefined;
-	if ("$$mdtype" in node && "name" in node && node.name === "Question" && "attributes" in node)
-		return (node.attributes as { id?: string }).id;
-	if ("type" in node && node.type === "question" && "attrs" in node) return (node.attrs as { id?: string }).id;
+	if ("type" in node && (node.type === "question" || node.type === "Question") && "attrs" in node)
+		return (node.attrs as { id?: string }).id;
 	return undefined;
 };
 
-const getChildrenKey = (node: object): "children" | "content" | null => {
-	if ("children" in node && Array.isArray(node.children)) return "children";
-	if ("content" in node && Array.isArray(node.content)) return "content";
-	return null;
-};
+const getChildrenKey = (node: object): "content" | null =>
+	"content" in node && Array.isArray(node.content) ? "content" : null;
 
 const collectQuestions = (node: TreeNode, found: Map<string, TreeNode>) => {
 	if (Array.isArray(node)) return node.forEach((child) => collectQuestions(child, found));

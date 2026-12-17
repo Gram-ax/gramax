@@ -82,7 +82,14 @@ export default class CatalogEntry<P extends CatalogProps = CatalogProps> extends
 	}
 
 	private async _load(): Promise<Catalog> {
-		const catalog = (await this._loadFn(this)) as Catalog<P>;
+		this.repo?.subscribeFpEvents?.();
+		let catalog: Catalog<P>;
+		try {
+			catalog = (await this._loadFn(this)) as Catalog<P>;
+			await this.repo?.flushGitStaging?.({ resume: false });
+		} finally {
+			this.repo?.unsubscribeEvents?.();
+		}
 		await this._onCatalogLoadCallback?.(catalog);
 		return catalog;
 	}

@@ -31,7 +31,7 @@ const DrawioComponent = (props: NodeViewProps): ReactElement => {
 	const nodeSrc: string = node.attrs.src;
 	const hoverElement = useRef<HTMLDivElement>(null);
 	const signatureRef = useRef<HTMLTextAreaElement>(null);
-	const refT = useRef<HTMLImageElement>(null);
+	const refT = useRef<HTMLElement>(null);
 	const [hasSignature, setHasSignature] = useState(isEditable && node.attrs.title?.length > 0);
 
 	const apiUrlCreator = useApiUrlCreator();
@@ -41,11 +41,14 @@ const DrawioComponent = (props: NodeViewProps): ReactElement => {
 	const { getBuffer, setResource } = resourceService;
 
 	const setImgData = useCallback(() => {
-		const imagData = refT.current?.src;
-		if (!isDataImage(imagData)) {
+		const elem = refT.current;
+		if (!elem) return;
+		const attr = elem.nodeName.toLowerCase() === "img" ? "src" : "data";
+		const imageData = elem.getAttribute(attr);
+		if (!isDataImage(imageData)) {
 			const buffer = getBuffer(nodeSrc);
-			if (!buffer?.byteLength || !refT.current) return;
-			refT.current.src = Base64ToDataImage(buffer.toString("base64"));
+			if (!buffer?.byteLength) return;
+			elem.setAttribute(attr, Base64ToDataImage(buffer.toString("base64")));
 		}
 	}, [nodeSrc, getBuffer]);
 

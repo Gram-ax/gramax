@@ -15,9 +15,9 @@ const handlePasteMarkdown = async (view: EditorView, event: ClipboardEvent, slic
 	try {
 		const parser = new Parser();
 		new ParserEventHandlers(parser).mount();
-		const editTree = await parser.editParse(text);
+		const tree = await parser.editParse(text);
 
-		const slice = Slice.fromJSON(view.state.schema, editTree);
+		const slice = Slice.fromJSON(view.state.schema, tree);
 		insertSlice(view.state.tr, view, transformPasted(slice, view.state));
 	} catch {
 		handlePaste(view, null, slice);

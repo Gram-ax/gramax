@@ -10,7 +10,10 @@ const fragmentSchema = {
 		title: { default: null },
 		content: { default: {} },
 		error: { default: null, rendered: false },
-		owner: { default: null, rendered: false },
+		owner: { default: null, rendered: false, parseHTML: () => null },
+		path: { default: null, rendered: false, parseHTML: () => null },
+		material: { default: null, rendered: false, parseHTML: () => null },
+		reference: { default: null, rendered: false, parseHTML: () => null },
 		foreign: { default: false, rendered: false },
 	},
 };

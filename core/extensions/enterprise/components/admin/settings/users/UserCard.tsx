@@ -17,7 +17,7 @@ import { WithTooltip } from "@ext/enterprise/components/admin/ui-kit/WithTooltip
 import t from "@ext/localization/locale/translate";
 import { Divider } from "@ui-kit/Divider";
 import { Field } from "@ui-kit/Field";
-import { TextInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { FieldLabel } from "@ui-kit/Label";
 import { SwitchField } from "@ui-kit/Switch";
 
@@ -41,7 +41,7 @@ export const UserCard = (props: UserCardProps) => {
 		roleRules,
 		editorRevokeDialog,
 		editorSlotsFull,
-		editorCount,
+		editorLimit,
 		effectiveEditorsUsed,
 	} = useUserCard(props);
 
@@ -76,10 +76,10 @@ export const UserCard = (props: UserCardProps) => {
 						<div className="flex flex-col gap-4">
 							<Field
 								control={(props) => (
-									<TextInput
+									<Input
 										disabled={!isAdd}
 										onBlur={data.onEmailBlur}
-										onChange={(e) => data.setEmail(e)}
+										onChange={(event) => data.setEmail(event.target.value)}
 										placeholder={t("enterprise.admin.users.email-placeholder")}
 										value={data.email}
 										{...props}
@@ -92,6 +92,7 @@ export const UserCard = (props: UserCardProps) => {
 								title={t("email")}
 							/>
 							<WithTooltip
+								align="end"
 								className="flex"
 								tooltip={editorSlotsFull ? t("enterprise.admin.users.editor-slots-full") : undefined}
 							>
@@ -100,10 +101,11 @@ export const UserCard = (props: UserCardProps) => {
 									checked={data.isEditor}
 									className="flex-1 justify-between"
 									description={
-										editorCount > 0 ? (
+										editorLimit.unlimited || editorLimit.count > 0 ? (
 											<>
-												{t("enterprise.admin.users.editor-hint")} ({effectiveEditorsUsed}/
-												{editorCount} {t("enterprise.admin.users.editor-slots-used")})
+												{t("enterprise.admin.users.editor-hint")} ({effectiveEditorsUsed}
+												{!editorLimit.unlimited && `/${editorLimit.count}`}{" "}
+												{t("enterprise.admin.users.editor-slots-used")})
 											</>
 										) : undefined
 									}
@@ -114,7 +116,8 @@ export const UserCard = (props: UserCardProps) => {
 								/>
 							</WithTooltip>
 							<WithTooltip
-								className="flex"
+								align="end"
+								className="flex relative"
 								tooltip={
 									!data.isEditor ? t("enterprise.admin.users.owner-requires-editor-hint") : undefined
 								}
@@ -185,7 +188,7 @@ export const UserCard = (props: UserCardProps) => {
 					isAdd ? (
 						t("enterprise.admin.users.adding")
 					) : (
-						<SheetTitleValue label={t("enterprise.admin.users.editing")} value={data.email} />
+						<SheetTitleValue label={t("enterprise.admin.users.editing")} value={data.name || data.email} />
 					)
 				}
 			/>

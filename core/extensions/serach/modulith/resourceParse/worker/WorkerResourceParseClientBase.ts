@@ -1,3 +1,4 @@
+import { logError } from "@ext/loggers/opentelemetry";
 import {
 	RESOURCE_PARSE_PARALLEL_LIMIT,
 	type ResourceParseClient,
@@ -6,6 +7,7 @@ import {
 	type ResourceParseFileResult,
 	type ResourceParseFormat,
 } from "@ext/serach/modulith/resourceParse/ResourceParseClient";
+import { DEFAULT_PARSE_MEMORY_BYTES } from "@ext/serach/modulith/resourceParse/resourceParseMemory";
 import type {
 	ResourceParseParseResourceFileInMessage,
 	ResourceParseParseResourceInMessage,
@@ -20,13 +22,9 @@ import type { Buffer } from "buffer";
 
 const WORKER_TASK_TIMEOUT_MS = 60 * 1000;
 
-export type ResourceParseWorkerLifetime = { idleTimeoutMs: number; maxTasks: number };
-
-const DEFAULT_WORKER_LIFETIME: ResourceParseWorkerLifetime = {
-	idleTimeoutMs: 15 * 1000,
-	// A worker busy through a whole indexing run keeps hundreds of MB that pdf.js left behind; a fresh one starts empty
-	maxTasks: 20,
-};
+// A worker is kept for a whole run: replacing it every 20 tasks did not lower the peak on the RSHB catalogs (8.1
+// against 7.8 GB) and lost 66 files in parse failures against 10, as every fresh worker is a chance for one.
+const WORKER_IDLE_TIMEOUT_MS = 15 * 1000;
 
 type PendingRequest = {
 	resolve: (value: WorkerParseResult | null) => void;
@@ -40,8 +38,8 @@ type WorkerParseResult = {
 };
 
 type ResourceParseWorkerRequest =
-	| Omit<ResourceParseParseResourceInMessage, "requestId">
-	| Omit<ResourceParseParseResourceFileInMessage, "requestId">;
+	| Omit<ResourceParseParseResourceInMessage, "requestId" | "maxMemoryBytes">
+	| Omit<ResourceParseParseResourceFileInMessage, "requestId" | "maxMemoryBytes">;
 
 export interface ResourceParseWorker extends PoolWorker {
 	postMessage(message: ResourceParseWorkerInMessage, transfer?: Transferable[]): void;
@@ -52,12 +50,11 @@ export abstract class WorkerResourceParseClientBase implements ResourceParseClie
 	private readonly _pending = new Map<string, PendingRequest>();
 	private readonly _workerPool: WorkerPool<ResourceParseWorker>;
 
-	constructor({ idleTimeoutMs, maxTasks }: ResourceParseWorkerLifetime = DEFAULT_WORKER_LIFETIME) {
+	constructor(private readonly _maxMemoryBytes = DEFAULT_PARSE_MEMORY_BYTES) {
 		this._workerPool = new WorkerPool<ResourceParseWorker>(
 			RESOURCE_PARSE_PARALLEL_LIMIT,
-			idleTimeoutMs,
+			WORKER_IDLE_TIMEOUT_MS,
 			() => this._createWorker(),
-			maxTasks,
 		);
 	}
 
@@ -94,7 +91,10 @@ export abstract class WorkerResourceParseClientBase implements ResourceParseClie
 			return await this._workerPool.run((worker) => {
 				return new Promise<WorkerParseResult | null>((resolve, reject) => {
 					this._pending.set(requestId, { resolve, reject, progressCallback });
-					worker.postMessage({ ...message, requestId }, transferable ? [transferable] : []);
+					worker.postMessage(
+						{ ...message, requestId, maxMemoryBytes: this._maxMemoryBytes },
+						transferable ? [transferable] : [],
+					);
 				});
 			}, WORKER_TASK_TIMEOUT_MS);
 		} catch (e) {
@@ -135,7 +135,7 @@ export abstract class WorkerResourceParseClientBase implements ResourceParseClie
 					// With PDF.js worker disabled, its internal messages leak into our worker channel
 					break;
 				}
-				console.error(`Unexpected message type: ${type}`, data);
+				logError("resource-parse-worker-message-unexpected", undefined, { type });
 				break;
 		}
 	}

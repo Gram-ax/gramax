@@ -1,6 +1,7 @@
 import { createDynamicImport } from "./createDynamicImport";
 
 export const mathjaxOmml = createDynamicImport({
+	skipPreload: true,
 	importFunction: () =>
 		Promise.all([
 			import("mathjax-full/js/mathjax.js"),

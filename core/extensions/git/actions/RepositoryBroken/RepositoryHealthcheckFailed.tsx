@@ -27,7 +27,7 @@ const useEscapeHatchAction = (disabled: boolean): ErrorDialogAction => {
 	const isMac = IsMacService.value;
 
 	const path = new Path(workspace?.path).join(new Path(catalogPath)).value;
-	const open = useCallback(() => resolveModule("openInExplorer")(path), [path]);
+	const open = useCallback(() => resolveModule("showInFolder")(path), [path]);
 
 	if (isTauri)
 		return {
@@ -48,7 +48,7 @@ const useEscapeHatchAction = (disabled: boolean): ErrorDialogAction => {
 };
 
 export interface RepositoryHealthcheckDialogProps {
-	cause: Error;
+	cause?: Error;
 	recoverError?: Error;
 	inProgress?: boolean;
 	progress?: ComponentProps<typeof CloneProgress>["progress"];
@@ -71,7 +71,7 @@ export const RepositoryHealthcheckDialog = ({
 	body = t("git.error.broken.healthcheck.body"),
 }: RepositoryHealthcheckDialogProps) => (
 	<ErrorDialog
-		details={{ cause }}
+		details={cause ? { cause } : false}
 		extraButtons={[escapeHatch]}
 		footerStart={{
 			text: t("git.error.broken.healthcheck.ignore.button"),
@@ -114,6 +114,13 @@ export type RepositoryHealthcheckFailedProps = {
 	trigger: JSX.Element;
 	error: Error;
 	defaultOpen?: boolean;
+};
+
+/** A cause the installation hides (`HIDE_ERROR_CAUSE`) arrives without its stack, but still with its message. */
+export const visibleCause = (error: Error): Error | undefined => {
+	const props = (error as DefaultError).props;
+	if (props?.causeHidden || props?.showCause === false) return undefined;
+	return (error.cause as Error) || error;
 };
 
 /** `ErrorModal` is mounted inside `CatalogStoreProvider`, so both entry points read the catalog from the store. */
@@ -161,7 +168,7 @@ const RepositoryHealthcheckRecovery = ({
 	return (
 		<RepositoryHealthcheckDialog
 			body={body}
-			cause={(error.cause as Error) || error}
+			cause={visibleCause(error)}
 			escapeHatch={escapeHatch}
 			inProgress={inProgress}
 			onIgnore={resetLock}

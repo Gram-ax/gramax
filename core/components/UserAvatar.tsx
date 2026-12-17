@@ -1,4 +1,3 @@
-import Icon from "@components/Atoms/Icon";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import { cn } from "@core-ui/utils/cn";
 import {
@@ -26,6 +25,7 @@ import {
 	DropdownMenuTriggerButton,
 } from "@ui-kit/Dropdown";
 import { GlassToolbarToggleButton, type GlassToolbarToggleButtonProps } from "@ui-kit/GlassToolbar";
+import { Icon } from "@ui-kit/Icon";
 import { DisabledReason } from "@ui-kit/Tooltip";
 import { forwardRef, type ReactNode, useRef } from "react";
 
@@ -40,7 +40,7 @@ export const LogoutButton = ({ authUrl }: { authUrl: string }) => {
 export const SignOut = () => {
 	return (
 		<>
-			<Icon code="log-out" />
+			<Icon icon="log-out" />
 			{t("sing-out")}
 		</>
 	);
@@ -49,7 +49,7 @@ export const SignOut = () => {
 export const OpenSettings = ({ title }: { title?: string }) => {
 	return (
 		<>
-			<Icon code="settings" />
+			<Icon icon="settings" />
 			{title ?? t("app-settings.title")}
 		</>
 	);
@@ -58,7 +58,7 @@ export const OpenSettings = ({ title }: { title?: string }) => {
 export const OpenOrganizationSettings = () => {
 	return (
 		<>
-			<Icon code="building" />
+			<Icon icon="building" />
 			{t("enterprise-cloud.org-settings.title")}
 		</>
 	);

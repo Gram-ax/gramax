@@ -1,4 +1,3 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
 import { noteIcons } from "@ext/markdown/elements/note/render/component/Note";
 import { BASE_CONFIG, NOTE_COLOR_CONFIG } from "@ext/pdfExport/config";
 import { type NodeOptions, parseNodeToPDFContent, type pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
@@ -10,11 +9,11 @@ const OUTER = BASE_CONFIG.FONT_SIZE * 0.75;
 const INNER = OUTER;
 
 export async function noteHandler(
-	node: Tag | JSONContent,
+	node: JSONContent,
 	context: pdfRenderContext,
 	options: NodeOptions,
 ): Promise<ContentTable> {
-	const attrs = "attributes" in node ? node.attributes : node.attrs;
+	const attrs = node.attrs;
 	const noteType = attrs?.type || "note";
 	const borderColor = NOTE_COLOR_CONFIG.borderColors[noteType] || NOTE_COLOR_CONFIG.borderColors.quote;
 	const bgColor = NOTE_COLOR_CONFIG.bgColors[noteType] || "";
@@ -70,7 +69,7 @@ export async function noteHandler(
 		paddingLeft: () => INNER,
 		paddingRight: () => INNER,
 		paddingTop: (rowIdx: number) => (rowIdx === 0 ? INNER : 0),
-		paddingBottom: (rowIdx: number, node: any) =>
+		paddingBottom: (rowIdx: number, node: ContentTable) =>
 			rowIdx === node.table.body.length - 1 ? INNER - BASE_CONFIG.LINE_HEIGHT_MARGIN : 0,
 	} as const;
 

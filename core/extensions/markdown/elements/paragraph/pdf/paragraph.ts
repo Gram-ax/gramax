@@ -1,12 +1,12 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { ZERO_WIDTH_SPACE } from "@ext/pdfExport/config";
 import type { pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
 import { extractContent } from "@ext/pdfExport/utils/extractTextForCases";
 import type { JSONContent } from "@tiptap/core";
 import type { Content } from "pdfmake/interfaces";
 
-export async function paragraphCase(node: Tag | JSONContent, context: pdfRenderContext): Promise<Content[]> {
-	const children = "children" in node ? node.children : node.content;
+export async function paragraphCase(node: JSONContent, context: pdfRenderContext): Promise<Content[]> {
+	const children = readChildren(node);
 	const contentPromises = children.map(async (item) => {
 		return extractContent(item, context);
 	});

@@ -12,7 +12,7 @@ const memoryFileProvider = () => {
 	const fp = {
 		delete: async (file: Path) => {
 			metrics.deletes++;
-			files.delete(file.value);
+			if (!files.delete(file.value)) throw Object.assign(new Error("not found"), { code: "NotFound" });
 		},
 		move: async (from: Path, to: Path) => {
 			metrics.moves++;
@@ -70,6 +70,24 @@ describe("ConflictManifestProvider", () => {
 	beforeEach(async () => {
 		({ files, fp, metrics } = memoryFileProvider());
 		provider = new ConflictManifestProvider(root, fp);
+	});
+
+	test("marks the optional manifest read without an existence preflight", async () => {
+		const read = jest.spyOn(fp, "read");
+		await provider.read();
+
+		expect(read).toHaveBeenCalledWith(root.join(path(".git/gramax/conflicts.json")), {
+			expectedNotFound: true,
+		});
+		expect(metrics.reads).toBe(1);
+		expect(metrics.exists).toBe(0);
+	});
+
+	test("sees conflicts another provider creates after the manifest was absent", async () => {
+		await provider.read();
+		await new ConflictManifestProvider(root, fp).saveConflict(record());
+
+		expect((await provider.read()).files["article.md"]?.unresolvedCount).toBe(2);
 	});
 
 	// Rust writes `Option::None` as `null`, and one record it cannot read throws the whole manifest
@@ -137,6 +155,35 @@ describe("ConflictManifestProvider", () => {
 
 		expect(await provider.sweepSnapshots()).toBe(0);
 		expect(files.get(`${root.value}/.git/gramax/blobs/base-v1`)).toBe("the base");
+	});
+
+	test("two sweeps can delete the same orphan without failing the second sweep", async () => {
+		const orphan = root.join(path(".git/gramax/blobs/orphan"));
+		await fp.write(orphan, "unreferenced content");
+		const other = new ConflictManifestProvider(root, fp);
+
+		const swept = await Promise.all([provider.sweepSnapshots(), other.sweepSnapshots()]);
+
+		expect(swept[0] + swept[1]).toBe(1);
+		expect(metrics.deletes).toBe(2);
+		expect(await fp.exists(orphan)).toBe(false);
+	});
+
+	test("removes a conflict even if its snapshot disappears during cleanup", async () => {
+		const blob = root.join(path(".git/gramax/blobs/incoming-v1"));
+		await fp.write(blob, "incoming bytes");
+		await provider.saveConflict(record({ base: null, mineFallback: null }));
+		const other = new ConflictManifestProvider(root, fp);
+		const remove = fp.delete.bind(fp);
+		jest.spyOn(fp, "delete").mockImplementationOnce(async (snapshot) => {
+			await other.sweepSnapshots();
+			await remove(snapshot);
+		});
+
+		await provider.removeConflict("article.md");
+
+		expect((await provider.read()).files).toEqual({});
+		expect(await fp.exists(blob)).toBe(false);
 	});
 
 	test("applies multiple conflict changes with one manifest write", async () => {
@@ -598,5 +645,80 @@ describe("ConflictManifestProvider", () => {
 
 		expect((await provider.read()).files).toEqual({});
 		expect(files.has(`${manifestPath}.broken`)).toBe(true);
+	});
+
+	test("keeps snapshots referenced by state.json when removing a conflict", async () => {
+		const blobs = root.join(path(".git/gramax/blobs"));
+		for (const oid of ["base-v1", "mine-v1", "incoming-v1"]) {
+			await fp.write(blobs.join(path(oid)), `${oid} bytes`);
+		}
+		await provider.saveConflict(record());
+		await fp.write(
+			root.join(path(".git/gramax/state.json")),
+			JSON.stringify({
+				value: "mergeConflict",
+				data: {
+					conflictFiles: [
+						{
+							path: "fallback.md",
+							base: side("base-v1", "fallback.md"),
+							mineFallback: side("mine-v1", "fallback.md"),
+							incoming: null,
+						},
+					],
+				},
+			}),
+		);
+
+		await provider.removeConflict("article.md");
+
+		expect(await fp.exists(blobs.join(path("base-v1")))).toBe(true);
+		expect(await fp.exists(blobs.join(path("mine-v1")))).toBe(true);
+		expect(await fp.exists(blobs.join(path("incoming-v1")))).toBe(false);
+	});
+
+	test("keeps snapshots referenced by state.json when sweeping", async () => {
+		const blobs = root.join(path(".git/gramax/blobs"));
+		await fp.write(blobs.join(path("state-base")), "state base");
+		await fp.write(blobs.join(path("state-mine")), "state mine");
+		await fp.write(blobs.join(path("state-incoming")), "state incoming");
+		await fp.write(blobs.join(path("orphan")), "orphan");
+		await fp.write(
+			root.join(path(".git/gramax/state.json")),
+			JSON.stringify({
+				value: "stashConflict",
+				data: {
+					conflictFiles: [
+						{
+							path: "fallback.md",
+							base: side("state-base", "fallback.md"),
+							mineFallback: side("state-mine", "fallback.md"),
+							incoming: side("state-incoming", "fallback.md"),
+						},
+					],
+				},
+			}),
+		);
+
+		expect(await provider.sweepSnapshots()).toBe(1);
+		expect(await fp.exists(blobs.join(path("state-base")))).toBe(true);
+		expect(await fp.exists(blobs.join(path("state-mine")))).toBe(true);
+		expect(await fp.exists(blobs.join(path("state-incoming")))).toBe(true);
+		expect(await fp.exists(blobs.join(path("orphan")))).toBe(false);
+	});
+
+	test("preserves snapshots when state.json is unreadable", async () => {
+		const blobs = root.join(path(".git/gramax/blobs"));
+		for (const oid of ["base-v1", "mine-v1", "incoming-v1", "orphan"]) {
+			await fp.write(blobs.join(path(oid)), `${oid} bytes`);
+		}
+		await provider.saveConflict(record());
+		await fp.write(root.join(path(".git/gramax/state.json")), "{broken json");
+
+		await provider.removeConflict("article.md");
+		expect(await provider.sweepSnapshots()).toBe(0);
+		for (const oid of ["base-v1", "mine-v1", "incoming-v1", "orphan"]) {
+			expect(await fp.exists(blobs.join(path(oid)))).toBe(true);
+		}
 	});
 });

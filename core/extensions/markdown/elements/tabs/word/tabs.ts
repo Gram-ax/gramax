@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: To access private properties */
+
 import docx from "@dynamicImports/docx";
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { createParagraph } from "@ext/wordExport/createParagraph";
 import type { WordBlockChild } from "@ext/wordExport/options/WordTypes";
 import {
@@ -19,16 +20,16 @@ const INNER_BLOCK_WIDTH_DIFFERENCE = 310;
 export const tabsWordLayout: WordBlockChild = async ({ state, tag, addOptions, wordRenderContext }) => {
 	const { Table, TableCell, TableRow, WidthType, ImportedXmlComponent } = await docx();
 	const wordBordersType = await getWordBordersType();
-	const tabs = "children" in tag ? tag.children : tag.content;
+	const tabs = readChildren(tag);
 	if (!tabs || tabs.length === 0) return [];
 
 	if (tabs.length === 1 && wordRenderContext.catalog?.props?.resolvedView) {
-		const tab = tabs[0] as Tag | JSONContent;
-		const tabChildren = "children" in tab ? tab.children : tab.content;
+		const tab = tabs[0] as JSONContent;
+		const tabChildren = readChildren(tab);
 
 		return (
 			await Promise.all(
-				(tabChildren ?? []).map((child: Tag) =>
+				(tabChildren ?? []).map((child: JSONContent) =>
 					state.renderBlock(child, {
 						...addOptions,
 						maxTableWidth: addOptions?.maxTableWidth ?? STANDARD_PAGE_WIDTH,
@@ -40,10 +41,10 @@ export const tabsWordLayout: WordBlockChild = async ({ state, tag, addOptions, w
 
 	const rows: InstanceType<typeof TableRow>[] = [];
 
-	for (const tab of tabs as Array<Tag | JSONContent>) {
+	for (const tab of tabs as Array<JSONContent>) {
 		const tabTag = tab as any;
-		const attrs = "attributes" in tabTag ? tabTag.attributes : tabTag.attrs;
-		const tabChildren = "children" in tabTag ? tabTag.children : tabTag.content;
+		const attrs = tabTag.attrs;
+		const tabChildren = readChildren(tabTag);
 
 		const titleParagraph = await createParagraph(
 			[await createContent(attrs?.name, addOptions)],
@@ -62,7 +63,7 @@ export const tabsWordLayout: WordBlockChild = async ({ state, tag, addOptions, w
 
 		const contentChildren = (
 			await Promise.all(
-				(tabChildren ?? []).map((child: Tag) =>
+				(tabChildren ?? []).map((child: JSONContent) =>
 					state.renderBlock(child, {
 						...addOptions,
 						maxTableWidth:

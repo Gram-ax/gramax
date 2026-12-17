@@ -62,6 +62,9 @@ const createCommentsDiff = async (
 			articleExists && path.value === article.ref.path.value ? article : undefined,
 		findItemByItemRef: () => (articleExists ? article : undefined),
 		getPathname: async () => "/catalog/article",
+		getRootCategoryRef: () => ({ path: root.join(new Path(".doc-root.yaml")), storageId: "1" }),
+		getRepositoryRelativePath: () => new Path(".doc-root.yaml"),
+		props: {},
 	} as unknown as ReadonlyCatalog;
 	const fs = {
 		fp: {

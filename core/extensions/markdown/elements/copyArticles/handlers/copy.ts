@@ -13,19 +13,19 @@ import {
 } from "@ext/markdown/elements/comment/edit/logic/clipboardComments";
 import createPlainText from "@ext/markdown/elements/copyArticles/createPlainText";
 import type { ClipboardOrigin } from "@ext/markdown/elements/copyArticles/handlers/clipboardOrigin";
+import type {
+	CopyFragmentContext,
+	CopyFragmentHandler,
+	CreatedFragment,
+} from "@ext/markdown/elements/copyArticles/handlers/copyFragmentHandler";
 import { addFileLinks } from "@ext/markdown/elements/copyArticles/handlers/fileLinks";
 import { collectFiles, collectOpenApiRoots } from "@ext/markdown/elements/copyArticles/handlers/fragmentFiles";
 import { writeLoneImage } from "@ext/markdown/elements/copyArticles/handlers/loneImage";
-import { tableToTsv } from "@ext/markdown/elements/table/logic/tableTsv";
 import type { JSONContent } from "@tiptap/core";
-import { type Attrs, DOMSerializer, Fragment, type Node, type Schema } from "@tiptap/pm/model";
+import { DOMSerializer, type Fragment, type Node } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 
-interface CreatedFragment {
-	fragment: Fragment;
-	plainText: string;
-	deleteRange?: { from: number; to: number };
-}
+export type { CopyFragmentContext, CopyFragmentHandler, CreatedFragment };
 
 export interface ClipboardSource extends Partial<CopySource> {
 	origin?: ClipboardOrigin;
@@ -48,6 +48,7 @@ export interface CopyOptions {
 	comments?: CommentBodies;
 	source?: ClipboardSource;
 	apiUrlCreator?: ApiUrlCreator;
+	fragmentHandlers?: readonly CopyFragmentHandler[];
 }
 
 const isTitle = (view: EditorView, fragment: Fragment): boolean => {
@@ -109,60 +110,28 @@ const createGramaxClipboardData = (
 	};
 };
 
-// biome-ignore lint/suspicious/noExplicitAny: it's ok
-const createTableFragment = (content: Fragment, schema: Schema<any, any>): CreatedFragment => {
-	const tableFragment =
-		content.firstChild.type.name === "table"
-			? content
-			: Fragment.empty.addToStart(schema.nodes.table.create(null, content));
-	return {
-		fragment: tableFragment,
-		plainText: tableToTsv(tableFragment.firstChild),
-	};
-};
-
-export const createCodeBlockFragment = (content: Fragment, schema: Schema, attrs: Attrs): Fragment => {
-	const code = content.textBetween(0, content.size, "\n");
-	return Fragment.from(schema.nodes.code_block.create(attrs, code ? schema.text(code) : null));
-};
-
-const createFragment = (view: EditorView): CreatedFragment => {
-	const { $from, $to, ranges } = view.state.selection;
-	const { doc, schema } = view.state;
-	const parent = $from.node($from.depth - 2);
-	const parentName = parent?.type?.name;
+const createFragment = (view: EditorView, fragmentHandlers: readonly CopyFragmentHandler[] = []): CreatedFragment => {
+	const { $from, $to } = view.state.selection;
+	const { doc } = view.state;
 	const slice = doc.slice($from.pos, $to.pos);
 	const range = window.getSelection()?.getRangeAt(0);
+	const plainText = createPlainText(range);
 
-	const text = createPlainText(range);
-	const fromNode = $from.node();
-	const isSameNode = fromNode === $to.node();
-	if (isSameNode && fromNode.type.spec.code) {
-		return {
-			fragment: createCodeBlockFragment(slice.content, schema, fromNode.attrs),
-			plainText: text,
-		};
+	const context: CopyFragmentContext = { view, slice, plainText };
+	for (const handler of fragmentHandlers) {
+		const result = handler(context);
+		if (result) return result;
 	}
 
-	if (parentName === "table" && ranges.length > 1)
-		return createTableFragment(view.state.selection.content().content, schema);
-
-	if (parentName === "doc" && $from.pos === doc.firstChild.nodeSize && $to.pos === doc.content.size)
+	const parentName = $from.node($from.depth - 2)?.type?.name;
+	if (parentName === "doc" && $from.pos === doc.firstChild.nodeSize && $to.pos === doc.content.size) {
 		return {
 			fragment: doc.slice(doc.firstChild.nodeSize, doc.content.size, true).content,
-			plainText: text,
-		};
-
-	if (slice.content?.firstChild?.type?.name === "listItem") {
-		const parent = (parentName === "doc" && $from.node($from.depth - 1)) || $from.node($from.depth - 2);
-		return {
-			fragment: Fragment.from(parent.copy(slice.content)),
-			plainText: text,
-			deleteRange: { from: $from.pos - 2, to: $to.pos },
+			plainText,
 		};
 	}
 
-	return { fragment: slice.content, plainText: text };
+	return { fragment: slice.content, plainText };
 };
 
 const getSerializedHTML = (view: EditorView, fragment: Fragment, source?: ClipboardSource): string => {
@@ -216,13 +185,14 @@ const getNodesData = (
 	resourceService: ResourceServiceType,
 	comments?: CommentBodies,
 	source?: ClipboardSource,
+	fragmentHandlers?: readonly CopyFragmentHandler[],
 ): {
 	copyTypes: Record<string, string>;
 	deleteRange: { from: number; to: number };
 	fragment: Fragment;
 	gramaxData: GramaxClipboardData;
 } => {
-	const { fragment, plainText, deleteRange } = createFragment(view);
+	const { fragment, plainText, deleteRange } = createFragment(view, fragmentHandlers);
 	const gramaxData = createGramaxClipboardData(view, fragment, articleProps, resourceService, comments, source);
 	return {
 		copyTypes: {
@@ -260,7 +230,14 @@ export const copy = (
 	const { tr } = view.state;
 	if (from === to) return;
 
-	const data = getNodesData(view, articleProps, resourceService, options?.comments, options?.source);
+	const data = getNodesData(
+		view,
+		articleProps,
+		resourceService,
+		options?.comments,
+		options?.source,
+		options?.fragmentHandlers,
+	);
 	for (const [type, value] of Object.entries(data.copyTypes)) event.clipboardData.setData(type, value);
 	// The picture itself carries the bytes there; a second copy inside its HTML would only double the clipboard.
 	writeLoneImage(data.fragment, resourceService, {

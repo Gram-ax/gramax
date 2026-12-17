@@ -12,21 +12,26 @@ import t from "@ext/localization/locale/translate";
 import { useMemo, useRef } from "react";
 
 /** The disputes of the open article one place answers, as rows, and the way to answer them. */
-const useDisputeConflict = ({ iconOf, labelOf, valueOf }: FrontmatterFields) => {
+const useDisputeConflict = (
+	{ iconOf, labelOf, valueOf }: FrontmatterFields,
+	filter?: (dispute: PropertyDispute) => boolean,
+) => {
 	const apiUrlCreator = useApiUrlCreator();
 	const { data } = useArticleConflict();
 
 	const rows = useMemo(
 		(): ConflictPropertyRow[] =>
-			(data?.disputes ?? []).map((dispute: PropertyDispute) => ({
-				decided: dispute.decided,
-				icon: iconOf(dispute.key),
-				incoming: valueOf(dispute.key, dispute.incoming),
-				key: dispute.key,
-				label: labelOf(dispute.key),
-				mine: valueOf(dispute.key, dispute.mine),
-			})),
-		[data, iconOf, labelOf, valueOf],
+			(data?.disputes ?? [])
+				.filter((dispute: PropertyDispute) => (filter ? filter(dispute) : true))
+				.map((dispute: PropertyDispute) => ({
+					decided: dispute.decided,
+					icon: iconOf(dispute.key),
+					incoming: valueOf(dispute.key, dispute.incoming),
+					key: dispute.key,
+					label: labelOf(dispute.key),
+					mine: valueOf(dispute.key, dispute.mine),
+				})),
+		[data, filter, iconOf, labelOf, valueOf],
 	);
 
 	// Answers run one after another in the order given: two clicks racing each other would leave the

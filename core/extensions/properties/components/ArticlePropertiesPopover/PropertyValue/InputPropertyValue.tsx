@@ -1,6 +1,6 @@
 import parseNumber from "@core-ui/utils/parseNumber";
 import t, { type TranslationKey } from "@ext/localization/locale/translate";
-import { PopoverInput } from "@ui-kit/Input";
+import { Input } from "@ui-kit/Input";
 import { useEffect, useState } from "react";
 import { ClearPropertyValueButton } from "./ClearPropertyValueButton";
 import type { PropertyValueProps } from "./types";
@@ -47,14 +47,14 @@ export const InputPropertyValue = ({
 	};
 
 	return (
-		<PopoverInput
+		<Input
 			aria-label={property.name}
 			className="group lg:h-7 h-7 border-0 bg-transparent px-1.5 text-sm text-foreground [&>input]:cursor-pointer [&>input:focus]:cursor-text [&>input]:pl-0 [&>[data-input-group-element=text]]:pl-1 [&>[data-input-group-element=text]]:pr-0 hover:bg-secondary-bg-hover has-[input:focus]:bg-secondary-bg-hover"
 			disabled={disabled}
 			endIcon={isAssigned && !disabled && <ClearPropertyValueButton onClear={clear} />}
 			inputMode={inputType === "decimal" ? "decimal" : undefined}
 			onBlur={commit}
-			onChange={(value) => setValue(value ?? "")}
+			onChange={(event) => setValue(event.target.value)}
 			onKeyDown={(event) => {
 				if (event.key === "Enter") event.currentTarget.blur();
 				if (event.key === "Escape") {
@@ -66,6 +66,7 @@ export const InputPropertyValue = ({
 			placeholder={t(placeholder)}
 			type="text"
 			value={value}
+			variant="panel"
 		/>
 	);
 };

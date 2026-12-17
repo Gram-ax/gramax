@@ -1,5 +1,6 @@
 import { feedbackLink } from "@components/libs/utils";
 import { useCatalogPropsStore } from "@core-ui/stores/CatalogPropsStore/CatalogPropsStore.provider";
+import { useReaderCommentsLink } from "@ext/enterprise/feedback/logic/useReaderCommentsLink";
 import t from "@ext/localization/locale/translate";
 import type { TitledLink } from "@ext/navigation/NavigationLinks";
 import ArticlePropsService from "./ContextServices/ArticleProps";
@@ -15,6 +16,8 @@ export const useGetArticleLinks = (): TitledLink[] => {
 		"shallow",
 	);
 
+	const readerComments = useReaderCommentsLink();
+
 	const links: TitledLink[] = [];
 
 	if (relatedLinks) links.push(...relatedLinks);
@@ -25,6 +28,8 @@ export const useGetArticleLinks = (): TitledLink[] => {
 			title: t("comments-to-article"),
 			url: feedbackLink(contactEmail, articleProps.logicPath, repositoryName),
 		});
+
+	if (readerComments) links.push(readerComments);
 
 	// if (!sidebarsIsExpand) {
 	// 	links.push({

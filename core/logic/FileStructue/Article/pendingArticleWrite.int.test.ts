@@ -5,6 +5,7 @@ import getApp from "@app/web/app";
 import getCommands from "@app/web/commands";
 import DiskFileProvider from "@core/FileProvider/DiskFileProvider/DiskFileProvider";
 import Path from "@core/FileProvider/Path/Path";
+import { ArticleSaveMode } from "@core/FileStructue/Article/ArticleSaveMode";
 import ApiUrlCreator from "@core-ui/ApiServices/ApiUrlCreator";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import type { JSONContent } from "@tiptap/core";
@@ -38,7 +39,7 @@ const NEW_TEXT = "written while a read was waiting";
 const NEW_TITLE = "Retitled while a read was waiting";
 const SOURCE_TEXT = "written from the source view";
 const WRITE_BUDGET_MS = 3000;
-const editTree: JSONContent = {
+const tree: JSONContent = {
 	type: "doc",
 	content: [{ content: [{ text: NEW_TEXT, type: "text" }], type: "paragraph" }],
 };
@@ -109,11 +110,7 @@ describe("pendingArticleWrite, wired through the real write and read commands", 
 		expect(readSettled).toBe(false);
 
 		// The write itself, run to completion — same command the real save posts to.
-		const writeRes = await fetchSelf(
-			apiUrlCreator.updateArticleContent(),
-			JSON.stringify(editTree),
-			MimeTypes.json,
-		);
+		const writeRes = await fetchSelf(apiUrlCreator.updateArticleContent(), JSON.stringify(tree), MimeTypes.json);
 		expect(writeRes.ok).toBe(true);
 
 		release();
@@ -182,7 +179,7 @@ describe("pendingArticleWrite, wired through the real write and read commands", 
 				catalogName: catalog.name,
 				articlePath: seed.ref.path,
 				content: SOURCE_TEXT,
-				rawMarkdown: false,
+				mode: ArticleSaveMode.Body,
 			});
 
 			await expect(settlesWithin(write, WRITE_BUDGET_MS)).resolves.toBe(true);

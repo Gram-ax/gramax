@@ -10,7 +10,7 @@ import { assertItemChangeable } from "@core/FileStructue/Catalog/CatalogBehavior
 import { convertContentToUiLanguage } from "@ext/localization/locale/translate";
 import type { JSONContent } from "@tiptap/core";
 
-const updateContent: Command<{ ctx: Context; articlePath: Path; catalogName: string; editTree: JSONContent }, void> =
+const updateContent: Command<{ ctx: Context; articlePath: Path; catalogName: string; tree: JSONContent }, void> =
 	Command.create({
 		path: "article/updateContent",
 
@@ -18,7 +18,7 @@ const updateContent: Command<{ ctx: Context; articlePath: Path; catalogName: str
 
 		middlewares: [new DesktopModeMiddleware(), new ReloadConfirmMiddleware()],
 
-		async do({ ctx, articlePath, catalogName, editTree }) {
+		async do({ ctx, articlePath, catalogName, tree }) {
 			const { formatter, parser, parserContextFactory, wm } = this._app;
 			const workspace = wm.current();
 
@@ -40,7 +40,7 @@ const updateContent: Command<{ ctx: Context; articlePath: Path; catalogName: str
 			// Without `parseContent`'s wait: this write runs under the editor's pending-write mark of the same article.
 			if (!article.props.title) await parseWrittenContent(article, catalog, ctx, parser, parserContextFactory);
 
-			const markdown = await formatter.render(editTree, context);
+			const markdown = await formatter.render(tree, context);
 			await article.updateContent(markdown);
 			await article.parsedContent.write(async () => parser.parse(await article.getContent(), context));
 			await article.events.emit("item-update-content", { item: article });
@@ -49,8 +49,8 @@ const updateContent: Command<{ ctx: Context; articlePath: Path; catalogName: str
 		params(ctx, q, body) {
 			const articlePath = new Path(q.path);
 			const catalogName = q.catalogName;
-			const editTree = body as JSONContent;
-			return { ctx, articlePath, catalogName, editTree };
+			const tree = body as JSONContent;
+			return { ctx, articlePath, catalogName, tree };
 		},
 	});
 

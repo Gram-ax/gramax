@@ -1,5 +1,6 @@
 import type { IconCode } from "@components/Atoms/Icon/LucideIcon";
 import { cn } from "@core-ui/utils/cn";
+import { PlayAnimatedIcon } from "@ui-kit/AnimatedIcon";
 import { FeatureIcon } from "@ui-kit/Icon";
 import type { Icon } from "ics-ui-kit/components/icon";
 import { createContext, type HTMLAttributes, useContext } from "react";
@@ -18,6 +19,11 @@ const panelEmptyStateStyles = tv({
 				title: "mt-3 mb-2 text-sm",
 				description: "text-xs",
 				icon: "p-3.5 w-8 h-8 [&>svg]:size-4",
+			},
+			md: {
+				title: "mt-4 mb-2 text-base",
+				description: "text-sm",
+				icon: "p-4 size-12 [&>svg]:size-5",
 			},
 			lg: {
 				title: "mt-5 mb-3 text-xl",
@@ -75,5 +81,9 @@ type UiKitIconProps = React.ComponentProps<typeof Icon>;
 export const PanelEmptyStateIcon = ({ icon, className, ...otherProps }: PanelEmptyStateIconProps) => {
 	const size = useContext(PanelEmptyStateSizeContext);
 	const { icon: iconStyles } = panelEmptyStateStyles({ size });
-	return <FeatureIcon className={iconStyles({ className })} icon={icon} {...otherProps} />;
+	return (
+		<PlayAnimatedIcon delay={100} play>
+			<FeatureIcon className={iconStyles({ className })} icon={icon} {...otherProps} />
+		</PlayAnimatedIcon>
+	);
 };

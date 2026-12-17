@@ -34,6 +34,9 @@ dirs = "^5.0.0"
 reqwest = { workspace = true }
 ssh2-config = { git = "https://github.com/pashokitsme/ssh2-config" }
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+rustls-native-certs = "0.8.4"
+
 [target.'cfg(target_family = "wasm")'.dependencies]
 futures = { version = "0.3.31" }
 git2 = { git = "https://github.com/gram-ax/git2-rs.git", rev = "ffe7320e0f5757b0faaebb7059f656ee53a6223e", default-features = false, features = [
@@ -54,6 +57,7 @@ git2-lfs = { git = "https://github.com/gram-ax/git2-lfs.git", rev = "e91ac997d2c
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
 openssl-sys = "0.9"
 
 [target.'cfg(any(target_os = "windows"))'.dependencies]

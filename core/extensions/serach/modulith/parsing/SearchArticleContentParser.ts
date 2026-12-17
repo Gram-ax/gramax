@@ -35,6 +35,7 @@ const diagramTitle = (item: JSONContent) => (item.attrs?.title != null ? String(
 
 export default class SearchArticleContentParser extends SearchArticleContentParserJSONBase<SearchArticleContentParserOptions> {
 	private readonly _collector: ArticleItemCollector<SearchArticleItemMetadata>;
+	private _filterableTabs = false;
 
 	constructor(options: SearchArticleContentParserOptions) {
 		super(options);
@@ -71,8 +72,21 @@ export default class SearchArticleContentParser extends SearchArticleContentPars
 		if (title) this._collector.exitBlock();
 	}
 
+	protected async _handleTabs(tabs: JSONContent): Promise<void> {
+		const previous = this._filterableTabs;
+		this._filterableTabs = tabs.content?.some((tab) => tab.attrs?.property?.length > 0) ?? false;
+		try {
+			await super._handleTabs(tabs);
+		} finally {
+			this._filterableTabs = previous;
+		}
+	}
+
 	protected async _handleTab(tab: JSONContent): Promise<void> {
-		this._collector.enterBlock(tab.attrs?.title ?? tab.attrs?.name ?? "");
+		this._collector.enterBlock(
+			tab.attrs?.title ?? tab.attrs?.name ?? "",
+			this._filterableTabs ? { type: "tab", properties: tab.attrs?.property ?? [] } : undefined,
+		);
 		await this._parseItems(tab.content);
 		this._collector.exitBlock();
 	}
@@ -156,15 +170,9 @@ export default class SearchArticleContentParser extends SearchArticleContentPars
 		await this._addDiagramTexts(item, "drawio", (def) => extractTextsSvg(def));
 	}
 
-	protected async _handleBlockMd(item: JSONContent): Promise<void> {
-		const tag = item.attrs?.tag?.[0];
-		if (!tag) return;
-
-		if (tag.name === "Db-diagram") {
-			await this._addDbDiagram(tag.attributes);
-		} else if (tag.name === "Db-table") {
-			this._addDbTable(tag.attributes?.object as Table);
-		}
+	protected async _handleDbBlock(item: JSONContent): Promise<void> {
+		if (item.type === "db-diagram") await this._addDbDiagram(item.attrs);
+		else this._addDbTable(item.attrs?.object as Table);
 	}
 
 	private _addDbTable(object: Table): void {

@@ -1,5 +1,5 @@
 import UiLanguage from "@ext/localization/core/model/Language";
-import t from "@ext/localization/locale/translate";
+import t, { pluralFormOf } from "@ext/localization/locale/translate";
 
 // Real keys, so a placeholder renamed in the locale but not at call sites fails here too.
 describe("t placeholders", () => {
@@ -40,5 +40,31 @@ describe("t placeholders", () => {
 		const second = t("clone-branch-not-found-title", { branch: "b" });
 		expect(first).toBe("Branch a not found");
 		expect(second).toBe("Branch b not found");
+	});
+});
+
+describe("pluralFormOf", () => {
+	test("Russian counts by the last digits", () => {
+		expect([1, 21, 501, 2, 34, 5, 11, 12, 111].map((count) => pluralFormOf(count, UiLanguage.ru))).toEqual([
+			"one",
+			"one",
+			"one",
+			"few",
+			"few",
+			"many",
+			"many",
+			"many",
+			"many",
+		]);
+	});
+
+	test("English has one for a single item only", () => {
+		expect([1, 21, 501, 2, 0].map((count) => pluralFormOf(count, UiLanguage.en))).toEqual([
+			"one",
+			"many",
+			"many",
+			"many",
+			"many",
+		]);
 	});
 });

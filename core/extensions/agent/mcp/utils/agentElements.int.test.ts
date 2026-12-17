@@ -13,6 +13,8 @@ import { updateCatalogItem } from "./catalogItem";
 let app: Application;
 let commands: CommandTree;
 
+jest.mock("../../core/agentMode", () => ({ getAgentMode: () => "full" }));
+
 beforeAll(async () => {
 	app = await getApp();
 	commands = createCommands(app);

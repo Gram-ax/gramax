@@ -6,6 +6,30 @@ import EditWorkspaceFormBody from "./EditWorkspaceFormBody";
 const mockOnSubmit = jest.fn();
 let mockEnvironment = "web";
 
+jest.mock("@ext/settings/components/shared", () => {
+	const react = require("react");
+	const { useController, useFormContext } = require("react-hook-form");
+
+	const SettingsFormField = ({
+		name,
+		render,
+	}: {
+		name: string;
+		render: (field: unknown, fieldState: unknown) => ReactNode;
+	}) => {
+		const form = useFormContext();
+		const { field, fieldState } = useController({ name, control: form.control });
+		return react.createElement(
+			"div",
+			null,
+			render(field, fieldState),
+			fieldState.error ? react.createElement("span", { role: "alert" }, fieldState.error.message) : null,
+		);
+	};
+
+	return { SettingsFormField };
+});
+
 jest.mock("@app/resolveModule/env", () => ({
 	getExecutingEnvironment: () => mockEnvironment,
 }));
@@ -54,14 +78,32 @@ jest.mock("@ext/workspace/components/logic/useWorkspaceEditorActions", () => ({
 	}),
 }));
 
-jest.mock("@ext/catalog/actions/propsEditor/components/Sections/SectionContainer", () => ({
-	SectionContainer: ({ children }: { children: ReactNode }) => require("react").createElement("div", null, children),
-}));
-jest.mock("@ext/settings/components/SectionHeader", () => ({
-	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
-	__esModule: true,
-	default: () => null,
-}));
+jest.mock("@ui-kit/SettingsWindow", () => {
+	const react = require("react");
+	return {
+		SettingsForm: ({
+			form,
+			onSubmit,
+			leftContent,
+			primaryButton,
+			children,
+		}: {
+			form: object;
+			onSubmit: () => void;
+			leftContent?: ReactNode;
+			primaryButton?: ReactNode;
+			children: ReactNode;
+		}) => {
+			const { FormProvider } = require("react-hook-form");
+			return react.createElement(
+				FormProvider,
+				form,
+				react.createElement("form", { onSubmit }, children, leftContent, primaryButton),
+			);
+		},
+		SettingsSection: ({ children }: { children: ReactNode }) => react.createElement("div", null, children),
+	};
+});
 jest.mock("@ext/settings/components/sections/AiSettingsFields", () => ({
 	// biome-ignore lint/style/useNamingConvention: Jest ESM mock marker
 	__esModule: true,

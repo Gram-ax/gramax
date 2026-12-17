@@ -10,6 +10,7 @@ import HashItemProvider from "@core/Hash/HashItemProvider";
 import OperationMirror, { MIRROR_CHANNEL } from "@core/Operations/OperationMirror";
 import OperationRegistry from "@core/Operations/OperationRegistry";
 import AppTrash from "@core/Resource/AppTrash";
+import ArticleRelations from "@core/Resource/ArticleRelations";
 import ResourceUpdaterFactory from "@core/Resource/ResourceUpdaterFactory";
 import CustomArticlePresenter from "@core/SitePresenter/CustomArticlePresenter";
 import SitePresenterFactory from "@core/SitePresenter/SitePresenterFactory";
@@ -18,8 +19,6 @@ import AgentManager from "@ext/agent/core/agentManager";
 import { AiDataProvider } from "@ext/ai/logic/AiDataProvider";
 import sendBug from "@ext/bugsnag/logic/sendBug";
 import EnterpriseManager from "@ext/enterprise/EnterpriseManager";
-import { EnterpriseWorkspace } from "@ext/enterprise/EnterpriseWorkspace";
-import MergeNotificationHandler from "@ext/enterprise/notifications/MergeNotificationHandler";
 import EnterpriseRouterPathEvents from "@ext/enterprise/pathname/EnterpriseRouterPathEvents";
 import { GesCloudManager } from "@ext/enterprise-cloud/GesCloudManager";
 import annotateBootEvent from "@ext/errorHandlers/logic/annotateBootEvent";
@@ -68,6 +67,15 @@ const startInAppMedia = async (logger: Logger) => {
 	}
 };
 
+// Its module takes 200 ms to load, and most sessions play no video.
+const onFirstVideo = (logger: Logger) => {
+	let started: ReturnType<typeof startInAppMedia> | undefined;
+	return () => {
+		started ??= startInAppMedia(logger);
+		return started;
+	};
+};
+
 /** Tabs and windows of the application see each other's clones; a page rendered by the cli has no others. */
 const mirrorClones = (operations: OperationRegistry): OperationMirror | null => {
 	if (typeof BroadcastChannel === "undefined" || getExecutingEnvironment() === "cli") return null;
@@ -90,6 +98,14 @@ const init = async (config: AppConfig): Promise<Application> => {
 		if (error instanceof BootError) void sendBootError(error);
 		throw error;
 	});
+
+	// The web build's e2e fixture can select read-only mode without a separate environment.
+	try {
+		if (window.localStorage.getItem("READ_ONLY") === "1") config.isReadOnly = true;
+	} catch {
+		// Platforms without the WASM storage preflight can still boot without this optional flag.
+	}
+
 	await XxHash.init();
 
 	const fileConfig = await YamlFileConfig.readFromFile<AppGlobalConfig>(
@@ -115,23 +131,18 @@ const init = async (config: AppConfig): Promise<Application> => {
 	new ArticleConflictEvents(formatter).mount();
 	const tablesManager = new TableDB(parser);
 	const parserContextFactory = new ParserContextFactory(config.paths.base, tablesManager, parser, formatter, rp);
-	const resourceUpdaterFactory = new ResourceUpdaterFactory(parser, parserContextFactory, formatter);
+	const relations = new ArticleRelations();
+	const resourceUpdaterFactory = new ResourceUpdaterFactory(parser, parserContextFactory, formatter, relations);
 
 	const wm = new WorkspaceManager(
 		(path) => MountFileProvider.fromDefault(new Path(path)),
 		(fs) => {
 			new FileStructureEventHandlers(fs, resourceUpdaterFactory).mount();
-			new GitConflictRepositoryEvents(fs, parser, formatter, parserContextFactory).mount();
+			new GitConflictRepositoryEvents(fs, parser, formatter, parserContextFactory, rp).mount();
 			new RepositoryProviderEventHandlers(fs, rp).mount();
 			templateEventHandlers.mount(fs);
 		},
-		(workspace) => {
-			const revivePublish = new WorkspaceReviveRunningPublish(workspace, operations);
-			if (workspace instanceof EnterpriseWorkspace) {
-				return [revivePublish, new MergeNotificationHandler(workspace, parser, parserContextFactory)];
-			}
-			return [revivePublish];
-		},
+		(workspace) => [new WorkspaceReviveRunningPublish(workspace, operations)],
 		rp,
 		config,
 		fileConfig,
@@ -143,7 +154,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 	if (getExecutingEnvironment() === "web")
 		await enterpriseCloudManager.initEnabled(config.enterpriseCloud.enabled ?? isUserInGramaxForFirstTime);
 
-	new EnterpriseRouterPathEvents(wm, enterpriseCloudManager).mount();
+	new EnterpriseRouterPathEvents(wm, enterpriseCloudManager, em).mount();
 	tablesManager.mountWorkspaceManager(wm); // TODO: remove
 	parserContextFactory.mount(
 		wm,
@@ -155,6 +166,14 @@ const init = async (config: AppConfig): Promise<Application> => {
 
 	const adp = new AiDataProvider(wm);
 
+	const searcherManager = await createWebSearcherManager({
+		relations,
+		parser,
+		parserContextFactory,
+		wm,
+		config,
+		tablesManager,
+	});
 	await wm.readWorkspaces();
 	const workspaceConfig = await wm.maybeCurrent()?.config();
 	const services = resolveWorkspaceServices(config.services, workspaceConfig?.services);
@@ -177,13 +196,6 @@ const init = async (config: AppConfig): Promise<Application> => {
 
 	const contextFactory = new ContextFactory(config.tokens.cookie, amp);
 
-	const searcherManager = await createWebSearcherManager({
-		parser,
-		parserContextFactory,
-		wm,
-		config,
-		tablesManager,
-	});
 	const wtm = new WordTemplateManager(wm);
 	const ptm = new PdfTemplateManager(wm);
 	const agentManager = await AgentManager.create(config);
@@ -193,7 +205,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 		() => wm.maybeCurrent()?.path() ?? null,
 	);
 	appTrash.cleanupInBackground();
-	const inAppMedia = getExecutingEnvironment() === "tauri" ? await startInAppMedia(logger) : undefined;
+	const getInAppMedia = getExecutingEnvironment() === "tauri" ? onFirstVideo(logger) : undefined;
 
 	templateEventHandlers.withParser(parser, formatter, parserContextFactory);
 
@@ -218,11 +230,12 @@ const init = async (config: AppConfig): Promise<Application> => {
 		sitePresenterFactory,
 		parserContextFactory,
 		resourceUpdaterFactory,
+		relations,
 		appTrash,
 		customArticlePresenter,
 		enterpriseCloudManager,
 		agentManager,
-		inAppMedia,
+		getInAppMedia,
 		operations,
 		conf: {
 			services,
@@ -247,6 +260,7 @@ const init = async (config: AppConfig): Promise<Application> => {
 			},
 
 			forceUiLangSync: config.forceUiLangSync,
+			staticSiteCopyUrl: config.staticSiteCopyUrl,
 		},
 	};
 };
@@ -258,8 +272,6 @@ const container = window as unknown as {
 const getApp = (): Promise<Application> => {
 	if (container.app != null) return container.app;
 	const config = getConfig();
-	// The e2e fixture's `isReadOnly` option: the web build has no read-only environment of its own.
-	if (window.localStorage.getItem("READ_ONLY") === "1") config.isReadOnly = true;
 	container.app = init(config);
 	return container.app;
 };

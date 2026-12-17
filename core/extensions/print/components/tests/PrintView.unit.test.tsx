@@ -34,11 +34,12 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 const tearDownPrintView = ArticleViewService.setDefaultBottomView as jest.Mock;
 
-const renderPrintView = () =>
+const renderPrintView = (onComplete?: () => void) =>
 	render(
 		<PrintView
 			apiUrlCreator={{} as ApiUrlCreator}
 			catalogProps={{ language: "en" } as ClientCatalogProps}
+			onComplete={onComplete}
 			params={{ titlePage: false, tocPage: false, titleNumber: false }}
 		/>,
 	);
@@ -75,6 +76,29 @@ describe("The PDF export's print view", () => {
 			expect(tearDownPrintView).toHaveBeenCalledTimes(1);
 		},
 	);
+
+	test("calls onComplete when closing the NO_PRINT preview by button or Escape", async () => {
+		window.localStorage.setItem(NO_PRINT_KEY, "1");
+		const onComplete = jest.fn();
+		const { unmount } = renderPrintView(onComplete);
+
+		await finishPagination();
+
+		const preview = screen.getByRole("region", { name: "Print preview" });
+		fireEvent.click(within(preview).getByRole("button", { name: "Close" }));
+		expect(onComplete).toHaveBeenCalledTimes(1);
+		expect(tearDownPrintView).not.toHaveBeenCalled();
+
+		unmount();
+		onComplete.mockClear();
+
+		renderPrintView(onComplete);
+		await finishPagination();
+
+		fireEvent.keyDown(window, { key: "Escape" });
+		expect(onComplete).toHaveBeenCalledTimes(1);
+		expect(tearDownPrintView).not.toHaveBeenCalled();
+	});
 
 	test("is not a region while it is being measured or printed", async () => {
 		renderPrintView();

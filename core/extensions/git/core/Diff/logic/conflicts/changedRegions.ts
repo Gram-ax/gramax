@@ -1,4 +1,5 @@
 import compareDocuments, { type CompareOptions } from "@ext/git/core/Diff/logic/compareDocuments";
+import ignoredMarks from "@ext/git/core/Diff/logic/conflicts/ignoredMarks";
 import type { JSONContent } from "@tiptap/core";
 import type { Node, Schema } from "prosemirror-model";
 
@@ -43,7 +44,8 @@ const untouchedBlocks = (doc: Node, touched: Set<number>): number[] =>
  * They are not reported: they are what is left once every change is taken out, and they stay in the
  * same order on both sides. If the two lists disagree — in length, or in what a pair actually holds
  * — the alignment cannot be trusted, and the answer is one region over the whole document rather
- * than a guess about which block is which.
+ * than a guess about which block is which. Align on the text so comment edits do not absorb
+ * neighboring moves or insertions into the same region.
  */
 const anchorsOf = (base: Node, side: Node, changes: ReturnType<typeof compareDocuments>): Anchor[] | null => {
 	const baseUntouched = untouchedBlocks(
@@ -66,12 +68,25 @@ const anchorsOf = (base: Node, side: Node, changes: ReturnType<typeof compareDoc
 	const anchors: Anchor[] = [];
 	for (const [position, baseIndex] of baseUntouched.entries()) {
 		const sideIndex = sideUntouched[position];
-		if (JSON.stringify(base.child(baseIndex).toJSON()) !== JSON.stringify(side.child(sideIndex).toJSON())) {
-			return null;
-		}
+		if (!base.child(baseIndex).eq(side.child(sideIndex))) return null;
 		anchors.push({ base: baseIndex, side: sideIndex });
 	}
 	return anchors;
+};
+
+// The same text can occur twice. If a different block still holds the exact commented copy, leave
+// this boundary open so a move cannot separate the comment from the conflict about its text.
+const isAmbiguousAnchor = (anchor: Anchor, base: Node, side: Node, plainBase: Node, plainSide: Node): boolean => {
+	const before = base.child(anchor.base);
+	const after = side.child(anchor.side);
+	if (before.eq(after)) return false;
+
+	return (
+		(!before.eq(plainBase.child(anchor.base)) &&
+			side.content.content.some((block, index) => index !== anchor.side && block.eq(before))) ||
+		(!after.eq(plainSide.child(anchor.side)) &&
+			base.content.content.some((block, index) => index !== anchor.base && block.eq(after)))
+	);
 };
 
 const blocksBetween = (doc: Node, from: number, to: number): JSONContent[] => {
@@ -87,13 +102,13 @@ interface Span extends ChangedRegion {
 }
 
 /** Whether `back` puts back, in a gap of its own, blocks that `gone` took out of the base. */
-const isRelocation = (base: Node, gone: Span, back: Span) => {
+const isRelocation = (plainBase: Node, plainSide: Node, gone: Span, back: Span) => {
 	if (back.from !== back.to || back.blocks.length === 0 || gone.to <= gone.from) return false;
 
-	const removed = blocksBetween(base, gone.from, gone.to).map((block) => JSON.stringify(block));
-	const kept = new Set(gone.blocks.map((block) => JSON.stringify(block)));
+	const removed = blocksBetween(plainBase, gone.from, gone.to).map((block) => JSON.stringify(block));
+	const kept = new Set(blocksBetween(plainSide, gone.sideFrom, gone.sideTo).map((block) => JSON.stringify(block)));
 
-	return back.blocks.every((block) => {
+	return blocksBetween(plainSide, back.sideFrom, back.sideTo).every((block) => {
 		const json = JSON.stringify(block);
 		return removed.includes(json) && !kept.has(json);
 	});
@@ -104,10 +119,10 @@ const isRelocation = (base: Node, gone: Span, back: Span) => {
  * another gap. Applying one of them while the other waits inside a dispute would leave the moved
  * blocks in the document twice, so the two become one span and the move is decided as a whole.
  */
-const joinRelocations = (base: Node, side: Node, spans: Span[]): Span[] => {
+const joinRelocations = (plainBase: Node, plainSide: Node, side: Node, spans: Span[]): Span[] => {
 	for (const gone of spans)
 		for (const back of spans) {
-			if (gone === back || !isRelocation(base, gone, back)) continue;
+			if (gone === back || !isRelocation(plainBase, plainSide, gone, back)) continue;
 
 			const joined: Span = {
 				blocks: [],
@@ -122,7 +137,8 @@ const joinRelocations = (base: Node, side: Node, spans: Span[]): Span[] => {
 			);
 
 			return joinRelocations(
-				base,
+				plainBase,
+				plainSide,
 				side,
 				[...outside, joined].sort((left, right) => left.from - right.from),
 			);
@@ -139,12 +155,13 @@ const joinRelocations = (base: Node, side: Node, spans: Span[]): Span[] => {
  * not at all, and no marker can ever land inside one.
  */
 const changedRegions = (base: Node, side: Node, schema: Schema, options: CompareOptions): ChangedRegion[] => {
-	const changes = compareDocuments(base, side, schema, options);
-	if (changes.length === 0) return [];
+	const marks = ignoredMarks(options.ignoreMarks ?? [], schema);
+	const [plainBase, plainSide] = [marks.strip(base), marks.strip(side)];
+	const changes = compareDocuments(plainBase, plainSide, schema, options);
+	const aligned = anchorsOf(plainBase, plainSide, changes);
+	if (!aligned) return [{ blocks: blocksBetween(side, 0, side.childCount), from: 0, to: base.childCount }];
 
-	const anchors = anchorsOf(base, side, changes);
-	if (!anchors) return [{ blocks: blocksBetween(side, 0, side.childCount), from: 0, to: base.childCount }];
-
+	const anchors = aligned.filter((anchor) => !isAmbiguousAnchor(anchor, base, side, plainBase, plainSide));
 	const spans: Span[] = [];
 	let previous: Anchor = { base: -1, side: -1 };
 
@@ -156,10 +173,18 @@ const changedRegions = (base: Node, side: Node, schema: Schema, options: Compare
 
 		if (to > from || sideTo > sideFrom)
 			spans.push({ blocks: blocksBetween(side, sideFrom, sideTo), from, sideFrom, sideTo, to });
+		if (anchor.base < base.childCount && !base.child(anchor.base).eq(side.child(anchor.side)))
+			spans.push({
+				blocks: [side.child(anchor.side).toJSON()],
+				from: anchor.base,
+				sideFrom: anchor.side,
+				sideTo: anchor.side + 1,
+				to: anchor.base + 1,
+			});
 		previous = anchor;
 	}
 
-	return joinRelocations(base, side, spans).map(({ from, to, blocks }) => ({ blocks, from, to }));
+	return joinRelocations(plainBase, plainSide, side, spans).map(({ from, to, blocks }) => ({ blocks, from, to }));
 };
 
 export default changedRegions;

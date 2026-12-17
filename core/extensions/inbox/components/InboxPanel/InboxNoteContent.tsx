@@ -7,28 +7,28 @@ import { CollapsiblePreview } from "@ui-kit/Collapsible";
 import { useId, useMemo, useState } from "react";
 import { getInboxExtensions } from "./getInboxExtensions";
 
-const hasVisibleContent = (node: InboxArticle["editTree"]): boolean => {
+const hasVisibleContent = (node: InboxArticle["tree"]): boolean => {
 	if (node.text?.trim()) return true;
 	if (node.content?.some(hasVisibleContent)) return true;
 	return Boolean(node.type && !["doc", "paragraph"].includes(node.type));
 };
 
 type InboxNoteContentProps = {
-	editTree: InboxArticle["editTree"];
+	tree: InboxArticle["tree"];
 };
 
-export const InboxNoteContent = ({ editTree }: InboxNoteContentProps) => {
+export const InboxNoteContent = ({ tree }: InboxNoteContentProps) => {
 	const [expanded, setExpanded] = useState(false);
 	const [canExpand, setCanExpand] = useState(false);
 	const contentId = useId();
 	const renderedContent = useMemo(() => {
-		const [shown] = mineSideOnly(editTree);
+		const [shown] = mineSideOnly(tree);
 		if (!hasVisibleContent(shown)) return null;
 		return {
 			// biome-ignore lint/style/useNamingConvention: React's dangerouslySetInnerHTML API requires this property.
 			__html: generateHTML(shown, getInboxExtensions()),
 		};
-	}, [editTree]);
+	}, [tree]);
 
 	return (
 		<div>

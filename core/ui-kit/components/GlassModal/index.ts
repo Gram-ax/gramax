@@ -1,1 +1,1 @@
-export { GlassModal, type GlassModalProps } from "./GlassModal";
+export { GlassModal, GlassModalBody, type GlassModalProps } from "./GlassModal";

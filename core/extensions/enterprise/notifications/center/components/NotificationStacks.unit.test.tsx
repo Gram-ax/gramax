@@ -1,10 +1,9 @@
-import DateUtils from "@core-ui/utils/dateUtils";
 import NotificationCard from "@ext/enterprise/notifications/center/components/NotificationCard";
 import NotificationStacks, {
 	type RenderCard,
 } from "@ext/enterprise/notifications/center/components/NotificationStacks";
-import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/NotificationCenterStore";
-import { reasonOf } from "@ext/enterprise/notifications/center/notificationTexts";
+import type NotificationCenterClient from "@ext/enterprise/notifications/center/logic/NotificationCenterClient";
+import { useNotificationCenterStore } from "@ext/enterprise/notifications/center/stores/NotificationCenterStore";
 import type { NotificationItem } from "@ext/enterprise/notifications/center/types";
 import t from "@ext/localization/locale/translate";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -22,7 +21,6 @@ const item = (id: number, overrides: Partial<NotificationItem> = {}): Notificati
 	reason: "addressee",
 	moreReasons: [],
 	requirement: "read",
-	groupKey: `bank/cards:${id}.md`,
 	unread: true,
 	createdAt: "2026-10-21T10:00:00.000Z",
 	...overrides,
@@ -69,30 +67,123 @@ describe("NotificationStacks", () => {
 });
 
 describe("NotificationCard", () => {
-	test("the due date of a pending notification is a date of its own, not glued into the label", () => {
-		const dueAt = "2026-10-20T10:00:00.000Z";
+	beforeEach(() => useNotificationCenterStore.setState(useNotificationCenterStore.getInitialState()));
+
+	test.each([true, false])("a broadcast uses the ordinary unread indicator (%s)", (unread) => {
+		render(
+			<TooltipProvider>
+				<NotificationCard item={item(1, { type: "broadcast", unread })} onOpen={jest.fn()} />
+			</TooltipProvider>,
+		);
+		expect(!!screen.queryByTestId("notification-unread")).toBe(unread);
+	});
+
+	test("a comment shows the beginning of its text under the author, a change shows none", () => {
 		render(
 			<TooltipProvider>
 				<NotificationCard
-					item={item(1, { requirement: "ack", requirementState: "pending", dueAt })}
+					item={item(1, {
+						type: "comment.new",
+						category: "comments",
+						preview: "Не нашла, где открыть вклад",
+					})}
 					onOpen={jest.fn()}
 				/>
-			</TooltipProvider>,
-		);
-
-		expect(screen.getByText(DateUtils.formatDate(dueAt, { day: "2-digit", month: "2-digit" }))).toBeTruthy();
-	});
-
-	test("only the card the store points at shows why it came", () => {
-		useNotificationCenterStore.setState({ reasonShownFor: 2, unreachable: { 1: "noAccess" } });
-		render(
-			<TooltipProvider>
-				<NotificationCard item={item(1)} onOpen={jest.fn()} />
 				<NotificationCard item={item(2)} onOpen={jest.fn()} />
 			</TooltipProvider>,
 		);
 
-		expect(screen.getAllByText(reasonOf(item(2)))).toHaveLength(1);
+		expect(screen.getAllByText("Не нашла, где открыть вклад")).toHaveLength(1);
+	});
+
+	test.each([false, true])("opens an addressed card without checking its path on render (deleted=%s)", (deleted) => {
+		const resolve = jest.fn();
+		useNotificationCenterStore.setState({ client: { resolve } as unknown as NotificationCenterClient });
+		const row = item(7, { type: "broadcast", path: "gone.md", deleted });
+		const onOpen = jest.fn();
+		render(
+			<TooltipProvider>
+				<NotificationCard item={row} onOpen={onOpen} />
+			</TooltipProvider>,
+		);
+		expect(resolve).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: /Article 7/ }));
+		expect(onOpen).toHaveBeenCalledWith(row);
+	});
+
+	test.each([undefined, "a".repeat(40)])(
+		"opens each named article in its delivery context (%s)",
+		(publishedCommit) => {
+			const articles = [
+				{ title: "Tariffs", path: "manual/fees.md" },
+				{ title: "Limits", path: "manual/old-limits.md" },
+			];
+			const row = item(7, {
+				type: "broadcast",
+				title: "Review procedures",
+				requirement: "ack",
+				requirementState: "pending",
+				publishedCommit,
+				publishedArticles: articles,
+				objectsCount: articles.length,
+				branch: "release/docs",
+				path: articles[0].path,
+			});
+			const onOpen = jest.fn();
+			const { container } = render(
+				<TooltipProvider>
+					<NotificationCard item={row} onOpen={onOpen} />
+				</TooltipProvider>,
+			);
+			expect(container.querySelector('button button, [role="button"] button')).toBeNull();
+			for (const { title } of articles) fireEvent.click(screen.getByRole("button", { name: title }));
+			fireEvent.click(screen.getByRole("button", { name: row.title }));
+			expect(onOpen.mock.calls).toEqual([[row], [{ ...row, path: articles[1].path }], [row]]);
+		},
+	);
+
+	test("losing access to the first article leaves the other articles available", () => {
+		const row = item(7, {
+			type: "broadcast",
+			title: "Review procedures",
+			path: "hidden.md",
+			objectsCount: 2,
+			publishedArticles: [
+				{ path: "hidden.md", title: "Internal" },
+				{ path: "public.md", title: "Public" },
+			],
+		});
+		useNotificationCenterStore.setState({ unreachable: { "7:hidden.md": "noAccess" } });
+		const onOpen = jest.fn();
+		render(
+			<TooltipProvider>
+				<NotificationCard item={row} onOpen={onOpen} />
+			</TooltipProvider>,
+		);
+		expect((screen.getByRole("button", { name: "Internal" }) as HTMLButtonElement).disabled).toBe(true);
 		expect(screen.getByText(t("notifications.center.no-access"))).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Public" }));
+		expect(onOpen.mock.calls).toEqual([[{ ...row, path: "public.md" }]]);
+	});
+
+	test("the card menu exposes only the read status action without a delivery reason hint", async () => {
+		useNotificationCenterStore.setState({ unreachable: { 1: "noAccess" } });
+		const overlapping = item(2, { reason: "article_subscription", moreReasons: ["section_subscription"] });
+		render(
+			<TooltipProvider>
+				<NotificationCard item={item(1)} onOpen={jest.fn()} />
+				<NotificationCard item={overlapping} onOpen={jest.fn()} />
+			</TooltipProvider>,
+		);
+
+		expect(screen.getByText(t("notifications.center.no-access"))).toBeTruthy();
+
+		fireEvent.keyDown(screen.getAllByRole("button", { name: t("notifications.center.more") })[1], {
+			key: "ArrowDown",
+		});
+		const menu = await screen.findByRole("menu");
+		expect(screen.getByRole("menuitem", { name: t("notifications.center.mark-read") })).toBeTruthy();
+		expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(0);
+		expect(screen.queryByText("Why did I get this?")).toBeNull();
 	});
 });

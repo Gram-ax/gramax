@@ -99,7 +99,7 @@ const ViewButton = ({
 							/>
 						</DropdownMenuTrigger>
 					</TooltipTrigger>
-					<TooltipContent sideOffset={2}>{tooltipText}</TooltipContent>
+					<TooltipContent>{tooltipText}</TooltipContent>
 				</Tooltip>
 			)}
 			<DropdownMenuContent align="start">{content}</DropdownMenuContent>

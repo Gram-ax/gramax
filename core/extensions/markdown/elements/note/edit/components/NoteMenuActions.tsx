@@ -84,7 +84,7 @@ const NoteMenuActions = (props: NoteMenuActionsProps) => {
 							</GlassToolbarTriggerChevron>
 						</DropdownMenuTrigger>
 					</TooltipTrigger>
-					<TooltipContent sideOffset={2}>{typeTooltip}</TooltipContent>
+					<TooltipContent>{typeTooltip}</TooltipContent>
 				</Tooltip>
 				<DropdownMenuContent>
 					<DropdownMenuRadioGroup

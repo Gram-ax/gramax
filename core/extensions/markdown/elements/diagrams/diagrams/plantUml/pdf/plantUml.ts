@@ -21,7 +21,7 @@ export async function plantUmlHandler(
 	});
 	if (isSaltMockup(source)) {
 		try {
-			return await codeBlockHandler({ type: "code_block", content: [source as never] });
+			return await codeBlockHandler({ type: "code_block", content: [{ type: "text", text: source }] });
 		} catch (error) {
 			reportDiagramError(error, { type: DiagramType.salt, phase: "pdf-export" });
 			throw error;

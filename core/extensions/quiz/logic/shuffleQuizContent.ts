@@ -35,7 +35,7 @@ const mapQuestions = (node: unknown, map: (question: QuizNode) => QuizNode): unk
 	if (Array.isArray(node)) return node.map((child) => mapQuestions(child, map));
 	if (isQuestion(node)) return map(node as QuizNode);
 	if (typeof node !== "object" || node === null) return node;
-	const key = "children" in node ? "children" : "content" in node ? "content" : null;
+	const key = "content" in node ? "content" : null;
 	if (!key || !Array.isArray(node[key])) return node;
 	return { ...node, [key]: (node[key] as unknown[]).map((child) => mapQuestions(child, map)) };
 };

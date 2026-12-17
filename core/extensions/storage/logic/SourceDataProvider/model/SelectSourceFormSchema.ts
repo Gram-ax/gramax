@@ -1,6 +1,7 @@
 import { GithubUserType } from "@ext/git/actions/Source/GitHub/model/GithubStorageData";
 import t from "@ext/localization/locale/translate";
 import { z } from "zod";
+import SourceType from "./SourceType";
 
 const SourceKeySchema = z.string({
 	message: t("forms.clone-repo.errors.sourceKey"),
@@ -28,12 +29,17 @@ const RepositorySchema = z.object(
 	},
 );
 
-export const getSelectStorageFormSchema = (mode: "init" | "clone") =>
-	mode === "clone"
+export const getSelectStorageFormSchema = (mode: "init" | "clone", sourceType?: SourceType) => {
+	const repository =
+		mode === "init" && sourceType === SourceType.gitLab
+			? z.object(RepositorySchema.shape, { message: t("forms.clone-repo.errors.group") })
+			: RepositorySchema;
+
+	return mode === "clone"
 		? z
 				.object({
 					sourceKey: SourceKeySchema,
-					repository: RepositorySchema,
+					repository,
 					user: UserSchema.optional(),
 					group: z.null().optional(),
 				})
@@ -41,24 +47,25 @@ export const getSelectStorageFormSchema = (mode: "init" | "clone") =>
 					z.object({
 						sourceKey: SourceKeySchema,
 						user: UserSchema,
-						repository: RepositorySchema,
+						repository,
 						group: z.null().optional(),
 					}),
 				)
 		: z
 				.object({
 					sourceKey: SourceKeySchema,
-					repository: RepositorySchema,
+					repository,
 					user: UserSchema.optional(),
 					group: z.null().optional(),
 				})
 				.or(
 					z.object({
 						sourceKey: SourceKeySchema,
-						repository: RepositorySchema.optional(),
+						repository: repository.optional(),
 						user: UserSchema,
 						group: z.null().optional(),
 					}),
 				);
+};
 
 export type SelectFormSchemaType = z.infer<ReturnType<typeof getSelectStorageFormSchema>>;

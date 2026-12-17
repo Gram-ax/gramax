@@ -3,10 +3,11 @@ import Parser from "@ext/markdown/core/Parser/Parser";
 import getComponentsHTML from "@ext/markdown/core/render/components/getComponents/getComponentsHTML";
 import { getDiagramTypeByExtension } from "@ext/markdown/elements/diagrams/logic/diagramDescriptors";
 import type { JSONContent } from "@tiptap/core";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const read = async (markdown: string): Promise<JSONContent> => await new Parser().editParse(markdown);
-const write = async (editTree: JSONContent): Promise<string> => await new MarkdownFormatter().render(editTree);
+const write = async (tree: JSONContent): Promise<string> => await new MarkdownFormatter().render(tree);
 
 const parserContext = {
 	getCatalog: () => ({ name: "catalog" }),
@@ -35,7 +36,8 @@ describe("A salt block in the article", () => {
 	});
 
 	test("is a placeholder in the public HTML of the article, not a rendering error", () => {
-		const html = getComponentsHTML("requestURL.com", parserContext).diagrams({
+		const diagrams = getComponentsHTML("requestURL.com", parserContext).diagrams as (props: unknown) => ReactNode;
+		const html = diagrams({
 			diagramName: "Salt" as never,
 			content: "[OK]",
 			title: "",

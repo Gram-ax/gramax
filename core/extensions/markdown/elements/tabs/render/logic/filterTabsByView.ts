@@ -1,46 +1,30 @@
 import type { CatalogView } from "@ext/catalog/views/models/CatalogViews";
-import type { RenderableTreeNodes } from "@ext/markdown/core/render/logic/Markdoc";
 import type TabAttrs from "@ext/markdown/elements/tabs/model/TabAttrs";
+import type { JSONContent } from "@tiptap/core";
 import getVisibleTabs from "./getVisibleTabs";
 
-interface TagLike {
-	name: string;
-	attributes?: Record<string, unknown>;
-	children?: ContentTree[];
-}
+const filterTabsByView = (content: JSONContent, view?: CatalogView): JSONContent | JSONContent[] => {
+	if (!view || !content?.content) return content;
 
-type ContentTree = RenderableTreeNodes | TagLike;
+	const children = content.content.flatMap((node) => filterTabsByView(node, view));
+	if (content.type !== "tabs") return { ...content, content: children };
 
-const isTagLike = (content: ContentTree): content is TagLike =>
-	!!content && typeof content === "object" && "name" in content;
+	const tabs = children.filter((child) => child.type === "tab");
+	const visible = getVisibleTabs(
+		tabs.map((tab) => (tab.attrs ?? {}) as TabAttrs),
+		view,
+	);
 
-const filterTabsByView = (content: ContentTree, view?: CatalogView): ContentTree => {
-	if (!view || !content) return content;
-	if (Array.isArray(content)) return content.flatMap((node) => filterTabsByView(node, view)) as ContentTree;
+	let tabIndex = 0;
+	let visibleIndex = 0;
+	const filtered = children.flatMap((child) => {
+		if (child.type !== "tab") return [child];
+		if (!visible.indexes.includes(tabIndex++)) return [];
+		return [{ ...child, attrs: { ...child.attrs, idx: visibleIndex++ } }];
+	});
 
-	if (isTagLike(content)) {
-		const children = (content.children ?? []).flatMap((node) => filterTabsByView(node, view));
-		if (content.name !== "tabs") return { ...content, children };
-
-		const tabs = children.filter((child) => isTagLike(child) && child.name === "tab") as TagLike[];
-		const visible = getVisibleTabs(
-			tabs.map((tab) => (tab.attributes ?? {}) as TabAttrs),
-			view,
-		);
-
-		let tabIndex = 0;
-		let visibleIndex = 0;
-		const filtered = children.flatMap((child) => {
-			if (!isTagLike(child) || child.name !== "tab") return [child];
-			if (!visible.indexes.includes(tabIndex++)) return [];
-			return [{ ...child, attributes: { ...child.attributes, idx: visibleIndex++ } }];
-		});
-
-		if (filtered.length <= 1) return filtered as ContentTree;
-		return { ...content, attributes: { ...content.attributes, childAttrs: visible.tabs }, children: filtered };
-	}
-
-	return content;
+	if (filtered.length <= 1) return filtered;
+	return { ...content, attrs: { ...content.attrs, childAttrs: visible.tabs }, content: filtered };
 };
 
 export default filterTabsByView;

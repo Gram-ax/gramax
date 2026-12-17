@@ -1,5 +1,3 @@
-import ExportDocx from "@components/Actions/Modal/ExportDocx";
-import ExportPdf from "@components/Actions/Modal/ExportPdf";
 import ActionConfirm from "@components/Atoms/ActionConfirm";
 import MediaPreview from "@components/Atoms/Image/modalImage/MediaPreview";
 import ModalLoading from "@components/ModalLoading";
@@ -11,10 +9,10 @@ import BugsnagModal from "@ext/bugsnag/components/BugsnagModal";
 import DuplicateCatalogDialog from "@ext/catalog/actions/move/components/DuplicateCatalogDialog";
 import ReformatCatalogConfirm from "@ext/catalog/actions/reformat/ReformatCatalogConfirm";
 import ReformatCatalogReport from "@ext/catalog/actions/reformat/ReformatCatalogReport";
-import ShareModal from "@ext/catalog/actions/share/components/ShareModal";
 import NotificationSettingsModal from "@ext/enterprise/components/NotificationSettingsModal";
 import { SignInEnterpriseTauriForm } from "@ext/enterprise/components/SingInOut/SignInEnterpriseTauriForm";
 import SignOutEnterprise from "@ext/enterprise/components/SingInOut/SignOutEnterprise";
+import { CreateOrganizationFormModal } from "@ext/enterprise-cloud/components/CreateOrganizationFormModal";
 import GesCloudLinkOrganizationSwitch from "@ext/enterprise-cloud/components/GesCloudLinkOrganizationSwitch";
 import { GesCloudSignInFormModal } from "@ext/enterprise-cloud/components/GesCloudSignInFormModal";
 import { InviteMismatchModal } from "@ext/enterprise-cloud/components/InviteMismatchModal";
@@ -27,6 +25,7 @@ import { TariffChooseModal } from "@ext/enterprise-cloud/components/organization
 import { PurchaseSeatPayModal } from "@ext/enterprise-cloud/components/payModals/PurchaseSeatPayModal";
 import { RecoverPayModal } from "@ext/enterprise-cloud/components/payModals/RecoverPayModal";
 import GesCloudSignOutModal from "@ext/enterprise-cloud/components/SignInOut/GesCloudSignOutModal";
+import { StaticSiteCopyModal } from "@ext/enterprise-cloud/components/StaticSiteCopyModal";
 import { CreateAccessTokenModal } from "@ext/enterpriseCommon/components/accessTokens/CreateAccessTokenModal";
 import { ShowAccessTokenModal } from "@ext/enterpriseCommon/components/accessTokens/ShowAccessTokenModal";
 import { PublishNewCatalogModal } from "@ext/enterpriseCommon/components/PublishNewCatalogModal";
@@ -41,6 +40,7 @@ import CheckoutHandler from "@ext/git/core/GitPathnameHandler/checkout/component
 import CloneHandler from "@ext/git/core/GitPathnameHandler/clone/components/CloneHandler";
 import OtherStorageHandler from "@ext/git/core/GitPathnameHandler/clone/components/OtherStorageHandler";
 import PullHandler from "@ext/git/core/GitPathnameHandler/pull/components/PullHandler";
+import PublishCatalogSettingsDialog from "@ext/git/core/GitPublish/PublishCatalogSettingsDialog";
 import Healthcheck from "@ext/healthcheck/components/Healthcheck";
 import CommonUnsupportedElementsModal from "@ext/import/components/CommonUnsupportedElementsModal";
 import ImportModal from "@ext/import/components/ImportModal";
@@ -51,6 +51,7 @@ import DiagramsEditor from "@ext/markdown/elements/diagrams/edit/components/Diag
 import FilePreviewModal from "@ext/markdown/elements/file/edit/components/Preview/FilePreviewModal";
 import FragmentAlreadyUseWarn from "@ext/markdown/elements/fragment/edit/components/FragmentAlreadyUseWarn";
 import HTMLEditor from "@ext/markdown/elements/html/edit/components/HTMLEditButton";
+import HTMLPreview from "@ext/markdown/elements/html/render/components/HTMLPreview";
 import VideoProblemDialog from "@ext/markdown/elements/video/edit/components/VideoProblemDialog";
 import PropertyEditor from "@ext/properties/components/Modals/PropertyEditor";
 import AppSettingsEditor from "@ext/settings/components/AppSettingsEditor";
@@ -94,6 +95,7 @@ const getModalComponentToRender: {
 	[ModalToOpen.DiagramEditor]: DiagramsEditor,
 	[ModalToOpen.BpmnEditor]: BpmnEditor,
 	[ModalToOpen.HTMLEditor]: HTMLEditor,
+	[ModalToOpen.HTMLPreview]: HTMLPreview,
 
 	[ModalToOpen.Merge]: MergeModal,
 	[ModalToOpen.CreateMergeRequest]: CreateMergeRequestModal,
@@ -117,15 +119,11 @@ const getModalComponentToRender: {
 	[ModalToOpen.MarkdownEditor]: EditMarkdown,
 	[ModalToOpen.BugsnagModal]: BugsnagModal,
 	[ModalToOpen.UnsupportedElements]: CommonUnsupportedElementsModal,
-	[ModalToOpen.Share]: ShareModal,
 	[ModalToOpen.NotificationSettings]: NotificationSettingsModal,
 
 	[ModalToOpen.Healthcheck]: Healthcheck,
 
 	[ModalToOpen.ActionConfirm]: ActionConfirm,
-
-	[ModalToOpen.ExportPdf]: ExportPdf,
-	[ModalToOpen.ExportDocx]: ExportDocx,
 
 	[ModalToOpen.GesAdmin]: lazy(() =>
 		import("@ext/enterprise/components/admin/Admin").then((module) => ({ default: module.Admin })),
@@ -133,10 +131,6 @@ const getModalComponentToRender: {
 
 	[ModalToOpen.DefaultModal]: DefaultModal,
 	[ModalToOpen.UnsavedChangesModal]: UnsavedChangesModal,
-
-	[ModalToOpen.RepositoryPermission]: lazy(
-		() => import("@ext/enterprise/components/RepositoryPermission/RepositoryPermissionModal"),
-	),
 
 	[ModalToOpen.TauriGesSignIn]: SignInEnterpriseTauriForm,
 
@@ -151,20 +145,20 @@ const getModalComponentToRender: {
 	[ModalToOpen.GesCloudLegalEntitySwitch]: LegalEntitySwitchModal,
 	[ModalToOpen.GesCloudInviteMismatch]: InviteMismatchModal,
 	[ModalToOpen.GesCloudOrganizationAccessDenied]: OrganizationAccessDeniedModal,
+	[ModalToOpen.GesCloudStaticSiteCopy]: StaticSiteCopyModal,
 	[ModalToOpen.GesCloudLinkOrganizationSwitch]: GesCloudLinkOrganizationSwitch,
 	[ModalToOpen.GesCloudOrganizationSwitchRefusal]: OrganizationSwitchRefusalModal,
+	[ModalToOpen.CreateOrganizationFormModal]: CreateOrganizationFormModal,
 	[ModalToOpen.GesCloudOrganizationSettings]: GesCloudOrganizationSettingsModal,
 	[ModalToOpen.GesCloudSignOut]: GesCloudSignOutModal,
 	[ModalToOpen.GesAppSettings]: GesCloudAppSettingsEditor,
 	[ModalToOpen.GesCloudRecoverPaymentInfo]: RecoverPayModal,
 	[ModalToOpen.CancelSubscription]: CancelSubscriptionModal,
-	[ModalToOpen.GesCloudRepositoryPermission]: lazy(
-		() => import("@ext/enterprise-cloud/components/Catalog/GesCloudRepositoryPermission"),
-	),
 
 	[ModalToOpen.AlertConfirm]: AlertConfirm,
 	[ModalToOpen.LfsMigration]: LfsMigrationDialog,
 	[ModalToOpen.LfsAutoAttachments]: LfsAutoAttachmentsDialog,
+	[ModalToOpen.PublishCatalogSettings]: PublishCatalogSettingsDialog,
 	[ModalToOpen.VideoProblem]: VideoProblemDialog,
 
 	[ModalToOpen.AppSettings]: AppSettingsEditor,

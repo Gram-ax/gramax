@@ -14,6 +14,7 @@ import { memo, useMemo, useRef } from "react";
 import { ScrollGuardProvider } from "../context/scrollGuardContext";
 import { useChatScroll } from "../hooks/useChatScroll";
 import type { ChatMessage } from "../types/chat";
+import { CertificateApprovalMessage } from "./CertificateApprovalMessage";
 import { ChatDisclaimer } from "./ChatDisclaimer";
 import { MessageGroup } from "./MessageGroup";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
@@ -115,6 +116,7 @@ export const MessageList = memo(() => {
 								/>
 							);
 						})}
+						<CertificateApprovalMessage />
 						<ChatDisclaimer />
 					</div>
 				</ScrollGuardProvider>

@@ -11,6 +11,7 @@ export interface GitConflictSideData {
 	date: string | null;
 	content: JSONContent[];
 	absent?: boolean;
+	source?: { commitOid: string; path: string } | null;
 }
 
 export interface GitConflictRegion {
@@ -23,8 +24,10 @@ export interface GitConflictRegion {
 
 const GIT_MARKER_LABELS = new Set(["HEAD", "ours", "theirs", "Updated upstream", "Stashed changes"]);
 
-export const getIncomingConflictAuthor = (side: Pick<GitConflictSideData, "author" | "label">, fallback: string) =>
-	side.author || (side.label && !GIT_MARKER_LABELS.has(side.label) ? side.label : fallback);
+export const getIncomingConflictAuthor = (side: Pick<GitConflictSideData, "author" | "label">, fallback: string) => {
+	const labelName = side.label?.split(":")[0]?.trim() ?? "";
+	return side.author || (labelName && !GIT_MARKER_LABELS.has(labelName) ? labelName : fallback);
+};
 
 const sideData = (node: Node): GitConflictSideData => ({
 	kind: node.attrs.kind,

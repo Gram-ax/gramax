@@ -15,6 +15,7 @@ import t from "@ext/localization/locale/translate";
 import AllPermission from "@ext/security/logic/Permission/AllPermission";
 import AllPermissionMap from "@ext/security/logic/PermissionMap/AllPermissionMap";
 import User from "@ext/security/logic/User/User";
+import { InvalidSourceData } from "@ext/storage/logic/SourceDataProvider/error/InvalidSourceData";
 import SourceType from "@ext/storage/logic/SourceDataProvider/model/SourceType";
 import type { CatalogSource, Workspace } from "@ext/workspace/Workspace";
 import { waitFor } from "@testing-library/react";
@@ -138,6 +139,27 @@ describe("Cloning a catalog into a folder under an explicit name", () => {
 			] as const)
 				if (value === undefined) delete process.env[name];
 				else process.env[name] = value;
+		}
+	});
+
+	test("reports a rejected server token as an authorization failure", async () => {
+		const env = jest.replaceProperty(process, "env", { ...process.env, AUTO_PULL_TOKEN: "rejected-token" });
+		const clone = jest.spyOn(app.rp, "clone").mockResolvedValue({
+			status: "error",
+			error: new InvalidSourceData("localhost:8174"),
+		});
+		try {
+			const result = await workspace().cloneCatalog({
+				...KIT,
+				source: source("remoteRep"),
+				credentials: { server: true },
+			});
+
+			expect(result).toMatchObject({ ok: false, code: GitErrorCode.NotAuthorizedError });
+			expect(onDisk(".workspace/kit")).toBe(false);
+		} finally {
+			clone.mockRestore();
+			env.restore();
 		}
 	});
 

@@ -1,0 +1,25 @@
+[
+	{
+		"text": "Normal article",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Normal_article"
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Normal article content.",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	]
+]

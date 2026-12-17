@@ -526,7 +526,7 @@ export class GitCommands {
 			const upstreamRef = await this.getUpstreamRef();
 			if (!upstreamRef) return [];
 
-			return await this.merge(data, { theirs: upstreamRef });
+			return await this._merge(data, { theirs: upstreamRef });
 		} catch (e) {
 			throw e.props ? e : getGitError(e, { repositoryPath: this._repoPath.value }, "pull");
 		}
@@ -572,6 +572,14 @@ export class GitCommands {
 
 	@trace({ level: Level.Internal })
 	async merge(data: GitSourceData, opts: MergeOptions): Promise<MergeResult> {
+		try {
+			return await this._merge(data, opts);
+		} catch (e) {
+			throw e instanceof GitError ? e : getGitError(e, { repositoryPath: this._repoPath.value }, "merge");
+		}
+	}
+
+	private async _merge(data: GitSourceData, opts: MergeOptions): Promise<MergeResult> {
 		assert(opts, "merge opts is required");
 		assert(opts.theirs, "opts.theirs is required");
 
@@ -681,11 +689,11 @@ export class GitCommands {
 	}
 
 	@trace({ level: Level.Internal })
-	countChangedFiles(searchIn: string): Promise<UpstreamCountFileChanges> {
+	async countChangedFiles(searchIn: string): Promise<UpstreamCountFileChanges> {
 		try {
-			return this._impl.countChangedFiles(searchIn);
-		} catch {
-			return Promise.resolve({ pull: 0, push: 0, changed: 0, hasChanges: false });
+			return await this._impl.countChangedFiles(searchIn);
+		} catch (e) {
+			throw getGitError(e, { repositoryPath: this._repoPath.value });
 		}
 	}
 
@@ -712,7 +720,7 @@ export class GitCommands {
 		try {
 			return await this._impl.hasMergeConflicts(branch.toString(), data);
 		} catch (e) {
-			throw getGitError(e, { repositoryPath: this._repoPath.value });
+			throw getGitError(e, { repositoryPath: this._repoPath.value }, "merge");
 		}
 	}
 

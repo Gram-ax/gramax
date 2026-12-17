@@ -1,9 +1,9 @@
-import { SettingsEmptyState } from "@ext/enterprise/components/admin/ui-kit/SettingsEmptyState";
 import { TableToolbar } from "@ext/enterprise/components/admin/ui-kit/table/TableToolbar";
 import { TableToolbarTextInput } from "@ext/enterprise/components/admin/ui-kit/table/TableToolbarTextInput";
 import t from "@ext/localization/locale/translate";
-import SectionHeader from "@ext/settings/components/SectionHeader";
+import { SettingsEmptyState } from "@ext/settings/components/shared";
 import { Button } from "@ui-kit/Button";
+import { SectionHeader } from "@ui-kit/SettingsWindow";
 import { useEffect, useMemo, useState } from "react";
 import { AgentSecretsTable } from "./AgentSecretsTable";
 import type { AgentSecrets } from "./useAgentSecrets";
@@ -32,6 +32,7 @@ const AgentSecretsSection = ({ agentSecrets }: { agentSecrets: AgentSecrets }) =
 			.filter(({ index }) => {
 				if (!query) return true;
 				const row = secrets[index];
+				if (!row) return false;
 				return (
 					row.key.toLowerCase().includes(query) ||
 					row.login.toLowerCase().includes(query) ||
@@ -43,7 +44,7 @@ const AgentSecretsSection = ({ agentSecrets }: { agentSecrets: AgentSecrets }) =
 	const isEmpty = !isLoading && fields.length === 0;
 
 	return (
-		<div className="flex flex-col flex-1 min-h-0 gap-5">
+		<div className="flex flex-col flex-1 min-h-0 gap-4">
 			<SectionHeader
 				description={t("app-settings.keys-passwords.description")}
 				title={t("app-settings.keys-passwords.title")}
@@ -62,7 +63,7 @@ const AgentSecretsSection = ({ agentSecrets }: { agentSecrets: AgentSecrets }) =
 						className="pt-0"
 						input={
 							<TableToolbarTextInput
-								onChange={(value) => setFilterValue(value ?? "")}
+								onChange={(event) => setFilterValue(event.target.value)}
 								placeholder={t("app-settings.keys-passwords.search-placeholder")}
 								value={filterValue}
 							/>

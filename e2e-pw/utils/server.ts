@@ -15,29 +15,46 @@ export const startServer = async ({ name, command, cwd, env, ready }: ServerOpti
 	const [program, ...args] = command;
 	const server: ChildProcess = spawn(program, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
 	let log = "";
+	let spawnError: Error | undefined;
+	const exited = new Promise<void>((resolve) => {
+		server.once("exit", () => resolve());
+		server.once("error", (error) => {
+			spawnError = error;
+			resolve();
+		});
+	});
+	const exitStatus = () => server.exitCode ?? server.signalCode;
+	const stop = async () => {
+		if (exitStatus() === null && !spawnError) server.kill();
+		await exited;
+	};
 	server.stdout?.on("data", (chunk) => (log += chunk));
 	server.stderr?.on("data", (chunk) => (log += chunk));
 
-	await expect
-		.poll(
-			async () => {
-				if (server.exitCode !== null) throw new Error(`${name} exited with ${server.exitCode}:\n${log}`);
-				return fetch(ready.url).then(
-					(response) => response.status,
-					() => 0,
-				);
-			},
-			{ message: `${name} answers`, timeout: 60_000 },
-		)
-		.toBe(ready.status);
+	try {
+		await expect
+			.poll(
+				async () => {
+					if (spawnError) throw spawnError;
+					const status = exitStatus();
+					if (status !== null) throw new Error(`${name} exited with ${status}:\n${log}`);
+					return fetch(ready.url).then(
+						(response) => response.status,
+						() => 0,
+					);
+				},
+				{ message: `${name} answers`, timeout: 60_000 },
+			)
+			.toBe(ready.status);
+	} catch (error) {
+		await stop();
+		throw error;
+	}
 
 	return {
 		pid: server.pid,
-		stop: async () => {
-			if (server.exitCode !== null) return;
-			const exited = new Promise((done) => server.once("exit", done));
-			server.kill();
-			await exited;
-		},
+		log: () => log,
+		exitStatus,
+		stop,
 	};
 };

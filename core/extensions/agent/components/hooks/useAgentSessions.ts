@@ -34,6 +34,7 @@ export const useAgentSessions = () => {
 	const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 	const [sessionLoading, setSessionLoading] = useState(true);
 	const [sessionError, setSessionError] = useState<AgentSessionError | null>(null);
+	const pendingDraftTransferRef = useRef<{ fromId: string; toId: string } | null>(null);
 	const storedSessions = useStoredSessions();
 	const userId = PageDataContextService.value.user.info?.id ?? "";
 
@@ -77,6 +78,22 @@ export const useAgentSessions = () => {
 		if (id) storeSetActiveSessionId(id);
 		else clearActiveSessionId();
 	}, []);
+
+	const openSession = useCallback(
+		(session: SessionStatePayload & { id: string }, shouldActivate = true) => {
+			const { id, title, events } = session;
+			const tab = {
+				id,
+				title: title ?? "",
+				createdAt: events?.[0]?.ts ?? Date.now(),
+				hasUserMessage: events?.some((event) => event.type === "user_message") ?? false,
+			};
+			setSessions((prev) => (prev.some((s) => s.id === id) ? prev : [tab, ...prev]));
+			upsertSession(session);
+			if (shouldActivate) activate(id);
+		},
+		[activate],
+	);
 
 	const restoreSessions = useCallback(async () => {
 		const activeSessionId = getActiveSessionId();
@@ -123,44 +140,50 @@ export const useAgentSessions = () => {
 		}
 	}, [callList]);
 
-	const createNewSession = useCallback(async (): Promise<string | null> => {
-		setSessionLoading(true);
-		setSessionError(null);
-		try {
-			const data = await callCreate({
-				opts: { body: JSON.stringify({}) },
-			});
+	const consumeDraftTransfer = useCallback((fromId: string, toId: string): boolean => {
+		const pending = pendingDraftTransferRef.current;
+		pendingDraftTransferRef.current = null;
+		return !!pending && pending.fromId === fromId && pending.toId === toId;
+	}, []);
 
-			if (!data?.id) {
-				setSessionError({
-					retry: () => void createSessionRef.current(),
+	const createNewSession = useCallback(
+		async (onBeforeActivate?: (newId: string) => void): Promise<string | null> => {
+			setSessionLoading(true);
+			setSessionError(null);
+			try {
+				const data = await callCreate({
+					opts: { body: JSON.stringify({}) },
 				});
-				return null;
+
+				if (!data?.id) {
+					setSessionError({
+						retry: () => void createSessionRef.current(),
+					});
+					return null;
+				}
+
+				onBeforeActivate?.(data.id);
+				openSession({ ...data, id: data.id });
+				return data.id;
+			} finally {
+				setSessionLoading(false);
 			}
-
-			const newId = data.id;
-			setSessions((prev) =>
-				prev.some((s) => s.id === newId)
-					? prev
-					: [{ id: newId, title: data.title ?? "", createdAt: Date.now(), hasUserMessage: false }, ...prev],
-			);
-			upsertSession(data);
-			activate(newId);
-
-			return newId;
-		} finally {
-			setSessionLoading(false);
-		}
-	}, [callCreate, activate]);
+		},
+		[callCreate, openSession],
+	);
 
 	const createSession = useCallback(async (): Promise<string | null> => {
+		const fromId = activeSessionId;
 		const empty = sessions.find((s) => !s.hasUserMessage);
 		if (empty) {
+			pendingDraftTransferRef.current = fromId && fromId !== empty.id ? { fromId, toId: empty.id } : null;
 			activate(empty.id);
 			return empty.id;
 		}
-		return createNewSession();
-	}, [sessions, createNewSession, activate]);
+		return createNewSession((newId) => {
+			pendingDraftTransferRef.current = fromId && fromId !== newId ? { fromId, toId: newId } : null;
+		});
+	}, [activeSessionId, sessions, createNewSession, activate]);
 
 	const ensureActiveSession = useCallback(
 		async (candidateId: string | null) => {
@@ -187,10 +210,18 @@ export const useAgentSessions = () => {
 		void initSessions();
 	}, [fetchSessions, restoreSessions, ensureActiveSession, userId]);
 
-	const selectSession = useCallback((id: string) => activate(id), [activate]);
+	const selectSession = useCallback(
+		(id: string) => {
+			pendingDraftTransferRef.current =
+				activeSessionId && activeSessionId !== id ? { fromId: activeSessionId, toId: id } : null;
+			activate(id);
+		},
+		[activate, activeSessionId],
+	);
 
 	const deleteSession = useCallback(
 		async (id: string) => {
+			pendingDraftTransferRef.current = null;
 			setSessionError(null);
 			const prevSessions = sessions;
 			const prevStoreSessions = getSessions();
@@ -260,6 +291,8 @@ export const useAgentSessions = () => {
 		[callRename, sessions],
 	);
 
+	const selectSessionRef = useRef(selectSession);
+	selectSessionRef.current = selectSession;
 	const deleteSessionRef = useRef(deleteSession);
 	deleteSessionRef.current = deleteSession;
 	const renameSessionRef = useRef(renameSession);
@@ -267,10 +300,9 @@ export const useAgentSessions = () => {
 	const createSessionRef = useRef(createSession);
 	createSessionRef.current = createSession;
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: it's ok
 	useEffect(() => {
 		setChatState({
-			onSelectSession: selectSession,
+			onSelectSession: (id) => selectSessionRef.current(id),
 			onNewSession: () => void createSessionRef.current(),
 			onCloseTab: (id) => void deleteSessionRef.current(id),
 			onRenameSession: (id, title) => void renameSessionRef.current(id, title),
@@ -287,8 +319,10 @@ export const useAgentSessions = () => {
 		sessionLoading,
 		sessionError,
 		createSession,
+		openSession,
 		selectSession,
 		removeSession: deleteSession,
 		renameSession,
+		consumeDraftTransfer,
 	};
 };

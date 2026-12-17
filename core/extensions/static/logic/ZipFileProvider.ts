@@ -132,9 +132,8 @@ class ZipFileProvider extends DiskFileProvider {
 		throw new Error(this._getMsgNotImplemented("startWatch"));
 	}
 
-	async createRootPathIfNeed(): Promise<void> {
-		throw new Error(this._getMsgNotImplemented("createRootPathIfNeed"));
-	}
+	/** A zip has no root folder to create: its paths are entry names. */
+	async createRootPathIfNeed(): Promise<void> {}
 
 	async isRootPathExists(): Promise<boolean> {
 		throw new Error(this._getMsgNotImplemented("isRootPathExists"));

@@ -21,4 +21,10 @@ describe("availableCatalogsCache", () => {
 
 		expect(readAvailableCatalogs("https://ges-c.example", "token-b")).toEqual([]);
 	});
+
+	test("does not serve another server's list for the same account", () => {
+		writeAvailableCatalogs("https://ges-d.example", "token", [guide]);
+		expect(readAvailableCatalogs("https://ges-e.example", "token")).toEqual([]);
+		expect(readAvailableCatalogs("https://ges-d.example", "token")).toEqual([guide]);
+	});
 });

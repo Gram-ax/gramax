@@ -20,7 +20,7 @@ const VideoControlBar = ({ shown }: { shown: boolean }) => {
 				"overflow-visible p-0.5",
 				"group-data-[fullscreen]/player:bottom-6 group-data-[fullscreen]/player:w-[min(100%_-_3rem,48rem)]",
 				PLAYER_MATERIAL,
-				"transition-[transform,opacity]",
+				"transition-[scale,opacity]",
 				PLAYER_MOTION,
 				shown ? "scale-100 opacity-100" : "pointer-events-none scale-[0.98] opacity-0",
 			)}

@@ -107,7 +107,9 @@ export class CommentAdapter implements ArticleAdapter {
 						context,
 						existingComment,
 					);
-					await commentProvider.saveComment(id, commentBlock, articlePath, parserContext);
+					const save = () => commentProvider.saveComment(id, commentBlock, articlePath, parserContext);
+					if (context.copyWrite?.postSave) context.copyWrite.postSave.push(save);
+					else await save();
 				}
 			}
 
@@ -120,7 +122,9 @@ export class CommentAdapter implements ArticleAdapter {
 			}
 			const existing = await commentProvider.getComment(id, articlePath, parserContext);
 			await this._messagesToCommentBlock([], parserContext, context, existing);
-			await commentProvider.deleteComment(id, articlePath);
+			const remove = () => commentProvider.deleteComment(id, articlePath);
+			if (context.copyWrite?.postSave) context.copyWrite.postSave.push(remove);
+			else await remove();
 		}
 
 		return storageMarkdown;

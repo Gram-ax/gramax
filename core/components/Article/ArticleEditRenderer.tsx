@@ -1,6 +1,7 @@
 import { NEW_ARTICLE_REGEX } from "@app/config/const";
 import type { ArticleComponentProps } from "@components/Article/Article";
 import { ArticleParent } from "@components/Article/ArticleRenderer";
+import { TextAnchorMissAlert } from "@components/Article/SearchHandler/components/TextAnchorMissAlert";
 import { useRouter } from "@core/Api/useRouter";
 import PageDataContextService from "@core-ui/ContextServices/PageDataContext";
 import ResourceService from "@core-ui/ContextServices/ResourceService/ResourceService";
@@ -141,19 +142,22 @@ export const ArticleEditRenderer = ({ data: { content } }: ArticleComponentProps
 
 	return (
 		<ArticleUpdater>
-			<ArticleParent>
-				<ContentEditor
-					apiUrlCreatorRef={apiUrlCreatorRef}
-					articleId={articleKey.id}
-					articlePropsRef={articlePropsRef}
-					content={content}
-					extensions={extensions}
-					flushUpdate={saves.flush}
-					handlePaste={editorHandlePaste}
-					onTitleLoseFocus={onTitleNeedsUpdate}
-					onUpdate={onContentUpdate}
-				/>
-			</ArticleParent>
+			<>
+				<TextAnchorMissAlert articlePath={articleProps.ref.path} />
+				<ArticleParent>
+					<ContentEditor
+						apiUrlCreatorRef={apiUrlCreatorRef}
+						articleId={articleKey.id}
+						articlePropsRef={articlePropsRef}
+						content={content}
+						extensions={extensions}
+						flushUpdate={saves.flush}
+						handlePaste={editorHandlePaste}
+						onTitleLoseFocus={onTitleNeedsUpdate}
+						onUpdate={onContentUpdate}
+					/>
+				</ArticleParent>
+			</>
 		</ArticleUpdater>
 	);
 };

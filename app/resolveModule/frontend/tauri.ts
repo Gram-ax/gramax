@@ -1,6 +1,7 @@
 import LazyDiffFileInputTauri from "@components/Atoms/FileInput/DiffFileInput/LazyDiffFileInput";
 import LazyFileInputTauri from "@components/Atoms/FileInput/LazyFileInput";
 import * as tauriCommands from "../../../apps/tauri/src/window/commands";
+import { createDesktopDocxFileSaver } from "../../../apps/tauri/src/window/docxFileSaver";
 import enterpriseLogin from "../../../apps/tauri/src/window/enterpriseLogin";
 import savesPdfToFile from "../../../apps/tauri/src/window/savesPdfToFile";
 import TauriLink from "../../../apps/web/src/components/Atoms/Link";
@@ -38,8 +39,10 @@ export const getTauriModules = (): DynamicModules => {
 		httpFetch: tauriCommands.httpFetch,
 		mailFetch: tauriCommands.mailFetch,
 		setBadge: tauriCommands.setBadge,
-		openInExplorer: tauriCommands.openInExplorer,
+		openInDefaultApp: tauriCommands.openInDefaultApp,
+		showInFolder: tauriCommands.showInFolder,
 		pdfFileSaver: () => (savesPdfToFile(navigator.userAgent) && !isTauriMobile() ? desktopPdfFileSaver : null),
+		docxFileSaver: () => (!isTauriMobile() ? createDesktopDocxFileSaver() : null),
 		openWindowWithUrl: tauriCommands.openWindowWithUrl,
 		openInWeb: tauriCommands.openInWeb,
 		getPdfjs,

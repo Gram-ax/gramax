@@ -51,8 +51,18 @@ const resolvePageData = async (
 			const { data, context } = await getHomePageData(commands, props);
 			return { page: "home" as const, data, context };
 		}
-		const { data, context } = await getArticlePageData(commands, { ctx, path, pathname: path, options });
-		return { page: "article" as const, data, context };
+		const { data, context } = await getArticlePageData(commands, {
+			ctx,
+			path,
+			pathname: path,
+			options,
+			exactArticle: props.exactArticle,
+		});
+		return {
+			page: "article",
+			data: { ...data, articleProps: { ...data.articleProps, requestedPath: path } },
+			context,
+		};
 	}
 
 	// Checked before the catalog lookup: a same-named catalog of the current organization must not answer the link.
@@ -65,13 +75,13 @@ const resolvePageData = async (
 	const { pageData, pathnameData } = await resolvePageDataByPathname(splittedPath, wm);
 	const { type: pageDataType, itemLogicPath } = pageData;
 
-	// https://support.ics-it.ru/issue/GXS-1938
 	const data =
 		pageDataType === PageDataType.notFound
 			? await getArticlePageData(commands, {
 					ctx,
 					options: { ...options },
 					path: pathnameData.itemLogicPath.join("/"),
+					exactArticle: props.exactArticle,
 				})
 			: null;
 
@@ -82,6 +92,7 @@ const resolvePageData = async (
 	if (pageDataType === PageDataType.article) {
 		const { data, context } = await getArticlePageData(commands, {
 			path: itemLogicPath.join("/"),
+			exactArticle: props.exactArticle,
 			pathname: path,
 			options: { ...options },
 			ctx,

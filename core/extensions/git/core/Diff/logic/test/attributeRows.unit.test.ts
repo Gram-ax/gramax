@@ -68,15 +68,15 @@ describe("attributeRows", () => {
 
 	it("keeps the full long address for the character diff", () => {
 		const rows = attributeRows(
-			doc(p(link("решение", "gitlab.ics-it.ru/dr/gramax-board/master/-/prd/old-name"))),
-			doc(p(link("решение", "gitlab.ics-it.ru/dr/gramax-board/master/-/prd/new-name"))),
+			doc(p(link("решение", "gitlab.example.com/dr/gramax-board/master/-/prd/old-name"))),
+			doc(p(link("решение", "gitlab.example.com/dr/gramax-board/master/-/prd/new-name"))),
 			schema,
 		);
 		expect(rows.rows).toEqual([
 			{
 				label: "ссылка «решение»",
-				from: "gitlab.ics-it.ru/dr/gramax-board/master/-/prd/old-name",
-				to: "gitlab.ics-it.ru/dr/gramax-board/master/-/prd/new-name",
+				from: "gitlab.example.com/dr/gramax-board/master/-/prd/old-name",
+				to: "gitlab.example.com/dr/gramax-board/master/-/prd/new-name",
 			},
 		]);
 	});

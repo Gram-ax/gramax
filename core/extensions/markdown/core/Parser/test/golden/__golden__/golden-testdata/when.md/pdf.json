@@ -1,0 +1,24 @@
+[
+	{
+		"text": "When",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "When"
+	},
+	[
+		{
+			"text": "/",
+			"color": "#ededed",
+			"fontSize": 16
+		},
+		{
+			"text": "    text   ",
+			"fontSize": 11.6
+		}
+	]
+]

@@ -6,6 +6,7 @@ export interface ResourcesSettings {
 	id: string;
 	mainBranch: string;
 	mainBranchProtected: boolean;
+	accessRevision?: string;
 	access: ClientAccess;
 }
 

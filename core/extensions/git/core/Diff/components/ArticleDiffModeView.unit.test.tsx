@@ -29,15 +29,15 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import ArticleDiffModeView from "./ArticleDiffModeView";
 
 const tree = { type: "doc", content: [] };
-const renderDiff = (oldEditTree = tree) =>
+const renderDiff = (oldTree = tree) =>
 	render(
 		<ArticleDiffModeView
 			articlePath=".gramax/fragments/example.md"
 			changeType={FileStatus.modified}
 			newContent="new"
-			newEditTree={tree}
+			newTree={tree}
 			oldContent="old"
-			oldEditTree={oldEditTree}
+			oldTree={oldTree}
 			readOnly
 			standalone
 		/>,

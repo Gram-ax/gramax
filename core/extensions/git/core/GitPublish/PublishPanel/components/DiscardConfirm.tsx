@@ -11,7 +11,8 @@ export type DiscardConfirmProps = {
 export const DiscardConfirm = ({ children, count, onConfirm, onOpenChange }: DiscardConfirmProps) => (
 	<ConfirmPopover
 		cancelText={t("git.discard.alert.buttons.secondary")}
-		confirmText={t("git.discard.alert.buttons.primary").replace("{count}", count > 1 ? ` (${count})` : "")}
+		confirmCount={count > 1 ? count : undefined}
+		confirmText={t("git.discard.alert.buttons.primary")}
 		description={t("git.discard.alert.body")}
 		icon="triangle-alert"
 		onConfirm={onConfirm}

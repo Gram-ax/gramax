@@ -1,3 +1,4 @@
+import { readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { parseTable } from "@ext/markdown/elements/table/pdf/utils/parseTable";
 import { BASE_CONFIG, TABLE_STYLE } from "@ext/pdfExport/config";
 import type { NodeOptions, pdfRenderContext } from "@ext/pdfExport/parseNodesPDF";
@@ -9,7 +10,7 @@ export async function tableCase(
 	context: pdfRenderContext,
 	options: NodeOptions,
 ): Promise<ContentTable> {
-	const rows: JSONContent[] = JSON.parse(JSON.stringify(table.content));
+	const rows: JSONContent[] = JSON.parse(JSON.stringify(readChildren(table)));
 	const { body, widths } = await parseTable(rows, table.attrs.header, context, options);
 
 	const maxColumns = Math.max(...body.map((row) => row.length));

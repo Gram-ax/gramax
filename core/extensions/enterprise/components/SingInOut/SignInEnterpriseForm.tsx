@@ -76,9 +76,10 @@ const SignInEnterpriseForm = (props: SignInEnterpriseFormProps) => {
 										);
 									}}
 									description={t("enterprise-guest.descriptions.emailFieldDescription")}
+									labelClassName="sr-only"
+									layout="vertical"
 									name="email"
 									title={t("enterprise-guest.fields.emailLabel")}
-									{...formProps}
 								/>
 
 								{isPasswordSent && (

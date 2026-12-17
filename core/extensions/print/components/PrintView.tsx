@@ -7,7 +7,6 @@ import isSafari from "@core-ui/utils/isSafari";
 import styled from "@emotion/styled";
 import UiLanguage, { ContentLanguage } from "@ext/localization/core/model/Language";
 import t from "@ext/localization/locale/translate";
-import NavigationEventsService from "@ext/navigation/NavigationEvents";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { A4_WIDTH_MM, NO_PRINT_KEY, PAGE_HEIGHT_PDF, PAGE_WIDTH_PDF } from "../const";
@@ -32,7 +31,6 @@ type PrintViewProps = {
 	print?: () => Promise<void>;
 	onComplete?: () => void;
 	onError?: (error: Error) => void;
-	onCancelRef?: (cancel?: () => void) => void;
 	exportSignal?: AbortSignal;
 	throttleUnits?: number;
 };
@@ -60,16 +58,9 @@ const PrintView = ({
 	print,
 	onComplete,
 	onError,
-	onCancelRef,
 	exportSignal,
 	throttleUnits,
 }: PrintViewProps) => {
-	useEffect(() => {
-		const listener = () => ArticleViewService.setDefaultBottomView();
-		const token = NavigationEventsService.on("item-click", listener);
-		return () => NavigationEventsService.off(token);
-	}, []);
-
 	const contentLanguage = PageDataContextService.value.language.content || catalogProps.language;
 	const defaultTocPageTitle =
 		contentLanguage === ContentLanguage.ru
@@ -100,14 +91,19 @@ const PrintView = ({
 		await runPrint({ print, onComplete, onError });
 	}, [print, onError, onComplete, onProgress]);
 
+	const closeDebugPreview = useCallback(() => {
+		if (onComplete) onComplete();
+		else ArticleViewService.setDefaultBottomView();
+	}, [onComplete]);
+
 	useEffect(() => {
 		if (!showDebugPreview) return;
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") ArticleViewService.setDefaultBottomView();
+			if (event.key === "Escape") closeDebugPreview();
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [showDebugPreview]);
+	}, [showDebugPreview, closeDebugPreview]);
 
 	const { start, cancel } = usePaginationTask({
 		apiUrlCreator,
@@ -119,13 +115,7 @@ const PrintView = ({
 		throttleUnits,
 	});
 
-	useEffect(() => {
-		onCancelRef?.(() => cancel());
-		return () => {
-			cancel();
-			onCancelRef?.(undefined);
-		};
-	}, [cancel, onCancelRef]);
+	useEffect(() => () => cancel(), [cancel]);
 
 	// Keep the same portal throughout pagination: moving it only when ready would remount
 	// PrintPages and discard the pages the paginator appended. The article scope preserves typography.
@@ -140,7 +130,7 @@ const PrintView = ({
 					<button
 						aria-label={t("close")}
 						className="print-debug-close"
-						onClick={() => ArticleViewService.setDefaultBottomView()}
+						onClick={closeDebugPreview}
 						type="button"
 					>
 						×

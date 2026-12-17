@@ -1,16 +1,24 @@
-import { followRenamedPath, trackRenameInFlight, whenRenameSettled } from "./renameInFlight";
+import {
+	followRenamedPath,
+	getRenameInFlight,
+	type RenameMove,
+	trackRenameInFlight,
+	whenRenameSettled,
+} from "./renameInFlight";
 
 // Everything the client sends about the open article is addressed by path, and a rename moves it
 // before the response says where. Actions started in that window wait here and follow the move.
 
 describe("a rename in flight", () => {
+	const from = { path: "cat/untitled.md", storageId: "workspace-a" };
+
 	test("nothing to wait for when no rename is running", async () => {
 		expect(await whenRenameSettled()).toBeUndefined();
 	});
 
 	test("holds up a caller until the rename answers, and reports the move", async () => {
 		let land: (move: { from: string; to: string }) => void = () => undefined;
-		trackRenameInFlight(new Promise((resolve) => (land = resolve)));
+		trackRenameInFlight(from, new Promise((resolve) => (land = resolve)));
 
 		let settled: unknown = "still waiting";
 		const waiter = whenRenameSettled().then((move) => {
@@ -26,10 +34,45 @@ describe("a rename in flight", () => {
 	});
 
 	test("is over once it has answered", async () => {
-		trackRenameInFlight(Promise.resolve({ from: "a.md", to: "b.md" }));
+		trackRenameInFlight(from, Promise.resolve({ from: from.path, to: "cat/alpha.md" }));
 		await whenRenameSettled();
 
 		expect(await whenRenameSettled()).toBeUndefined();
+	});
+
+	test("matches pending renames by path and storage independently of other renames", async () => {
+		const move = { from: from.path, to: "cat/alpha.md" };
+		const otherStorage = { ...from, storageId: "workspace-b" };
+		const otherMove = { from: otherStorage.path, to: "cat/beta.md" };
+		trackRenameInFlight(from, Promise.resolve(move));
+		trackRenameInFlight(otherStorage, Promise.resolve(otherMove));
+
+		const matchingRename = getRenameInFlight(from);
+		const otherRename = getRenameInFlight(otherStorage);
+		expect(getRenameInFlight({ ...from, path: "cat/other.md" })).toBeUndefined();
+		expect(await Promise.all([matchingRename, otherRename])).toEqual([move, otherMove]);
+		expect(getRenameInFlight(from)).toBeUndefined();
+	});
+
+	test("releases a rejected rename without rejecting its waiters", async () => {
+		const rename = Promise.withResolvers<RenameMove>();
+		trackRenameInFlight(from, rename.promise);
+
+		const waiter = getRenameInFlight(from);
+		rename.reject(new Error("offline"));
+
+		await expect(waiter).resolves.toBeUndefined();
+		expect(getRenameInFlight(from)).toBeUndefined();
+	});
+
+	test("waits for a section rename when the current article is inside that section", async () => {
+		const section = { ...from, path: "cat/section/_index.md" };
+		const move = { from: section.path, to: "cat/chapter/_index.md" };
+		trackRenameInFlight(section, Promise.resolve(move));
+
+		const child = getRenameInFlight({ ...from, path: "cat/section/child.md" });
+		expect(getRenameInFlight({ ...from, path: "cat/section-other/child.md" })).toBeUndefined();
+		await expect(child).resolves.toEqual(move);
 	});
 });
 describe("following a rename", () => {

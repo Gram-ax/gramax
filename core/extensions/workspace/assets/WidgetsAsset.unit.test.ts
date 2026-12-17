@@ -79,32 +79,24 @@ test("normalizes an uploaded name before writing it", async () => {
 	expect(await asset.addResource(id, "Report 10:30?.png. ", Buffer.from("file"))).toBe("Report 10_30_.png");
 });
 
-test.each<Record<string, string>>([
-	{ "Image.png": "YQ==", "image.png": "Yg==" },
-	{ "valid.png": "YQ==", "bad?.png": "Yg==" },
-	{ "CON.png": "YQ==" },
-])("rejects non-portable synchronized names before writing any files: %j", async (resources) => {
+test("rejects an invalid widget ID before writing any synchronized Markdown", async () => {
 	const { asset, fp } = setup();
-	await expect(asset.sync([{ id, markdown: "Text", resources }], [], [id])).rejects.toThrow();
+	const documents = [
+		{ id, markdown: "Text" },
+		{ id: "../invalid", markdown: "Invalid" },
+	];
+	await expect(asset.sync(documents, [], [id])).rejects.toThrow();
 	expect(fp.write).not.toHaveBeenCalled();
 });
 
-test.each([false, true])(
-	"sync replaces a stale case alias (case-insensitive filesystem: %s)",
-	async (caseInsensitive) => {
-		const { asset, files } = setup(caseInsensitive);
-		await asset.setResource(id, "Image.png", Buffer.from("old image"));
-		await asset.setResource(id, "draft.png", Buffer.from("unsaved attachment"));
-		const markdown = `![image](./${id}/image.png)`;
-		const documents = [{ id, markdown, resources: { "image.png": "cmVtb3Rl" } }];
-		await asset.sync(documents, [], [id]);
-		expect(files.has(`widgets/${id}/Image.png`)).toBe(false);
-		expect(files.get(`widgets/${id}/image.png`)).toEqual(Buffer.from("remote"));
-		expect(files.get(`widgets/${id}/draft.png`)).toEqual(Buffer.from("unsaved attachment"));
-		expect(await asset.getMarkdown(id)).toBe(markdown);
-		await expect(asset.sync(documents, [id], [id])).resolves.toBeUndefined();
-	},
-);
+test("sync writes Markdown and preserves local attachments of kept widgets", async () => {
+	const { asset } = setup();
+	const bytes = Buffer.from("unsaved attachment");
+	await asset.setResource(id, "draft.png", bytes);
+	await asset.sync([{ id, markdown: "Text" }], [id], [id]);
+	expect(await asset.getMarkdown(id)).toBe("Text");
+	expect(await asset.getLocalResource(id, "draft.png")).toEqual(bytes);
+});
 
 test("reads a local file and its downloaded GES Cloud copy separately", async () => {
 	const { asset } = setup();

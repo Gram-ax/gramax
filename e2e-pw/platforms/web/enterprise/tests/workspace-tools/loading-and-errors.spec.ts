@@ -14,6 +14,7 @@ import {
 	discardAll,
 	expectToolsState,
 	readWorkspaceFile,
+	refreshWorkspaceConfig,
 	removeToolsWhileClosed,
 	setConfiguredToolsRepository,
 	TOOLS_FOLDER,
@@ -121,6 +122,9 @@ test.describe("Loading the workspace tools", () => {
 	}) => {
 		await openArticle("host", { host: fragmentHost });
 		await expect(sharedPage.getByText(TOOLS.shared.text)).toBeVisible();
+
+		// Start with the current GES config so expiry checks revalidation of an unchanged config.
+		await refreshWorkspaceConfig(sharedPage);
 
 		await test.step("reloading within five minutes renders the fragment without a config request", async () => {
 			const config = recordResponses(sharedPage.context(), WORKSPACE_CONFIG_URL);

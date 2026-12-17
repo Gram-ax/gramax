@@ -4,6 +4,8 @@ import { createContext, type Dispatch, type ReactElement, type SetStateAction, u
 
 const PublishChangesContext = createContext<DiffFlattenTreeAnyItem[]>(undefined);
 
+export const usePublishChanges = (): DiffFlattenTreeAnyItem[] => useContext(PublishChangesContext);
+
 class PublishChangesProvider implements ContextService<DiffFlattenTreeAnyItem[]> {
 	private _setPublishChanges: Dispatch<SetStateAction<DiffFlattenTreeAnyItem[]>>;
 
@@ -19,7 +21,6 @@ class PublishChangesProvider implements ContextService<DiffFlattenTreeAnyItem[]>
 	}
 
 	get value(): DiffFlattenTreeAnyItem[] {
-		// biome-ignore lint/correctness/useHookAtTopLevel: epxected
 		return useContext(PublishChangesContext);
 	}
 

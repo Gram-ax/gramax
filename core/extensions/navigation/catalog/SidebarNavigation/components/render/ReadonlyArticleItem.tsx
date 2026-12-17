@@ -3,7 +3,7 @@ import Url from "@core-ui/ApiServices/Types/Url";
 import { NavigationConflictIndicator } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationConflictIndicator";
 import { NavigationIndicator } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationIndicator";
 import { NavigationItemLink } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationItemLink";
-import { NavigationRowTitle } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationRowTitle";
+import { NavigationTitleTooltip } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationTitleTooltip";
 import { NavigationTreeItemActions } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/NavigationTreeItemActions";
 import { ReadonlyMenuButton } from "@ext/navigation/catalog/SidebarNavigation/components/Helpers/ReadonlyMenuButton";
 import { NAVIGATION_HOVER_ID_ATTR } from "@ext/navigation/catalog/SidebarNavigation/store/navigationTreeStore";
@@ -28,7 +28,7 @@ export const ReadonlyArticleItem = ({ data, level, isNested, isSelected, onClick
 		<>
 			<span className="flex min-w-0 items-center gap-2">
 				{data.ref.path && <NavigationConflictIndicator path={data.ref.path} />}
-				<NavigationRowTitle>{data?.title || data?.external || <>&nbsp;</>}</NavigationRowTitle>
+				<NavigationTitleTooltip>{data?.title || data?.external || <>&nbsp;</>}</NavigationTitleTooltip>
 			</span>
 			<NavigationTreeItemActions itemLink={data} />
 		</>

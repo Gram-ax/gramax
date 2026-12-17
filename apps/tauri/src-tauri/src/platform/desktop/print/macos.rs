@@ -8,15 +8,6 @@ use tauri_otel_context::OtelContext;
 use super::super::macos_print::{self, PrintOutcome};
 
 #[command(async)]
-pub fn show_in_folder(_otel: OtelContext, path: PathBuf) -> Result<()> {
-	let status = std::process::Command::new("open").arg("-R").arg(&path).status()?;
-	match status.success() {
-		true => Ok(()),
-		false => Err(anyhow::anyhow!("open -R {} exited with {status}", path.display()).into()),
-	}
-}
-
-#[command(async)]
 pub async fn save_pdf<R: Runtime>(_otel: OtelContext, window: WebviewWindow<R>, path: PathBuf) -> Result<()> {
 	let (sender, receiver) = tokio::sync::oneshot::channel();
 

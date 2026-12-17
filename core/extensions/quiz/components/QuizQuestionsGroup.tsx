@@ -16,11 +16,27 @@ export interface QuizQuestionsGroupProps {
 	counter: string;
 	counterTooltip: string;
 	action?: ReactNode;
+	timer?: ReactNode;
 	children: ReactNode;
 }
 
-export const QuizQuestionsGroup = ({ title, counter, counterTooltip, action, children }: QuizQuestionsGroupProps) => {
+export const QuizQuestionsGroup = ({
+	title,
+	counter,
+	counterTooltip,
+	action,
+	timer,
+	children,
+}: QuizQuestionsGroupProps) => {
 	const [open, setOpen] = useState(true);
+	const counterBadge = (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<span className="shrink-0 normal-case opacity-70">{counter}</span>
+			</TooltipTrigger>
+			<TooltipContent>{counterTooltip}</TooltipContent>
+		</Tooltip>
+	);
 
 	return (
 		<Collapsible
@@ -28,18 +44,14 @@ export const QuizQuestionsGroup = ({ title, counter, counterTooltip, action, chi
 			onOpenChange={setOpen}
 			open={open}
 		>
-			<GroupHeader className="flex items-center uppercase">
-				<CollapsibleTrigger className="flex w-full items-center gap-2 uppercase opacity-70">
-					<Icon className="size-4" icon="list-checks" />
-					<span>{title}</span>
-					<Icon className="size-3.5" icon={open ? "chevron-down" : "chevron-right"} />
+			<GroupHeader className="flex min-w-0 items-center uppercase">
+				<CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-2 uppercase opacity-70">
+					<Icon className="size-4 shrink-0" icon="list-checks" />
+					<TextOverflowTooltip>{title}</TextOverflowTooltip>
+					{timer && counterBadge}
+					<Icon className="size-3.5 shrink-0" icon={open ? "chevron-down" : "chevron-right"} />
 				</CollapsibleTrigger>
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<span className="ml-auto pr-3 normal-case opacity-70">{counter}</span>
-					</TooltipTrigger>
-					<TooltipContent>{counterTooltip}</TooltipContent>
-				</Tooltip>
+				<div className="ml-auto flex shrink-0 items-center pl-2 pr-3 normal-case">{timer || counterBadge}</div>
 				{action}
 			</GroupHeader>
 			<CollapsibleContent className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">

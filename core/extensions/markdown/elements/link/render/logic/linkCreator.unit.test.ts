@@ -356,6 +356,40 @@ describe("linkCreator", () => {
 			});
 		});
 
+		test.each(["./../../handbook/", "./../../handbook"])(
+			"resolves %s to the catalog address and preserves the relative path",
+			async (href) => {
+				const source = catalogAt("source", "source");
+				const handbook = {
+					...catalogAt("manual", "handbook"),
+					findItemByItemPath: (): null => null,
+					getPathname: async () => "manual",
+					async upgrade() {
+						return this;
+					},
+				};
+				const workspace = workspaceOf(source, handbook);
+				const context = {
+					getCatalog: () => source,
+					getArticle: () => ({ ref: { path: new Path("source/section/article.md") } }),
+					getBasePath: () => Path.empty,
+					getWorkspaceManager: () => ({ current: () => workspace }),
+					fp: {
+						exists: async () => {
+							throw new Error("repo path should not be empty");
+						},
+					},
+				} as unknown as ParserContext;
+
+				const result = await linkCreater.getLink(`${href}#heading`, context);
+
+				expect(result.href).toBe("manual");
+				expect(result.resourcePath.value).toBe(href);
+				expect(result.hash).toBe("#heading");
+				expect(result.isFile).toBeFalsy();
+			},
+		);
+
 		describe("extensionless target that is not an article or a category", () => {
 			const articlePath = new Path("catalog/docs/folder/article.md");
 

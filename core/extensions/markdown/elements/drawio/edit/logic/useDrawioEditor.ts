@@ -7,17 +7,25 @@ import { useCallback, useEffect, useRef } from "react";
 
 interface UseDrawioEditorParams {
 	diagramsServiceUrl: string;
-	imgRef: React.RefObject<HTMLImageElement>;
+	imgRef: React.RefObject<HTMLElement>;
 	saveCallBack: (data: string) => Promise<void>;
 	setImgData: () => void;
 }
 
 const useDrawioEditor = ({ diagramsServiceUrl, imgRef, saveCallBack, setImgData }: UseDrawioEditorParams) => {
 	const abortRef = useRef<AbortController>(null);
+	const editorRef = useRef<ReturnType<typeof DiagramEditor.editElement>>(null);
 
 	const lang = useUiLanguage();
 
-	useEffect(() => () => abortRef.current?.abort(), []);
+	useEffect(
+		() => () => {
+			abortRef.current?.abort();
+			editorRef.current?.stopEditing();
+			editorRef.current = null;
+		},
+		[],
+	);
 
 	const openEditor = useCallback(() => {
 		ModalToOpenService.setValue(ModalToOpen.Loading);
@@ -32,6 +40,8 @@ const useDrawioEditor = ({ diagramsServiceUrl, imgRef, saveCallBack, setImgData 
 			null,
 			["splash=0", `lang=${lang}`, "pv=0"],
 		);
+		if (!de) return;
+		editorRef.current = de;
 		window.history.pushState({}, document.location.href, "");
 
 		const abort = new AbortController();

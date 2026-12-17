@@ -1,14 +1,20 @@
 import Path from "@core/FileProvider/Path/Path";
 import { addEvent, Level } from "@ext/loggers/opentelemetry";
-import { createSearchService, type IndexFactory } from "@ext/serach/modulith/createSearchService";
+import {
+	type CreateSearchServiceResult,
+	createSearchService,
+	type IndexFactory,
+} from "@ext/serach/modulith/createSearchService";
 import type { SearchArticleItemMetadata, SearchArticleMetadata } from "@ext/serach/modulith/SearchArticle";
 import type { SearchResult as GxSearchResult } from "@ext/serach/modulith/search/ModulithSearchClient";
 import { type PendingFsRequest, RpcFileProvider } from "@ext/serach/modulith/search/worker/RpcFileProvider";
 import { RpcFsProvider } from "@ext/serach/modulith/search/worker/RpcFsProvider";
 import type {
+	SearchIndexEngine,
 	SearchWorkerCommitInMessage,
 	SearchWorkerFsInMessage,
 	SearchWorkerGetArticlePayloadsInMessage,
+	SearchWorkerGetItemsHashesInMessage,
 	SearchWorkerInitInMessage,
 	SearchWorkerInMessage,
 	SearchWorkerOutMessage,
@@ -23,6 +29,7 @@ import type { SearchResult, SearchResultItem, SearchService } from "@ics/article
 import { PriorityLock } from "@ics/article-search-utils";
 
 const INDEX_FILE_NAME = "index.kv";
+const SEARCH_DB_FILE_NAME = "search.sqlite";
 
 const PROGRESS_THROTTLE_MS = 100;
 
@@ -32,6 +39,11 @@ const HIGH_PRIORITY = 1;
 const lock = new PriorityLock();
 let searchService: SearchService | null = null;
 let commit: () => Promise<void> | null = null;
+let itemsHashes: CreateSearchServiceResult["itemsHashes"] = (articleIds) => articleIds.map(() => undefined);
+let commitUpdate: CreateSearchServiceResult["commitUpdate"];
+let rollbackUpdate: CreateSearchServiceResult["rollbackUpdate"];
+let catalogsDb: CreateSearchServiceResult["catalogsDb"];
+let invalidateSearchState: CreateSearchServiceResult["invalidateSearchState"];
 let tenantId: string | null = null;
 
 const fsPending = new Map<string, PendingFsRequest>();
@@ -39,6 +51,7 @@ const fsPending = new Map<string, PendingFsRequest>();
 interface GetIndexFactoryArgs {
 	indexFile: Path;
 	fs: FsProvider;
+	engine?: SearchIndexEngine;
 }
 
 type GetIndexFactoryFn<TChunkId, TArticleId> = (args: GetIndexFactoryArgs) => IndexFactory<TChunkId, TArticleId>;
@@ -75,6 +88,18 @@ export async function handleMessage<TChunkId, TArticleId>(
 				return await handleFs(data);
 			case "init":
 				return await initSearchService(data, ctx);
+			case "catalogsDb": {
+				// A pass confirmed as indexed must be committed first; the catalogs database has a connection of its own.
+				const release = data.request.kind === "search-saved" ? await lock.lock(HIGH_PRIORITY) : undefined;
+				try {
+					if (catalogsDb && data.request.kind === "search-saved") await commit();
+					const result = await catalogsDb?.(data.request);
+					ctx.postMessage({ type: "catalogsDb", requestId: data.requestId, result });
+				} finally {
+					release?.();
+				}
+				return;
+			}
 			case "update":
 				return await handleUpdate(data, ctx.postMessage);
 			case "commit":
@@ -83,6 +108,8 @@ export async function handleMessage<TChunkId, TArticleId>(
 				return await handleSearchBatch(data, ctx.postMessage);
 			case "getArticlePayloads":
 				return await handleGetArticlePayloads(data, ctx.postMessage);
+			case "getItemsHashes":
+				return await handleGetItemsHashes(data, ctx.postMessage);
 			default:
 				console.error(`Unexpected message type: ${type}`, data);
 		}
@@ -114,16 +141,21 @@ async function initSearchService<TChunkId, TArticleId>(
 	const articleFp = new RpcFileProvider(rootPath, "articleStorage", ctx.postMessage, fsRpcState);
 	const fs = new RpcFsProvider(articleFp, new Path());
 
-	const indexFilePath = rootPath.join(new Path(INDEX_FILE_NAME));
+	const indexFilePath = rootPath.join(new Path(SEARCH_DB_FILE_NAME));
 
 	const serviceAndCommit = await createSearchService<TChunkId, TArticleId, RpcFileProvider>({
 		articleStorageFileProvider: articleFp,
 		fs,
-		indexFactory: ctx.getIndexFactory({ fs, indexFile: indexFilePath }),
+		indexFactory: ctx.getIndexFactory({ fs, indexFile: indexFilePath, engine: msg.engine }),
 	});
 
 	searchService = serviceAndCommit.searchService;
 	commit = serviceAndCommit.commit;
+	itemsHashes = serviceAndCommit.itemsHashes;
+	commitUpdate = serviceAndCommit.commitUpdate;
+	rollbackUpdate = serviceAndCommit.rollbackUpdate;
+	catalogsDb = serviceAndCommit.catalogsDb;
+	invalidateSearchState = serviceAndCommit.invalidateSearchState;
 
 	tenantId = msg.tenant;
 
@@ -145,6 +177,7 @@ async function handleUpdate(
 			postMessage({ type: "progress", requestId: msg.requestId, progress }),
 		);
 
+		invalidateSearchState?.();
 		await searchService.updateAndWait({
 			tenant: tenantId,
 			articles: msg.args.articles,
@@ -152,12 +185,16 @@ async function handleUpdate(
 			progressCallback: (p) => progressThrottler.push(p),
 		});
 
+		await commitUpdate?.();
 		progressThrottler.flush();
 
 		postMessage({
 			type: "ok",
 			requestId: msg.requestId,
 		});
+	} catch (error) {
+		await rollbackUpdate();
+		throw error;
 	} finally {
 		release();
 	}
@@ -226,6 +263,20 @@ async function handleGetArticlePayloads(
 			requestId: msg.requestId,
 			result: res,
 		});
+	} finally {
+		release();
+	}
+}
+
+async function handleGetItemsHashes(
+	msg: SearchWorkerGetItemsHashesInMessage,
+	postMessage: (message: SearchWorkerOutMessage) => void,
+): Promise<void> {
+	ensureSearchService();
+
+	const release = await lock.lock(NORMAL_PRIORITY);
+	try {
+		postMessage({ type: "itemsHashes", requestId: msg.requestId, result: itemsHashes(msg.articleIds) });
 	} finally {
 		release();
 	}

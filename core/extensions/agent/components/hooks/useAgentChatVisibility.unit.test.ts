@@ -12,10 +12,11 @@ type Conf = {
 
 let mockPlatform = { isWeb: true, isTauri: false };
 let mockConf: Conf = {};
+let mockEnvironment = "web";
 
 jest.mock("@app/resolveModule/env", () => ({
 	...jest.requireActual("@app/resolveModule/env"),
-	getExecutingEnvironment: () => "web",
+	getExecutingEnvironment: () => mockEnvironment,
 }));
 
 jest.mock("@core-ui/hooks/usePlatform", () => ({
@@ -40,6 +41,7 @@ describe("useAgentChatVisibility", () => {
 	beforeEach(() => {
 		mockPlatform = { isWeb: true, isTauri: false };
 		mockConf = {};
+		mockEnvironment = "web";
 		setAgentChatHealthcheck({ status: "idle" });
 		window.localStorage.clear();
 	});
@@ -100,5 +102,31 @@ describe("useAgentChatVisibility", () => {
 		mockConf = { enterpriseCloud: { url: "https://cloud", enabled: true } };
 
 		expect(showToggle()).toBe(false);
+	});
+
+	test("keeps the Docportal toggle visible during a recheck and an outage", () => {
+		mockEnvironment = "docportal";
+		mockConf = { enterprise: { gesUrl: "https://ges" } };
+		const { result } = renderHook(() => useAgentChatVisibility());
+		expect(result.current.showToggle).toBe(false);
+
+		act(() => setAgentChatHealthcheck({ status: "checking", target: "docportal", docportalEnabled: true }));
+		expect(result.current.showToggle).toBe(true);
+
+		act(() => setAgentChatHealthcheck({ status: "unavailable", target: "docportal", docportalEnabled: true }));
+		expect(result.current.showToggle).toBe(true);
+	});
+
+	test("keeps the close button visible until the Docportal panel closes after access is lost", () => {
+		mockEnvironment = "docportal";
+		mockConf = { enterprise: { gesUrl: "https://ges" } };
+		setAgentChatHealthcheck({ status: "unavailable", target: "docportal", docportalEnabled: false });
+		const { result, rerender } = renderHook(({ open }) => useAgentChatVisibility(open), {
+			initialProps: { open: true },
+		});
+
+		expect(result.current.showToggle).toBe(true);
+		rerender({ open: false });
+		expect(result.current.showToggle).toBe(false);
 	});
 });

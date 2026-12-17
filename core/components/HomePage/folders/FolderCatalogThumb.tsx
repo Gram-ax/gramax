@@ -55,11 +55,11 @@ export const FolderCatalogThumb = ({ link, name }: FolderCatalogThumbProps) => {
 					</AvatarFallback>
 				</Avatar>
 			</TooltipTrigger>
-			<TooltipContent className="px-3 pb-3 pt-2.5" collisionPadding={8} side="top" sideOffset={8}>
+			<TooltipContent className="px-3 pb-3 pt-2.5" collisionPadding={8} side="top">
 				<div className="flex max-w-72 flex-col items-start gap-1">
-					<span className="text-sm font-medium text-inverse-primary-fg">{title}</span>
+					<span className="text-sm font-medium text-primary-fg">{title}</span>
 					{link?.description && (
-						<span className="line-clamp-2 text-xs text-inverse-secondary-fg">{link.description}</span>
+						<span className="line-clamp-2 text-xs text-secondary-fg">{link.description}</span>
 					)}
 				</div>
 			</TooltipContent>

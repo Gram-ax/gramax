@@ -91,8 +91,12 @@ impl<R: Runtime> SaveWindowsExt<R> for AppHandle<R> {
 			}
 		}
 
-		if let Some(label) = focused_window_name {
-			self.get_webview_window(&label).map(|w| w.set_focus()).unwrap_or(Ok(()))?;
+		if let Some(window) = focused_window_name.and_then(|label| self.get_webview_window(&label)) {
+			// Each window is shown later, from the main queue (`show_after_restored_zoom`): the focus goes after them.
+			#[cfg(target_os = "macos")]
+			dispatch2::DispatchQueue::main().exec_async(move || _ = window.set_focus());
+			#[cfg(not(target_os = "macos"))]
+			window.set_focus()?;
 		}
 
 		Ok(self.get_focused_or_default_webview())

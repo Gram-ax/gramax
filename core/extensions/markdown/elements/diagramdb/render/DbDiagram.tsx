@@ -1,6 +1,8 @@
 /** biome-ignore-all lint/a11y/useValidAnchor: it's ok */
 /** biome-ignore-all lint/style/noRestrictedImports: it's ok */
 /** biome-ignore-all lint/style/useNamingConvention: it's ok */
+
+import readResponseError from "@core-ui/ApiServices/readResponseError";
 import Method from "@core-ui/ApiServices/Types/Method";
 import MimeTypes from "@core-ui/ApiServices/Types/MimeTypes";
 import { useApiUrlCreator } from "@core-ui/stores/ApiUrlCreatorStore/ApiUrlCreatorStore.provider";
@@ -34,7 +36,7 @@ const DbDiagram = styled(
 		const apiUrlCreator = useApiUrlCreator();
 		const [data, setData] = useState<DbDiagramData>(null);
 		const [error, setError] = useState(null);
-		const [popup, setPopup] = useState(null);
+		const [openTableCode, setOpenTableCode] = useState<string | null>(null);
 		const [hover, setHover] = useState(null);
 		const [focus, setFocus] = useState(false);
 
@@ -42,11 +44,12 @@ const DbDiagram = styled(
 			const url = apiUrlCreator.getDbDiagramUrl(src, primary, tags);
 			const res = await FetchService.fetch<DbDiagramData>(url, null, MimeTypes.text, Method.POST, false);
 			if (res.ok) setData(await res.json());
-			else setError(await res.json());
+			else setError((await readResponseError(res)) ?? true);
 		};
 
 		// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 		useEffect(() => {
+			setOpenTableCode(null);
 			void load(src, tags, primary);
 		}, [src, tags, primary]);
 
@@ -154,18 +157,24 @@ const DbDiagram = styled(
 									}}
 									tabIndex={0}
 								>
-									<Popover open={!!popup}>
+									<Popover
+										onOpenChange={(open) =>
+											setOpenTableCode((prev) =>
+												open ? table.table.code : prev === table.table.code ? null : prev,
+											)
+										}
+										open={openTableCode === table.table.code}
+									>
 										<PopoverTrigger asChild>
 											<g
 												className="titleBlock"
 												dangerouslySetInnerHTML={{ __html: table.title }}
-												onClick={() => setPopup(table.table)}
 											/>
 										</PopoverTrigger>
-										<PopoverContent onInteractOutside={() => setPopup(null)}>
+										<PopoverContent>
 											<div className={className}>
 												<div className="scroll article">
-													<TableDB className="" object={popup} />
+													<TableDB className="" object={table.table} />
 												</div>
 											</div>
 										</PopoverContent>

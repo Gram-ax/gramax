@@ -1,14 +1,16 @@
 import t from "@ext/localization/locale/translate";
 import type { CatalogLink } from "@ext/navigation/NavigationLinks";
 import { ContentDivider } from "@ui-kit/Divider";
-import { type Dispatch, Fragment, type SetStateAction, useMemo } from "react";
+import { type ComponentType, type Dispatch, Fragment, type RefObject, type SetStateAction, useMemo } from "react";
 import { GROUP_ID_PREFIX } from "../dnd/ids";
 import type { DropIndicator } from "../dnd/types";
 import Group from "../Group";
 import { type HomeGroupContextValue, HomeGroupProvider } from "../HomeGroupContext";
 import { useHomepageLayoutStore } from "../store/homepageLayoutStore";
 import { type HomeSection, type HomeSections, isHomeFolder, UNCATEGORIZED_ID } from "../utils/homeLayoutTypes";
+import type { FavoriteCardsDndProps } from "./FavoriteCardsDnd";
 import type { GeneratedGroup, SectionEditActions, SortableGroupComponent } from "./sectionTypes";
+import { FAVORITES_GROUP_ID } from "./useGeneratedGroups";
 
 interface SectionGroupsProps {
 	dndSections: HomeSections;
@@ -19,6 +21,8 @@ interface SectionGroupsProps {
 	dropIndicator?: DropIndicator;
 	setPreviewFolderId: Dispatch<SetStateAction<string | null>>;
 	setIsAnyCardLoading: Dispatch<SetStateAction<boolean>>;
+	favoriteCards?: ComponentType<FavoriteCardsDndProps>;
+	favoritesRef?: RefObject<HTMLDivElement>;
 	/**
 	 * Injected by the lazily loaded edit-mode layer, which owns every dnd-kit import. Absent means sections are not
 	 * draggable — that is the read-only homepage, and it must stay free of the dnd-kit bundle.
@@ -35,6 +39,8 @@ const SectionGroups = ({
 	dropIndicator,
 	setPreviewFolderId,
 	setIsAnyCardLoading,
+	favoriteCards: FavoriteCards,
+	favoritesRef,
 	sortableGroup: SortableGroup,
 }: SectionGroupsProps) => {
 	const setGroupTitle = useHomepageLayoutStore((state) => state.setGroupTitle);
@@ -127,13 +133,31 @@ const SectionGroups = ({
 
 	const renderedSections = editMode ? dndSections : dndSections.filter((section) => section.items.length > 0);
 
+	const renderGeneratedGroup = ({ id, title, catalogLinks }: GeneratedGroup) => {
+		switch (id) {
+			case FAVORITES_GROUP_ID: {
+				const content =
+					editMode && FavoriteCards && favoritesRef && catalogLinks.length > 1 ? (
+						<FavoriteCards catalogLinks={catalogLinks} favoritesRef={favoritesRef} />
+					) : null;
+				return (
+					<div key={id} ref={favoritesRef}>
+						<Group catalogLinks={catalogLinks} title={title}>
+							{content}
+						</Group>
+					</div>
+				);
+			}
+			default:
+				return <Group catalogLinks={catalogLinks} key={id} title={title} />;
+		}
+	};
+
 	if (generatedGroups.length === 0 && renderedSections.length === 0) return null;
 
 	return (
 		<HomeGroupProvider value={groupContext}>
-			{generatedGroups.map(({ id, title, catalogLinks }) => (
-				<Group catalogLinks={catalogLinks} key={id} title={title} />
-			))}
+			{generatedGroups.map(renderGeneratedGroup)}
 			{renderedSections.map((section) => renderGroup(section))}
 		</HomeGroupProvider>
 	);

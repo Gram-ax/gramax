@@ -1,5 +1,4 @@
 import t from "@ext/localization/locale/translate";
-import SectionHeader from "@ext/settings/components/SectionHeader";
 import SettingField from "@ext/settings/components/SettingField";
 import { useComparePreviewEditor } from "@ext/settings/components/sections/useComparePreviewEditor";
 import type { AppSettingsFormData } from "@ext/settings/logic/formSchema";
@@ -10,6 +9,7 @@ import { FormStack } from "@ui-kit/Form";
 import { Icon } from "@ui-kit/Icon";
 import { Label } from "@ui-kit/Label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-kit/Select";
+import { SectionHeader, SettingsScrollArea } from "@ui-kit/SettingsWindow";
 import { Slider, SliderRange, SliderThumb, SliderTrack } from "@ui-kit/Slider";
 import { useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
@@ -113,10 +113,10 @@ const EditorPreview = ({ form }: { form: UseFormReturn<AppSettingsFormData> }) =
 	const editor = useComparePreviewEditor(form);
 
 	return (
-		<div className="space-y-0.5 shrink-0 px-5 py-5 pt-0">
+		<div className="space-y-0.5 shrink-0 px-5 py-3">
 			<Label>{t("app-settings.content-compare.preview.title")}</Label>
 			<div
-				className="article w-full min-h-14 rounded-lg border border-secondary-border bg-secondary-bg px-3 py-2.5 shadow-soft-sm outline-none lg:py-2 font-sans text-sm"
+				className="article w-full min-h-14 max-h-36 overflow-y-auto rounded-lg border border-secondary-border bg-secondary-bg px-3 py-2.5 shadow-soft-sm outline-hidden lg:py-2 font-sans text-sm"
 				data-qa="content-compare-preview"
 			>
 				<div className="article-body">
@@ -149,8 +149,7 @@ const SliderField = ({ name, titleKey, descKey, min, max, step }: SliderSpec) =>
 			</div>
 		)}
 		description={t(descKey)}
-		labelClassName="w-max"
-		layout="vertical"
+		layout="stacked"
 		name={`contentCompare.${name}` as const}
 		title={t(titleKey)}
 	/>
@@ -160,13 +159,13 @@ export const ContentCompareSection = ({ form }: { form: UseFormReturn<AppSetting
 	const [developerOpen, setDeveloperOpen] = useState(false);
 
 	return (
-		<div className="flex flex-col h-full min-h-0 gap-4">
-			<div className="flex flex-1 min-h-0 flex-col gap-5 overflow-y-auto p-5">
+		<div className="flex flex-col h-full min-h-0">
+			<SettingsScrollArea>
 				<SectionHeader
 					description={t("app-settings.sections.content-compare.description")}
 					title={t("app-settings.sections.content-compare.title")}
 				/>
-				<FormStack className="min-h-0">
+				<div className="flex min-h-0 flex-col">
 					<SettingField
 						control={({ field }) => (
 							<Select onValueChange={field.onChange} value={field.value}>
@@ -196,7 +195,7 @@ export const ContentCompareSection = ({ form }: { form: UseFormReturn<AppSetting
 					<Collapsible onOpenChange={setDeveloperOpen} open={developerOpen}>
 						<CollapsibleTrigger asChild>
 							<button
-								className="flex w-full items-center gap-2 text-left text-sm"
+								className="flex w-full items-center gap-2 py-3 text-left text-sm"
 								data-qa="content-compare-developer"
 								type="button"
 							>
@@ -219,8 +218,8 @@ export const ContentCompareSection = ({ form }: { form: UseFormReturn<AppSetting
 							</FormStack>
 						</CollapsibleContent>
 					</Collapsible>
-				</FormStack>
-			</div>
+				</div>
+			</SettingsScrollArea>
 			<Divider />
 			<EditorPreview form={form} />
 		</div>

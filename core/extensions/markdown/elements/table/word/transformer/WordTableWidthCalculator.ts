@@ -1,4 +1,4 @@
-import type { Tag } from "@ext/markdown/core/render/logic/Markdoc";
+import { isTextNode, readChildren } from "@ext/markdown/core/render/logic/readContent";
 import { STANDARD_PAGE_WIDTH } from "@ext/wordExport/options/wordExportSettings";
 import type { JSONContent } from "@tiptap/core";
 
@@ -18,7 +18,7 @@ export interface TableCellAttributes {
 	colwidth?: unknown;
 }
 
-type TableNode = Tag | JSONContent;
+type TableNode = JSONContent;
 
 export const buildTableWidthContext = (table: TableNode, maxTableWidth?: number): TableWidthContext => {
 	const targetWidth = maxTableWidth ?? STANDARD_PAGE_WIDTH;
@@ -66,17 +66,17 @@ export const calculateCellBaseWidthTwips = (
 };
 
 const getColumnsCount = (table: TableNode): number => {
-	const rows = "children" in table ? table.children : table.content;
+	const rows = readChildren(table);
 	let maxCols = 0;
 
 	for (const row of rows ?? []) {
-		if (!row || typeof row === "string") continue;
-		const cells = row.content ?? [];
+		if (!row || isTextNode(row)) continue;
+		const cells = readChildren(row);
 		let rowCols = 0;
 
 		for (const cell of cells) {
-			if (!cell || typeof cell === "string") continue;
-			const attrs = "attributes" in cell ? cell.attributes : cell.attrs;
+			if (!cell || isTextNode(cell)) continue;
+			const attrs = cell.attrs;
 			rowCols += getSpan(attrs?.colspan);
 		}
 
@@ -88,16 +88,16 @@ const getColumnsCount = (table: TableNode): number => {
 
 const collectColumnWidthUnits = (table: TableNode, columnsCount: number): number[] => {
 	const units = new Array<number>(columnsCount).fill(0);
-	const rows = "children" in table ? table.children : table.content;
+	const rows = readChildren(table);
 
 	for (const row of rows ?? []) {
-		if (!row || typeof row === "string") continue;
-		const cells = row.content ?? [];
+		if (!row || isTextNode(row)) continue;
+		const cells = readChildren(row);
 		let columnIndex = 0;
 
 		for (const cell of cells) {
-			if (!cell || typeof cell === "string") continue;
-			const attrs = "attributes" in cell ? cell.attributes : cell.attrs;
+			if (!cell || isTextNode(cell)) continue;
+			const attrs = cell.attrs;
 			const span = getSpan(attrs?.colspan);
 			const normalized = normalizeColwidth(attrs?.colwidth, span);
 

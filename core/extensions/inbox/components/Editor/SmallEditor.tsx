@@ -155,7 +155,7 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 				title,
 			};
 
-			await FetchService.fetch(url, JSON.stringify({ editTree: content, props: articleProps }), MimeTypes.json);
+			await FetchService.fetch(url, JSON.stringify({ tree: content, props: articleProps }), MimeTypes.json);
 			updateCallback?.(id, content, title);
 		},
 		[id, apiUrlCreator, props, articleType, updateCallback],
@@ -302,7 +302,7 @@ const SmallEditor = <T extends MiniProps<unknown>>(proprs: SmallEditorProps<T>) 
 		setShowDiff(isPublishOpen);
 	}, [isPublishOpen]);
 
-	useProviderItemDiff({ editor, enabled: showDiff, path: diffPath, title: props.title, updateDiffOptions });
+	useProviderItemDiff({ editor, enabled: showDiff, path: diffPath, updateDiffOptions });
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: expected
 	useEffect(() => {

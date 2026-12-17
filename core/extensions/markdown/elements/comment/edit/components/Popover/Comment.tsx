@@ -118,7 +118,6 @@ export const Comment = (props: CommentProps) => {
 					containerRef={containerRef}
 					editable
 					index={0}
-					isCurrentUser
 					onConfirm={onCreateComment}
 					showAvatar={false}
 					showName={false}
@@ -149,11 +148,12 @@ export const Comment = (props: CommentProps) => {
 					{data.comment && (
 						<CommentMessage
 							assistedByAgent={data.comment.assistedByAgent}
+							canDelete={isMine(data.comment.user)}
+							canEdit={isMine(data.comment.user)}
 							containerRef={containerRef}
 							content={data.comment.content}
 							date={data.comment.dateTime}
 							index={0}
-							isCurrentUser={isMine(data.comment.user)}
 							last={!data?.answers?.length}
 							onConfirm={onEditMainComment}
 							user={data.comment.user}
@@ -162,11 +162,12 @@ export const Comment = (props: CommentProps) => {
 					{data.answers.map((answer, index) => (
 						<CommentMessage
 							assistedByAgent={answer.assistedByAgent}
+							canDelete={isMine(answer.user)}
+							canEdit={isMine(answer.user)}
 							containerRef={containerRef}
 							content={answer.content}
 							date={answer.dateTime}
 							index={index + 1}
-							isCurrentUser={isMine(answer.user)}
 							key={answer.dateTime}
 							last={index === data.answers.length - 1}
 							onConfirm={onAddCommentAnswer}
@@ -182,7 +183,6 @@ export const Comment = (props: CommentProps) => {
 					containerRef={containerRef}
 					editable
 					index={data.answers.length + 1}
-					isCurrentUser
 					last
 					onConfirm={onAddCommentAnswer}
 					showName={false}

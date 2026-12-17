@@ -23,9 +23,7 @@ import bulletList from "@ext/markdown/elements/list/edit/models/bulletList/logic
 import listItemFormatter from "@ext/markdown/elements/list/edit/models/listItem/logic/listItemFormatter";
 import orderedList from "@ext/markdown/elements/list/edit/models/orderList/logic/orderListFormatter";
 import taskList from "@ext/markdown/elements/list/edit/models/taskList/logic/taskListFormatter";
-import blockMdComponentFormatter from "@ext/markdown/elements/md/edit/logic/blockMdComponentFormatter";
-import blockMdFormatter from "@ext/markdown/elements/md/edit/logic/blockMdFormatter";
-import inlineMdComponentFormatter from "@ext/markdown/elements/md/edit/logic/inlineMdComponentFormatter";
+import markdocNodeFormatters from "@ext/markdown/elements/md/edit/logic/markdocNodeFormatters";
 import OpenApiFormatter from "@ext/markdown/elements/openApi/edit/logic/OpenApiFormatter";
 import paragraphFormatter from "@ext/markdown/elements/paragraph/edit/logic/paragraphFormatter";
 import { questionColumnFormatter } from "@ext/markdown/elements/question/edit/logic/questionColumnFormatter";
@@ -86,11 +84,7 @@ const getNodeFormatters = (
 		secret: secretFormatter,
 		"block-field": blockFieldFormatter(formatter),
 		"block-property": blockPropertyFormatter(formatter),
-		// biome-ignore lint/style/useNamingConvention: node type registry keys
-		inlineMd_component: inlineMdComponentFormatter,
-		// biome-ignore lint/style/useNamingConvention: node type registry keys
-		blockMd_component: blockMdComponentFormatter,
-		blockMd: blockMdFormatter,
+		...markdocNodeFormatters(formatter),
 		video: videoFormatter(formatter),
 		drawio: drawioFormatter(formatter),
 		// biome-ignore lint/style/useNamingConvention: node type registry keys

@@ -3,6 +3,7 @@ import AlertComponent from "@ext/markdown/elements/alert/edit/model/alert";
 import QuestionAnswer from "@ext/markdown/elements/answer/edit/models/answer";
 import DocKeyboardShortcuts from "@ext/markdown/elements/article/edit/DocKeyboardShortcuts";
 import DragScroller from "@ext/markdown/elements/article/edit/DragScroller";
+import TabStaysInEditor from "@ext/markdown/elements/article/edit/TabStaysInEditor";
 import BlockContentField from "@ext/markdown/elements/blockContentField/edit/models/blockField";
 import BlockProperty from "@ext/markdown/elements/blockProperty/edit/models/blockProperty";
 import Br from "@ext/markdown/elements/br/edit/br";
@@ -48,8 +49,7 @@ import CustomBulletList from "@ext/markdown/elements/list/edit/models/bulletList
 import CustomListItem from "@ext/markdown/elements/list/edit/models/listItem/model/listItem";
 import CustomOrderList from "@ext/markdown/elements/list/edit/models/orderList/model/customOrderList";
 import CustomTaskList from "@ext/markdown/elements/list/edit/models/taskList/model/customTaskList";
-import BlockMd from "@ext/markdown/elements/md/model/blockMd";
-import InlineMdComponent from "@ext/markdown/elements/md/model/inlineMd";
+import getMarkdocNodeExtensions from "@ext/markdown/elements/md/edit/model/markdocNodeExtensions";
 import ArrowsMove from "@ext/markdown/elements/moveNode/model/ArrowsMove";
 import NoteComponent from "@ext/markdown/elements/note/edit/model/note";
 import NoteTitle from "@ext/markdown/elements/note/edit/model/noteTitle";
@@ -92,9 +92,9 @@ const getExtensions = (options?: GetExtensionsPropsOptions): Extensions => {
 		InlineHtmlTag,
 		BlockHtmlTag,
 		DocKeyboardShortcuts,
+		TabStaysInEditor,
 		InlineCutComponent,
-		InlineMdComponent,
-		BlockMd,
+		...getMarkdocNodeExtensions(),
 		VideoComponent,
 		AlertComponent,
 		NoteComponent,

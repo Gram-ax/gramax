@@ -1,10 +1,18 @@
+import type { MaterialIdentity } from "@ext/serach/Searcher";
+
 export type ToolsType = "fragment" | "template" | "skill";
 
 export type ToolsErrorKind = "clone" | "fetch" | "mismatch" | "empty" | "read" | "reload";
 
 export type ToolsErrorCode = "no-access" | "network";
 
-export type ToolsError = { kind: ToolsErrorKind; message: string; seq: number; code?: ToolsErrorCode };
+export type ToolsError = {
+	kind: ToolsErrorKind;
+	message: string;
+	seq: number;
+	code?: ToolsErrorCode;
+	details?: string;
+};
 
 export type ToolsLinks = { catalog: string | null; fragments: string | null; templates: string | null };
 
@@ -31,6 +39,7 @@ export type ToolsTreeNode = {
 	title: string;
 	description: string;
 	selectable: boolean;
+	material?: MaterialIdentity;
 	children: ToolsTreeNode[];
 };
 

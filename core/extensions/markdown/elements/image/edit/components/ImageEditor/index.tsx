@@ -1,11 +1,9 @@
-import Icon from "@components/Atoms/Icon";
 import ButtonsLayout from "@components/Layouts/ButtonLayout";
 import ModalLayoutDark from "@components/Layouts/ModalLayoutDark";
 import type UnsavedChangesModal from "@components/UnsavedChangesModal";
 import ModalToOpenService from "@core-ui/ContextServices/ModalToOpenService/ModalToOpenService";
 import ModalToOpen from "@core-ui/ContextServices/ModalToOpenService/model/ModalsToOpen";
-import { cssMedia } from "@core-ui/utils/cssUtils";
-import styled from "@emotion/styled";
+import { cn } from "@core-ui/utils/cn";
 import t from "@ext/localization/locale/translate";
 import Button from "@ext/markdown/core/edit/components/Menu/Button";
 import AnnotationMenu from "@ext/markdown/elements/image/edit/components/ImageEditor/AnnotationMenu";
@@ -16,6 +14,7 @@ import {
 	restoreImage,
 } from "@ext/markdown/elements/image/edit/logic/imageEditorMethods";
 import ObjectRenderer from "@ext/markdown/elements/image/render/components/ObjectRenderer";
+import { Icon } from "@ui-kit/Icon";
 import {
 	type ComponentProps,
 	type CSSProperties,
@@ -122,6 +121,7 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 		if (exit) handleToggle();
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: pre-existing dependency list; this change only swaps the close icon
 	useEffect(() => {
 		if (!imgRef.current) return;
 
@@ -129,6 +129,7 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 		restoreImage(imgRef.current, imageSize);
 	}, [src, objects]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: pre-existing dependency list; this change only swaps the close icon
 	useEffect(() => {
 		if (!prevCrop) return;
 		toggleAnimate();
@@ -170,10 +171,10 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 		const width = Math.abs(x - mouseFirstDownPos.x);
 		const height = Math.abs(y - mouseFirstDownPos.y);
 
-		squareElement.style.left = Math.min(x, mouseFirstDownPos.x) + "%";
-		squareElement.style.top = Math.min(y, mouseFirstDownPos.y) + "%";
-		squareElement.style.width = width + "%";
-		squareElement.style.height = height + "%";
+		squareElement.style.left = `${Math.min(x, mouseFirstDownPos.x)}%`;
+		squareElement.style.top = `${Math.min(y, mouseFirstDownPos.y)}%`;
+		squareElement.style.width = `${width}%`;
+		squareElement.style.height = `${height}%`;
 	};
 
 	const removeDrawingObject = () => {
@@ -205,8 +206,8 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 					ImageObjectTypes.Square,
 					parseFloat(squareElement.style.left),
 					parseFloat(squareElement.style.top),
-					Math.abs(parseInt(squareElement.style.width)),
-					Math.abs(parseInt(squareElement.style.height)),
+					Math.abs(parseInt(squareElement.style.width, 10)),
+					Math.abs(parseInt(squareElement.style.height, 10)),
 				);
 		}
 
@@ -249,7 +250,7 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 	const clearSelected: MouseEventHandler<HTMLDivElement> = (event) => {
 		if (selectedIndex === undefined) return;
 
-		const selectedElement = document.getElementById("object/" + selectedIndex);
+		const selectedElement = document.getElementById(`object/${selectedIndex}`);
 		const target = event.target as HTMLDivElement;
 
 		if (!selectedElement || selectedElement === target || target !== imageContainerRef.current) return;
@@ -364,6 +365,7 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 		selectElement(null);
 	};
 
+	// biome-ignore lint/suspicious/noExplicitAny: pre-existing loose type; this change only swaps the close icon
 	const isDataEqual = (data: any, element: ImageObject) => {
 		for (const key in data) {
 			if (data[key] !== element?.[key]) {
@@ -373,6 +375,7 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 		return true;
 	};
 
+	// biome-ignore lint/suspicious/noExplicitAny: pre-existing loose type; this change only swaps the close icon
 	const setElementData = (index: number, data: any) => {
 		const prevData = [...elements];
 		const updatedElements = [...prevData];
@@ -474,6 +477,7 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 		} else if (additions.length > 0) setShowWarning(true);
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: pre-existing dependency list; this change only swaps the close icon
 	useEffect(() => {
 		window.addEventListener("keydown", onKeyDown);
 
@@ -507,11 +511,11 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 
 		setImageSize({ w: currentWidth, h: currentHeight });
 
-		parent.style.width = currentWidth + "px";
-		parent.style.height = currentHeight + "px";
+		parent.style.width = `${currentWidth}px`;
+		parent.style.height = `${currentHeight}px`;
 
-		target.style.width = currentWidth + "px";
-		target.style.height = currentHeight + "px";
+		target.style.width = `${currentWidth}px`;
+		target.style.height = `${currentHeight}px`;
 
 		target.style.position = "absolute";
 
@@ -538,6 +542,7 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 		});
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: pre-existing dependency list; this change only swaps the close icon
 	useEffect(() => {
 		if (showWarning) return openWarningModal();
 		ModalToOpenService.resetValue();
@@ -546,7 +551,14 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 	return (
 		<>
 			<div
-				className={className}
+				className={cn(
+					"fixed top-0 left-0 z-[var(--z-index-ui-kit-modal)] h-screen w-screen bg-[var(--color-modal-overlay-style-bg)]",
+					"[&_.animate]:transition-all [&_.animate]:duration-500 [&_.animate]:ease-[ease]",
+					"[&_input[type=number]::-webkit-inner-spin-button]:appearance-none [&_input[type=number]::-webkit-outer-spin-button]:appearance-none",
+					"[&_img]:pointer-events-none [&_img]:select-none",
+					"[&_.selected]:content-center [&_.selected]:outline-2 [&_.selected]:outline-[var(--color-focus)] [&_.selected]:outline-solid",
+					className,
+				)}
 				id="image-editor-container"
 				onClick={clearSelected}
 				onMouseDown={(event) =>
@@ -555,10 +567,15 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 				onMouseUp={handleMouseUp}
 				ref={containerRef}
 			>
-				<Icon className="x-mark" code="x" onClick={() => closeEditor()} />
+				<span
+					className="absolute top-0 right-0 flex cursor-pointer pt-[1.2em] pr-[1.2em] text-[length:var(--big-icon-size)] text-[var(--color-active-white)] transition-all duration-250 ease-[ease] hover:text-[var(--color-active-white-hover)] max-sm:hidden"
+					onClick={() => closeEditor()}
+				>
+					<Icon icon="x" size="em" />
+				</span>
 
 				<div
-					className="modal__container"
+					className="relative top-1/2 left-1/2 h-max max-h-[90vh] w-max max-w-[90vw] [transform:translate(-50%,-50%)]"
 					draggable="false"
 					onDragStart={(e) => e.preventDefault()}
 					onMouseDown={handleMouseDown}
@@ -571,9 +588,10 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 						parentRef={imageContainerRef}
 						setCrop={setCrop}
 					/>
-					<div className="modal__container__image" ref={imageContainerRef}>
+					<div className="relative overflow-hidden" ref={imageContainerRef}>
 						<img
 							alt=""
+							className="relative h-auto w-auto"
 							draggable="false"
 							onDragStart={(e) => e.preventDefault()}
 							onLoad={handleOnLoad}
@@ -597,7 +615,7 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 				</div>
 
 				{src && (
-					<div className="toolbar__under">
+					<div className="absolute bottom-4 left-1/2 mt-2 flex flex-col items-center gap-1 [transform:translateX(-50%)]">
 						{selectedIndex !== null && (
 							<AnnotationMenu
 								changeDirection={changeDirection}
@@ -659,101 +677,4 @@ const ImageEditor = (props: EditorProps & { className?: string; style?: CSSPrope
 	);
 };
 
-export default styled(ImageEditor)`
-	z-index: var(--z-index-ui-kit-modal);
-	position: fixed;
-	width: 100vw;
-	height: 100vh;
-	left: 0;
-	top: 0;
-	background-color: var(--color-modal-overlay-style-bg);
-
-	.animate {
-		transition: all 0.5s ease;
-	}
-
-	input[type="number"]::-webkit-inner-spin-button,
-	input[type="number"]::-webkit-outer-spin-button {
-		-webkit-appearance: none;
-	}
-
-	.x-mark {
-		position: absolute;
-		top: 0;
-		right: 0;
-		padding-top: 1.2em;
-		padding-right: 1.2em;
-		cursor: pointer;
-		transition: 0.25s;
-		font-size: var(--big-icon-size);
-		color: var(--color-active-white);
-
-		:hover {
-			color: var(--color-active-white-hover);
-		}
-
-		${cssMedia.narrow} {
-			display: none;
-		}
-	}
-
-	.text_x_large .button .iconFrame i {
-		font-size: 1.5rem;
-	}
-
-	.modal__container {
-		position: relative;
-		top: 50%;
-		left: 50%;
-		max-width: 90vw;
-		max-height: 90vh;
-		transform: translate(-50%, -50%);
-		width: max-content;
-		height: max-content;
-	}
-
-	.modal__container__image {
-		position: relative;
-		overflow: hidden;
-	}
-
-	.modal__container__image img {
-		width: auto;
-		height: auto;
-		position: relative;
-	}
-
-	.toolbar__dropdown__top {
-		position: absolute;
-		bottom: 4px;
-		background-color: #000000;
-	}
-
-	.toolbar__top {
-		top: 1rem;
-		bottom: auto;
-		transform: translateX(-50%);
-	}
-
-	.toolbar__under {
-		position: absolute;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		left: 50%;
-		bottom: 1rem;
-		transform: translateX(-50%);
-		gap: 4px;
-		margin-top: 0.5rem;
-	}
-
-	img {
-		user-select: none;
-		pointer-events: none;
-	}
-
-	.selected {
-		outline: 2px solid var(--color-focus);
-		align-content: center;
-	}
-`;
+export default ImageEditor;

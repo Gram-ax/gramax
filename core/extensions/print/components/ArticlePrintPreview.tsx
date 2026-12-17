@@ -30,7 +30,7 @@ const ArticleServices = ({
 
 type ArticlePrintPreviewProps = {
 	item: ArticlePreview;
-	components: Record<string, ElementType>;
+	components: Record<string, ElementType | string>;
 	withTitle: boolean;
 	onRender?: VoidFunction;
 };

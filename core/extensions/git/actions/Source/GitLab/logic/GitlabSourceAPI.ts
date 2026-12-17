@@ -18,11 +18,6 @@ export default class GitlabSourceAPI extends GitSourceApi {
 		super(data, _onError);
 	}
 
-	async healthcheck(): Promise<boolean> {
-		const res = await this.getUser();
-		return !!res;
-	}
-
 	async refreshAccessToken(): Promise<GitSourceData> {
 		assert(this._authServiceUrl, "authServiceUrl is required");
 
@@ -108,7 +103,7 @@ export default class GitlabSourceAPI extends GitSourceApi {
 		const branches = [defaultBranch, ...(await this.getAllBranches(data)).filter((b) => b !== defaultBranch)];
 		for (const branch of branches) {
 			const search = await this._searchFileInBranch(fileName, data, branch);
-			if (!search || !search.length) continue;
+			if (!search?.length) continue;
 			return search[0].ref;
 		}
 		return null;
@@ -116,7 +111,7 @@ export default class GitlabSourceAPI extends GitSourceApi {
 
 	async isBranchContainsFile(fileName: string, data: GitStorageData, branch: string): Promise<boolean> {
 		const search = await this._searchFileInBranch(fileName, data, branch);
-		if (!search || !search.length) false;
+		if (!search?.length) return false;
 		return !!search[0]?.ref;
 	}
 
@@ -146,7 +141,7 @@ export default class GitlabSourceAPI extends GitSourceApi {
 		const url = `projects/${id}/search?scope=blobs&search=${fileName}&ref=${branch.toString()}`;
 		const res = await this._api(url);
 		const search = await res.json();
-		if (!search || !search.length) return [];
+		if (!search?.length) return [];
 		return search;
 	}
 
@@ -161,7 +156,7 @@ export default class GitlabSourceAPI extends GitSourceApi {
 
 		result.push(res);
 
-		const responseTotalPages = parseInt(res.headers.get("x-total-pages"));
+		const responseTotalPages = parseInt(res.headers.get("x-total-pages"), 10);
 		if (responseTotalPages < 2) return result;
 
 		result.push(...(await this._paginationFromTo(url, 2, responseTotalPages, perPage)));

@@ -1,49 +1,53 @@
-import type { RenderableTreeNode } from "@ext/markdown/core/render/logic/Markdoc";
-import Tag from "@ext/markdown/core/render/logic/Markdoc/src/ast/tag";
+import type { JSONContent } from "@tiptap/core";
 import type { Content } from "./Article";
 import { dropLeadingHeader, leadingHeader } from "./leadingHeader";
 
-const renderOnly = (children: RenderableTreeNode[], level = 1): Content => ({
+const text = (value: string, ...marks: string[]): JSONContent => ({
+	type: "text",
+	text: value,
+	...(marks.length ? { marks: marks.map((type) => ({ type })) } : {}),
+});
+
+const withHeading = (children: JSONContent[], level = 1): Content => ({
 	parsedContext: undefined,
-	editTree: undefined,
-	renderTree: new Tag("article", {}, [new Tag("Heading", { level }, children), new Tag("p", {}, ["Body"])]),
+	tree: {
+		type: "doc",
+		content: [
+			{ type: "heading", attrs: { level }, content: children },
+			{ type: "paragraph", content: [text("Body")] },
+		],
+	},
 	dependencies: { list: [], complete: true },
 });
 
-describe("leadingHeader of a render tree", () => {
-	it.each<{ name: string; children: RenderableTreeNode[]; expected: string | null }>([
-		{ name: "plain text", children: ["Title"], expected: "Title" },
-		{ name: "bold text", children: [new Tag("strong", {}, ["Title"])], expected: "Title" },
-		{
-			name: "linked text",
-			children: [new Tag("a", { href: "https://example.com" }, ["Title"])],
-			expected: "Title",
-		},
+describe("leadingHeader of an article tree", () => {
+	it.each<{ name: string; children: JSONContent[]; expected: string | null }>([
+		{ name: "plain text", children: [text("Title")], expected: "Title" },
+		{ name: "bold text", children: [text("Title", "strong")], expected: "Title" },
+		{ name: "linked text", children: [text("Title", "link")], expected: "Title" },
 		{
 			name: "mixed nested formatting",
-			children: ["Prefix ", new Tag("strong", {}, [new Tag("em", {}, ["bold"])]), " suffix"],
+			children: [text("Prefix "), text("bold", "strong", "em"), text(" suffix")],
 			expected: "Prefix bold suffix",
 		},
 		{ name: "empty heading", children: [], expected: null },
-		{ name: "empty formatted heading", children: [new Tag("strong")], expected: null },
-		{ name: "null child", children: [null, "Title"], expected: "Title" },
 	])("reads $name as the title", ({ children, expected }) => {
-		expect(leadingHeader(renderOnly(children))).toBe(expected);
+		expect(leadingHeader(withHeading(children))).toBe(expected);
 	});
 
-	it("takes the heading out of the render tree", () => {
-		const content = renderOnly([new Tag("strong", {}, ["Title"])]);
+	it("takes the heading out of the tree", () => {
+		const content = withHeading([text("Title", "strong")]);
 
 		dropLeadingHeader(content);
 
-		expect(content.renderTree).toEqual(new Tag("article", {}, [new Tag("p", {}, ["Body"])]));
+		expect(content.tree.content).toEqual([{ type: "paragraph", content: [text("Body")] }]);
 	});
 
 	it("leaves lower-level headings unchanged", () => {
-		const content = renderOnly(["Title"], 2);
+		const content = withHeading([text("Title")], 2);
 
 		expect(leadingHeader(content)).toBeNull();
 		dropLeadingHeader(content);
-		expect((content.renderTree as Tag).children).toHaveLength(2);
+		expect(content.tree.content).toHaveLength(2);
 	});
 });

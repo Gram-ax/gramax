@@ -62,4 +62,20 @@ describe("Tooltip", () => {
 		act(() => jest.advanceTimersByTime(tooltipDelay.standard));
 		expect(screen.getByRole("tooltip").textContent).toBe("Подсказка");
 	});
+
+	it("keeps the ui-kit enter and exit animation classes on TooltipContent", () => {
+		render(
+			<TooltipProvider>
+				<Tooltip defaultOpen>
+					<TooltipTrigger>Кнопка</TooltipTrigger>
+					<TooltipContent data-testid="tooltip-content">Подсказка</TooltipContent>
+				</Tooltip>
+			</TooltipProvider>,
+		);
+
+		const content = screen.getByTestId("tooltip-content");
+		expect(content.className).toContain("animate-in");
+		expect(content.className).toContain("data-[state=closed]:animate-out");
+		expect(content.className).not.toContain("animate-none");
+	});
 });

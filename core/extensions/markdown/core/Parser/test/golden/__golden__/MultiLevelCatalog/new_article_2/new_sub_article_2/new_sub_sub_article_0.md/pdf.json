@@ -1,0 +1,25 @@
+[
+	{
+		"text": "Подподстатья",
+		"style": "H1",
+		"margin": [
+			0,
+			0,
+			0,
+			25
+		],
+		"id": "Подподстатья"
+	},
+	[
+		{
+			"text": [
+				{
+					"text": "Это новая подподстатья",
+					"lineHeight": 1.35,
+					"preserveLeadingSpaces": true,
+					"fontSize": 12
+				}
+			]
+		}
+	]
+]
